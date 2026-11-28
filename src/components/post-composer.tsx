@@ -13,8 +13,11 @@ import {
   withRetry,
   probeVideoDuration,
   releaseUploads,
+  markUploadsOutcomeUnknown,
+  pendingUploadPhase,
   type ClientUploadResult,
 } from "@/lib/upload-client";
+import { pinForCreatePost } from "@/lib/upload-pins";
 import { useEagerUploads } from "@/lib/use-eager-uploads";
 import {
   attemptLeaseMs,
@@ -27,6 +30,7 @@ import {
   type AttemptFailure,
   type AttemptStep,
   type CreateAnswer,
+  type LeaseTimeoutDiagnostics,
   type RetryAdvice,
 } from "@/lib/post-submit-attempt";
 import { submitCreatePost } from "@/lib/post-create-client";
@@ -743,6 +747,8 @@ export function PostComposer({
     | {
         mediaType: "NONE" | "IMAGE" | "VIDEO" | "EMBED" | "LINK" | "GIF";
         mediaUrls: string[];
+        /** Storage keys of this composer's own uploads the post will use (pinned before createPost, upload-pins.ts). */
+        keys?: string[];
         videoUrl?: string;
         videoThumbnailUrl?: string;
         videoDurationSeconds?: number;
@@ -767,6 +773,7 @@ export function PostComposer({
       return {
         mediaType: "IMAGE",
         mediaUrls: [...results.map((r) => (r.ok ? r.publicUrl : "")), ...urlImages],
+        keys: results.flatMap((r) => (r.ok ? [r.key] : [])),
       };
     }
 
@@ -799,6 +806,7 @@ export function PostComposer({
         videoUrl: videoResult.publicUrl,
         videoThumbnailUrl: thumbnailUrl?.ok ? thumbnailUrl.publicUrl : undefined,
         videoDurationSeconds: videoDurationSeconds ?? undefined,
+        keys: [videoResult.key, ...(thumbnailUrl?.ok ? [thumbnailUrl.key] : [])],
       };
     }
 
@@ -1107,11 +1115,19 @@ export function PostComposer({
         setNoticeText(null);
 
         startTransition(async () => {
-          const result = await attempts().execute(ticket, ({ signal }) => uploadAndSubmit(signal));
-          if (result.status === "failed") onAttemptFailed(result.failure);
+          const result = await attempts().execute(ticket, ({ signal, setPhase }) => uploadAndSubmit(signal, setPhase));
+          if (result.status === "failed") onAttemptFailed(result.failure, result.diagnostics);
         });
 
-        async function uploadAndSubmit(signal: AbortSignal): Promise<AttemptBodyResult<"posted" | "held" | "device">> {
+        async function uploadAndSubmit(
+          signal: AbortSignal,
+          setPhase: (phase: string | (() => string)) => void,
+        ): Promise<AttemptBodyResult<"posted" | "held" | "device">> {
+          // Diagnostics only: a lease timeout reports where the uploads were (upload-put, frame-capture, ...).
+          setPhase(() => {
+            const p = pendingUploadPhase(files);
+            return p === "uploads-settled" || p === "no-files" ? "collect-uploads" : p;
+          });
           const media = await uploadAll();
           if ("error" in media) {
             return { ok: false, failure: { step: media.step, code: media.error, outcome: "no_post" } };
@@ -1119,6 +1135,7 @@ export function PostComposer({
           // The attempt's lease ran out while uploading: it has already been reported as a timeout, so never send a
           // createPost the person was told didn't happen.
           if (signal.aborted) return { ok: false, failure: { step: "timeout", code: "timeout", outcome: "no_post" } };
+          setPhase("before-create");
           fd.set("mediaType", media.mediaType);
           fd.set("mediaUrls", JSON.stringify(media.mediaUrls));
           if (media.videoUrl) fd.set("videoUrl", media.videoUrl);
@@ -1126,13 +1143,34 @@ export function PostComposer({
           if (media.videoDurationSeconds) fd.set("videoDurationSeconds", String(media.videoDurationSeconds));
           if (media.embedUrl) fd.set("embedUrl", media.embedUrl);
 
-          return handleCreateAnswer(await submitCreatePost(fd, { signal }), fd, optimisticId ?? undefined);
+          // From here createPost may store a post using these uploads: they are never deleted from this page unless its
+          // answer proves nothing was stored by this request (a refusal on its first try; upload-pins.ts).
+          const pin = pinForCreatePost(media.keys ?? []);
+          let tries = 0;
+          let nothingStored = false;
+          try {
+            const answer = await submitCreatePost(fd, {
+              signal,
+              onTry: (n) => {
+                tries = n;
+                setPhase(`create-${n >= 3 ? "3+" : n}`);
+              },
+            });
+            nothingStored = answer.kind === "error" && answer.outcome === "no_post" && tries === 1;
+            setPhase("settling");
+            return handleCreateAnswer(answer, fd, optimisticId ?? undefined);
+          } finally {
+            pin.settle(nothingStored);
+          }
         }
 
-        function onAttemptFailed(failure: AttemptFailure) {
-          // Nothing was posted (or it's unknown and the retry will find out): hand the uploads back so a retry reuses
-          // what is already stored and removing an attachment deletes it.
+        function onAttemptFailed(failure: AttemptFailure, diagnostics?: LeaseTimeoutDiagnostics) {
+          // Hand the uploads back so a retry reuses what is already stored. If the outcome is unknown, createPost may
+          // have posted them: they are then kept for good, whatever happens to the draft (remove, replace, dismiss,
+          // close), even if a later attempt of it is refused (upload-pins.ts). Only a definitive no_post lets removing
+          // an attachment delete its upload.
           releaseUploads(files);
+          if (failure.outcome === "unknown") markUploadsOutcomeUnknown(files);
           const advice = retryAdvice(failure);
           const message = failureMessage(failure, attempt);
           reportMediaUploadFailure({
@@ -1143,6 +1181,7 @@ export function PostComposer({
             duration: videoDurationSeconds,
             attempt,
             reusedKey,
+            leaseTimeout: diagnostics ?? null,
           });
           // A file that can't be read any more can't be retried: it has to be picked again.
           const keepFiles = advice !== "repick";

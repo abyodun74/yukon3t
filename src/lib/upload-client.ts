@@ -25,6 +25,7 @@ import {
   type FrameFailureReason,
 } from "@/lib/media-file";
 import { blobByteReader, readMp4DurationSeconds } from "@/lib/mp4-duration";
+import { pinUploadKeys, unpinnedUploadKeys } from "@/lib/upload-pins";
 
 /**
  * Where a failed upload stopped (diagnostics, and so a composer can tell "pick the file again" from "try again"):
@@ -32,6 +33,9 @@ import { blobByteReader, readMp4DurationSeconds } from "@/lib/mp4-duration";
  * put = sending the bytes, multipart = the parallel video path, exception = something threw.
  */
 export type UploadFailureStep = "read" | "presign" | "put" | "multipart" | "exception";
+
+/** Where an upload in progress is (diagnostics only: a lease-timeout report says where its uploads were). */
+export type UploadStage = "read" | "resize" | "presign" | "put" | "multipart";
 
 export type ClientUploadResult =
   | { ok: true; publicUrl: string; key: string }
@@ -485,10 +489,15 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
 // stale-build reload is held off until the transfer has finished.
 // Never rejects: an exception anywhere below (a File read the browser refuses, a DOM error) is a failed upload with
 // step "exception", so a composer awaiting it always gets an answer and can release its submit lock.
-async function uploadNow(file: File, kind: UploadKind, requestUrlFn?: RequestUploadUrlFn): Promise<ClientUploadResult> {
+async function uploadNow(
+  file: File,
+  kind: UploadKind,
+  requestUrlFn?: RequestUploadUrlFn,
+  onStage?: (stage: UploadStage) => void,
+): Promise<ClientUploadResult> {
   const release = holdReload("work");
   try {
-    return await uploadToStorage(file, kind, requestUrlFn);
+    return await uploadToStorage(file, kind, requestUrlFn, onStage);
   } catch {
     return { ok: false, error: "upload_failed", step: "exception" };
   } finally {
@@ -517,15 +526,28 @@ async function uploadToStorage(
   // /advertise booking flow passes a function returning the URL requestAdUpload already minted, since there's
   // no signed-in user to attribute the upload to there.
   requestUrlFn: RequestUploadUrlFn = requestUploadUrlBatched,
+  onStage?: (stage: UploadStage) => void,
 ): Promise<ClientUploadResult> {
+  // Diagnostics only: must never affect the upload.
+  const stage = (s: UploadStage) => {
+    try {
+      onStage?.(s);
+    } catch {
+      // ignored
+    }
+  };
+  stage("read");
   if (!(await isFileReadable(file))) return { ok: false, error: "file_unreadable", step: "read" };
   // A file this module already resized (at pick time) isn't decoded and re-encoded a second time.
-  const uploadFile = RESIZABLE_KINDS.includes(kind) && !resizedOutputs.has(file) ? await resizeImageFile(file) : file;
+  const needsResize = RESIZABLE_KINDS.includes(kind) && !resizedOutputs.has(file);
+  if (needsResize) stage("resize");
+  const uploadFile = needsResize ? await resizeImageFile(file) : file;
 
   // Big videos go up as parallel, individually-retried parts. Only on the signed-in path (the public /advertise flow
   // passes its own presign function and has no multipart counterpart), and only when multipart could be started —
   // otherwise this falls straight through to the single PUT below.
   if (requestUrlFn === requestUploadUrlBatched && VIDEO_KINDS.has(kind) && uploadFile.size >= MULTIPART_MIN_BYTES) {
+    stage("multipart");
     const multipart = await uploadMultipart(uploadFile, kind, uploadFile.type);
     if (multipart) return multipart;
   }
@@ -534,6 +556,7 @@ async function uploadToStorage(
   fd.set("kind", kind);
   fd.set("contentType", uploadFile.type);
 
+  stage("presign");
   let result;
   try {
     // A stale Server Action id (see looksLikeStaleServerActionError in stale-build.ts) is excluded from
@@ -581,6 +604,7 @@ async function uploadToStorage(
     return { ok: false, error: "file_unreadable", step: "read" };
   }
 
+  stage("put");
   let stored: boolean;
   try {
     // Retrying re-sends to the exact same presigned URL/key (not a fresh
@@ -649,6 +673,14 @@ type EagerEntry = {
    * sending it again, and removing the attachment afterwards deletes it).
    */
   consumed: boolean;
+  /**
+   * Set for good when an attempt that took this upload ended with an unknown outcome: createPost may have stored a
+   * post using it, so it is never deleted from here, whatever happens to the draft afterwards (see upload-pins.ts).
+   */
+  outcomeUnknown: boolean;
+  /** Where the upload is (diagnostics only: a lease timeout reports it). */
+  stage: UploadStage | "queued" | "done" | "failed";
+  thumbStage: UploadStage | "frame" | "done" | "failed" | null;
 };
 // A WeakMap keyed by the picked File: an entry lives exactly as long as something still holds that File.
 const eagerUploads = new WeakMap<File, EagerEntry>();
@@ -661,16 +693,34 @@ function startEntry(
 ): EagerEntry {
   const entry: EagerEntry = {
     kind,
-    main: uploadNow(file, kind),
-    thumb:
-      reuseThumb ??
-      (withThumb
-        ? captureVideoFrameFromFile(file)
-            .then((frame) => (frame ? uploadNow(frame, "video-thumb") : null))
-            .catch(() => null)
-        : null),
+    main: Promise.resolve({ ok: false, error: "upload_failed" }),
+    thumb: null,
     consumed: false,
+    outcomeUnknown: false,
+    stage: "queued",
+    thumbStage: null,
   };
+  // uploadNow never rejects.
+  entry.main = uploadNow(file, kind, undefined, (s) => (entry.stage = s)).then((r) => {
+    entry.stage = r.ok ? "done" : "failed";
+    return r;
+  });
+  if (reuseThumb) {
+    entry.thumb = reuseThumb;
+    entry.thumbStage = "done";
+  } else if (withThumb) {
+    entry.thumbStage = "frame";
+    entry.thumb = captureVideoFrameFromFile(file)
+      .then((frame) => (frame ? uploadNow(frame, "video-thumb", undefined, (s) => (entry.thumbStage = s)) : null))
+      .then((r) => {
+        entry.thumbStage = r?.ok ? "done" : "failed";
+        return r;
+      })
+      .catch(() => {
+        entry.thumbStage = "failed";
+        return null;
+      });
+  }
   eagerUploads.set(file, entry);
   return entry;
 }
@@ -753,6 +803,49 @@ export function releaseUploads(files: Iterable<File>) {
 }
 
 /**
+ * An attempt that took these files ended with an unknown outcome (lease timeout, lost answer, 5xx, exception): the
+ * post may exist on the server. Their current uploads, and every key they resolve to, are kept for good:
+ * releaseUploads still lets a retry reuse them, but discardUpload never deletes them. Never throws.
+ */
+export function markUploadsOutcomeUnknown(files: Iterable<File>) {
+  for (const file of files) {
+    const entry = eagerUploads.get(file);
+    if (!entry) continue;
+    entry.outcomeUnknown = true;
+    void Promise.all([entry.main, entry.thumb ?? Promise.resolve(null)])
+      .then((results) => pinUploadKeys(results.flatMap((r) => (r?.ok ? [r.key] : []))))
+      .catch(() => {});
+  }
+}
+
+const STAGE_RANK: Record<string, number> = { queued: 0, read: 1, resize: 2, presign: 3, multipart: 4, put: 4 };
+
+/**
+ * Where the uploads of `files` are, as one coarse phase for a lease-timeout report: the least advanced unfinished
+ * upload ("upload-presign", "upload-put", "upload-multipart", ...), else an unfinished poster frame ("frame-capture"
+ * or "thumb-<stage>"), else "uploads-settled" ("no-files" for none). Never a name, key or URL. Never throws.
+ */
+export function pendingUploadPhase(files: readonly File[]): string {
+  try {
+    if (files.length === 0) return "no-files";
+    let main: string | null = null;
+    let thumb: string | null = null;
+    for (const file of files) {
+      const entry = eagerUploads.get(file);
+      if (!entry) continue;
+      const rank = STAGE_RANK[entry.stage];
+      if (rank !== undefined && (main === null || rank < STAGE_RANK[main])) main = entry.stage;
+      const t = entry.thumbStage;
+      if (t && t !== "done" && t !== "failed" && thumb === null) thumb = t === "frame" ? "frame-capture" : `thumb-${t}`;
+    }
+    if (main) return `upload-${main}`;
+    return thumb ?? "uploads-settled";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
  * The picked file was removed or replaced without being posted: delete whatever was (or is still being) uploaded for
  * it. A no-op for a file a submit already took. Best effort, never throws.
  */
@@ -763,9 +856,13 @@ export function discardUpload(file: File) {
   // is that submit's. The entry stays so a failed submit can put the file back and reuse what was uploaded.
   if (entry.consumed) return;
   eagerUploads.delete(file);
+  // Part of an attempt whose outcome is unknown: a post may be using it. Left for the upload sweep.
+  if (entry.outcomeUnknown) return;
   void Promise.all([entry.main, entry.thumb ?? Promise.resolve(null)])
     .then((results) => {
-      const keys = results.flatMap((r) => (r?.ok ? [r.key] : []));
+      // Never a key a createPost request carried while it is in flight, or after an answer that didn't prove nothing
+      // was stored (upload-pins.ts): e.g. a poster frame carried over into a newer upload of the same video.
+      const keys = unpinnedUploadKeys(results.flatMap((r) => (r?.ok ? [r.key] : [])));
       if (keys.length > 0) return discardUploads(keys);
     })
     .catch(() => {});

@@ -217,22 +217,206 @@ export type AttemptTicket = { attempt: number; key: string; reusedKey: boolean; 
 
 export type AttemptRunResult<T> =
   | { status: "ok"; value: T; attempt: number; key: string }
-  | { status: "failed"; failure: AttemptFailure; attempt: number; key: string };
+  | {
+      status: "failed";
+      failure: AttemptFailure;
+      attempt: number;
+      key: string;
+      /** Only when the lease ran out: coarse facts about the attempt (leaseTimeoutDiagnostics). */
+      diagnostics?: LeaseTimeoutDiagnostics;
+    };
+
+// --- Lease-timeout diagnostics -------------------------------------------------
+// A lease that runs out (Sentry "media_upload_failed:post:timeout:timeout") says nothing on its own about why. These
+// coarse fields tell a slow upload from a suspended app: where the attempt was, how long it ran against its lease,
+// whether the page was hidden and for how long, whether the device thought it was online, and whether the lease timer
+// itself fired late (a timer 5s+ past due means the page or app was suspended). Buckets and fixed words only: never a
+// file name, URL, key, post text or user identifier. Reading them never changes the attempt, and never throws into it.
+
+/** Fixed phase words a body reports through setPhase (anything else is reported as "other"). */
+const PHASE_PATTERN = /^[a-z0-9+-]{1,32}$/;
+
+/** A timer this much past due counts as fired late (the page or app was most likely suspended). */
+export const LATE_TIMER_MS = 5_000;
+
+export type LeaseTimeoutDiagnostics = {
+  /** e.g. "collect-uploads", "upload-put", "upload-multipart", "frame-capture", "create-2". */
+  phase: string;
+  elapsed: string;
+  lease: string;
+  /** How far past the lease the timer fired. */
+  overrun: string;
+  timerLate: "yes" | "no";
+  hiddenDuring: "yes" | "no" | "unknown";
+  hiddenFor: string;
+  hiddenAtTimeout: "yes" | "no" | "unknown";
+  online: "yes" | "no" | "unknown";
+};
+
+/** A coarse duration bucket. */
+export function durationBucket(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "0";
+  if (ms < 5_000) return "<5s";
+  if (ms < 30_000) return "5-30s";
+  if (ms < 60_000) return "30s-1m";
+  if (ms < 3 * 60_000) return "1-3m";
+  if (ms < 10 * 60_000) return "3-10m";
+  if (ms < 30 * 60_000) return "10-30m";
+  if (ms < 60 * 60_000) return "30-60m";
+  return "60m+";
+}
+
+/** How far past due a timer fired. */
+export function overrunBucket(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 1_000) return "<1s";
+  if (ms <= LATE_TIMER_MS) return "1-5s";
+  if (ms < 30_000) return "5-30s";
+  if (ms < 5 * 60_000) return "30s-5m";
+  return "5m+";
+}
+
+export type VisibilitySource = { isHidden: () => boolean; subscribe: (onChange: () => void) => () => void };
+
+function documentVisibility(): VisibilitySource | null {
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return null;
+  return {
+    isHidden: () => document.visibilityState === "hidden",
+    subscribe(onChange) {
+      document.addEventListener("visibilitychange", onChange);
+      return () => document.removeEventListener("visibilitychange", onChange);
+    },
+  };
+}
+
+function navigatorOnline(): boolean | null {
+  return typeof navigator !== "undefined" && typeof navigator.onLine === "boolean" ? navigator.onLine : null;
+}
+
+/**
+ * Watches one attempt for its lease-timeout report: page visibility (one listener, removed by stop()) and the phase
+ * the body reports. Every method swallows its own errors.
+ */
+function createAttemptWatch(input: {
+  now: () => number;
+  startedAt: number;
+  leaseMs: number;
+  visibility: VisibilitySource | null;
+  isOnline: () => boolean | null;
+}) {
+  let phase: string | (() => string) = "start";
+  let hiddenMs = 0;
+  let hiddenSince: number | null = null;
+  let hiddenDuring = false;
+  let unsubscribe: (() => void) | null = null;
+  const vis = input.visibility;
+  try {
+    if (vis) {
+      if (vis.isHidden()) {
+        hiddenSince = input.startedAt;
+        hiddenDuring = true;
+      }
+      unsubscribe = vis.subscribe(() => {
+        try {
+          const t = input.now();
+          if (vis.isHidden()) {
+            if (hiddenSince === null) hiddenSince = t;
+            hiddenDuring = true;
+          } else if (hiddenSince !== null) {
+            hiddenMs += Math.max(0, t - hiddenSince);
+            hiddenSince = null;
+          }
+        } catch {
+          // ignored
+        }
+      });
+    }
+  } catch {
+    unsubscribe = null;
+  }
+
+  return {
+    setPhase(next: string | (() => string)) {
+      phase = next;
+    },
+    /** The report for a lease that ran out now. */
+    report(): LeaseTimeoutDiagnostics | undefined {
+      try {
+        const t = input.now();
+        let p: string;
+        try {
+          p = typeof phase === "function" ? phase() : phase;
+        } catch {
+          p = "unknown";
+        }
+        if (typeof p !== "string" || !PHASE_PATTERN.test(p)) p = "other";
+        const elapsed = t - input.startedAt;
+        const overrun = elapsed - input.leaseMs;
+        let hiddenNow: boolean | null = null;
+        try {
+          hiddenNow = vis ? vis.isHidden() : null;
+        } catch {
+          hiddenNow = null;
+        }
+        const totalHidden = hiddenMs + (hiddenSince !== null ? Math.max(0, t - hiddenSince) : 0);
+        let online: boolean | null = null;
+        try {
+          online = input.isOnline();
+        } catch {
+          online = null;
+        }
+        const known = vis !== null;
+        return {
+          phase: p,
+          elapsed: durationBucket(elapsed),
+          lease: durationBucket(input.leaseMs),
+          overrun: overrunBucket(overrun),
+          timerLate: overrun > LATE_TIMER_MS ? "yes" : "no",
+          hiddenDuring: known ? (hiddenDuring ? "yes" : "no") : "unknown",
+          hiddenFor: known ? durationBucket(totalHidden) : "unknown",
+          hiddenAtTimeout: hiddenNow === null ? "unknown" : hiddenNow ? "yes" : "no",
+          online: online === null ? "unknown" : online ? "yes" : "no",
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    stop() {
+      try {
+        unsubscribe?.();
+      } catch {
+        // ignored
+      }
+      unsubscribe = null;
+    },
+  };
+}
 
 /**
  * The composer's handle on the attempt state: begin() is synchronous (so a second tap in the same tick is refused
  * before anything else happens), execute() runs the attempt's body and ALWAYS settles it: on a returned failure, on a
  * throw (step "exception") and when the lease runs out before the body finishes (step "timeout", with the body's
- * signal aborted). The settle happens in a finally, so no path leaves the lock held.
+ * signal aborted, and a LeaseTimeoutDiagnostics report). The settle happens in a finally, so no path leaves the lock
+ * held. `visibility` / `isOnline` are for tests (default: the document and navigator).
  */
 export function createAttemptController(options: {
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  visibility?: VisibilitySource | null;
+  isOnline?: () => boolean | null;
 } = {}) {
   const now = options.now ?? (() => Date.now());
   const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const visibility = (): VisibilitySource | null => {
+    if (options.visibility !== undefined) return options.visibility;
+    try {
+      return documentVisibility();
+    } catch {
+      return null;
+    }
+  };
+  const isOnline = options.isOnline ?? navigatorOnline;
   let state: AttemptState = INITIAL_ATTEMPT_STATE;
 
   return {
@@ -247,7 +431,13 @@ export function createAttemptController(options: {
     },
     async execute<T>(
       ticket: AttemptTicket,
-      body: (ctx: { key: string; attempt: number; signal: AbortSignal }) => Promise<AttemptBodyResult<T>>,
+      body: (ctx: {
+        key: string;
+        attempt: number;
+        signal: AbortSignal;
+        /** Diagnostics only: where the attempt is now (a fixed word, or a function read when the lease runs out). */
+        setPhase: (phase: string | (() => string)) => void;
+      }) => Promise<AttemptBodyResult<T>>,
     ): Promise<AttemptRunResult<T>> {
       const controller = new AbortController();
       let timer: unknown = null;
@@ -255,24 +445,46 @@ export function createAttemptController(options: {
         ok: false,
         failure: { step: "exception", code: "exception", outcome: "unknown" },
       };
+      let diagnostics: LeaseTimeoutDiagnostics | undefined;
+      let watch: ReturnType<typeof createAttemptWatch> | null = null;
+      try {
+        watch = createAttemptWatch({ now, startedAt: now(), leaseMs: ticket.leaseMs, visibility: visibility(), isOnline });
+      } catch {
+        watch = null;
+      }
+      const setPhase = (phase: string | (() => string)) => {
+        try {
+          watch?.setPhase(phase);
+        } catch {
+          // ignored
+        }
+      };
       try {
         const leaseExpired = new Promise<AttemptBodyResult<T>>((resolve) => {
           timer = setTimer(() => {
+            try {
+              diagnostics = watch?.report();
+            } catch {
+              diagnostics = undefined;
+            }
             controller.abort();
             resolve({ ok: false, failure: { step: "timeout", code: "timeout", outcome: "unknown" } });
           }, ticket.leaseMs);
         });
-        const run = (async () => body({ key: ticket.key, attempt: ticket.attempt, signal: controller.signal }))().catch(
+        const run = (async () =>
+          body({ key: ticket.key, attempt: ticket.attempt, signal: controller.signal, setPhase }))().catch(
           (): AttemptBodyResult<T> => ({ ok: false, failure: { step: "exception", code: "exception", outcome: "unknown" } }),
         );
         outcome = await Promise.race([run, leaseExpired]);
       } finally {
         if (timer !== null) clearTimer(timer);
+        watch?.stop();
         state = settleAttempt(state, ticket.attempt, outcome.ok ? { ok: true } : { ok: false, failure: outcome.failure });
       }
-      return outcome.ok
-        ? { status: "ok", value: outcome.value, attempt: ticket.attempt, key: ticket.key }
-        : { status: "failed", failure: outcome.failure, attempt: ticket.attempt, key: ticket.key };
+      if (outcome.ok) return { status: "ok", value: outcome.value, attempt: ticket.attempt, key: ticket.key };
+      const failed: AttemptRunResult<T> = { status: "failed", failure: outcome.failure, attempt: ticket.attempt, key: ticket.key };
+      if (outcome.failure.step === "timeout" && diagnostics) failed.diagnostics = diagnostics;
+      return failed;
     },
   };
 }

@@ -25,6 +25,7 @@ import {
   copyAvatarObject,
   headAvatarObject,
   presignAvatarGet,
+  publicUrlForKey,
 } from "@/lib/storage";
 import {
   requestUploadBatchSchema,
@@ -40,7 +41,7 @@ import { randomUUID } from "node:crypto";
 import { deleteStoredAvatar } from "@/lib/avatar-storage";
 import { AVATAR_EXTENSIONS, AVATAR_THUMB_MAX_BYTES, twoSizeAvatar, type AvatarExtension } from "@/lib/avatar-url";
 import { fetchRemoteImage } from "@/lib/fetch-remote-image";
-import { recordUploads } from "@/lib/upload-records";
+import { findReferencedUrls, recordUploads } from "@/lib/upload-records";
 import { WRITE_ONCE_UPLOAD_PROTOCOL } from "@/lib/write-once-upload";
 
 /**
@@ -211,16 +212,39 @@ const DISCARDABLE_KINDS = new Set([
 /**
  * Deletes media the caller uploaded ahead of posting and then removed from the composer. Only their own keys, only
  * post-style media kinds — never an avatar, cover or anything else.
+ *
+ * Never a file something in the database uses (findReferencedUrls: owner-checked columns only, so nobody else can
+ * keep a file alive this way). The client already keeps every upload a createPost request may have used
+ * (upload-pins.ts), but an attempt the client gave up on (its lease ran out) can still complete on the server, so this
+ * is the backstop that keeps a live post's media. If the reference check fails, nothing is deleted: a leftover file is
+ * harmless (the upload sweep tracks it), a missing one is not.
  */
 export async function discardUploads(keys: string[]) {
   const user = await requireVerifiedUser();
   if (!Array.isArray(keys) || keys.length === 0 || keys.length > 12) {
     return { error: "invalid" as const };
   }
+  const owned = [
+    ...new Set(
+      keys.filter(
+        (k): k is string =>
+          typeof k === "string" &&
+          k.length < 500 &&
+          DISCARDABLE_KINDS.has(k.split("/")[0]) &&
+          keyBelongsToOwner(k, user.id),
+      ),
+    ),
+  ];
+  if (owned.length === 0 || !isStorageConfigured()) return { error: null };
+  let referenced: Set<string>;
+  try {
+    referenced = await findReferencedUrls(owned.map((k) => publicUrlForKey(k)));
+  } catch (err) {
+    console.error("[discardUploads] reference check failed, leaving files in place", err);
+    return { error: null };
+  }
   await Promise.all(
-    keys
-      .filter((k): k is string => typeof k === "string" && k.length < 500 && DISCARDABLE_KINDS.has(k.split("/")[0]))
-      .map((k) => deleteOwnedObject(k, user.id)),
+    owned.filter((k) => !referenced.has(publicUrlForKey(k))).map((k) => deleteOwnedObject(k, user.id)),
   );
   return { error: null };
 }

@@ -19,7 +19,15 @@ export const CREATE_POST_TRIES = 3;
 
 export async function submitCreatePost(
   fd: FormData,
-  options: { signal?: AbortSignal; tries?: number; timeoutMs?: number; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
+  options: {
+    signal?: AbortSignal;
+    tries?: number;
+    timeoutMs?: number;
+    fetchImpl?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
+    /** Called with the try number (1-based) right before each try is sent. Diagnostics/bookkeeping only; may not throw into this. */
+    onTry?: (n: number) => void;
+  } = {},
 ): Promise<CreateAnswer> {
   const tries = options.tries ?? CREATE_POST_TRIES;
   const timeoutMs = options.timeoutMs ?? CREATE_POST_TRY_TIMEOUT_MS;
@@ -29,7 +37,12 @@ export async function submitCreatePost(
 
   for (let attempt = 1; attempt <= tries; attempt++) {
     if (options.signal?.aborted) break;
-    answer = classifyCreateAnswer(await sendOnce(fd, fetchImpl, timeoutMs, options.signal));
+    try {
+      options.onTry?.(attempt);
+    } catch {
+      // ignored
+    }
+    answer =classifyCreateAnswer(await sendOnce(fd, fetchImpl, timeoutMs, options.signal));
     if (answer.kind !== "error" || !answer.retryable || attempt >= tries) return answer;
     await sleep(backoffDelayMs(attempt, { baseMs: 1000 }));
   }

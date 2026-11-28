@@ -336,7 +336,14 @@ could publish a clean file, let it pass moderation, then PUT different content t
 Uploads also **start when a file is attached** rather than when Post is tapped (`prefetchUpload` / `useEagerUploads`; post and
 Muse composers): the eventual submit reuses the finished upload. A removed/replaced/abandoned attachment is deleted again via
 `discardUploads` — the caller's own keys only, and only post-style media kinds (never avatars/covers). A file a submit has taken is
-marked consumed and can never be discarded. Cost: the `mediaUpload` limit went from 20 to 40 per 10 minutes since trying out and
+marked consumed and can never be discarded. A post composer attempt that fails hands its uploads back (`releaseUploads`) so a
+retry can reuse them; if its outcome is unknown (lease timeout, lost answer, 5xx, exception: `createPost` may have stored the post)
+they are kept for good (`markUploadsOutcomeUnknown`), and every key a `createPost` request carried stays pinned unless that request
+was refused outright on its first try (`src/lib/upload-pins.ts`), so removing the attachment, a newer failed draft, dismissing the
+failed card or closing the composer can't delete a live post's media, even after a later attempt of the same draft is refused.
+`discardUploads` itself also refuses to delete any key whose URL `findReferencedUrls` finds in a live row (owner-checked columns
+only, so nobody can keep someone else's file alive with it), and deletes nothing if that check fails. Before 2026-11-28 an
+unknown outcome released the files for deletion, which could delete the media of a post created by a timed-out attempt. Cost: the `mediaUpload` limit went from 20 to 40 per 10 minutes since trying out and
 removing attachments now spends uploads. Gap: closing the browser tab mid-upload can't run the cleanup, so an abandoned pick can
 leave an unreferenced object behind — which the **abandoned-upload sweep** backstops: every post-style presigned upload is
 recorded (`UploadRecord`, `lib/upload-records.ts`), and the hourly `sweep-abandoned-uploads` cron looks at records older than 48h

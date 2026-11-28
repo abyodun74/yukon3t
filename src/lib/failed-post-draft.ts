@@ -41,6 +41,9 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
+// discardUpload deletes nothing an attempt with an unknown outcome took, nor any key a createPost request carried
+// unless its answer proved nothing was stored (upload-client.ts markUploadsOutcomeUnknown, upload-pins.ts): the
+// replaced or dismissed draft's post may exist after all. Those files are left for the upload sweep.
 function giveUpUploads(d: FailedPostDraft) {
   const files = [...d.images, ...(d.video ? [d.video] : [])];
   releaseUploads(files);
