@@ -13,11 +13,9 @@ import {
   withRetry,
   probeVideoDuration,
   releaseUploads,
-  markUploadsOutcomeUnknown,
   pendingUploadPhase,
   type ClientUploadResult,
 } from "@/lib/upload-client";
-import { pinForCreatePost } from "@/lib/upload-pins";
 import { useEagerUploads } from "@/lib/use-eager-uploads";
 import {
   attemptLeaseMs,
@@ -1143,34 +1141,23 @@ export function PostComposer({
           if (media.videoDurationSeconds) fd.set("videoDurationSeconds", String(media.videoDurationSeconds));
           if (media.embedUrl) fd.set("embedUrl", media.embedUrl);
 
-          // From here createPost may store a post using these uploads: they are never deleted from this page unless its
-          // answer proves nothing was stored by this request (a refusal on its first try; upload-pins.ts).
-          const pin = pinForCreatePost(media.keys ?? []);
-          let tries = 0;
-          let nothingStored = false;
-          try {
-            const answer = await submitCreatePost(fd, {
-              signal,
-              onTry: (n) => {
-                tries = n;
-                setPhase(`create-${n >= 3 ? "3+" : n}`);
-              },
-            });
-            nothingStored = answer.kind === "error" && answer.outcome === "no_post" && tries === 1;
-            setPhase("settling");
-            return handleCreateAnswer(answer, fd, optimisticId ?? undefined);
-          } finally {
-            pin.settle(nothingStored);
-          }
+          // Once a try is sent, createPost may store a post using these uploads: submitCreatePost pins their keys right
+          // before sending, so this page never deletes them unless the answer proves nothing was stored (upload-pins.ts).
+          const answer = await submitCreatePost(fd, {
+            signal,
+            uploadKeys: media.keys ?? [],
+            onTry: (n) => setPhase(`create-${n >= 3 ? "3+" : n}`),
+          });
+          setPhase("settling");
+          return handleCreateAnswer(answer, fd, optimisticId ?? undefined);
         }
 
         function onAttemptFailed(failure: AttemptFailure, diagnostics?: LeaseTimeoutDiagnostics) {
-          // Hand the uploads back so a retry reuses what is already stored. If the outcome is unknown, createPost may
-          // have posted them: they are then kept for good, whatever happens to the draft (remove, replace, dismiss,
-          // close), even if a later attempt of it is refused (upload-pins.ts). Only a definitive no_post lets removing
-          // an attachment delete its upload.
+          // Hand the uploads back so a retry reuses what is already stored. A key any createPost request carried (this
+          // attempt or an earlier one) stays pinned for good unless that request was refused on its first try, so
+          // removing, replacing, dismissing or closing the draft never deletes a post's media; uploads no createPost
+          // was ever sent with (e.g. the lease ran out while uploading) stay discardable like any abandoned pick.
           releaseUploads(files);
-          if (failure.outcome === "unknown") markUploadsOutcomeUnknown(files);
           const advice = retryAdvice(failure);
           const message = failureMessage(failure, attempt);
           reportMediaUploadFailure({

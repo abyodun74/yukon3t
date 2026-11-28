@@ -25,7 +25,7 @@ import {
   type FrameFailureReason,
 } from "@/lib/media-file";
 import { blobByteReader, readMp4DurationSeconds } from "@/lib/mp4-duration";
-import { pinUploadKeys, unpinnedUploadKeys } from "@/lib/upload-pins";
+import { unpinnedUploadKeys } from "@/lib/upload-pins";
 
 /**
  * Where a failed upload stopped (diagnostics, and so a composer can tell "pick the file again" from "try again"):
@@ -673,11 +673,6 @@ type EagerEntry = {
    * sending it again, and removing the attachment afterwards deletes it).
    */
   consumed: boolean;
-  /**
-   * Set for good when an attempt that took this upload ended with an unknown outcome: createPost may have stored a
-   * post using it, so it is never deleted from here, whatever happens to the draft afterwards (see upload-pins.ts).
-   */
-  outcomeUnknown: boolean;
   /** Where the upload is (diagnostics only: a lease timeout reports it). */
   stage: UploadStage | "queued" | "done" | "failed";
   thumbStage: UploadStage | "frame" | "done" | "failed" | null;
@@ -696,7 +691,6 @@ function startEntry(
     main: Promise.resolve({ ok: false, error: "upload_failed" }),
     thumb: null,
     consumed: false,
-    outcomeUnknown: false,
     stage: "queued",
     thumbStage: null,
   };
@@ -791,30 +785,15 @@ export async function uploadVideoWithThumb(
 }
 
 /**
- * A submit that took these files failed without creating a post: hand their uploads back. Whatever is already stored
- * stays as each file's entry, so retrying the same post reuses it (only the failed step runs again), and removing the
- * attachment afterwards deletes it like any other abandoned pick.
+ * A submit that took these files failed: hand their uploads back. Whatever is already stored stays as each file's
+ * entry, so retrying the same post reuses it (only the failed step runs again). Removing the attachment afterwards
+ * deletes it like any other abandoned pick, except a key a createPost request carried (pinned by submitCreatePost,
+ * upload-pins.ts): that one is never deleted from the page.
  */
 export function releaseUploads(files: Iterable<File>) {
   for (const file of files) {
     const entry = eagerUploads.get(file);
     if (entry) entry.consumed = false;
-  }
-}
-
-/**
- * An attempt that took these files ended with an unknown outcome (lease timeout, lost answer, 5xx, exception): the
- * post may exist on the server. Their current uploads, and every key they resolve to, are kept for good:
- * releaseUploads still lets a retry reuse them, but discardUpload never deletes them. Never throws.
- */
-export function markUploadsOutcomeUnknown(files: Iterable<File>) {
-  for (const file of files) {
-    const entry = eagerUploads.get(file);
-    if (!entry) continue;
-    entry.outcomeUnknown = true;
-    void Promise.all([entry.main, entry.thumb ?? Promise.resolve(null)])
-      .then((results) => pinUploadKeys(results.flatMap((r) => (r?.ok ? [r.key] : []))))
-      .catch(() => {});
   }
 }
 
@@ -856,8 +835,6 @@ export function discardUpload(file: File) {
   // is that submit's. The entry stays so a failed submit can put the file back and reuse what was uploaded.
   if (entry.consumed) return;
   eagerUploads.delete(file);
-  // Part of an attempt whose outcome is unknown: a post may be using it. Left for the upload sweep.
-  if (entry.outcomeUnknown) return;
   void Promise.all([entry.main, entry.thumb ?? Promise.resolve(null)])
     .then((results) => {
       // Never a key a createPost request carried while it is in flight, or after an answer that didn't prove nothing

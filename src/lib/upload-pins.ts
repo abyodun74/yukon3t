@@ -7,10 +7,13 @@
 // attachment from the restored draft, a newer failed draft replacing it, dismissing the failed card or closing the
 // composer called discardUploads, which deleted the files the live post was showing.
 //
-// A key is pinned while any createPost request carrying it is in flight, and for good (the rest of the page's life)
-// once one such request ended without proving that nothing was stored (anything but a refusal on its first try). So
-// "unknown" sticks: a later attempt of the same draft that is refused outright can't unpin what an earlier attempt
-// may have posted. Leaving a file behind is harmless (the upload sweep tracks it); deleting one a post uses is not.
+// Decided from the fact of sending: submitCreatePost pins a request's keys synchronously right before its first try
+// is sent. A key is pinned while any createPost request carrying it is in flight, and for good (the rest of the page's
+// life) once one such request ended without proving that nothing was stored (anything but a refusal on its first and
+// only try). So it sticks: a later attempt of the same draft that is refused outright, or that times out before
+// sending, can't unpin what an earlier attempt may have posted. Uploads no createPost was ever sent with (the lease
+// ran out while uploading or capturing a frame) stay discardable, so they don't pile up as orphans. Leaving a file
+// behind is harmless (the upload sweep tracks it); deleting one a post uses is not.
 
 const permanent = new Set<string>();
 const inFlight = new Map<string, number>();
@@ -22,11 +25,6 @@ export function isUploadKeyPinned(key: string): boolean {
 /** The keys of `keys` that are not pinned (the only ones a composer may still delete). */
 export function unpinnedUploadKeys(keys: readonly string[]): string[] {
   return keys.filter((k) => !isUploadKeyPinned(k));
-}
-
-/** Pins `keys` for good (an attempt holding them ended with an unknown outcome). */
-export function pinUploadKeys(keys: Iterable<string>): void {
-  for (const k of keys) if (k) permanent.add(k);
 }
 
 /**

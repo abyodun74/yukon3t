@@ -3,6 +3,7 @@
 import { backoffDelayMs } from "@/lib/fetch-retry";
 import { classifyCreateAnswer, type CreateAnswer } from "@/lib/post-submit-attempt";
 import { UPLOAD_ROUTE_HEADER } from "@/lib/upload-route-guard";
+import { pinForCreatePost } from "@/lib/upload-pins";
 
 /**
  * Sends a built post FormData to createPost through POST /api/posts instead of calling the Server Action directly.
@@ -25,8 +26,15 @@ export async function submitCreatePost(
     timeoutMs?: number;
     fetchImpl?: typeof fetch;
     sleep?: (ms: number) => Promise<void>;
-    /** Called with the try number (1-based) right before each try is sent. Diagnostics/bookkeeping only; may not throw into this. */
+    /** Called with the try number (1-based) right before each try is sent. Diagnostics only; may not throw into this. */
     onTry?: (n: number) => void;
+    /**
+     * Storage keys of the composer's own uploads this post uses. Pinned (upload-pins.ts) synchronously right before the
+     * first try is actually sent, so the page never deletes them: while in flight, and for good afterwards unless the
+     * answer proves nothing was stored (a refusal on the first and only try). Never pinned if nothing was sent (aborted
+     * before the first try).
+     */
+    uploadKeys?: readonly string[];
   } = {},
 ): Promise<CreateAnswer> {
   const tries = options.tries ?? CREATE_POST_TRIES;
@@ -34,19 +42,30 @@ export async function submitCreatePost(
   const fetchImpl = options.fetchImpl ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let answer: CreateAnswer = { kind: "error", code: "network", outcome: "unknown", retryable: true };
+  let pin: ReturnType<typeof pinForCreatePost> | null = null;
+  let nothingStored = false;
 
-  for (let attempt = 1; attempt <= tries; attempt++) {
-    if (options.signal?.aborted) break;
-    try {
-      options.onTry?.(attempt);
-    } catch {
-      // ignored
+  try {
+    for (let attempt = 1; attempt <= tries; attempt++) {
+      if (options.signal?.aborted) break;
+      // Synchronously before sendOnce calls fetch (no await in between): the fact of sending, not telemetry.
+      pin ??= pinForCreatePost(options.uploadKeys ?? []);
+      try {
+        options.onTry?.(attempt);
+      } catch {
+        // ignored
+      }
+      answer = classifyCreateAnswer(await sendOnce(fd, fetchImpl, timeoutMs, options.signal));
+      if (answer.kind !== "error" || !answer.retryable || attempt >= tries) {
+        nothingStored = attempt === 1 && answer.kind === "error" && answer.outcome === "no_post";
+        return answer;
+      }
+      await sleep(backoffDelayMs(attempt, { baseMs: 1000 }));
     }
-    answer =classifyCreateAnswer(await sendOnce(fd, fetchImpl, timeoutMs, options.signal));
-    if (answer.kind !== "error" || !answer.retryable || attempt >= tries) return answer;
-    await sleep(backoffDelayMs(attempt, { baseMs: 1000 }));
+    return answer;
+  } finally {
+    pin?.settle(nothingStored);
   }
-  return answer;
 }
 
 async function sendOnce(

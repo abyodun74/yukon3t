@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   isUploadKeyPinned,
   pinForCreatePost,
-  pinUploadKeys,
   resetUploadPinsForTests,
   unpinnedUploadKeys,
 } from "@/lib/upload-pins";
@@ -25,8 +24,8 @@ describe("upload-pins", () => {
     expect(isUploadKeyPinned("k1")).toBe(true);
   });
 
-  it("an unknown outcome pinned by markUploadsOutcomeUnknown stays through a later refusal", () => {
-    pinUploadKeys(["k1"]);
+  it("a key an earlier send pinned for good stays through a later send's refusal; a new key there doesn't", () => {
+    pinForCreatePost(["k1"]).settle(false);
     pinForCreatePost(["k1", "k2"]).settle(true);
     expect(unpinnedUploadKeys(["k1", "k2"])).toEqual(["k2"]);
   });
