@@ -23,8 +23,15 @@ import {
   settledWithin,
   shouldAnnounceCameraPaused,
 } from "@/lib/call-resilience";
-import { captureError } from "@/lib/error-tracking";
-import { createCallObjectWhenReady, takePrewarmedCall, trackDailyDestroy } from "@/lib/call-prewarm";
+import { captureError, recordBreadcrumb } from "@/lib/error-tracking";
+import {
+  PREWARM_SLOT_BUSY,
+  createCallObjectWhenReady,
+  dailySlotDiagnostics,
+  isPrewarmSlotBusy,
+  takePrewarmedCall,
+  trackDailyDestroy,
+} from "@/lib/call-prewarm";
 import { hapticSelection, hapticImpact } from "@/lib/haptics";
 import { UserAvatar } from "@/components/user-link";
 import { useCallsText } from "@/components/calls-text";
@@ -128,7 +135,10 @@ export function DirectCallFrame({
   roster,
   selfUserId,
   callId,
+  role,
 }: {
+  /** Which side this is (who placed the call), only for the coarse context on setup/prewarm error reports. */
+  role?: "caller" | "callee";
   roomUrl: string;
   token: string;
   type: "AUDIO" | "VIDEO";
@@ -585,7 +595,12 @@ export function DirectCallFrame({
           // reported; the user can hang up, and the other side's grace
           // period ends the call otherwise.
           console.error("Daily call setup failed:", err);
-          void captureError(err, { component: "direct-call-frame", stage: "setup", message: String(err) });
+          void captureError(err, {
+            component: "direct-call-frame",
+            stage: "setup",
+            message: String(err),
+            ...dailySlotDiagnostics(role),
+          });
           setJoinError("join");
         });
     }
@@ -640,8 +655,21 @@ export function DirectCallFrame({
           // start over from scratch: the cold-start path gets the same
           // bounded retry as any other failed first join, instead of the
           // call sitting on an error it could have recovered from.
-          console.error("Prewarmed Daily call join failed, starting fresh:", err);
-          void captureError(err, { component: "direct-call-frame", stage: "prewarm", message: String(err) });
+          // Daily's one instance slot was still taken when the prewarm tried
+          // (a prewarm never evicts): expected and recovered from by the
+          // cold start below, which does evict, so it is a breadcrumb, not
+          // an error report. Every other prewarm failure is still reported.
+          if (isPrewarmSlotBusy(err)) {
+            void recordBreadcrumb("call", PREWARM_SLOT_BUSY, { ...dailySlotDiagnostics(role) });
+          } else {
+            console.error("Prewarmed Daily call join failed, starting fresh:", err);
+            void captureError(err, {
+              component: "direct-call-frame",
+              stage: "prewarm",
+              message: String(err),
+              ...dailySlotDiagnostics(role),
+            });
+          }
           coldStart();
         });
     } else {

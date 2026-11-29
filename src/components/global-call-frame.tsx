@@ -198,6 +198,7 @@ export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null 
             roster={roster}
             selfUserId={callInfo?.currentUserId}
             callId={callInfo?.callId}
+            role={callInfo?.role}
             onCallObject={setDailyCall}
             isCallOver={session.isOver}
             onLeave={() => {

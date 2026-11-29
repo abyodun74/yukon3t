@@ -261,7 +261,7 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
         const result = await getCallStatus(activeCall.callId);
         return result.error ? true : isCallOverStatus(result.status);
       },
-      call: { callId: activeCall.callId, currentUserId },
+      call: { callId: activeCall.callId, currentUserId, role: "callee" },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCall?.callId]);

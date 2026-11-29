@@ -91,7 +91,8 @@ describe("a starting call closes the overlays", () => {
 
   it("closes them when an outgoing call starts ringing, but never through the Calling sheet's own cancel", () => {
     const button = read("components/call-button.tsx");
-    const call = button.slice(button.indexOf("async function call("));
+    // startRinging: where a placed call starts ringing (call() -> placeCall() -> startRinging()).
+    const call = button.slice(button.indexOf("function startRinging("));
     expect(call.indexOf("closeAllOverlays()")).toBeGreaterThan(0);
     expect(call.indexOf("closeAllOverlays()")).toBeLessThan(call.indexOf('phase: "ringing"'));
     expect(button).toMatch(/open=\{state\.phase === "ringing"\}\s*onClose=\{cancel\}[\s\S]{0,200}closeOnCallStart=\{false\}/);

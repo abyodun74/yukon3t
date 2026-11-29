@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import type { DailyCall } from "@daily-co/daily-js";
+import { noteCallSessionKind } from "@/lib/call-prewarm";
 import {
   startActiveCallForeground,
   stopActiveCallForeground,
@@ -58,7 +59,7 @@ type StartSessionInput = {
   /** Set only for a 1:1 call (renderer: "direct") — lets GlobalCallFrame
    * offer "Add person" and follow who is in the call (see useCallRoster),
    * again without relying on whichever component started it. */
-  call?: { callId: string; currentUserId: string };
+  call?: { callId: string; currentUserId: string; role?: "caller" | "callee" };
   /** Set only for a Collab session — lets GlobalCallFrame offer the
    * "Upload material" control and shared-material overlay while fullscreen
    * (see collab-material.ts), which needs to work regardless of whether
@@ -137,6 +138,11 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     sessionRef.current = session;
   });
+  // Coarse context for Daily setup/prewarm error reports only (call-prewarm.ts dailySlotDiagnostics).
+  const sessionRenderer = session ? (session.renderer ?? "prebuilt") : null;
+  useEffect(() => {
+    noteCallSessionKind(sessionRenderer);
+  }, [sessionRenderer]);
   const dailyCallRef = useRef(dailyCall);
   useEffect(() => {
     dailyCallRef.current = dailyCall;

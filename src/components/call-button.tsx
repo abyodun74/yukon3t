@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { startCall, getCallStatus, endCall } from "@/app/actions/calls";
 import { useCallSession } from "@/lib/call-session";
 import { useReloadHold } from "@/lib/stale-build-client";
 import { prewarmCall, cancelPrewarm } from "@/lib/call-prewarm";
+import { isCallStartLocked, runCallStart, subscribeCallStartLock, tryBeginCallStart } from "@/lib/call-start-lock";
 import { startRingback, stopRingback } from "@/lib/ringback";
 import { Sheet } from "@/components/sheet";
 import { OverlayPortal, useOverlayZ, useParentOverlayLayer } from "@/components/overlay-root";
@@ -77,6 +78,30 @@ export function CallButton({
   // this component unmounting mid-ring).
   const pendingPrewarmKeyRef = useRef<string | null>(null);
 
+  // Tears down the prewarm this component still owns, if any: the caller's live microphone and camera must never
+  // stay joined to a room without the "Calling" sheet (or, once connected, the call UI) on screen.
+  const abandonOwnedPrewarm = useCallback(() => {
+    const key = pendingPrewarmKeyRef.current;
+    if (!key) return;
+    pendingPrewarmKeyRef.current = null;
+    cancelPrewarm(key);
+  }, []);
+
+  // The page-wide call-start lock (src/lib/call-start-lock.ts) while this button holds it: taken synchronously on
+  // the tap, kept while the call is ringing, released when it connects or is over, on a refusal, throw or timeout,
+  // and on unmount.
+  const lockReleaseRef = useRef<(() => void) | null>(null);
+  const releaseLock = useCallback(() => {
+    const release = lockReleaseRef.current;
+    lockReleaseRef.current = null;
+    release?.();
+  }, []);
+  // The startCall still in flight, if any. Marked abandoned on unmount: a call it places after that is ended at
+  // once and never prewarmed (runCallStart).
+  const attemptRef = useRef<{ abandoned: boolean } | null>(null);
+  // Every call button on the page is disabled while any of them is starting or ringing a call.
+  const startLocked = useSyncExternalStore(subscribeCallStartLock, isCallStartLocked, () => false);
+
   // Ref mirror so checkStatus (below) always reads the current phase/callId
   // without needing to be recreated every time state changes — it's used
   // both as a realtime handler (which only takes a payload argument) and
@@ -96,13 +121,26 @@ export function CallButton({
   // endCall's own RINGING guard covers the callee answering at that same
   // moment (it becomes a normal hang-up instead). Nothing is left to notice
   // a failed request once this has unmounted, hence endCallDurably.
+  // A startCall still in flight at unmount is abandoned: whatever call it places is ended as soon as it answers, and
+  // no prewarm is ever started for it.
   useEffect(() => {
     return () => {
-      if (pendingPrewarmKeyRef.current) cancelPrewarm(pendingPrewarmKeyRef.current);
+      if (attemptRef.current) attemptRef.current.abandoned = true;
+      abandonOwnedPrewarm();
       const last = stateRef.current;
       if (last.phase === "ringing") endCallDurably(last.callId);
+      releaseLock();
     };
-  }, []);
+  }, [abandonOwnedPrewarm, releaseLock]);
+
+  // Backstop for every way out of "ringing" other than connecting (declined, missed, ended, cancelled, the sheet
+  // dismissed) and for "duplicate"/"ended"/"idle": nothing this component owns may stay joined, and the lock goes
+  // once no startCall is in flight. ("in-call" hands both over in the effect below.)
+  useEffect(() => {
+    if (state.phase === "ringing" || state.phase === "in-call") return;
+    abandonOwnedPrewarm();
+    if (!attemptRef.current) releaseLock();
+  }, [state.phase, abandonOwnedPrewarm, releaseLock]);
 
   // Unmounting mid-ring cancels the call (above), so a stale-build reload,
   // which a return to the app can trigger (switching apps for a moment while
@@ -141,8 +179,10 @@ export function CallButton({
         const result = await getCallStatus(state.callId);
         return result.error ? true : isCallOverStatus(result.status);
       },
-      call: { callId: state.callId, currentUserId },
+      call: { callId: state.callId, currentUserId, role: "caller" },
     });
+    // Connected: the call UI is GlobalCallFrame's now, so this button no longer blocks the others.
+    releaseLock();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase]);
 
@@ -185,10 +225,7 @@ export function CallButton({
       // Declined before ever being adopted by DirectCallFrame — this
       // component still owns the prewarmed join (if any) and has to tear
       // it down itself, or it'd sit connected to an empty room forever.
-      if (pendingPrewarmKeyRef.current) {
-        cancelPrewarm(pendingPrewarmKeyRef.current);
-        pendingPrewarmKeyRef.current = null;
-      }
+      abandonOwnedPrewarm();
       setState(
         result.reply
           ? { phase: "ended", reason: "replied", name: calleeName, reply: result.reply }
@@ -207,13 +244,10 @@ export function CallButton({
       // Same as the DECLINED branch above — only matters if this is firing
       // for a call that was still ringing (never adopted), but harmless to
       // check unconditionally since the ref is already null once adopted.
-      if (pendingPrewarmKeyRef.current) {
-        cancelPrewarm(pendingPrewarmKeyRef.current);
-        pendingPrewarmKeyRef.current = null;
-      }
+      abandonOwnedPrewarm();
       setState((s) => (s.phase === "in-call" || s.phase === "ringing" ? { phase: "ended", reason: "ended", name: null } : s));
     }
-  }, [calleeName, endSession]);
+  }, [calleeName, endSession, abandonOwnedPrewarm]);
 
   // Fires immediately on entering "ringing" (a fresh call, or re-checking
   // after this component re-renders for any other reason won't retrigger —
@@ -241,23 +275,77 @@ export function CallButton({
     return () => clearTimeout(timer);
   }, [state]);
 
-  async function call(type: CallType) {
-    const fd = new FormData();
-    fd.set("calleeId", calleeId);
-    fd.set("type", type);
-    const result = await startCall(fd);
-    if (result.error === "already_calling") {
-      if (result.existingCallId) {
-        setState({ phase: "duplicate", existingCallId: result.existingCallId, type });
-      } else {
-        setState({ phase: "ended", reason: "already_ringing", name: null });
+  // A tap on Voice/Video. Refused in the same tick while any call button on the page is starting or ringing a call.
+  function call(type: CallType) {
+    const release = tryBeginCallStart();
+    if (!release) return;
+    lockReleaseRef.current = release;
+    void placeCall(type);
+  }
+
+  // Runs with the call-start lock held. Releases it on every way out except reaching "ringing" (the ringing sheet
+  // then holds it until the call connects or is over).
+  async function placeCall(type: CallType, endFirstCallId?: string) {
+    const attempt = { abandoned: false };
+    attemptRef.current = attempt;
+    let ringing = false;
+    try {
+      if (endFirstCallId) {
+        // "Cancel and retry": the existing call is over, so whatever prewarm this page may still hold for it goes
+        // too, before the new call's own prewarm needs Daily's one instance slot.
+        cancelPrewarm(`call:${endFirstCallId}`);
+        try {
+          await endCall(endFirstCallId);
+        } catch {
+          // Not known to be ended: startCall below answers already_calling again if it is still ringing.
+        }
+        if (attempt.abandoned) return;
       }
-      return;
+      const fd = new FormData();
+      fd.set("calleeId", calleeId);
+      fd.set("type", type);
+      const outcome = await runCallStart(() => startCall(fd), {
+        isAbandoned: () => attempt.abandoned,
+        endAbandoned: (callId) => endCallDurably(callId),
+      });
+      if (attempt.abandoned || outcome.kind === "abandoned") return;
+      if (outcome.kind !== "result") {
+        // Thrown, or no answer in time (a late answer's call is ended by runCallStart, never rung or prewarmed).
+        attempt.abandoned = true;
+        setState({ phase: "ended", reason: "error", code: undefined });
+        return;
+      }
+      const result = outcome.result;
+      if (result.error === "already_calling") {
+        if (result.existingCallId) {
+          // With the lock held no call button on this page is ringing that call, so any prewarm this page still
+          // has for it is one nobody shows: never leave it joined.
+          cancelPrewarm(`call:${result.existingCallId}`);
+          setState({ phase: "duplicate", existingCallId: result.existingCallId, type });
+        } else {
+          setState({ phase: "ended", reason: "already_ringing", name: null });
+        }
+        return;
+      }
+      if (result.error || !result.callId || !result.roomUrl || !result.token) {
+        setState({ phase: "ended", reason: "error", code: result.error ?? undefined });
+        return;
+      }
+      ringing = true;
+      startRinging(
+        { callId: result.callId, roomUrl: result.roomUrl, token: result.token, type: "type" in result ? result.type : null },
+        type,
+      );
+    } finally {
+      if (attemptRef.current === attempt) attemptRef.current = null;
+      if (!ringing) releaseLock();
     }
-    if (result.error || !result.callId || !result.roomUrl || !result.token) {
-      setState({ phase: "ended", reason: "error", code: result.error ?? undefined });
-      return;
-    }
+  }
+
+  function startRinging(
+    result: { callId: string; roomUrl: string; token: string; type?: string | null },
+    type: CallType,
+  ) {
     const resolvedType = (result.type as CallType) ?? type;
     // The call is starting: every picker, sheet and list dialog that is open closes now, so the "Calling…" sheet and
     // then the call itself are never under one (src/lib/overlay-registry.ts). The "Calling…" sheet opens below,
@@ -287,21 +375,21 @@ export function CallButton({
   // -> the onLeave passed to startSession above), not this function.
   function cancel() {
     if (state.phase === "ringing") {
-      endCall(state.callId);
-      if (pendingPrewarmKeyRef.current) {
-        cancelPrewarm(pendingPrewarmKeyRef.current);
-        pendingPrewarmKeyRef.current = null;
-      }
+      // Durable, like the unmount path: a lost request must not leave the callee ringing for a call nobody shows.
+      endCallDurably(state.callId);
+      abandonOwnedPrewarm();
     }
     setState({ phase: "idle" });
   }
 
-  async function cancelExistingAndRetry() {
+  function cancelExistingAndRetry() {
     if (state.phase !== "duplicate") return;
+    const release = tryBeginCallStart();
+    if (!release) return;
+    lockReleaseRef.current = release;
     const { existingCallId, type } = state;
     setState({ phase: "idle" });
-    await endCall(existingCallId);
-    await call(type);
+    void placeCall(type, existingCallId);
   }
 
   const voiceCallLabel = calleeName ? format(t.voiceCall, { name: calleeName }) : t.voiceCallUnnamed;
@@ -331,7 +419,8 @@ export function CallButton({
           onClick={() => call("AUDIO")}
           title={voiceCallLabel}
           aria-label={voiceCallLabel}
-          className="rounded-lg border border-line p-2.5 -m-0.5 transition-transform hover:border-accent hover:text-accent active:scale-[0.92]"
+          disabled={startLocked}
+          className="rounded-lg border border-line p-2.5 -m-0.5 transition-transform hover:border-accent hover:text-accent active:scale-[0.92] disabled:pointer-events-none disabled:opacity-50"
         >
           <Phone size={16} />
         </button>
@@ -340,7 +429,8 @@ export function CallButton({
           onClick={() => call("VIDEO")}
           title={videoCallLabel}
           aria-label={videoCallLabel}
-          className="rounded-lg border border-line p-2.5 -m-0.5 transition-transform hover:border-accent hover:text-accent active:scale-[0.92]"
+          disabled={startLocked}
+          className="rounded-lg border border-line p-2.5 -m-0.5 transition-transform hover:border-accent hover:text-accent active:scale-[0.92] disabled:pointer-events-none disabled:opacity-50"
         >
           <Video size={16} />
         </button>

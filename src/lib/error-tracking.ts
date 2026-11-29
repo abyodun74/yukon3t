@@ -32,6 +32,20 @@ export async function captureError(error: unknown, context?: Record<string, unkn
   }
 }
 
+/**
+ * Leaves a Sentry breadcrumb (attached to whatever error is reported next) instead of an event of its own: for
+ * expected, recovered-from conditions. Same no-op-without-DSN rule as captureError; never throws.
+ */
+export async function recordBreadcrumb(category: string, message: string, data?: Record<string, unknown>) {
+  if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  try {
+    const { addBreadcrumb } = await import("@sentry/nextjs");
+    addBreadcrumb({ category, message, level: "info", data });
+  } catch {
+    // Same as above.
+  }
+}
+
 /** Waits (at most `timeoutMs`) for reports already captured to be sent: for a page about to reload itself. */
 export async function flushErrors(timeoutMs: number) {
   if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;

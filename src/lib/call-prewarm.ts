@@ -74,6 +74,7 @@ export async function createCallObjectWhenReady(
   DailyIframe: DailyStatic,
   isCancelled: () => boolean,
 ): Promise<DailyCall | null> {
+  noteDailyStatic(DailyIframe);
   const startedAt = Date.now();
   for (let attempt = 0; ; attempt += 1) {
     await readyForNewDailyInstance(DailyIframe, { evictStray: true });
@@ -125,6 +126,25 @@ type PrewarmEntry = { promise: Promise<DailyCall>; call: DailyCall | null; cance
 
 const prewarmed = new Map<string, PrewarmEntry>();
 
+/** The reason a prewarm gives up when Daily's one instance slot is still taken after waiting (see prewarmCall). */
+export const PREWARM_SLOT_BUSY = "prewarm_slot_busy";
+
+/**
+ * A prewarm found another Daily instance still registered after waiting for tracked destroys. Expected, not a
+ * fault: a prewarm never evicts (it is speculative), so DirectCallFrame's cold start, which does, takes over.
+ */
+export class PrewarmSlotBusyError extends Error {
+  readonly reason = PREWARM_SLOT_BUSY;
+  constructor() {
+    super(PREWARM_SLOT_BUSY);
+    this.name = "PrewarmSlotBusyError";
+  }
+}
+
+export function isPrewarmSlotBusy(err: unknown): boolean {
+  return err instanceof PrewarmSlotBusyError;
+}
+
 export function prewarmCall(
   key: string,
   { roomUrl, token, type, muted = false }: { roomUrl: string; token: string; type: "AUDIO" | "VIDEO"; muted?: boolean },
@@ -142,15 +162,19 @@ export function prewarmCall(
   // `promise` is assigned straight below: the chain it starts needs `entry` itself.
   const entry = { call: null, cancelled: false } as Omit<PrewarmEntry, "promise"> as PrewarmEntry;
   entry.promise = import("@daily-co/daily-js").then(async ({ default: DailyIframe }) => {
+    noteDailyStatic(DailyIframe);
     // A previous call object may still be on its way out. Nothing else is
     // evicted for a prewarm: it's speculative, and must never tear down a
     // call or stream the user is actually in. If something still holds the
-    // instance slot, createCallObject() throws, the prewarm fails, and
+    // instance slot after that wait, the prewarm gives up with
+    // PREWARM_SLOT_BUSY without calling createCallObject() (which would only
+    // throw "Duplicate DailyIframe instances are not allowed"), and
     // DirectCallFrame's cold start (which does evict) takes over.
     await readyForNewDailyInstance(DailyIframe, { evictStray: false });
     // Cancelled while the chunk was still loading: never create the call
     // object at all, so no camera or microphone is ever requested for it.
     if (entry.cancelled) throw new Error("prewarm_cancelled");
+    if (DailyIframe.getCallInstance()) throw new PrewarmSlotBusyError();
     // avoidEval: true — this app's CSP (src/proxy.ts) never allows
     // 'unsafe-eval' in production; without this the call object fails to
     // initialize (same requirement DirectCallFrame/LiveVideoFrame have).
@@ -226,4 +250,69 @@ export function cancelPrewarm(key: string) {
   }
   // Not created yet (daily-js still loading): prewarmCall sees `cancelled`
   // and never creates it.
+}
+
+/**
+ * Coarse context for a prewarm/setup error report: fixed words and small numbers only — never a room name, URL,
+ * token, id or anything about a person. Gathering it never throws.
+ */
+export type DailySlotDiagnostics = {
+  role: "caller" | "callee" | "unknown";
+  sessionKind: CallSessionKind;
+  previousSessionKind: CallSessionKind;
+  existingInstance: string;
+  pendingDestroys: number;
+};
+
+/** What CallSessionProvider is showing: a 1:1 call, a live stream, a Collab/prebuilt frame, or nothing. */
+export type CallSessionKind = "none" | "direct" | "live" | "prebuilt";
+
+const MEETING_STATES = new Set([
+  "new",
+  "loading",
+  "loaded",
+  "joining-meeting",
+  "joined-meeting",
+  "left-meeting",
+  "error",
+]);
+
+let dailyStatic: Pick<DailyStatic, "getCallInstance"> | null = null;
+let currentSessionKind: CallSessionKind = "none";
+let previousSessionKind: CallSessionKind = "none";
+
+function noteDailyStatic(DailyIframe: Pick<DailyStatic, "getCallInstance">) {
+  dailyStatic = DailyIframe;
+}
+
+/** Called by CallSessionProvider whenever its session starts, changes or ends. */
+export function noteCallSessionKind(renderer: "prebuilt" | "custom" | "direct" | null | undefined) {
+  const next: CallSessionKind =
+    renderer === "direct" ? "direct" : renderer === "custom" ? "live" : renderer ? "prebuilt" : "none";
+  if (next === currentSessionKind) return;
+  previousSessionKind = currentSessionKind;
+  currentSessionKind = next;
+}
+
+export function dailySlotDiagnostics(role: "caller" | "callee" | undefined): DailySlotDiagnostics {
+  let existingInstance = "unknown";
+  try {
+    if (dailyStatic) {
+      const instance = dailyStatic.getCallInstance();
+      if (!instance) existingInstance = "none";
+      else {
+        const state = String(instance.meetingState());
+        existingInstance = MEETING_STATES.has(state) ? state : "other";
+      }
+    }
+  } catch {
+    existingInstance = "unreadable";
+  }
+  return {
+    role: role ?? "unknown",
+    sessionKind: currentSessionKind,
+    previousSessionKind,
+    existingInstance,
+    pendingDestroys: Math.min(pendingDestroys.size, 99),
+  };
 }
