@@ -401,15 +401,18 @@ export default function PrivacyPage() {
         its own recent requests took; this is worked out on your device and
         is not sent to us. When we have updated YuKon3t and you tap
         &ldquo;New version available&rdquo; (or the app reloads by itself
-        for an incoming call), text you were typing in a post or comment is
-        kept in that browser tab&apos;s session storage on your device so it
-        can be put back after the reload (an unsent chat message is already
-        kept on your device as a draft until it is sent); it is tied to your
-        account, deleted once put back, after 10 minutes or when you sign out,
-        and never sent to us. Passwords, codes and payment details are never
+        because of a call you accepted or declined), text you were typing in
+        a new post or in the comment box on a post&apos;s own page is kept in
+        that browser tab&apos;s session storage on your device so it can be
+        put back after the reload (an unsent chat message is already kept on
+        your device as a draft until it is sent). That copy is tied to your
+        account, is never sent to us, and is deleted once it has been put
+        back, when its 10 minutes are up (or, if the app wasn&apos;t running
+        at that moment, as soon as it runs again), when you sign out, or when
+        the tab is closed. Passwords, codes and payment details are never
         kept this way. If you had just accepted or declined a call, the app
-        notes that call and your answer there for up to 30 seconds so it can
-        answer or decline it after reloading.
+        notes that call and your answer there too; the note is only used
+        within 30 seconds and is deleted as soon as the app has reloaded.
       </p>
 
       <h2 className="mt-8 font-semibold">11. Data security</h2>

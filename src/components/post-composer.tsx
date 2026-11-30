@@ -259,6 +259,9 @@ export function PostComposer({
   const [showBackgrounds, setShowBackgrounds] = useState(false);
   // Optional built-in music (src/lib/post-music.ts) and whether its picker is open (closing it keeps the choice).
   const [music, setMusic] = useState<PostMusicKey | null>(null);
+  // The audience picker is an uncontrolled <select>: whether the user moved it off the default (a stale-build reload
+  // would quietly put it back, so the draft then isn't "just text").
+  const [audienceChanged, setAudienceChanged] = useState(false);
   const [showMusic, setShowMusic] = useState(false);
   const counterId = useId();
   const [isPending, startTransition] = useTransition();
@@ -309,7 +312,19 @@ export function PostComposer({
   useReloadHold("work", isPending || status === "uploading" || nativeVideoUploading);
   useReloadHold("media", imageCount > 0 || hasOtherMedia);
   // The text itself survives that reload (reload-draft-stash.ts): it is put back here, once, if the field is empty.
+  // Only while the text is everything the user chose: a background, music, an event, a changed audience, a device
+  // check or any attachment would not come back, so then the field carries no draft key and counts as unpreserved
+  // (automatic reloads wait, and the banner asks first). This composer is always on its page (own profile, a Circle
+  // channel the user is a member of), so a kept draft is visibly back after the reload.
   const reloadDraftKey = `post:${circleId ?? ""}:${channelId ?? ""}`;
+  const draftKeptOnReload =
+    background === null &&
+    music === null &&
+    !isEvent &&
+    !audienceChanged &&
+    !deviceChallenge &&
+    imageCount === 0 &&
+    !hasOtherMedia;
   useReloadDraftRestore(reloadDraftKey, (text) => {
     const el = contentRef.current;
     if (!el || el.value !== "") return;
@@ -352,7 +367,10 @@ export function PostComposer({
     if (contentRef.current) contentRef.current.value = draft.content;
     setSuggestionText(draft.content);
     const visibility = formRef.current?.elements.namedItem("visibility");
-    if (draft.visibility && visibility instanceof HTMLSelectElement) visibility.value = draft.visibility;
+    if (draft.visibility && visibility instanceof HTMLSelectElement) {
+      visibility.value = draft.visibility;
+      setAudienceChanged(draft.visibility !== defaultVisibility);
+    }
     setImages(draft.images);
     setUrlImages(draft.urlImages);
     setVideo(draft.video);
@@ -902,6 +920,7 @@ export function PostComposer({
     setMusic(null);
     setShowMusic(false);
     formRef.current?.reset();
+    setAudienceChanged(false);
     router.refresh();
     return { ok: true, value: answer.held ? "held" : "posted" };
   }
@@ -1117,6 +1136,7 @@ export function PostComposer({
           setMusic(null);
           setShowMusic(false);
           formRef.current?.reset();
+          setAudienceChanged(false);
           setStatus("idle");
         } else {
           setStatus("uploading");
@@ -1224,7 +1244,7 @@ export function PostComposer({
         <textarea data-guest-block dir="auto"
           ref={contentRef}
           name="content"
-          data-reload-draft={reloadDraftKey}
+          data-reload-draft={draftKeptOnReload ? reloadDraftKey : undefined}
           maxLength={textBackground ? STYLED_POST_MAX_CHARS : 50000}
           rows={textBackground ? 1 : 3}
           placeholder={placeholder}
@@ -1837,6 +1857,7 @@ export function PostComposer({
                 id="post-visibility"
                 name="visibility"
                 defaultValue={defaultVisibility}
+                onChange={(e) => setAudienceChanged(e.target.value !== defaultVisibility)}
                 title={t.composer.audience}
                 aria-label={t.composer.audience}
                 className="rounded-lg border border-line bg-background px-2 py-1.5 text-xs text-foreground-soft outline-none focus:border-accent"

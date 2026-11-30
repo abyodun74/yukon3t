@@ -72,7 +72,7 @@ beforeEach(() => {
     querySelectorAll: (selector: string) => (selector === "input, textarea" ? page.fields : []),
     querySelector: (selector: string) => (selector === '[aria-modal="true"]' && page.modalOpen ? {} : null),
   });
-  const location = { pathname: "/home", reload: page.reload, replace: vi.fn() };
+  const location = { pathname: "/home", search: "", reload: page.reload, replace: vi.fn() };
   vi.stubGlobal("window", { location });
   vi.stubGlobal("location", location);
   vi.stubGlobal("navigator", { onLine: true });
@@ -158,6 +158,48 @@ describe("a swallowed Server Action failure (the presence heartbeat)", () => {
       release?.();
       page.modalOpen = false;
     }
+  });
+});
+
+describe("a ring check that can't reach the server (no ring or Accept known to exist)", () => {
+  it("uses the strict automatic rules: typed text the stash could keep still blocks the reload", async () => {
+    page.fields = [textarea("my post", "post::")];
+    const { client, stash } = await loadClient();
+    stash.setReloadDraftOwner("u1");
+    expect(client.noteStaleActionError(staleActionError, { callsAffected: true })).toBe(true);
+    await vi.waitFor(() => expect(client.getStaleUpdateSnapshot().pending).toBe(true));
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(page.storage.has(RELOAD_DRAFT_STASH_KEY)).toBe(false);
+    // The banner can say calls are affected.
+    expect(client.getStaleUpdateSnapshot()).toEqual({ pending: true, actionsFailing: true, callsAffected: true });
+  });
+});
+
+describe("drafts only count as kept when they will really be back", () => {
+  it("a field without a draft key (an inline comment box, a post with a background) is unpreserved", async () => {
+    page.fields = [textarea("reply under a feed post")];
+    const { client, stash } = await loadClient();
+    stash.setReloadDraftOwner("u1");
+    expect(client.getStalePageInventory()).toMatchObject({ unpreservedText: true, drafts: {} });
+    expect(await client.recoverStaleForCall({ userId: "u1", acceptCallId: "c1", actionFailed: true })).toBe("blocked");
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it("a reload that would land on a just-tapped notification's page keeps nothing (that composer isn't there)", async () => {
+    page.fields = [textarea("my post", "post::")];
+    page.storage.set("yukon3t:push-tap", JSON.stringify({ url: "/messages/abc", at: Date.now() }));
+    const { client, stash } = await loadClient();
+    stash.setReloadDraftOwner("u1");
+    expect(client.getStalePageInventory()).toMatchObject({ unpreservedText: true, drafts: {} });
+  });
+
+  it("stores the page with its query string (a Circle channel), so the draft only comes back on that same channel", async () => {
+    page.fields = [textarea("hello", "post:c1:ch2")];
+    const { client, stash } = await loadClient();
+    stash.setReloadDraftOwner("u1");
+    (window.location as { search: string }).search = "?channel=two";
+    expect(await client.recoverStaleForCall({ userId: "u1", acceptCallId: "c1", actionFailed: true })).toBe("reloading");
+    expect(JSON.parse(page.storage.get(RELOAD_DRAFT_STASH_KEY) ?? "{}").path).toBe("/home?channel=two");
   });
 });
 

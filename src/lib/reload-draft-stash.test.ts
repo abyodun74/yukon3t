@@ -9,6 +9,7 @@ import {
   fieldVerdict,
   isSensitiveField,
   parseStash,
+  reloadDraftPath,
   restoreReloadDraft,
   saveReloadDrafts,
   setReloadDraftOwner,
@@ -107,7 +108,7 @@ describe("storage round trip", () => {
       setItem: (k: string, v: string) => void map.set(k, v),
       removeItem: (k: string) => void map.delete(k),
     });
-    vi.stubGlobal("location", { pathname: "/home" });
+    vi.stubGlobal("location", { pathname: "/home", search: "" });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -141,6 +142,33 @@ describe("storage round trip", () => {
     restoreReloadDraft("post::", (text) => applied.push(text));
     expect(applied).toEqual([]);
     expect(map.has(RELOAD_DRAFT_STASH_KEY)).toBe(false);
+  });
+
+  it("deletes the record the moment it expires, not only when it is next read", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    saveReloadDrafts("u1", "/home", { "post::": "never restored" });
+    setReloadDraftOwner("u1");
+    expect(map.has(RELOAD_DRAFT_STASH_KEY)).toBe(true);
+    vi.advanceTimersByTime(RELOAD_DRAFT_TTL_MS - 1);
+    expect(map.has(RELOAD_DRAFT_STASH_KEY)).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(map.has(RELOAD_DRAFT_STASH_KEY)).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("deletes an already expired record as soon as a page loads", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    saveReloadDrafts("u1", "/home", { "post::": "old" });
+    vi.setSystemTime(1_000_000 + RELOAD_DRAFT_TTL_MS + 5);
+    setReloadDraftOwner("u1");
+    expect(map.has(RELOAD_DRAFT_STASH_KEY)).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("keys the page by path and query string", () => {
+    expect(reloadDraftPath({ pathname: "/circles/x", search: "?channel=a" })).toBe("/circles/x?channel=a");
   });
 
   it("refuses to stash anything without a signed-in user, and clears on sign-out", () => {

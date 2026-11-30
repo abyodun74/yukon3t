@@ -1266,6 +1266,7 @@ export function ChatThread({
   members: initialMembers,
   viewOnceAvailable = false,
   gifts,
+  draftSurvivesReload = false,
 }: {
   conversationId: string;
   initialMessages: MessageData[];
@@ -1280,6 +1281,12 @@ export function ChatThread({
    * render), `recipient` when a gift can also be sent from here (a 1:1 whose other member has gifts on too).
    */
   gifts?: { enabled: boolean; recipient: { id: string; name: string | null } | null };
+  /**
+   * The page always shows this thread again after a reload with nothing to unlock first (not a hidden chat), so the
+   * composer's own saved draft (message-draft-storage.ts) is visibly back without a tap: a "New version available"
+   * reload may then go ahead over typed text (reload-draft-stash.ts, "kept"). Off by default.
+   */
+  draftSurvivesReload?: boolean;
 }) {
   const [messages, setMessages] = useState<MessageData[]>(initialMessages);
   const [members, setMembers] = useState<MemberData[]>(initialMembers);
@@ -1322,10 +1329,13 @@ export function ChatThread({
   // A stale-build reload (lib/stale-build-client.ts) would drop a picked photo/video/GIF, a voice or video message
   // still in the outbox and an unsent shopping list: automatic reloads wait for them, and the "New version available"
   // banner reloads over them only once the user confirmed losing them. (Typed text is kept by message-draft-storage.)
+  // A voice/video message still uploading or sending is work in flight (never reloaded over); one that failed waits
+  // as unsent media, so nothing blocks a reload forever.
+  useReloadHold("work", outbox.some((item) => item.phase !== "failed"));
   useReloadHold(
     "media",
     Boolean(pendingImage || pendingVideo || pendingGif) ||
-      outbox.length > 0 ||
+      outbox.some((item) => item.phase === "failed") ||
       shoppingListDraft.title.trim() !== "" ||
       shoppingListDraft.rows.some((row) => row.text.trim() !== ""),
   );
@@ -2509,7 +2519,8 @@ export function ChatThread({
           ref={textareaRef}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          data-reload-draft={RELOAD_DRAFT_KEPT}
+          // Kept across a stale-build reload only when the text is all there is: a reply target isn't saved with it.
+          data-reload-draft={draftSurvivesReload && !replyTarget ? RELOAD_DRAFT_KEPT : undefined}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();

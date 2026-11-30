@@ -48,12 +48,22 @@ describe("incoming calls on a stale page", () => {
     expect(body.indexOf("recoverStaleForCall")).toBeLessThan(body.indexOf("followUp === \"retry\""));
   });
 
-  it("a ring check that can't reach the server because the page is stale recovers instead of throwing", () => {
+  it("a ring check that can't reach the server uses only the strict automatic reload (no ring or Accept is known)", () => {
     const body = callbackBody(source, "checkIncoming");
     expect(body).toMatch(/fetched = await getIncomingCall\(\);/);
-    expect(body).toMatch(/looksLikeStaleServerActionError\(error\)[\s\S]*recoverStaleForCall\(\{ userId: currentUserId, actionFailed: true \}\)/);
+    expect(body).toMatch(/if \(noteStaleActionError\(error, \{ callsAffected: true \}\)\) return;/);
+    expect(body).not.toContain("recoverStaleForCall");
     // Other failures are rethrown, as before.
     expect(body).toMatch(/throw error;/);
+  });
+
+  it("an Android call launch URL is acted on once per app session, and a tap while running always", () => {
+    expect(source).toMatch(/if \(fromLaunch && !claimCallLaunchUrl\(url\)\) return;/);
+    expect(source).toContain("handleUrl(launch?.url, true)");
+    expect(source).toContain("handleUrl(event.url, false)");
+    // The claim comes before any answer or decline.
+    const handle = source.slice(source.indexOf("function handleUrl("), source.indexOf("(async () => {", source.indexOf("function handleUrl(")));
+    expect(handle.indexOf("claimCallLaunchUrl")).toBeLessThan(handle.indexOf("answeredOutOfApp(callId)"));
   });
 
   it("a carried Accept is read once, in a layout effect, before the mount ring check, and only as an out-of-app answer", () => {
@@ -94,13 +104,29 @@ describe("the banner and the drafts it carries", () => {
     expect(banner).not.toMatch(/z-\[var\(--z-(call|call-controls|incoming-call|session-switch|toast|system)\)\]/);
   });
 
-  it("each composer that stashes its text restores it under the same key", () => {
-    for (const file of ["components/post-composer.tsx", "components/comment-composer.tsx"]) {
-      const source = read(file);
-      expect(source, file).toContain("data-reload-draft={reloadDraftKey}");
-      expect(source, file).toMatch(/useReloadDraftRestore\(reloadDraftKey,/);
+  it("a composer marks its text keepable only while everything entered will visibly come back", () => {
+    const post = read("components/post-composer.tsx");
+    expect(post).toContain("data-reload-draft={draftKeptOnReload ? reloadDraftKey : undefined}");
+    expect(post).toMatch(/useReloadDraftRestore\(reloadDraftKey,/);
+    for (const part of ["background === null", "music === null", "!isEvent", "!audienceChanged", "!deviceChallenge", "imageCount === 0", "!hasOtherMedia"]) {
+      expect(post.slice(post.indexOf("const draftKeptOnReload ="), post.indexOf("const draftKeptOnReload =") + 400), part).toContain(part);
     }
-    expect(read("components/chat-thread.tsx")).toContain("data-reload-draft={RELOAD_DRAFT_KEPT}");
+    expect(post).toMatch(/onChange=\{\(e\) => setAudienceChanged\(e\.target\.value !== defaultVisibility\)\}/);
+
+    const comment = read("components/comment-composer.tsx");
+    expect(comment).toContain("data-reload-draft={keepDraftOnReload && !hasOtherMedia ? reloadDraftKey : undefined}");
+    expect(comment).toMatch(/keepDraftOnReload = false/);
+    // Only the post page's own, always-open comment box keeps its text; the inline ones under a card don't.
+    expect(read("app/post/[id]/page.tsx")).toContain("<CommentComposer postId={id} keepDraftOnReload />");
+    for (const file of ["components/post-card.tsx", "components/comment-card.tsx"]) {
+      expect(read(file), file).not.toContain("keepDraftOnReload");
+    }
+
+    const chat = read("components/chat-thread.tsx");
+    expect(chat).toContain("data-reload-draft={draftSurvivesReload && !replyTarget ? RELOAD_DRAFT_KEPT : undefined}");
+    expect(chat).toMatch(/draftSurvivesReload = false/);
+    // A hidden chat reloads onto the PIN prompt: its draft is not visibly back.
+    expect(read("app/messages/[id]/page.tsx")).toContain("draftSurvivesReload={!hidden}");
   });
 
   it("composers hold reloads for unsent media apart from work in flight", () => {
@@ -110,7 +136,12 @@ describe("the banner and the drafts it carries", () => {
     const comment = read("components/comment-composer.tsx");
     expect(comment).toMatch(/useReloadHold\("media", hasOtherMedia\)/);
     expect(comment).toMatch(/useReloadHold\("work", isPending\)/);
-    expect(read("components/chat-thread.tsx")).toMatch(/useReloadHold\(\s*"media",\s*Boolean\(pendingImage \|\| pendingVideo \|\| pendingGif\)/);
+    const chat = read("components/chat-thread.tsx");
+    expect(chat).toMatch(/useReloadHold\(\s*"media",\s*Boolean\(pendingImage \|\| pendingVideo \|\| pendingGif\)/);
+    // A voice/video message actively uploading or sending is work in flight; a failed one is unsent media.
+    expect(chat).toContain('useReloadHold("work", outbox.some((item) => item.phase !== "failed"));');
+    expect(chat).toContain('outbox.some((item) => item.phase === "failed") ||');
+    expect(chat).not.toMatch(/outbox\.length > 0/);
   });
 
   it("sign-out clears the carried drafts and any carried Accept", () => {

@@ -28,7 +28,7 @@ import {
   type ReloadRecord,
   type ReloadTrigger,
 } from "@/lib/stale-build";
-import { fieldVerdict, reloadDraftOwner, saveReloadDrafts, type FieldTraits } from "@/lib/reload-draft-stash";
+import { fieldVerdict, reloadDraftOwner, reloadDraftPath, saveReloadDrafts, type FieldTraits } from "@/lib/reload-draft-stash";
 import { clearCallAcceptIntent, saveCallAcceptIntent, type CarriedCallAction } from "@/lib/stale-call-accept";
 import { sessionSwitch } from "@/lib/session-switch-instance";
 
@@ -233,7 +233,7 @@ function performReload(drafts: Record<string, string>): boolean {
     notify();
     return false;
   }
-  if (!saveReloadDrafts(reloadDraftOwner(), window.location.pathname, drafts)) return false;
+  if (!saveReloadDrafts(reloadDraftOwner(), reloadDraftPath(window.location), drafts)) return false;
   // No record means no loop guard across the reload, so don't reload at all
   // if sessionStorage is unavailable (private mode, blocked storage).
   try {
@@ -276,8 +276,10 @@ function tryReload(trigger: ReloadTrigger): boolean {
 /** What a reload would touch right now (see PageInventory in stale-build.ts). */
 export function getStalePageInventory(): PageInventory & { drafts: Record<string, string> } {
   const text = scanText();
-  // Drafts are only ever stashed for a signed-in user (reload-draft-stash.ts): without one they can't be put back.
-  const canStash = reloadDraftOwner() !== null;
+  // Drafts are only ever stashed for a signed-in user (reload-draft-stash.ts): without one they can't be put back. Nor
+  // when the reload would land on another page (a notification tapped just now: staleReloadDestination), where the
+  // composer they belong to isn't there.
+  const canStash = reloadDraftOwner() !== null && staleReloadDestination(pendingPushTap()).kind !== "replace";
   const hasStashable = Object.keys(text.stash).length > 0;
   return {
     otherSession: hasOtherSession(),
@@ -306,10 +308,11 @@ export function reloadFromBanner(confirmed: boolean): boolean {
  * (reloadIfStale "error": every block still applies) and, if that is blocked, the banner says so. Anything else is
  * ignored, exactly as before. True when it was that error.
  */
-export function noteStaleActionError(error: unknown): boolean {
+export function noteStaleActionError(error: unknown, { callsAffected: calls = false } = {}): boolean {
   if (!looksLikeStaleServerActionError(error)) return false;
-  if (!actionsFailing) {
+  if (!actionsFailing || (calls && !callsAffected)) {
     actionsFailing = true;
+    if (calls) callsAffected = true;
     notify();
   }
   void reloadIfStale("error").catch(() => false);

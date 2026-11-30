@@ -311,6 +311,7 @@ export default async function ConversationPage({
           members={members}
           viewOnceAvailable={!conversation.isGroup && isViewOnceConfigured()}
           gifts={giftsProp}
+          draftSurvivesReload={!hidden}
         />
       </div>
     </div>

@@ -457,6 +457,7 @@ export default async function CollabDetailPage({
                 avatarUrl: m.user.avatarUrl,
                 lastReadAt: m.lastReadAt,
               }))}
+              draftSurvivesReload
             />
           </div>
         ) : (

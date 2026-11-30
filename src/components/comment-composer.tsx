@@ -51,10 +51,18 @@ export function CommentComposer({
   postId,
   parentId,
   onDone,
+  keepDraftOnReload = false,
 }: {
   postId: string;
   parentId?: string;
   onDone?: () => void;
+  /**
+   * The page always shows this composer, open, after a reload (the post page's own comment box), so typed text may be
+   * carried across a "New version available" reload (reload-draft-stash.ts). Inline composers under a post card or a
+   * comment are only there once opened, so their text would vanish from view: they leave this off and count as
+   * unpreserved (the reload waits, or the banner asks first).
+   */
+  keepDraftOnReload?: boolean;
 }) {
   const [content, setContent] = useState("");
   const [pendingGif, setPendingGif] = useState<string | null>(null);
@@ -78,8 +86,10 @@ export function CommentComposer({
   // confirmed losing it). Typed text is put back after that reload (reload-draft-stash.ts).
   useReloadHold("work", isPending);
   useReloadHold("media", hasOtherMedia);
-  const reloadDraftKey = `comment:${postId}:${parentId ?? ""}`;
-  useReloadDraftRestore(reloadDraftKey, (text) => setContent((current) => (current === "" ? text : current)));
+  const reloadDraftKey = `comment-page:${postId}:${parentId ?? ""}`;
+  useReloadDraftRestore(reloadDraftKey, (text) => {
+    if (keepDraftOnReload) setContent((current) => (current === "" ? text : current));
+  });
 
   function appendDictatedText(text: string) {
     const trimmed = text.trim();
@@ -204,7 +214,7 @@ export function CommentComposer({
         ref={textareaRef}
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        data-reload-draft={reloadDraftKey}
+        data-reload-draft={keepDraftOnReload && !hasOtherMedia ? reloadDraftKey : undefined}
         maxLength={1000}
         rows={2}
         placeholder={parentId ? t.reply : t.comment}

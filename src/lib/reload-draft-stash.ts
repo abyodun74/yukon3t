@@ -11,7 +11,13 @@
  * Rules (pure below, storage after):
  * - sessionStorage only (this tab, gone when it closes), one record, written
  *   right before the reload and never sent anywhere.
- * - Bound to the signed-in user and to the page it was typed on. Restored
+ * - A field opts in only while everything the user entered in that composer
+ *   is certain to be visibly put back on the reloaded page without extra
+ *   taps: the composer is always mounted there, and nothing but its text
+ *   (no background, music, audience, reply target, hidden-chat lock...) was
+ *   chosen. Otherwise it leaves the attribute off and counts as unpreserved.
+ * - Bound to the signed-in user and to the page it was typed on (path and
+ *   query, so a Circle channel is the same channel). Restored
  *   only for that same user on that same path; a different user (or a
  *   signed-out page) drops the whole record.
  * - Expires after RELOAD_DRAFT_TTL_MS. Each entry is handed back once, to the
@@ -25,6 +31,11 @@ export const RELOAD_DRAFT_STASH_KEY = "yukon3t:reload-drafts";
 export const RELOAD_DRAFT_TTL_MS = 10 * 60_000;
 /** Longest text kept per field: the post composer's own cap. Longer text is "unpreserved" instead of cut. */
 export const RELOAD_DRAFT_MAX_CHARS = 50_000;
+/** The page a draft belongs to: path plus query string. */
+export function reloadDraftPath(location: Pick<Location, "pathname" | "search">): string {
+  return `${location.pathname}${location.search}`;
+}
+
 /** A field whose own component keeps its draft across a reload. */
 export const RELOAD_DRAFT_KEPT = "kept";
 
@@ -162,6 +173,23 @@ export function clearReloadDrafts(): void {
 // whenOwnerKnown. `undefined` = not known yet; `null` = nobody signed in.
 let owner: string | null | undefined;
 const waiters = new Set<() => void>();
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Deletes the record the moment it expires (or right away if it already has), so it never outlives its 10 minutes. */
+function scheduleExpiry() {
+  clearTimeout(expiryTimer);
+  const stash = parseStash(readRaw());
+  if (!stash) return;
+  const left = stash.at + RELOAD_DRAFT_TTL_MS - Date.now();
+  if (left <= 0) {
+    clearReloadDrafts();
+    return;
+  }
+  expiryTimer = setTimeout(() => {
+    const current = parseStash(readRaw());
+    if (current && Date.now() - current.at >= RELOAD_DRAFT_TTL_MS) clearReloadDrafts();
+  }, left);
+}
 
 /** The signed-in user drafts are stashed for (null when nobody is, or not known yet: then nothing is stashed). */
 export function reloadDraftOwner(): string | null {
@@ -170,10 +198,12 @@ export function reloadDraftOwner(): string | null {
 
 export function setReloadDraftOwner(userId: string | null): void {
   owner = userId;
-  const stash = parseStash(readRaw());
-  if (stash && !stashUsableBy(stash, userId, Date.now())) clearReloadDrafts();
+  const raw = readRaw();
+  const stash = parseStash(raw);
+  if (raw !== null && (!stash || !stashUsableBy(stash, userId, Date.now()))) clearReloadDrafts();
   for (const waiter of [...waiters]) waiter();
   waiters.clear();
+  scheduleExpiry();
 }
 
 /**
@@ -184,7 +214,7 @@ export function restoreReloadDraft(key: string, apply: (text: string) => void): 
   let cancelled = false;
   const run = () => {
     if (cancelled) return;
-    const path = typeof location === "undefined" ? "" : location.pathname;
+    const path = typeof location === "undefined" ? "" : reloadDraftPath(location);
     const { text, rest } = takeFromStash(parseStash(readRaw()), { userId: owner ?? null, key, path, now: Date.now() });
     if (text === null && rest === null) {
       // Nothing usable left at all (or it was dropped): make sure no stale record lingers.

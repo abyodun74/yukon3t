@@ -5,9 +5,10 @@ import { MessageSquare, Phone, PhoneOff, Video } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { declineCallWithReply, getIncomingCall, getCallStatus, respondToCall } from "@/app/actions/calls";
 import { useCallSession } from "@/lib/call-session";
-import { primeBuildCheckForCall, recoverStaleForCall, useReloadHold } from "@/lib/stale-build-client";
+import { noteStaleActionError, primeBuildCheckForCall, recoverStaleForCall, useReloadHold } from "@/lib/stale-build-client";
 import { holdReload, looksLikeStaleServerActionError } from "@/lib/stale-build";
 import { takeCallAcceptIntent } from "@/lib/stale-call-accept";
+import { claimCallLaunchUrl } from "@/lib/call-launch-url";
 import {
   OUT_OF_APP_ANSWER_RETRY_DELAY_MS,
   answerOutcome,
@@ -182,13 +183,11 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     try {
       fetched = await getIncomingCall();
     } catch (error) {
-      // This page is a build behind (a deploy since it loaded): it can't even see a ring, let alone answer one. Reload
-      // onto the new build when nothing would be lost; the new page's ring check shows the call if it still rings.
-      // Otherwise the "New version available" banner says calls can't connect until a reload.
-      if (looksLikeStaleServerActionError(error)) {
-        void recoverStaleForCall({ userId: currentUserId, actionFailed: true });
-        return;
-      }
+      // This page is a build behind (a deploy since it loaded): it can't even see a ring. Nothing says a call is
+      // actually ringing (this check also runs on every return to the app), so only the ordinary, strict automatic
+      // reload applies (every block, any typed text included); otherwise the "New version available" banner says
+      // calls can't connect until a reload. The lenient call recovery is only for a real Accept / Decline.
+      if (noteStaleActionError(error, { callsAffected: true })) return;
       throw error;
     }
     const { call, ringtone: userRingtone } = fetched;
@@ -206,7 +205,7 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
       if (decision === "hide") return;
     }
     setIncoming(call as IncomingCall | null);
-  }, [answers, callKitRing, currentUserId]);
+  }, [answers, callKitRing]);
 
   // Fires immediately on mount (in case a call is already ringing by the
   // time this component appears — a cold start from a push notification,
@@ -728,7 +727,7 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     let cancelled = false;
     let listener: { remove: () => void } | undefined;
 
-    function handleUrl(url: string | undefined) {
+    function handleUrl(url: string | undefined, fromLaunch: boolean) {
       if (!url) return;
       let parsed: URL;
       try {
@@ -740,6 +739,10 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
       const callId = parsed.searchParams.get("callId");
       const action = parsed.searchParams.get("action");
       if (!callId) return;
+      // getLaunchUrl() returns the same start intent on every page load (a stale-build reload included) and every
+      // re-run of this effect: act on it once per app session, and not at all when that can't be remembered
+      // (call-launch-url.ts). A carried Accept across a stale-build reload is handled by stale-call-accept.ts instead.
+      if (fromLaunch && !claimCallLaunchUrl(url)) return;
       if (action === "accept") answeredOutOfApp(callId);
       else if (action === "decline") declinedOutOfApp(callId);
       // The ringing notification's Message action: the native ring stops (MainActivity) and the call keeps ringing for
@@ -756,11 +759,11 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
       // appUrlOpen (below) never fires for this original launch intent —
       // getLaunchUrl() is what surfaces it instead.
       const launch = await App.getLaunchUrl().catch(() => undefined);
-      if (!cancelled) handleUrl(launch?.url);
+      if (!cancelled) handleUrl(launch?.url, true);
       // Warm start: app already running, singleTask launch mode routes the
       // tap through onNewIntent, which the plugin surfaces as this event.
       listener = await App.addListener("appUrlOpen", (event) => {
-        handleUrl(event.url);
+        handleUrl(event.url, false);
       });
     })();
 

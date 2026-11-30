@@ -110,7 +110,7 @@ export default async function PostDetailPage({
         >
           {commentsText.heading}
         </h2>
-        <CommentComposer postId={id} />
+        <CommentComposer postId={id} keepDraftOnReload />
         <CommentList
           comments={comments}
           postId={id}

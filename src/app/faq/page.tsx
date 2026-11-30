@@ -1050,21 +1050,28 @@ const sections: Section[] = [
             under the top bar instead, and you choose when.
             <br />
             <br />
-            Tap it to reload. Text you were typing in a post, a comment or a
-            message is put back after the reload: it is kept only in that
-            browser tab or app, only for your account, for up to 10 minutes,
-            and is never sent to us. If reloading would lose something that
-            can&apos;t be kept, such as a photo, video or recording you added
-            but haven&apos;t sent yet, or text in another form, the banner says
-            so and asks first. While something is still sending it waits until
-            that&apos;s done, and during a call or live stream it never
-            reloads: it tells you to reload after it ends.
+            Tap it to reload. Text you were typing in a chat, in a new post on
+            your profile or in a Circle, or in the comment box on a post&apos;s
+            own page is put back after the reload, as long as that text is all
+            you had entered there (no background, music, changed audience,
+            reply or attachment). It is kept only in that browser tab or app,
+            only for your account, for at most 10 minutes, and is never sent to
+            us. Anything else that would be lost, such as a photo, video or
+            recording you added but haven&apos;t sent yet, a comment or reply
+            you were writing under a post in a feed, or text in another form,
+            the banner names and asks about first. While something is still
+            sending it waits until that&apos;s done, and during a call or live
+            stream it never reloads: it tells you to reload after it ends.
             <br />
             <br />
-            If a call comes in while the app is out of date, the app reloads by
-            itself when nothing would be lost, and the call keeps ringing so
-            you can answer it; if you had already tapped Accept, it answers that
-            same call after reloading, as long as it is still ringing. If
+            If a call comes in while the app is out of date, the app may not be
+            able to show it. It reloads by itself if you aren&apos;t in the
+            middle of anything, and the call keeps ringing so you can answer it
+            after the reload; otherwise the banner says calls can&apos;t connect
+            until you reload. If you tap Accept or Decline (in the app or on
+            your phone&apos;s call screen) and the app can&apos;t send it, it
+            reloads by itself when nothing would be lost and then answers or
+            declines that same call, as long as it is still ringing. If
             reloading would interrupt something, the banner says calls
             can&apos;t connect until you reload, and it&apos;s up to you.
           </>
