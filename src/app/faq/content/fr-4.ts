@@ -77,7 +77,7 @@ export const fr4 = {
   },
   "co-admins-circle-collab-board": {
     q: "Que font les co-admins dans un Circle ou un Collab Board ?",
-    a: "Le créateur d'un Circle ou d'une collaboration peut promouvoir n'importe quel membre ou participant au rang de co-admin, ce qui lui donne les mêmes pouvoirs de gestion au quotidien (modérer les publications, gérer les membres, promouvoir d'autres co-admins) : tout, sauf supprimer le Circle entier ou clôturer définitivement la collaboration, ce qui reste réservé au créateur d'origine.",
+    a: "Le créateur d'un Circle ou d'une collaboration peut promouvoir n'importe quel membre ou participant au rang de co-admin, ce qui lui donne les mêmes pouvoirs de gestion au quotidien (modérer les publications, gérer les membres, promouvoir d'autres co-admins) : tout, sauf supprimer le Circle entier ou clôturer définitivement la collaboration, ce qui reste réservé au créateur d'origine. Dans un Circle, le créateur et chaque co-admin reçoivent une notification, y compris sur leur téléphone, quand quelqu'un le rejoint. Si le nouveau membre a accepté une invitation, l'admin qui l'a envoyée est plutôt averti que son invitation a été acceptée ; un admin qui a approuvé une demande d'adhésion n'est pas averti de sa propre approbation. Si la même personne part puis revient, chaque admin est averti au plus une fois par jour, et personne que vous avez bloqué (ou qui vous a bloqué) ne déclenche de notification.",
   },
 
   "polls-circle-collab-board": {

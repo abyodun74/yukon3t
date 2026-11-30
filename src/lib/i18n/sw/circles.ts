@@ -76,6 +76,9 @@ export const circles: typeof circlesEn = {
     leave: "Ondoka",
     acceptInvite: "Kubali mwaliko",
     join: "Jiunge",
+    rateLimited: "Umejiunga na Circles nyingi kwa muda mfupi. Jaribu tena baada ya dakika chache.",
+    error: "Imeshindikana kujiunga. Jaribu tena.",
+    unavailable: "Mwaliko huu hauwezi tena kukubaliwa.",
   },
   delete: {
     open: "Futa Circle",
@@ -136,6 +139,7 @@ export const circles: typeof circlesEn = {
     acceptError: "Imeshindwa kukubali. Jaribu tena.",
     declineError: "Imeshindwa kukataa. Jaribu tena.",
     unavailable: "Mwaliko huu hauwezi tena kukubaliwa.",
+    rateLimited: "Umejiunga na Circles nyingi kwa muda mfupi. Jaribu tena baada ya dakika chache.",
   },
   voice: {
     empty: "Hakuna mtu kwenye chumba cha sauti",

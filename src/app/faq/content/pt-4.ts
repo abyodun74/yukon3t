@@ -77,7 +77,7 @@ export const pt4 = {
   },
   "co-admins-circle-collab-board": {
     q: "O que os coadmins fazem em um Circle ou em um Collab Board?",
-    a: "Quem criou um Circle ou uma colaboração pode promover qualquer membro ou participante a coadmin, dando a essa pessoa os mesmos poderes de gestão do dia a dia (moderar publicações, gerenciar membros, promover outros coadmins): tudo, exceto excluir o Circle inteiro ou encerrar a colaboração de vez, o que continua com quem criou.",
+    a: "Quem criou um Circle ou uma colaboração pode promover qualquer membro ou participante a coadmin, dando a essa pessoa os mesmos poderes de gestão do dia a dia (moderar publicações, gerenciar membros, promover outros coadmins): tudo, exceto excluir o Circle inteiro ou encerrar a colaboração de vez, o que continua com quem criou. Em um Circle, quem o criou e cada coadmin recebem uma notificação, também no celular, quando alguém entra. Se o novo membro aceitou um convite, o admin que o enviou é avisado de que o convite foi aceito; quem aprovou um pedido para entrar não é avisado da própria aprovação. Se a mesma pessoa sair e entrar de novo, cada admin é avisado no máximo uma vez por dia, e ninguém que você bloqueou (ou que bloqueou você) gera aviso.",
   },
 
   "polls-circle-collab-board": {

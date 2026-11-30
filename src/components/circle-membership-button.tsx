@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { joinCircle, leaveCircle } from "@/app/actions/circles";
 import { useCirclesText } from "@/components/circles-text";
@@ -26,6 +26,7 @@ export function CircleMembershipButton({
   hasPendingInvite?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const t = useCirclesText().t.membership;
 
@@ -40,27 +41,45 @@ export function CircleMembershipButton({
   if (!isMember && visibility === "PRIVATE" && !hasPendingInvite) return null;
 
   return (
-    <button data-guest-block
-      type="button"
-      disabled={isPending}
-      onClick={() =>
-        startTransition(async () => {
-          if (isMember) {
-            await leaveCircle(circleId);
-            // A PRIVATE Circle no longer exists for someone who just left it: its page would now be a 404.
-            if (visibility === "PRIVATE") {
-              router.push("/circles");
-              return;
+    <div className="flex flex-col items-end gap-1">
+      <button data-guest-block
+        type="button"
+        disabled={isPending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            if (isMember) {
+              await leaveCircle(circleId);
+              // A PRIVATE Circle no longer exists for someone who just left it: its page would now be a 404.
+              if (visibility === "PRIVATE") {
+                router.push("/circles");
+                return;
+              }
+            } else {
+              const result = await joinCircle(circleId);
+              if (result.error === "rate_limited") {
+                setError(t.rateLimited);
+                return;
+              }
+              // invite_expired / unavailable: the invite can't be used any more. Said here rather than refreshed: for a
+              // PRIVATE Circle a refresh would replace the page with its 404 and no explanation.
+              if (result.error === "invite_expired" || result.error === "unavailable") {
+                setError(t.unavailable);
+                return;
+              }
+              if (result.error && result.error !== "not_found") {
+                setError(t.error);
+                return;
+              }
             }
-          } else {
-            await joinCircle(circleId);
-          }
-          router.refresh();
-        })
-      }
-      className="rounded-lg border border-line px-4 py-1.5 text-sm font-medium hover:border-accent hover:text-accent disabled:opacity-50"
-    >
-      {isMember ? t.leave : hasPendingInvite ? t.acceptInvite : t.join}
-    </button>
+            router.refresh();
+          })
+        }
+        className="rounded-lg border border-line px-4 py-1.5 text-sm font-medium hover:border-accent hover:text-accent disabled:opacity-50"
+      >
+        {isMember ? t.leave : hasPendingInvite ? t.acceptInvite : t.join}
+      </button>
+      {error && <p role="alert" className="max-w-60 text-end text-xs text-danger">{error}</p>}
+    </div>
   );
 }

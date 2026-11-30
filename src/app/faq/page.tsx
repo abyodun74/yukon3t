@@ -538,7 +538,8 @@ const sections: Section[] = [
             Incoming calls, missed calls (with the caller&apos;s name),
             messages (including replies to your story), likes, comments,
             shares, and reshares on your posts and Muse videos, connection
-            requests, event reminders, someone starting a live stream with
+            requests, Circle invites, someone joining a Circle you created or
+            co-admin, event reminders, someone starting a live stream with
             just you, a recurring collaboration session starting soon, and
             app-wide announcements about new features — these arrive as real
             phone notifications (Android and iPhone) even when the app isn&apos;t open, not
@@ -2917,7 +2918,14 @@ const sections: Section[] = [
             management powers (moderating posts, managing members, promoting
             further co-admins) — everything except deleting the whole Circle
             or closing the Collaboration outright, which stays with the
-            original creator.
+            original creator. In a Circle, the creator and every co-admin get
+            a notification, on their phone too, when someone joins. If the new
+            member accepted an invite, the admin who sent it is told the
+            invite was accepted instead; an admin who approved someone&apos;s
+            request to join isn&apos;t told about their own approval. The
+            same person leaving and joining again notifies each admin at most
+            once a day, and nobody you&apos;ve blocked (or who blocked you)
+            triggers one.
           </>
         ),
       },

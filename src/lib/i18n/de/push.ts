@@ -37,6 +37,8 @@ export const push: typeof pushEn = {
     LIVE_STREAM_INVITE: "Hat einen Livestream mit dir gestartet",
     LIVE_STAGE_INVITE: "Hat dich eingeladen, live mit auf die Bühne zu kommen",
     CIRCLE_INVITE: "Hat dich zu einem privaten Circle eingeladen",
+    CIRCLE_JOINED: "Ist deinem Circle beigetreten",
+    CIRCLE_INVITE_ACCEPTED: "Hat deine Einladung in den Circle angenommen",
     COLLAB_SESSION_STARTED: "Hat eine Live-Collab-Sitzung gestartet",
     POLL_SCHEDULED: "Hat einen Termin aus einer Umfrage festgelegt, bei der du abgestimmt hast",
     EVENT_RSVP_NUDGE: "Hat gefragt, ob du zu einem Event kommst",

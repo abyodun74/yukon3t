@@ -76,6 +76,9 @@ export const circles: typeof circlesEn = {
     leave: "छोड़ें",
     acceptInvite: "इनवाइट स्वीकार करें",
     join: "जुड़ें",
+    rateLimited: "आप कम समय में बहुत सारे Circles से जुड़ चुके हैं। कुछ मिनट बाद फिर कोशिश करें।",
+    error: "जुड़ नहीं सके। फिर कोशिश करें।",
+    unavailable: "यह इनवाइट अब स्वीकार नहीं किया जा सकता।",
   },
   delete: {
     open: "Circle हटाएँ",
@@ -136,6 +139,7 @@ export const circles: typeof circlesEn = {
     acceptError: "स्वीकार नहीं हो सका। फिर कोशिश करें।",
     declineError: "अस्वीकार नहीं हो सका। फिर कोशिश करें।",
     unavailable: "यह इनवाइट अब स्वीकार नहीं किया जा सकता।",
+    rateLimited: "आप कम समय में बहुत सारे Circles से जुड़ चुके हैं। कुछ मिनट बाद फिर कोशिश करें।",
   },
   voice: {
     empty: "वॉइस रूम में कोई नहीं है",

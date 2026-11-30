@@ -77,6 +77,9 @@ export const circles: typeof circlesEn = {
     leave: "Salir",
     acceptInvite: "Aceptar invitación",
     join: "Unirme",
+    rateLimited: "Te uniste a muchos Circles en poco tiempo. Vuelve a intentarlo en unos minutos.",
+    error: "No se pudo unir. Inténtalo de nuevo.",
+    unavailable: "Esta invitación ya no se puede aceptar.",
   },
   delete: {
     open: "Eliminar Circle",
@@ -137,6 +140,7 @@ export const circles: typeof circlesEn = {
     acceptError: "No se pudo aceptar. Inténtalo de nuevo.",
     declineError: "No se pudo rechazar. Inténtalo de nuevo.",
     unavailable: "Esta invitación ya no se puede aceptar.",
+    rateLimited: "Te uniste a muchos Circles en poco tiempo. Vuelve a intentarlo en unos minutos.",
   },
   voice: {
     empty: "No hay nadie en la sala de voz",

@@ -61,6 +61,16 @@ describe("phone push payload", () => {
     expect(message.notification.title).toBe("Ada");
   });
 
+  it.each([
+    ["CIRCLE_JOINED", "joined your Circle"],
+    ["CIRCLE_INVITE_ACCEPTED", "accepted your invitation to join the Circle"],
+  ] as const)("pushes %s to the Circle's page, worded like its bell row", async (type, body) => {
+    await pushActivityNotification("u2", type, "Ada", "/circles/runners");
+    const message = sendEachForMulticast.mock.calls[0][0];
+    expect(message.data).toEqual({ type, url: "/circles/runners" });
+    expect(message.notification).toEqual({ title: "Ada", body });
+  });
+
   it("puts the exact target in data.url for many recipients", async () => {
     await pushActivityNotificationToMany(["u2", "u3"], "EVENT_RSVP_NUDGE", "Ada", "/post/p1");
     expect(sendEachForMulticast.mock.calls[0][0].data).toEqual({ type: "EVENT_RSVP_NUDGE", url: "/post/p1" });

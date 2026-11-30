@@ -77,6 +77,9 @@ export const circles: typeof circlesEn = {
     leave: "Verlassen",
     acceptInvite: "Einladung annehmen",
     join: "Beitreten",
+    rateLimited: "Du bist in kurzer Zeit vielen Circles beigetreten. Versuch es in ein paar Minuten noch einmal.",
+    error: "Beitreten hat nicht geklappt. Versuch es noch einmal.",
+    unavailable: "Diese Einladung kann nicht mehr angenommen werden.",
   },
   delete: {
     open: "Circle löschen",
@@ -137,6 +140,7 @@ export const circles: typeof circlesEn = {
     acceptError: "Annehmen nicht möglich. Versuche es noch einmal.",
     declineError: "Ablehnen nicht möglich. Versuche es noch einmal.",
     unavailable: "Diese Einladung kann nicht mehr angenommen werden.",
+    rateLimited: "Du bist in kurzer Zeit vielen Circles beigetreten. Versuch es in ein paar Minuten noch einmal.",
   },
   voice: {
     empty: "Niemand ist im Sprachraum",

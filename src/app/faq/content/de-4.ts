@@ -77,7 +77,7 @@ export const de4 = {
   },
   "co-admins-circle-collab-board": {
     q: "Was machen Co-Admins in einem Circle oder Collab Board?",
-    a: "Wer einen Circle oder eine Collab erstellt hat, kann jedes Mitglied oder jede teilnehmende Person zum Co-Admin befördern, was ihr dieselben alltäglichen Verwaltungsrechte gibt (Beiträge moderieren, Mitglieder verwalten, weitere Co-Admins befördern): alles außer den ganzen Circle zu löschen oder die Collab ganz zu schließen, was bei der Person bleibt, die sie erstellt hat.",
+    a: "Wer einen Circle oder eine Collab erstellt hat, kann jedes Mitglied oder jede teilnehmende Person zum Co-Admin befördern, was ihr dieselben alltäglichen Verwaltungsrechte gibt (Beiträge moderieren, Mitglieder verwalten, weitere Co-Admins befördern): alles außer den ganzen Circle zu löschen oder die Collab ganz zu schließen, was bei der Person bleibt, die sie erstellt hat. In einem Circle erhalten die Person, die ihn erstellt hat, und alle Co-Admins eine Benachrichtigung, auch auf dem Handy, wenn jemand beitritt. Ist das neue Mitglied über eine Einladung gekommen, erfährt der Admin, der sie geschickt hat, stattdessen, dass seine Einladung angenommen wurde; wer eine Beitrittsanfrage genehmigt hat, wird über die eigene Genehmigung nicht benachrichtigt. Wenn dieselbe Person austritt und wieder beitritt, benachrichtigt das jeden Admin höchstens einmal am Tag, und niemand, den du blockiert hast (oder der dich blockiert hat), löst eine Benachrichtigung aus.",
   },
 
   "polls-circle-collab-board": {

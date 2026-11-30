@@ -77,7 +77,7 @@ export const sw4 = {
   },
   "co-admins-circle-collab-board": {
     q: "Wasimamizi wenza hufanya nini kwenye Circle au Collab Board?",
-    a: "Aliyeunda Circle au ushirikiano anaweza kumpandisha mwanachama au mshiriki yeyote kuwa msimamizi mwenza, jambo linalompa uwezo wa usimamizi wa kila siku ulio sawa (kusimamia machapisho, kusimamia wanachama, kupandisha wasimamizi wenza zaidi): kila kitu isipokuwa kufuta Circle nzima au kufunga ushirikiano kabisa, ambavyo hubaki mikononi mwa aliyeunda.",
+    a: "Aliyeunda Circle au ushirikiano anaweza kumpandisha mwanachama au mshiriki yeyote kuwa msimamizi mwenza, jambo linalompa uwezo wa usimamizi wa kila siku ulio sawa (kusimamia machapisho, kusimamia wanachama, kupandisha wasimamizi wenza zaidi): kila kitu isipokuwa kufuta Circle nzima au kufunga ushirikiano kabisa, ambavyo hubaki mikononi mwa aliyeunda. Kwenye Circle, aliyeiunda na kila msimamizi mwenza hupata arifa, hata kwenye simu, mtu anapojiunga. Ikiwa mwanachama mpya amekubali mwaliko, msimamizi aliyeutuma huambiwa badala yake kwamba mwaliko wake umekubaliwa; msimamizi aliyeidhinisha ombi la kujiunga haambiwi kuhusu idhini yake mwenyewe. Mtu yule yule akiondoka na kujiunga tena, kila msimamizi huarifiwa si zaidi ya mara moja kwa siku, na hakuna arifa ya kujiunga kwa mtu uliyemzuia (au aliyekuzuia).",
   },
 
   "polls-circle-collab-board": {

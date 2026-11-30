@@ -43,6 +43,8 @@ export const pushEn = {
     LIVE_STREAM_INVITE: "started a live stream with you",
     LIVE_STAGE_INVITE: "invited you to join them live on stage",
     CIRCLE_INVITE: "invited you to join a private Circle",
+    CIRCLE_JOINED: "joined your Circle",
+    CIRCLE_INVITE_ACCEPTED: "accepted your invitation to join the Circle",
     COLLAB_SESSION_STARTED: "started a live collaboration session",
     POLL_SCHEDULED: "scheduled a time from a poll you voted in",
     EVENT_RSVP_NUDGE: "asked whether you're going to an event",

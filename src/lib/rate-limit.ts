@@ -174,9 +174,13 @@ const limiterDefinitions = {
   // Inviting whole Circles to a collab: each request can notify up to 200
   // people (COLLAB_CIRCLE_INVITE_MAX), so it's far tighter than collabModerate.
   collabCircleInvite: makeLimiter(5, "1 h", "collabCircleInvite"),
-  // Inviting connections to a PRIVATE Circle (inviteToCircle): each request
+  // Inviting connections to a Circle (inviteToCircle): each request
   // can push-notify up to 50 people (CIRCLE_INVITE_MAX).
   circleInvite: makeLimiter(10, "1 h"),
+  // Joining a Circle or accepting an invite to one (joinCircle): each new
+  // membership pushes the Circle's creator and co-admins (notifyCircleJoined,
+  // which also dedupes per admin for 24h), so a join/leave loop is bounded here.
+  circleJoin: makeLimiter(20, "10 m"),
   collabSession: makeLimiter(20, "10 m"),
   // Keyed by IP rather than user.id — /advertise takes bookings with no
   // sign-in (see getClientIp), so there's no account identifier to key on.

@@ -71,6 +71,7 @@ import { publishEvent, notifyBadgeChange } from "@/lib/realtime-server";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { getBlockedEitherWayIds, isBlockedWithAny } from "@/lib/blocks";
 import { pushActivityNotification } from "@/lib/notify-push";
+import { notifyCircleJoined } from "@/lib/circle-join-notify";
 import {
   canInviteToCircle,
   canInviterStillInvite,
@@ -257,21 +258,34 @@ export async function createCircle(formData: FormData) {
   redirect(`/circles/${circle.slug}`);
 }
 
+/**
+ * Adds `userId` to the Circle as a MEMBER. True only when this call created the membership (skipDuplicates makes a
+ * concurrent or repeated join a no-op), so only the first of two racing joins announces anything.
+ */
+async function addCircleMember(userId: string, circleId: string): Promise<boolean> {
+  const { count } = await prisma.circleMembership.createMany({
+    data: [{ userId, circleId }],
+    skipDuplicates: true,
+  });
+  return count > 0;
+}
+
 export async function joinCircle(circleId: string) {
   const user = await requireVerifiedUser();
 
+  // Every new membership pushes the Circle's admins (notifyCircleJoined), so a join/leave loop is bounded here as well
+  // as by that helper's 24h dedupe.
+  const allowed = await checkRateLimit("circleJoin", user.id);
+  if (!allowed) {
+    return { error: "rate_limited" as const, requested: false };
+  }
+
   const circle = await prisma.circle.findUnique({
     where: { id: circleId },
-    select: {
-      id: true,
-      slug: true,
-      visibility: true,
-      createdById: true,
-      members: { where: { role: "MODERATOR" }, select: { userId: true } },
-    },
+    select: { id: true, slug: true, visibility: true, createdById: true },
   });
   if (!circle) {
-    return { error: "not_found" as const };
+    return { error: "not_found" as const, requested: false };
   }
 
   if (circle.visibility === "PRIVATE") {
@@ -293,7 +307,7 @@ export async function joinCircle(circleId: string) {
       select: { id: true, inviterId: true },
     });
     if (pendingInvite) {
-      const accepted = await acceptCircleInvite(user.id, pendingInvite, circle);
+      const accepted = await acceptCircleInvite({ id: user.id, name: user.name }, pendingInvite, circle);
       if (!accepted.error) {
         revalidatePath("/circles");
         return { error: null, requested: false };
@@ -304,30 +318,9 @@ export async function joinCircle(circleId: string) {
     return { error: "not_found" as const, requested: false };
   }
 
-  const existing = await prisma.circleMembership.findUnique({
-    where: { userId_circleId: { userId: user.id, circleId } },
-  });
-  await prisma.circleMembership.upsert({
-    where: { userId_circleId: { userId: user.id, circleId } },
-    create: { userId: user.id, circleId },
-    update: {},
-  });
-  if (!existing) {
+  if (await addCircleMember(user.id, circleId)) {
     await track("CIRCLE_JOINED", user.id, { circleId });
-
-    // Notify the Circle's creator and any co-admins that someone new joined.
-    const recipientIds = new Set([circle.createdById, ...circle.members.map((m) => m.userId)]);
-    recipientIds.delete(user.id);
-    if (recipientIds.size > 0) {
-      await prisma.notification.createMany({
-        data: [...recipientIds].map((recipientId) => ({
-          recipientId,
-          actorId: user.id,
-          type: "CIRCLE_JOINED" as const,
-          circleId,
-        })),
-      });
-    }
+    await notifyCircleJoined({ circle, joiner: { id: user.id, name: user.name } });
     await notifySubscribers(user.id, "SUBSCRIPTION_CIRCLE_JOINED", { circleId });
   }
   revalidatePath("/circles");
@@ -340,7 +333,7 @@ export async function respondToCircleJoinRequest(requestId: string, approve: boo
 
   const request = await prisma.circleJoinRequest.findUnique({
     where: { id: requestId },
-    include: { circle: true },
+    include: { circle: true, user: { select: { id: true, name: true } } },
   });
   if (!request) {
     return { error: "not_found" as const };
@@ -363,11 +356,7 @@ export async function respondToCircleJoinRequest(requestId: string, approve: boo
   }
 
   if (approve) {
-    await prisma.circleMembership.upsert({
-      where: { userId_circleId: { userId: request.userId, circleId: request.circleId } },
-      create: { userId: request.userId, circleId: request.circleId },
-      update: {},
-    });
+    const joined = await addCircleMember(request.userId, request.circleId);
     // Same as inviteToCircle's approval: an older invite of theirs shouldn't keep its old status in the list.
     await prisma.circleInvite.updateMany({
       where: { circleId: request.circleId, inviteeId: request.userId, status: { not: "ACCEPTED" } },
@@ -381,6 +370,10 @@ export async function respondToCircleJoinRequest(requestId: string, approve: boo
         circleId: request.circleId,
       },
     });
+    // The other admins hear about the new member; the one who approved it needs no notice of their own action.
+    if (joined) {
+      await notifyCircleJoined({ circle: request.circle, joiner: request.user, approverId: user.id });
+    }
   }
 
   revalidatePath(`/circles/${request.circle.slug}`);
@@ -473,10 +466,13 @@ export async function inviteToCircle(circleId: string, formData: FormData) {
         ).map((a) => a.userId)
       : [];
   if (approvedIds.length > 0) {
-    await prisma.circleMembership.createMany({
-      data: approvedIds.map((userId) => ({ userId, circleId })),
-      skipDuplicates: true,
-    });
+    const joinedIds = (
+      await prisma.circleMembership.createManyAndReturn({
+        data: approvedIds.map((userId) => ({ userId, circleId })),
+        skipDuplicates: true,
+        select: { userId: true },
+      })
+    ).map((m) => m.userId);
     // An older invite of theirs (declined, or from before they left) shouldn't keep its old status in the list.
     await prisma.circleInvite.updateMany({
       where: { circleId, inviteeId: { in: approvedIds }, status: { not: "ACCEPTED" } },
@@ -490,6 +486,16 @@ export async function inviteToCircle(circleId: string, formData: FormData) {
         circleId,
       })),
     });
+    // The other admins hear about each new member; the inviter let them in and needs no notice of it.
+    if (joinedIds.length > 0) {
+      const joiners = await prisma.user.findMany({
+        where: { id: { in: joinedIds } },
+        select: { id: true, name: true },
+      });
+      for (const joiner of joiners) {
+        await notifyCircleJoined({ circle, joiner, approverId: user.id });
+      }
+    }
   }
 
   // Only rows this request actually created or re-opened are notified: skipDuplicates drops an invite a concurrent
@@ -553,10 +559,11 @@ export async function inviteToCircle(circleId: string, formData: FormData) {
  * anyone in twice (or at all, once cancelled). Membership of a private Circle is never announced to subscribers.
  */
 async function acceptCircleInvite(
-  userId: string,
+  joiner: { id: string; name: string | null },
   invite: { id: string; inviterId: string },
-  circle: { id: string; slug: string; createdById: string },
+  circle: { id: string; slug: string; visibility: string; createdById: string },
 ) {
+  const userId = joiner.id;
   // The invite only stands while its inviter could still send it: owner or still a co-admin, account still ACTIVE.
   // One that no longer does is deleted (with the invitee's bell entry), like a cancelled one, so it doesn't linger.
   const [inviter, inviterMembership] = await Promise.all([
@@ -591,41 +598,20 @@ async function acceptCircleInvite(
     return { error: "not_found" as const };
   }
 
-  const existing = await getCircleMembership(circle.id, userId);
-  await prisma.circleMembership.upsert({
-    where: { userId_circleId: { userId, circleId: circle.id } },
-    create: { userId, circleId: circle.id },
-    update: {},
-  });
+  const joined = await addCircleMember(userId, circle.id);
   // A request to join they'd also sent is answered by this.
   await prisma.circleJoinRequest.updateMany({
     where: { circleId: circle.id, userId, status: "PENDING" },
     data: { status: "APPROVED", respondedAt: now },
   });
 
-  if (!existing) {
+  if (joined) {
     await track("CIRCLE_JOINED", userId, { circleId: circle.id });
-    await prisma.notification.create({
-      data: { recipientId: invite.inviterId, actorId: userId, type: "CIRCLE_INVITE_ACCEPTED", circleId: circle.id },
-    });
-    // The owner and co-admins hear about a new member as they would any other way; the inviter already got the more
-    // specific CIRCLE_INVITE_ACCEPTED above.
-    const moderators = await prisma.circleMembership.findMany({
-      where: { circleId: circle.id, role: "MODERATOR" },
-      select: { userId: true },
-    });
-    const recipientIds = new Set([circle.createdById, ...moderators.map((m) => m.userId)]);
-    recipientIds.delete(userId);
-    recipientIds.delete(invite.inviterId);
-    if (recipientIds.size > 0) {
-      await prisma.notification.createMany({
-        data: [...recipientIds].map((recipientId) => ({
-          recipientId,
-          actorId: userId,
-          type: "CIRCLE_JOINED" as const,
-          circleId: circle.id,
-        })),
-      });
+    // The inviter gets CIRCLE_INVITE_ACCEPTED, the owner and the other co-admins CIRCLE_JOINED.
+    await notifyCircleJoined({ circle, joiner, inviterId: invite.inviterId });
+    // Membership of a PRIVATE Circle is never announced to subscribers: to them it doesn't exist.
+    if (circle.visibility === "PUBLIC") {
+      await notifySubscribers(userId, "SUBSCRIPTION_CIRCLE_JOINED", { circleId: circle.id });
     }
   }
 
@@ -637,13 +623,18 @@ async function acceptCircleInvite(
 export async function respondToCircleInvite(inviteId: string, accept: boolean) {
   const user = await requireVerifiedUser();
 
+  // Accepting is a join (it pushes the Circle's admins), so it shares joinCircle's limiter.
+  if (accept && !(await checkRateLimit("circleJoin", user.id))) {
+    return { error: "rate_limited" as const };
+  }
+
   const invite = await prisma.circleInvite.findUnique({
     where: { id: inviteId },
     select: {
       id: true,
       inviteeId: true,
       inviterId: true,
-      circle: { select: { id: true, slug: true, createdById: true } },
+      circle: { select: { id: true, slug: true, visibility: true, createdById: true } },
     },
   });
   // Someone else's invite answers exactly like a missing one.
@@ -652,7 +643,7 @@ export async function respondToCircleInvite(inviteId: string, accept: boolean) {
   }
 
   if (accept) {
-    return acceptCircleInvite(user.id, invite, invite.circle);
+    return acceptCircleInvite({ id: user.id, name: user.name }, invite, invite.circle);
   }
 
   const { count } = await prisma.circleInvite.updateMany({

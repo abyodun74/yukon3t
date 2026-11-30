@@ -79,6 +79,9 @@ export const circles: typeof circlesEn = {
     leave: "مغادرة",
     acceptInvite: "قبول الدعوة",
     join: "انضمام",
+    rateLimited: "انضممت إلى عدد كبير من Circles في وقت قصير. حاول مرة أخرى بعد بضع دقائق.",
+    error: "تعذّر الانضمام. حاول مرة أخرى.",
+    unavailable: "لم يعد من الممكن قبول هذه الدعوة.",
   },
   delete: {
     open: "حذف Circle",
@@ -139,6 +142,7 @@ export const circles: typeof circlesEn = {
     acceptError: "تعذّر القبول. حاول مرة أخرى.",
     declineError: "تعذّر الرفض. حاول مرة أخرى.",
     unavailable: "لم يعد من الممكن قبول هذه الدعوة.",
+    rateLimited: "انضممت إلى عدد كبير من Circles في وقت قصير. حاول مرة أخرى بعد بضع دقائق.",
   },
   voice: {
     empty: "لا أحد في الغرفة الصوتية",

@@ -29,7 +29,9 @@ export function CircleInviteResponse({
         setError(
           result.error === "unavailable" || result.error === "invite_expired"
             ? t.unavailable
-            : accept
+            : result.error === "rate_limited"
+              ? t.rateLimited
+              : accept
               ? t.acceptError
               : t.declineError,
         );

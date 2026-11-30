@@ -37,6 +37,8 @@ export const push: typeof pushEn = {
     LIVE_STREAM_INVITE: "Ameanzisha matangazo ya moja kwa moja pamoja nawe",
     LIVE_STAGE_INVITE: "Amekualika ujiunge naye jukwaani mubashara",
     CIRCLE_INVITE: "Amekualika ujiunge na Circle ya faragha",
+    CIRCLE_JOINED: "Amejiunga na Circle yako",
+    CIRCLE_INVITE_ACCEPTED: "Amekubali mwaliko wako wa kujiunga na Circle",
     COLLAB_SESSION_STARTED: "Ameanzisha kipindi cha ushirikiano cha moja kwa moja",
     POLL_SCHEDULED: "Amepanga tarehe kutokana na kura uliyoshiriki",
     EVENT_RSVP_NUDGE: "Anakuuliza kama utahudhuria tukio",

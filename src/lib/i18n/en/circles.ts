@@ -81,6 +81,9 @@ export const circlesEn = {
     leave: "Leave",
     acceptInvite: "Accept invite",
     join: "Join",
+    rateLimited: "You've joined a lot of Circles in a short time. Try again in a few minutes.",
+    error: "Couldn't join. Try again.",
+    unavailable: "This invite can't be accepted any more.",
   },
   delete: {
     open: "Delete Circle",
@@ -141,6 +144,7 @@ export const circlesEn = {
     acceptError: "Couldn't accept — try again.",
     declineError: "Couldn't decline — try again.",
     unavailable: "This invite can't be accepted any more.",
+    rateLimited: "You've joined a lot of Circles in a short time. Try again in a few minutes.",
   },
   voice: {
     empty: "No one's in the voice room",
