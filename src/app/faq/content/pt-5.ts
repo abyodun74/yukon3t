@@ -20,7 +20,7 @@ export const pt5 = {
   },
   "kind-words-free-thank-you": {
     q: "O que são palavras gentis e o Obrigado gratuito?",
-    a: "As **palavras gentis** são quatro presentes gratuitos: Obrigado, Você importa, Torcendo por você e Que orgulho. Você pode enviá-las de um perfil ou de uma conversa individual (não em uma transmissão ao vivo), com as mesmas regras de qualquer presente, até 20 por dia no total e até 3 por dia para a mesma pessoa.\n\nQuando você recebe um presente, pode enviar de volta um **Obrigado** gratuito por ele, uma vez por presente recebido. Ele vai para a conversa de onde o presente veio, quando isso ainda é possível; caso contrário, para os presentes de quem o enviou. Não dá para agradecer um Obrigado.",
+    a: "As **palavras gentis** são nove presentes gratuitos: Obrigado, Você importa, Torcendo por você, Que orgulho, Coração roxo, Abraço apertado, Girassolzinho, Boas vibrações e Pensando em você. Você pode enviá-las de um perfil ou de uma conversa individual (não em uma transmissão ao vivo), com as mesmas regras de qualquer presente, até 20 por dia no total e até 3 por dia para a mesma pessoa.\n\nQuando você recebe um presente, pode enviar de volta um **Obrigado** gratuito por ele, uma vez por presente recebido. Ele vai para a conversa de onde o presente veio, quando isso ainda é possível; caso contrário, para os presentes de quem o enviou. Não dá para agradecer um Obrigado.",
   },
   "gift-picker-suggests-first": {
     q: "Por que o seletor de presentes sugere alguns presentes primeiro?",

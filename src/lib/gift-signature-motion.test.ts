@@ -5,6 +5,7 @@ import { bezierOvershoots, cssBeziers, keyframesOvershoot } from "@/components/m
 import { giftEffectPlan, giftRevealTimeline, type GiftEffectMotion } from "@/lib/gift-effect-plan";
 import { GIFT_SOUND_DURATION_MS } from "@/lib/gift-sound-plan";
 import { GIFT_ITEMS, GIFT_MARKET, GIFT_PRODUCTS, GIFT_TIERS, type GiftTierName } from "@/lib/gifts-data";
+import { isFreeGiftProduct } from "@/lib/gifts";
 import {
   GIFT_SIGNATURES,
   HEARTBEAT,
@@ -12,9 +13,16 @@ import {
   HEARTBEAT_LINE,
   HIGH_FIVE_REST,
   HIGH_FIVE_SPLIT,
+  HUG_ARMS,
+  LETTER_HINGE,
+  LETTER_SEALED_HOLD_MS,
+  PURPLE_HEART_BEAT,
+  PURPLE_HEART_FLOATS,
+  PURPLE_HEART_PALETTE,
   SIGNATURE_MAX_MS,
   SHOOTING_STARS,
   SHOOTING_STAR_SOURCE,
+  SUN_RISE,
   SIGNATURE_PALETTE,
   WAVE_PIVOT,
   giftSignatureFor,
@@ -31,7 +39,21 @@ import {
 // their timing against the reveal's timeline (and the tier sound), the reduced-motion and low-end plans, the no-bounce
 // rule for every scale they animate, and the High five seam.
 
-const KINDS: GiftSignatureKind[] = ["wave", "high-five", "balloon-release", "confetti-rise", "heartbeat", "shooting-stars"];
+const KINDS: GiftSignatureKind[] = [
+  "wave",
+  "high-five",
+  "balloon-release",
+  "confetti-rise",
+  "heartbeat",
+  "shooting-stars",
+  "heart-pop",
+  "hug",
+  "bloom",
+  "sun-rise",
+  "letter",
+];
+/** The five free kind words' motions (2026-11-30): a free gift has no tier, so it is revealed like a Common one. */
+const FREE_KINDS: GiftSignatureKind[] = ["heart-pop", "hug", "bloom", "sun-rise", "letter"];
 const MOTIONS: GiftEffectMotion[] = ["full", "light", "still"];
 const SIZES = [150, 190, 240, 280];
 const options = (motion: GiftEffectMotion) => ({ reduce: motion === "still", lowEnd: motion === "light" });
@@ -41,10 +63,18 @@ const tierOf = (slug: string): GiftTierName => {
   const product = GIFT_PRODUCTS.find((p) => !p.isBox && p.items[0].slug === slug)!;
   return GIFT_MARKET.find((g) => g.sku === product.sku)!.tier;
 };
+// Every one-value scale in a track: scale(), scaleX() and scaleY() (the Warm Hug's squeeze and the envelope's flaps).
 const scalesOf = (t: SignatureTrack) =>
-  t.keyframes.flatMap((k) => [...(k.transform ?? "").matchAll(/\bscale\((-?[0-9.]+)\)/g)].map((m) => Number(m[1])));
+  t.keyframes.flatMap((k) => [...(k.transform ?? "").matchAll(/\bscale[XY]?\((-?[0-9.]+)\)/g)].map((m) => Number(m[1])));
 const end = (t: SignatureTrack) => t.delayMs + t.durationMs * t.iterations;
+// Layers that are the art itself (visible from the start, they only move).
 const STRUCTURAL = new Set(["art", "swing", "sway", "hover", "beat"]);
+/** The same, for one kind's track only (kind/track), with the reason. */
+const STRUCTURAL_IN_KIND: Record<string, string> = {
+  "sun-rise/spin": "Good Vibes' rays turning: the rays are part of the sun, shown by the rise layer round them",
+  "hug/squeeze": "Warm Hug's squeeze: a wrapper round the glow and both arms, which fade in on their own tracks",
+};
+const isStructural = (kind: GiftSignatureKind, id: string) => STRUCTURAL.has(id) || `${kind}/${id}` in STRUCTURAL_IN_KIND;
 /**
  * Tracks whose scale may rise and come back to where it started, with the reason (like KEYFRAME_ALLOW in
  * motion-defaults.test.ts). Each is still a tween (eased keyframes, no spring) and ends exactly at rest.
@@ -52,6 +82,10 @@ const STRUCTURAL = new Set(["art", "swing", "sway", "hover", "beat"]);
 const SCALE_RETURN_ALLOW: Record<string, string> = {
   "heartbeat/beat":
     "the Heartbeat Note's heartbeat pulse (lub-dub swells that return to exactly scale(1), eased in and out, finite), a rhythm like the like heart's post-heart-pulse, not an entrance or a settle",
+  "heart-pop/beat":
+    "the Purple Heart's two beats (the owner's spec: 'beats twice'; swells that return to exactly scale(1), eased in and out, finite), like the Heartbeat Note's pulse, not an entrance or a settle",
+  "hug/squeeze":
+    "the Warm Hug's one squeeze (the owner's spec: 'give one squeeze'; the arms and the glow press to scaleX(0.93) and return to exactly scaleX(1), eased in and out, once), a gesture, not an entrance or a settle",
 };
 
 function* everyPlan(): Generator<[string, GiftSignaturePlan, GiftTierName, GiftEffectMotion]> {
@@ -62,7 +96,7 @@ function* everyPlan(): Generator<[string, GiftSignaturePlan, GiftTierName, GiftE
 }
 
 describe("the registry", () => {
-  it("maps exactly the six gifts, each an existing catalogue item and marketplace gift", () => {
+  it("maps exactly the eleven gifts, each an existing catalogue item and a marketplace gift or a free kind word", () => {
     expect(Object.entries(GIFT_SIGNATURES).sort()).toEqual(
       [
         ["birthday-balloons", "balloon-release"],
@@ -71,12 +105,24 @@ describe("the registry", () => {
         ["high-five", "high-five"],
         ["shooting-star", "shooting-stars"],
         ["wave", "wave"],
+        ["purple-heart", "heart-pop"],
+        ["warm-hug", "hug"],
+        ["little-sunflower", "bloom"],
+        ["good-vibes", "sun-rise"],
+        ["thinking-of-you", "letter"],
       ].sort(),
     );
     const slugs = new Set<string>(GIFT_ITEMS.map((i) => i.slug));
-    for (const slug of Object.keys(GIFT_SIGNATURES)) {
+    for (const [slug, kind] of Object.entries(GIFT_SIGNATURES)) {
       expect(slugs.has(slug), slug).toBe(true);
-      expect(tierOf(slug), slug).toBeDefined();
+      const product = GIFT_PRODUCTS.find((p) => !p.isBox && p.items[0].slug === slug)!;
+      if (FREE_KINDS.includes(kind!)) {
+        // Free: no marketplace entry (no tier, no coin price), sent by sendFreeGift.
+        expect(isFreeGiftProduct(product), slug).toBe(true);
+        expect(GIFT_MARKET.some((m) => m.sku === product.sku), slug).toBe(false);
+      } else {
+        expect(tierOf(slug), slug).toBeDefined();
+      }
     }
   });
 
@@ -128,7 +174,9 @@ describe("every plan", () => {
         }
       }
     }
-  });
+    // 11 kinds x 4 tiers x 3 motions x 4 sizes, every keyframe easing checked for overshoot: ~2.5 s alone, more under a
+    // full parallel run, so it gets more than the default 5 s.
+  }, 20_000);
 
   it("never overshoots a scale and settles back (the no-bounce rule): every scale only grows or only shrinks", () => {
     for (const [label, plan] of everyPlan()) {
@@ -142,7 +190,7 @@ describe("every plan", () => {
   it("starts every transient layer invisible, so nothing shows before its moment (fill: backwards)", () => {
     for (const [label, plan] of everyPlan()) {
       for (const [id, t] of Object.entries(plan.tracks)) {
-        if (STRUCTURAL.has(id)) continue;
+        if (isStructural(plan.kind, id)) continue;
         expect(t.keyframes[0].opacity, `${label} ${id}`).toBe(0);
       }
     }
@@ -444,5 +492,172 @@ describe("Shooting Star", () => {
     for (const kind of KINDS.filter((k) => k !== "shooting-stars")) {
       for (const motion of MOTIONS) expect(planFor(kind, "RARE", motion).stars, `${kind}/${motion}`).toEqual([]);
     }
+  });
+});
+
+describe("the five free kind words (2026-11-30)", () => {
+  const at = (t: SignatureTrack, k: number) => t.delayMs + t.keyframes[k].offset * t.durationMs;
+  const angles = (t: SignatureTrack) => t.keyframes.map((k) => Number(k.transform!.match(/rotate\((-?[0-9.]+)deg\)/)![1]));
+
+  it("all fit a Common reveal (a free gift has no tier): over well within its ~4 s score", () => {
+    for (const kind of FREE_KINDS) {
+      for (const motion of MOTIONS) {
+        expect(planFor(kind, "COMMON", motion).endMs, `${kind}/${motion}`).toBeLessThanOrEqual(GIFT_SOUND_DURATION_MS.COMMON - 500);
+      }
+    }
+  });
+
+  it("Purple Heart: pops in (only grows), beats twice back to exactly rest, then small purple hearts float up and fade", () => {
+    for (const motion of ["full", "light"] as const) {
+      const plan = planFor("heart-pop", "COMMON", motion);
+      const pop = scalesOf(plan.tracks.pop);
+      expect(pop[0]).toBeLessThan(0.5);
+      expect(pop[pop.length - 1]).toBe(1);
+      for (let i = 1; i < pop.length; i++) expect(pop[i]).toBeGreaterThanOrEqual(pop[i - 1]);
+      const beat = plan.tracks.beat;
+      const scales = scalesOf(beat);
+      expect(scales[0]).toBe(1);
+      expect(scales[scales.length - 1]).toBe(1);
+      expect(scales.filter((v) => v > 1)).toEqual([PURPLE_HEART_BEAT.firstScale, PURPLE_HEART_BEAT.secondScale]);
+      expect(Math.max(...scales)).toBeLessThanOrEqual(1.15);
+      expect(beat.delayMs).toBeGreaterThanOrEqual(plan.keyBeatMs);
+      for (const k of beat.keyframes.slice(0, -1)) expect(k.easing).toBe("cubic-bezier(0.45, 0, 0.55, 1)");
+      const hearts = plan.particles;
+      expect(hearts).toHaveLength(motion === "full" ? PURPLE_HEART_FLOATS.full : PURPLE_HEART_FLOATS.light);
+      for (const h of hearts) {
+        expect(h.shape).toBe("heart");
+        expect(PURPLE_HEART_PALETTE as readonly string[]).toContain(h.color);
+        const t = plan.tracks[h.id];
+        // After the second beat, rising only, fading out.
+        expect(t.delayMs).toBeGreaterThan(beat.delayMs + PURPLE_HEART_BEAT.gapMs);
+        const ys = t.keyframes.map((k) => Number(k.transform!.match(/translate\((-?[0-9.]+)px, (-?[0-9.]+)px\)/)![2]));
+        for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeLessThan(ys[i - 1]);
+        expect(t.keyframes[t.keyframes.length - 1].opacity).toBe(0);
+      }
+    }
+  });
+
+  it("Warm Hug: the arms are shown wide open early, close slowly from the name's step, squeeze once and rest; the glow brightens", () => {
+    for (const motion of ["full", "light"] as const) {
+      const plan = planFor("hug", "COMMON", motion);
+      const { armStart, armEnd, foreStart, foreEnd, squeeze, glow } = plan.tracks;
+      // Open: each upper arm turned out from its shoulder, each forearm unfolded up and out (mirrored on the end side).
+      expect(angles(armStart)[0]).toBe(HUG_ARMS.shoulderDeg);
+      expect(angles(armEnd)[0]).toBe(-HUG_ARMS.shoulderDeg);
+      expect(angles(foreStart)[0]).toBe(HUG_ARMS.elbowDeg);
+      expect(angles(foreEnd)[0]).toBe(-HUG_ARMS.elbowDeg);
+      for (const t of [armStart, armEnd, foreStart, foreEnd]) {
+        // Visible (in the open pose) from about 80 ms, held open until the name's step, then one way to rest (no overshoot).
+        const shownAt = t.keyframes.findIndex((k) => k.opacity === 1);
+        expect(at(t, shownAt)).toBeLessThanOrEqual(100);
+        const a = angles(t);
+        expect(a[shownAt]).toBe(a[0]);
+        expect(a[a.length - 1]).toBe(0);
+        expect(keyframesOvershoot(a)).toBe(false);
+        const moveFrom = at(t, t.keyframes.length - 2);
+        expect(moveFrom).toBeGreaterThanOrEqual(plan.keyBeatMs - 2);
+        // A gentle close: at least 600 ms (850+ with full motion).
+        expect(end(t) - moveFrom).toBeGreaterThanOrEqual(motion === "full" ? 850 : 600);
+        for (const k of t.keyframes.slice(1, -1)) expect(k.easing).toBe("cubic-bezier(0.45, 0, 0.55, 1)");
+      }
+      // Exactly one squeeze, after the arms have closed: in to scaleX(0.93) and back to exactly 1, eased, ~450 ms.
+      expect(squeeze.delayMs).toBeGreaterThanOrEqual(Math.max(end(armStart), end(foreStart)));
+      expect(scalesOf(squeeze)).toEqual([1, HUG_ARMS.squeezeScaleX, 1]);
+      expect(squeeze.iterations).toBe(1);
+      expect(squeeze.durationMs).toBe(HUG_ARMS.squeezeMs);
+      expect(squeeze.keyframes.map((k) => k.transform)).toEqual(["scaleX(1)", `scaleX(${HUG_ARMS.squeezeScaleX})`, "scaleX(1)"]);
+      // The glow only brightens (and only grows), ending fully bright after the squeeze.
+      const g = glow.keyframes;
+      expect(g[g.length - 1].opacity).toBe(1);
+      for (let i = 1; i < g.length; i++) expect(g[i].opacity!).toBeGreaterThanOrEqual(g[i - 1].opacity!);
+      expect(end(glow)).toBeGreaterThan(end(squeeze));
+      expect(g[g.length - 2].opacity).toBeLessThan(1);
+      expect(at(glow, g.length - 2)).toBeGreaterThanOrEqual(squeeze.delayMs);
+    }
+    expect(Math.max(...planFor("hug", "COMMON", "full").tracks.bloom.keyframes.map((k) => k.opacity ?? 0))).toBeLessThanOrEqual(0.75);
+    expect(planFor("hug", "COMMON", "light").tracks.bloom).toBeUndefined();
+    // Only the hug's own squeeze is allowed to return: the allow-list names this kind and track, nothing broader.
+    expect(Object.keys(SCALE_RETURN_ALLOW).filter((k) => k.startsWith("hug/"))).toEqual(["hug/squeeze"]);
+  });
+
+  it("Little Sunflower: the petals open (grow and turn into place, back ring then front ring), then it sways once", () => {
+    const plan = planFor("bloom", "COMMON", "full");
+    const { petalsBack, petalsFront, sway } = plan.tracks;
+    for (const t of [petalsBack, petalsFront]) {
+      const scales = scalesOf(t);
+      expect(scales[0]).toBeLessThanOrEqual(0.2);
+      expect(scales[scales.length - 1]).toBe(1);
+      expect(t.keyframes[t.keyframes.length - 1].transform).toBe("rotate(0deg) scale(1)");
+    }
+    expect(petalsFront.delayMs).toBeGreaterThan(petalsBack.delayMs);
+    // The sway starts once the petals are open, goes one way then the other, and ends at rest.
+    expect(sway.delayMs).toBeGreaterThanOrEqual(petalsFront.delayMs + petalsFront.durationMs);
+    const a = angles(sway);
+    expect(a[0]).toBe(0);
+    expect(a[a.length - 1]).toBe(0);
+    expect(a.filter((v) => v > 0)).toHaveLength(1);
+    expect(a.filter((v) => v < 0)).toHaveLength(1);
+  });
+
+  it("Good Vibes: the art is opaque at once, then the sun rises slowly (about a second, a visible travel) while its rays keep turning", () => {
+    for (const tier of GIFT_TIERS) {
+      for (const motion of ["full", "light"] as const) {
+        const plan = planFor("sun-rise", tier, motion);
+        const label = `${tier}/${motion}`;
+        const { art, rise, spin } = plan.tracks;
+        expect(end(art), label).toBeLessThanOrEqual(150);
+        // A long rise (900-1200 ms full, 800 light), a clearly visible travel, faded in within its first 100 ms (so the
+        // fade never hides it), eased out to rest without overshoot.
+        expect(rise.durationMs, label).toBe(SUN_RISE.ms[motion]);
+        if (motion === "full") expect(rise.durationMs >= 900 && rise.durationMs <= 1200, label).toBe(true);
+        const ys = rise.keyframes.map((k) => Number(k.transform!.match(/translateY\((-?[0-9.]+)px\)/)![1]));
+        expect(ys[0], label).toBe(Math.round(190 * SUN_RISE.travel * 10) / 10);
+        expect(ys[ys.length - 1], label).toBe(0);
+        for (let i = 1; i < ys.length; i++) expect(ys[i], label).toBeLessThan(ys[i - 1]);
+        expect(at(rise, rise.keyframes.findIndex((k) => k.opacity === 1)) - rise.delayMs, label).toBeLessThanOrEqual(100);
+        // Narrow exception to "the main motion ends on the name's step": the key beat is still the name's step (the
+        // sound's hit, checked for every plan above), and the sun passes through it mid-rise and is in place shortly
+        // after, before the reveal's last line (arrivedMs <= the timeline's doneMs, also checked above).
+        expect(rise.delayMs, label).toBeLessThanOrEqual(plan.keyBeatMs);
+        expect(end(rise), label).toBeGreaterThan(plan.keyBeatMs);
+        expect(plan.arrivedMs, label).toBe(end(rise));
+        const a = angles(spin);
+        expect(a[0], label).toBeLessThan(0);
+        expect(a[a.length - 1], label).toBe(0);
+        // Still turning after the sun has arrived.
+        expect(end(spin), label).toBeGreaterThan(end(rise));
+      }
+    }
+    expect(planFor("sun-rise", "COMMON", "full").tracks.spin.durationMs).toBeGreaterThanOrEqual(2000);
+  });
+
+  it("Thinking of You: the sealed flap folds into its hinge, the open flap unfolds, then the note slides up with a sparkle", () => {
+    const plan = planFor("letter", "COMMON", "full");
+    const { flapFront, flapBack, note } = plan.tracks;
+    const endOf = (t: SignatureTrack) => t.delayMs + t.durationMs;
+    // The sealed flap is shown on arrival and held still past the name's step (so the seal registers), then gone exactly
+    // when the open flap starts.
+    expect(flapFront.keyframes.some((k, i) => k.opacity === 1 && at(flapFront, i) <= plan.keyBeatMs)).toBe(true);
+    const sealedUntil = at(flapFront, flapFront.keyframes.findIndex((k) => k.easing === "cubic-bezier(0.55, 0, 0.85, 0.4)"));
+    expect(Math.abs(sealedUntil - plan.keyBeatMs - LETTER_SEALED_HOLD_MS)).toBeLessThanOrEqual(2);
+    expect(LETTER_SEALED_HOLD_MS).toBeGreaterThanOrEqual(350);
+    expect(flapFront.keyframes.filter((k, i) => at(flapFront, i) <= sealedUntil).every((k) => k.transform === "scaleY(1)")).toBe(true);
+    expect(flapFront.keyframes[flapFront.keyframes.length - 1]).toMatchObject({ transform: "scaleY(0)", opacity: 0 });
+    expect(flapBack.delayMs).toBe(endOf(flapFront));
+    expect(flapBack.keyframes[flapBack.keyframes.length - 1]).toMatchObject({ transform: "scaleY(1)", opacity: 1 });
+    expect(note.delayMs).toBeGreaterThan(flapBack.delayMs);
+    expect(note.keyframes[note.keyframes.length - 1].transform).toBe("translateY(0px)");
+    const sparkles = plan.particles.filter((p) => p.shape === "sparkle");
+    expect(sparkles.length).toBeGreaterThanOrEqual(2);
+    for (const s of sparkles) {
+      expect(plan.tracks[s.id].delayMs).toBeGreaterThan(note.delayMs);
+      expect(Math.max(...plan.tracks[s.id].keyframes.map((k) => k.opacity ?? 0))).toBeLessThanOrEqual(0.9);
+    }
+    expect(LETTER_HINGE.y).toBeGreaterThan(0.3);
+    expect(planFor("letter", "COMMON", "light").particles).toEqual([]);
+  });
+
+  it("reduced motion: only the art's fade (its layers rest in their final pose: the open flower, the open envelope)", () => {
+    for (const kind of FREE_KINDS) expect(Object.keys(planFor(kind, "COMMON", "still").tracks)).toEqual(["art"]);
   });
 });

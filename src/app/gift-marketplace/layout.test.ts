@@ -107,6 +107,7 @@ describe("gift-marketplace structure", () => {
       "src/components/gift-reveal.tsx",
       "src/lib/gift-effect-plan.ts",
       "src/components/gift-signature-motion.tsx",
+      "src/components/gift-free-art.tsx",
       "src/lib/gift-signature-motion.ts",
       "src/lib/gift-legendary-plan.ts",
       "src/components/gift-legendary-graph.ts",

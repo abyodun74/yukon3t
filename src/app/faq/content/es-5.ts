@@ -20,7 +20,7 @@ export const es5 = {
   },
   "kind-words-free-thank-you": {
     q: "¿Qué son las palabras amables y el Gracias gratuito?",
-    a: "Las **palabras amables** son cuatro regalos gratuitos: Gracias, Te aprecio, Te apoyo y Qué orgullo. Puedes enviarlas desde un perfil o un chat individual (no en una transmisión en vivo), con las mismas reglas que cualquier regalo, hasta 20 al día en total y hasta 3 al día a la misma persona.\n\nCuando recibes un regalo, puedes devolver un **Gracias** gratuito por él, una vez por cada regalo recibido. Llega al chat del que vino el regalo cuando todavía es posible; si no, a los regalos de quien lo envió. Un Gracias no se puede agradecer a su vez.",
+    a: "Las **palabras amables** son nueve regalos gratuitos: Gracias, Te aprecio, Te apoyo, Qué orgullo, Corazón morado, Abrazo cálido, Pequeño girasol, Buenas vibras y Pienso en ti. Puedes enviarlas desde un perfil o un chat individual (no en una transmisión en vivo), con las mismas reglas que cualquier regalo, hasta 20 al día en total y hasta 3 al día a la misma persona.\n\nCuando recibes un regalo, puedes devolver un **Gracias** gratuito por él, una vez por cada regalo recibido. Llega al chat del que vino el regalo cuando todavía es posible; si no, a los regalos de quien lo envió. Un Gracias no se puede agradecer a su vez.",
   },
   "gift-picker-suggests-first": {
     q: "¿Por qué el selector de regalos sugiere primero algunos regalos?",

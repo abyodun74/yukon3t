@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import { GiftArt } from "@/components/gift-art";
+import { FreeArtLayer, SMALL_HEART_PATH, type FreeArtPart } from "@/components/gift-free-art";
 import { giftEffectPlan } from "@/lib/gift-effect-plan";
 import type { GiftTierName } from "@/lib/gift-market";
 import {
@@ -10,6 +11,16 @@ import {
   HEARTBEAT_CENTER,
   HEARTBEAT_LINE,
   HIGH_FIVE_CONTACT,
+  HUG_ELBOW_END,
+  HUG_ELBOW_START,
+  HUG_GLOW_CENTER,
+  HUG_SHOULDER_END,
+  HUG_SHOULDER_START,
+  LETTER_HINGE,
+  PURPLE_HEART_CENTER,
+  SUNFLOWER_FOOT,
+  SUNFLOWER_HEAD,
+  SUN_CENTER,
   SHOOTING_STAR_SOURCE,
   WAVE_PIVOT,
   giftSignaturePlan,
@@ -24,7 +35,8 @@ const origin = (p: { x: number; y: number }) => ({ transformOrigin: `${pct(p.x)}
 
 /**
  * A gift's signature motion (src/lib/gift-signature-motion.ts: Wave, High five, Birthday Balloons, Confetti, the
- * Heartbeat Note's pulse, the Shooting Star's stars) in place of the stage's generic entrance: GiftStage
+ * Heartbeat Note's pulse, the Shooting Star's stars, and the five free kind words drawn in parts by gift-free-art.tsx:
+ * Purple Heart, Warm Hug, Little Sunflower, Good Vibes, Thinking of You) in place of the stage's generic entrance: GiftStage
  * renders it for the gifts in GIFT_SIGNATURES, so the marketplace Preview and the recipient's open screen play the same
  * thing. Decorative (the stage is aria-hidden). Each layer carries a `data-sig` id; on mount every layer with a track is
  * animated with the Web Animations API (transform and opacity only, finite, fill "backwards"), and every animation is
@@ -80,6 +92,8 @@ export function GiftSignatureMotion({
   const art = <GiftArt assetKey={assetKey} name={name} size={size} eager />;
   const moving = plan.motion !== "still";
   const has = (id: string) => id in plan.tracks;
+  /** One part of a free kind word as a full-size layer (they share a 64x64 box, so stacked layers line up). */
+  const part = (...parts: FreeArtPart[]) => <FreeArtLayer parts={parts} size={size} />;
 
   return (
     <span ref={rootRef} className={`gift-sig gift-sig-${kind}`} style={{ width: size, height: size }} data-signature={kind}>
@@ -229,6 +243,104 @@ export function GiftSignatureMotion({
         </>
       )}
 
+      {kind === "heart-pop" && (
+        <span data-sig="art" className="gift-sig-layer" style={origin(PURPLE_HEART_CENTER)}>
+          <span className="gift-sig-layer">{part("heart-bg", "heart-accents")}</span>
+          <span data-sig="pop" className="gift-sig-layer" style={origin(PURPLE_HEART_CENTER)}>
+            <span data-sig="beat" className="gift-sig-layer" style={origin(PURPLE_HEART_CENTER)}>
+              {part("heart")}
+            </span>
+          </span>
+        </span>
+      )}
+
+      {kind === "hug" && (
+        <span data-sig="art" className="gift-sig-layer">
+          <span className="gift-sig-layer">{part("hug-bg", "hug-body")}</span>
+          {/* The disc's edge stays put while the open arms reach past it. Inside: one squeeze for the glow and both arms. */}
+          <span className="gift-sig-layer gift-sig-disc-clip">
+            <span data-sig="squeeze" className="gift-sig-layer" style={origin(HUG_GLOW_CENTER)}>
+              <span data-sig="glow" className="gift-sig-layer" style={origin(HUG_GLOW_CENTER)}>
+                {part("hug-glow")}
+              </span>
+              {has("bloom") && (
+                <span data-sig="bloom" className="gift-sig-fx gift-sig-layer" style={origin(HUG_GLOW_CENTER)}>
+                  {part("hug-bloom")}
+                </span>
+              )}
+              <span data-sig="armStart" className="gift-sig-layer" style={origin(HUG_SHOULDER_START)}>
+                <span className="gift-sig-layer">{part("hug-upper-start")}</span>
+                <span data-sig="foreStart" className="gift-sig-layer" style={origin(HUG_ELBOW_START)}>
+                  {part("hug-fore-start")}
+                </span>
+              </span>
+              <span data-sig="armEnd" className="gift-sig-layer" style={origin(HUG_SHOULDER_END)}>
+                <span className="gift-sig-layer">{part("hug-upper-end")}</span>
+                <span data-sig="foreEnd" className="gift-sig-layer" style={origin(HUG_ELBOW_END)}>
+                  {part("hug-fore-end")}
+                </span>
+              </span>
+            </span>
+          </span>
+        </span>
+      )}
+
+      {kind === "bloom" && (
+        <span data-sig="art" className="gift-sig-layer">
+          <span className="gift-sig-layer">{part("flower-bg")}</span>
+          <span data-sig="sway" className="gift-sig-layer" style={origin(SUNFLOWER_FOOT)}>
+            <span className="gift-sig-layer">{part("flower-stem")}</span>
+            <span data-sig="petalsBack" className="gift-sig-layer" style={origin(SUNFLOWER_HEAD)}>
+              {part("flower-petals-back")}
+            </span>
+            <span data-sig="petalsFront" className="gift-sig-layer" style={origin(SUNFLOWER_HEAD)}>
+              {part("flower-petals-front")}
+            </span>
+            <span data-sig="center" className="gift-sig-layer" style={origin(SUNFLOWER_HEAD)}>
+              {part("flower-center")}
+            </span>
+          </span>
+        </span>
+      )}
+
+      {kind === "sun-rise" && (
+        <span data-sig="art" className="gift-sig-layer">
+          <span className="gift-sig-layer">{part("sun-bg")}</span>
+          <span data-sig="halo" className="gift-sig-layer" style={origin(SUN_CENTER)}>
+            {part("sun-halo")}
+          </span>
+          {/* The sun rises from low in the disc, clipped to it (its lower rays never hang below the disc); at rest it is
+              well inside, so the clip changes nothing. */}
+          <span className="gift-sig-layer gift-sig-disc-clip">
+            <span data-sig="rise" className="gift-sig-layer">
+              <span data-sig="spin" className="gift-sig-layer" style={origin(SUN_CENTER)}>
+                {part("sun-rays")}
+              </span>
+              <span className="gift-sig-layer">{part("sun-face")}</span>
+            </span>
+          </span>
+        </span>
+      )}
+
+      {kind === "letter" && (
+        <span data-sig="art" className="gift-sig-layer">
+          <span className="gift-sig-layer">{part("letter-back")}</span>
+          <span data-sig="flapBack" className="gift-sig-layer" style={origin(LETTER_HINGE)}>
+            {part("letter-flap-open")}
+          </span>
+          <span data-sig="note" className="gift-sig-layer">
+            {part("letter-note")}
+          </span>
+          <span className="gift-sig-layer">{part("letter-front")}</span>
+          {/* The sealed flap: hidden at rest (the gift ends open); with motion it starts closed and folds away. */}
+          {has("flapFront") && (
+            <span data-sig="flapFront" className="gift-sig-fx gift-sig-layer" style={origin(LETTER_HINGE)}>
+              {part("letter-flap-closed")}
+            </span>
+          )}
+        </span>
+      )}
+
       {plan.particles.map((p) => (
         <Particle key={p.id} particle={p} />
       ))}
@@ -267,9 +379,18 @@ function Particle({ particle: p }: { particle: SignatureParticle }) {
     height: p.height,
     marginLeft: -p.width / 2,
     marginTop: -p.height / 2,
-    background: p.color,
+    ...(p.shape === "heart" ? {} : { background: p.color }),
   };
-  return <span data-sig={p.id} className={`gift-sig-fx gift-sig-particle gift-sig-particle-${p.shape}`} style={style} />;
+  return (
+    <span data-sig={p.id} className={`gift-sig-fx gift-sig-particle gift-sig-particle-${p.shape}`} style={style}>
+      {p.shape === "heart" && (
+        <svg viewBox="-3.6 -3.4 7.2 6.8" width="100%" height="100%" aria-hidden focusable={false} style={{ display: "block" }}>
+          <path d={SMALL_HEART_PATH} fill={p.color} />
+          <ellipse cx="-1.5" cy="-1.6" rx="1" ry="0.6" transform="rotate(-30 -1.5 -1.6)" fill="#fff" opacity="0.55" />
+        </svg>
+      )}
+    </span>
+  );
 }
 
 /**

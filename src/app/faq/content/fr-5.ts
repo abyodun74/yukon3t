@@ -20,7 +20,7 @@ export const fr5 = {
   },
   "kind-words-free-thank-you": {
     q: "Que sont les mots gentils et le Merci gratuit ?",
-    a: "Les **mots gentils** sont quatre cadeaux gratuits : Merci, Tu comptes, Je t'encourage et Fier de toi. Vous pouvez les envoyer depuis un profil ou une discussion à deux (pas pendant un live), avec les mêmes règles que n'importe quel cadeau, jusqu'à 20 par jour au total et jusqu'à 3 par jour à la même personne.\n\nQuand vous recevez un cadeau, vous pouvez renvoyer un **Merci** gratuit en retour, une fois par cadeau reçu. Il arrive dans la discussion d'où venait le cadeau quand c'est encore possible, sinon dans les cadeaux de la personne qui l'a offert. On ne peut pas remercier un Merci.",
+    a: "Les **mots gentils** sont neuf cadeaux gratuits : Merci, Tu comptes, Je t'encourage, Fier de toi, Cœur violet, Câlin tout doux, Petit tournesol, Bonnes ondes et Je pense à toi. Vous pouvez les envoyer depuis un profil ou une discussion à deux (pas pendant un live), avec les mêmes règles que n'importe quel cadeau, jusqu'à 20 par jour au total et jusqu'à 3 par jour à la même personne.\n\nQuand vous recevez un cadeau, vous pouvez renvoyer un **Merci** gratuit en retour, une fois par cadeau reçu. Il arrive dans la discussion d'où venait le cadeau quand c'est encore possible, sinon dans les cadeaux de la personne qui l'a offert. On ne peut pas remercier un Merci.",
   },
   "gift-picker-suggests-first": {
     q: "Pourquoi le sélecteur de cadeaux propose-t-il certains cadeaux en premier ?",

@@ -20,7 +20,7 @@ export const de5 = {
   },
   "kind-words-free-thank-you": {
     q: "Was sind die netten Worte und das kostenlose Danke?",
-    a: "Die **netten Worte** sind vier kostenlose Geschenke: Danke, Ich schätze dich, Ich feuere dich an und Stolz auf dich. Du kannst sie über ein Profil oder einen Einzelchat senden (nicht in einem Livestream), mit denselben Regeln wie jedes Geschenk, insgesamt bis zu 20 pro Tag und bis zu 3 pro Tag an dieselbe Person.\n\nWenn du ein Geschenk erhältst, kannst du dafür ein kostenloses **Danke** zurücksenden, einmal pro erhaltenem Geschenk. Es kommt in dem Chat an, aus dem das Geschenk stammte, wenn das noch möglich ist; sonst bei den Geschenken der sendenden Person. Auf ein Danke kann man sich nicht wiederum bedanken.",
+    a: "Die **netten Worte** sind neun kostenlose Geschenke: Danke, Ich schätze dich, Ich feuere dich an, Stolz auf dich, Lila Herz, Warme Umarmung, Kleine Sonnenblume, Gute Vibes und Ich denk an dich. Du kannst sie über ein Profil oder einen Einzelchat senden (nicht in einem Livestream), mit denselben Regeln wie jedes Geschenk, insgesamt bis zu 20 pro Tag und bis zu 3 pro Tag an dieselbe Person.\n\nWenn du ein Geschenk erhältst, kannst du dafür ein kostenloses **Danke** zurücksenden, einmal pro erhaltenem Geschenk. Es kommt in dem Chat an, aus dem das Geschenk stammte, wenn das noch möglich ist; sonst bei den Geschenken der sendenden Person. Auf ein Danke kann man sich nicht wiederum bedanken.",
   },
   "gift-picker-suggests-first": {
     q: "Warum schlägt die Geschenkauswahl manche Geschenke zuerst vor?",

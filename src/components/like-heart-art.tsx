@@ -5,6 +5,16 @@ const PAD = 5;
 const VIEW_W = 32 + PAD * 2;
 const VIEW_H = 30 + PAD * 2;
 
+/** The heart's outline in its 32x30 box. Shared with the Purple Heart gift (gift-free-art.tsx), so the two match. */
+export const LIKE_HEART_PATH =
+  "M16 28.5C16 28.5 1.5 19.6 1.5 9.6 1.5 4.9 5.2 1.8 9.2 1.8c2.8 0 5.2 1.5 6.8 4 1.6-2.5 4-4 6.8-4 4 0 7.7 3.1 7.7 7.8 0 10-14.5 18.9-14.5 18.9z";
+/** The heart's body gradient, light to deep purple (radial, cx 35% cy 28% r 85%). */
+export const LIKE_HEART_BODY_STOPS = [
+  { offset: 0, color: "#d9a6ff" },
+  { offset: 0.45, color: "#9b4de6" },
+  { offset: 1, color: "#4a1790" },
+] as const;
+
 /**
  * A glossy, 3D-looking purple heart as inline SVG (no emoji, no image file, so it looks the same on every phone):
  * a light-to-deep purple radial fill, a darker lower edge for depth, a soft specular highlight, and a purple glow plus
@@ -19,8 +29,7 @@ export function LikeHeartArt({ size }: { size: number }) {
   const shine = `hb-shine-${uid}`;
   const glow = `hb-glow-${uid}`;
   const shadow = `hb-shadow-${uid}`;
-  const path =
-    "M16 28.5C16 28.5 1.5 19.6 1.5 9.6 1.5 4.9 5.2 1.8 9.2 1.8c2.8 0 5.2 1.5 6.8 4 1.6-2.5 4-4 6.8-4 4 0 7.7 3.1 7.7 7.8 0 10-14.5 18.9-14.5 18.9z";
+  const path = LIKE_HEART_PATH;
   const scale = size / 32;
   return (
     <svg
@@ -41,9 +50,9 @@ export function LikeHeartArt({ size }: { size: number }) {
           <stop offset="1" stopColor="#280a50" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={body} cx="35%" cy="28%" r="85%">
-          <stop offset="0" stopColor="#d9a6ff" />
-          <stop offset="0.45" stopColor="#9b4de6" />
-          <stop offset="1" stopColor="#4a1790" />
+          {LIKE_HEART_BODY_STOPS.map((s) => (
+            <stop key={s.offset} offset={s.offset} stopColor={s.color} />
+          ))}
         </radialGradient>
         <linearGradient id={edge} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0.55" stopColor="#2a0b5c" stopOpacity="0" />

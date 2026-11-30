@@ -47,6 +47,12 @@ export const GIFT_SVG_ASSET_KEYS = [
   "appreciate-you",
   "cheering-you-on",
   "proud-of-you",
+  // The five kind words added 2026-11-30 (drawn by src/components/gift-free-art.tsx).
+  "purple-heart",
+  "warm-hug",
+  "little-sunflower",
+  "good-vibes",
+  "thinking-of-you",
   // Phase B: the challenge winner's award badge (a static drawing; see gift-assets.test.ts for its size budget).
   "arena-champion",
   // Not a catalog item: the live room's winner moment (a challenge result), drawn like a gift effect.

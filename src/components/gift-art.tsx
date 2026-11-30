@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { FreeArtStill, isFreeArtKey } from "@/components/gift-free-art";
 import { resolveGiftArt } from "@/lib/gift-assets";
 
 // The art for every digital gift (src/lib/gifts-data.ts `assetKey`), resolved by src/lib/gift-assets.ts to either a
@@ -19,6 +20,8 @@ type ArtProps = {
 
 /** The picture of one item (or the plain "sparkle" for anything unknown). */
 export function GiftArt({ assetKey, name, size = 48, className, eager = false }: ArtProps) {
+  // Gradient ids of the drawn art must be unique per copy (a picker shows many at once).
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const common = { width: size, height: size, viewBox: "0 0 64 64", "aria-hidden": true as const, focusable: false as const, className };
   const art = resolveGiftArt(assetKey);
 
@@ -40,6 +43,15 @@ export function GiftArt({ assetKey, name, size = 48, className, eager = false }:
         className={`inline-block shrink-0 object-contain ${className ?? ""}`}
         style={{ width: size, height: size }}
       />
+    );
+  }
+
+  // The five kind words added 2026-11-30 (gift-free-art.tsx): parts shared with their reveal's signature motion.
+  if (isFreeArtKey(art.key)) {
+    return (
+      <svg {...common}>
+        <FreeArtStill assetKey={art.key} uid={uid} />
+      </svg>
     );
   }
 

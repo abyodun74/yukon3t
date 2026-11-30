@@ -20,7 +20,7 @@ export const sw5 = {
   },
   "kind-words-free-thank-you": {
     q: "Maneno mazuri na Asante ya bure ni nini?",
-    a: "**Maneno mazuri** ni zawadi nne za bure: Asante, Nakuthamini, Nakushangilia na Najivunia wewe. Unaweza kuzituma kutoka kwenye wasifu au gumzo la watu wawili (si kwenye matangazo ya moja kwa moja), kwa kanuni zilezile kama zawadi yoyote, hadi 20 kwa siku kwa jumla na hadi 3 kwa siku kwa mtu mmoja.\n\nUnapopokea zawadi, unaweza kurudisha **Asante** ya bure kwa ajili yake, mara moja kwa kila zawadi uliyopokea. Hufika kwenye gumzo ambalo zawadi ilitoka pale inapowezekana; kama sivyo, kwenye zawadi za aliyeituma. Asante haiwezi kushukuriwa kwa upande wake.",
+    a: "**Maneno mazuri** ni zawadi tisa za bure: Asante, Nakuthamini, Nakushangilia, Najivunia wewe, Moyo wa zambarau, Kumbatio la joto, Alizeti ndogo, Nishati chanya na Nakuwaza. Unaweza kuzituma kutoka kwenye wasifu au gumzo la watu wawili (si kwenye matangazo ya moja kwa moja), kwa kanuni zilezile kama zawadi yoyote, hadi 20 kwa siku kwa jumla na hadi 3 kwa siku kwa mtu mmoja.\n\nUnapopokea zawadi, unaweza kurudisha **Asante** ya bure kwa ajili yake, mara moja kwa kila zawadi uliyopokea. Hufika kwenye gumzo ambalo zawadi ilitoka pale inapowezekana; kama sivyo, kwenye zawadi za aliyeituma. Asante haiwezi kushukuriwa kwa upande wake.",
   },
   "gift-picker-suggests-first": {
     q: "Kwa nini kichagua zawadi hupendekeza zawadi fulani kwanza?",

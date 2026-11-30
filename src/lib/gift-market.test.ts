@@ -138,9 +138,17 @@ describe("the marketplace seed migrations", () => {
   const seed = GIFT_MARKET_SEED_MIGRATIONS.map((name) => migrationSql(name).replace(/\r\n/g, "\n")).join("\n");
   const ddl = migrationSql("20261201120200_gift_marketplace_coins");
 
-  it("are catalog seed migrations too (they insert their new gifts), the newest listed last", () => {
+  it("are catalog seed migrations too (they insert their new gifts), in the same order", () => {
     for (const name of GIFT_MARKET_SEED_MIGRATIONS) expect(GIFT_CATALOG_SEED_MIGRATIONS as readonly string[]).toContain(name);
-    expect(GIFT_CATALOG_SEED_MIGRATIONS.at(-1)).toBe(GIFT_MARKET_SEED_MIGRATIONS.at(-1));
+    // A later catalog seed may add gifts that aren't marketplace gifts (the free kind words of
+    // 20261207120000_gift_free_kind_words_more), so the market seeds are an ordered subset of the catalog seeds.
+    const positions = GIFT_MARKET_SEED_MIGRATIONS.map((name) => GIFT_CATALOG_SEED_MIGRATIONS.indexOf(name));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    // A catalog seed that isn't a market seed writes no marketplace column.
+    for (const name of GIFT_CATALOG_SEED_MIGRATIONS.slice(GIFT_CATALOG_SEED_MIGRATIONS.indexOf(GIFT_MARKET_SEED_MIGRATIONS[0]))) {
+      if ((GIFT_MARKET_SEED_MIGRATIONS as readonly string[]).includes(name)) continue;
+      expect(migrationSql(name), name).not.toMatch(/"coinPrice"|"category"|"tier"|"featured"/);
+    }
   });
 
   it("an added gift is written only by its own migration", () => {

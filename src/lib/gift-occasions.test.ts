@@ -262,7 +262,17 @@ describe("buildGiftShelves", () => {
   it("without occasions: no Right now shelf, kind words, then the five universes in order", () => {
     const shelves = buildGiftShelves(products, [], "DIRECT");
     expect(shelves.rightNow).toBeNull();
-    expect(shelves.kindWords).toEqual(["free.thank-you", "free.appreciate-you", "free.cheering-you-on", "free.proud-of-you"]);
+    expect(shelves.kindWords).toEqual([
+      "free.thank-you",
+      "free.appreciate-you",
+      "free.cheering-you-on",
+      "free.proud-of-you",
+      "free.purple-heart",
+      "free.warm-hug",
+      "free.little-sunflower",
+      "free.good-vibes",
+      "free.thinking-of-you",
+    ]);
     expect(shelves.universes.map((u) => u.universe)).toEqual(["LOVE", "CELEBRATE", "GAMING", "LUXURY", "CULTURE"]);
     for (const shelf of shelves.universes) for (const sku of shelf.skus) expect(sku.startsWith("free.")).toBe(false);
   });

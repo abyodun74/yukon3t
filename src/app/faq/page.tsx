@@ -3131,8 +3131,9 @@ const sections: Section[] = [
         q: "What are kind words, and the free Thank You?",
         a: (
           <>
-            <strong>Kind words</strong> are four free gifts: Thank You,
-            Appreciate You, Cheering You On and Proud of You. You can send them
+            <strong>Kind words</strong> are nine free gifts: Thank You,
+            Appreciate You, Cheering You On, Proud of You, Purple Heart, Warm
+            Hug, Little Sunflower, Good Vibes and Thinking of You. You can send them
             from a profile or a 1:1 chat (not in a live stream), following the
             same rules as any gift, up to 20 a day in all and up to 3 a day to
             the same person.

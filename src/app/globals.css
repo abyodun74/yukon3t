@@ -1500,7 +1500,8 @@ img[data-press-highlight] {
 }
 
 /* Gift signature motions (src/lib/gift-signature-motion.ts, src/components/gift-signature-motion.tsx): Wave, High five,
-   Birthday Balloons, Confetti, the Heartbeat Note and the Shooting Star replace the stage's generic entrance with their own. No keyframes here: the component
+   Birthday Balloons, Confetti, the Heartbeat Note, the Shooting Star and the five free kind words added 2026-11-30 (Purple
+   Heart, Warm Hug, Little Sunflower, Good Vibes, Thinking of You) replace the stage's generic entrance with their own. No keyframes here: the component
    animates each layer from the pure plan with the Web Animations API (transform + opacity, finite, fill backwards).
    This is only the final pose every layer returns to: the art at rest, every transient layer (box, lid, halves, flash,
    ring, motion lines, particles) hidden. So reduced motion, a missing track or a cancelled animation all show the
@@ -1529,6 +1530,19 @@ img[data-press-highlight] {
 }
 .gift-sig-particle-line {
   border-radius: 9999px;
+}
+/* The free kind words' particles: the Purple Heart's floating hearts (an inline SVG heart, no background) and the
+   Thinking of You note's four-pointed sparkles. */
+.gift-sig-particle-heart {
+  display: block;
+}
+/* Warm Hug's open arms reach past the disc and Good Vibes' sun rises from low in it: this keeps both inside the disc (30
+   of the 64 units). At rest both are well inside, so it changes nothing. */
+.gift-sig-disc-clip {
+  clip-path: circle(46.875% at 50% 50%);
+}
+.gift-sig-particle-sparkle {
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0% 50%, 40% 40%);
 }
 .gift-sig-flash,
 .gift-sig-ring {

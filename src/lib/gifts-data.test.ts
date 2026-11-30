@@ -189,9 +189,59 @@ describe("gift catalog", () => {
     const singles = GIFT_PRODUCTS.filter((p) => !p.isBox);
     expect(Math.max(...singles.map((p) => p.webPriceMinor))).toBe(999);
     // 13 Phase 1 items + 15 Phase A gifts + 4 free kind words + the Phase B award + 8 marketplace gifts + the Diamond
-    // Jewelry Gift Box; 16 Phase 1 products + 19 singles + 4 boxes + the award + 8 marketplace singles + the box.
-    expect(GIFT_ITEMS).toHaveLength(42);
-    expect(GIFT_PRODUCTS).toHaveLength(49);
+    // Jewelry Gift Box + 5 more free kind words; 16 Phase 1 products + 19 singles + 4 boxes + the award + 8 marketplace
+    // singles + the box + the 5 free singles.
+    expect(GIFT_ITEMS).toHaveLength(47);
+    expect(GIFT_PRODUCTS).toHaveLength(54);
+  });
+
+  it("has nine free kind words: the first four plus five more (2026-11-30), all free, appreciation only, never marketplace", () => {
+    const free = GIFT_PRODUCTS.filter((p) => isFreeGiftProduct(p)).map((p) => p.sku);
+    expect(free).toEqual([
+      "free.thank-you",
+      "free.appreciate-you",
+      "free.cheering-you-on",
+      "free.proud-of-you",
+      "free.purple-heart",
+      "free.warm-hug",
+      "free.little-sunflower",
+      "free.good-vibes",
+      "free.thinking-of-you",
+    ]);
+    const added = ["purple-heart", "warm-hug", "little-sunflower", "good-vibes", "thinking-of-you"];
+    for (const slug of added) {
+      const item = GIFT_ITEMS.find((i) => i.slug === slug)!;
+      expect(item, slug).toMatchObject({ kind: "STICKER", assetKey: slug, collection: "kind-words", rarity: "STANDARD" });
+      expect(item.occasionTags, slug).toEqual(["appreciation"]);
+      const product = GIFT_PRODUCTS.find((p) => p.sku === `free.${slug}`)!;
+      expect(product, slug).toMatchObject({ isBox: false, webPriceMinor: 0, items: [{ slug, quantity: 1 }] });
+      // Seeded by their own migration only.
+      for (const { name, sql } of seeds) {
+        expect(sql.includes(`'free.${slug}'`), `${slug} in ${name}`).toBe(name === "20261207120000_gift_free_kind_words_more");
+      }
+      // Every name and line in every language.
+      for (const locale of SUPPORTED_LOCALES) {
+        const words = (DICTIONARIES[locale].gifts.items as Record<string, { name: string; description: string }>)[slug];
+        expect(words?.name.length, `${locale} ${slug}`).toBeGreaterThan(0);
+        expect(words?.description.length, `${locale} ${slug}`).toBeGreaterThan(0);
+      }
+    }
+    // Sort orders nothing else uses (items 340..380, products 540..580).
+    for (const slug of added) {
+      const order = GIFT_ITEMS.find((i) => i.slug === slug)!.sortOrder;
+      expect(GIFT_ITEMS.filter((i) => i.sortOrder === order), slug).toHaveLength(1);
+      const productOrder = GIFT_PRODUCTS.find((p) => p.sku === `free.${slug}`)!.sortOrder;
+      expect(GIFT_PRODUCTS.filter((p) => p.sortOrder === productOrder), slug).toHaveLength(1);
+    }
+    // The owner's lines, in English.
+    const en = DICTIONARIES.en.gifts.items as Record<string, { name: string; description: string }>;
+    expect(added.map((slug) => [en[slug].name, en[slug].description])).toEqual([
+      ["Purple Heart", "Sending you love and appreciation."],
+      ["Warm Hug", "A big hug, just for you."],
+      ["Little Sunflower", "You brighten my day."],
+      ["Good Vibes", "Good vibes coming your way."],
+      ["Thinking of You", "You crossed my mind."],
+    ]);
   });
 
   it("has the Arena Champion award (Phase B): a free Gaming badge only the app gives, tagged tournament_win", () => {

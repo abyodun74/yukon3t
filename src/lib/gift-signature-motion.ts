@@ -23,6 +23,20 @@ import type { GiftItemSlug } from "@/lib/gifts-data";
 //                      slowing as they climb out of the top of the stage. A soft glint on the star marks each launch.
 //                      A low-end device gets no stars (the art only fades in, a still), like reduced motion.
 //
+// The five free kind words added 2026-11-30 (art drawn in parts by src/components/gift-free-art.tsx; a free gift has no
+// tier, so these always play in a Common-length reveal, ~4 s):
+//   heart-pop          Purple Heart: the glossy heart pops in, beats twice (rises and comes back to exactly scale(1),
+//                      eased, like the Heartbeat Note's pulse; allow-listed in the test) and releases a few small purple
+//                      hearts that float up and fade.
+//   hug                Warm Hug: the two arms close gently round the lavender glow from open, give one squeeze (a small
+//                      inward turn and back) and the glow brightens, with a soft bloom of light.
+//   bloom              Little Sunflower: the seed head, then two rings of petals open (grow and turn into place), then
+//                      the flower sways once on its stem.
+//   sun-rise           Good Vibes: the smiling sun rises into place while its rays slowly turn, its peach halo widening.
+//   letter             Thinking of You: the sealed envelope arrives, its flap opens (the closed flap folds up into its
+//                      hinge, the open flap unfolds above it) and a small note slides up out of it with a light sparkle.
+//                      Its final pose (and the reduced-motion still) is the open envelope with the note out.
+//
 // Every track animates transform and opacity only, has a finite length and fills "backwards" only: before its delay it
 // holds its first keyframe, after its end the element's own CSS (globals.css "Gift signature motions") is the final
 // pose, which is the gift's plain art at rest (transient layers rest at opacity 0). Timing hangs off the reveal's
@@ -31,7 +45,18 @@ import type { GiftItemSlug } from "@/lib/gifts-data";
 // Reduced motion ("still"): the final pose with one short fade, no particles. A low-end device ("light"): fewer
 // particles, no 3D flutter, no hover, shorter swings.
 
-export type GiftSignatureKind = "wave" | "high-five" | "balloon-release" | "confetti-rise" | "heartbeat" | "shooting-stars";
+export type GiftSignatureKind =
+  | "wave"
+  | "high-five"
+  | "balloon-release"
+  | "confetti-rise"
+  | "heartbeat"
+  | "shooting-stars"
+  | "heart-pop"
+  | "hug"
+  | "bloom"
+  | "sun-rise"
+  | "letter";
 
 /** The gifts (by item slug) that have a signature motion. */
 export const GIFT_SIGNATURES: Readonly<Partial<Record<GiftItemSlug, GiftSignatureKind>>> = {
@@ -41,7 +66,49 @@ export const GIFT_SIGNATURES: Readonly<Partial<Record<GiftItemSlug, GiftSignatur
   confetti: "confetti-rise",
   "heartbeat-note": "heartbeat",
   "shooting-star": "shooting-stars",
+  "purple-heart": "heart-pop",
+  "warm-hug": "hug",
+  "little-sunflower": "bloom",
+  "good-vibes": "sun-rise",
+  "thinking-of-you": "letter",
 };
+
+// Pivots and centres of the five free kind words' parts (fractions of the art's box; their parts share a 64x64 box).
+/** Purple Heart: the heart's centre (it pops and beats around it). */
+export const PURPLE_HEART_CENTER = { x: 0.5, y: 0.52 } as const;
+/** Purple Heart: two beats (gap in ms, peak scales), each a swell and back to exactly scale(1). */
+export const PURPLE_HEART_BEAT = { gapMs: 520, firstScale: 1.13, secondScale: 1.09 } as const;
+/** Purple Heart: how many small hearts float up after the second beat. */
+export const PURPLE_HEART_FLOATS = { full: 6, light: 3 } as const;
+/** Purple Heart: the floating hearts' colours (from the like heart's gradient). */
+export const PURPLE_HEART_PALETTE = ["#b46cf2", "#9b4de6", "#d0a0ff", "#c48af5"] as const;
+/**
+ * Warm Hug (a person holding the glow to their chest, gift-free-art.tsx): each arm turns from its shoulder (upper arm)
+ * and its elbow (forearm + hand), start side and end side; the squeeze presses towards the glow's centre.
+ */
+export const HUG_SHOULDER_START = { x: 0.275, y: 0.478 } as const;
+export const HUG_SHOULDER_END = { x: 0.725, y: 0.478 } as const;
+export const HUG_ELBOW_START = { x: 0.231, y: 0.741 } as const;
+export const HUG_ELBOW_END = { x: 0.769, y: 0.741 } as const;
+/** Warm Hug: the glow's centre (it brightens there; the squeeze presses towards it). */
+export const HUG_GLOW_CENTER = { x: 0.5, y: 0.569 } as const;
+/**
+ * Warm Hug: the open pose (the start-side upper arm turned out from the shoulder by `shoulderDeg`, its forearm unfolded
+ * up and out by `elbowDeg`; the end side mirrored: arms wide, ready to hug), the close (ms, a long gentle ease) and the
+ * one squeeze (both arms and the glow pressed to `squeezeScaleX` of their width and back, over `squeezeMs`).
+ */
+export const HUG_ARMS = { shoulderDeg: 45, elbowDeg: -90, closeMs: { full: 1000, light: 750 }, squeezeScaleX: 0.93, squeezeMs: 450 } as const;
+/** Little Sunflower: the head's centre (petals open round it) and the stem's foot (it sways from there). */
+export const SUNFLOWER_HEAD = { x: 0.5, y: 0.406 } as const;
+export const SUNFLOWER_FOOT = { x: 0.5, y: 0.93 } as const;
+/** Good Vibes: the sun's centre (its rays turn round it). */
+export const SUN_CENTER = { x: 0.5, y: 0.5 } as const;
+/** Thinking of You: the flap's hinge (the envelope's top edge); both flaps fold from it. */
+export const LETTER_HINGE = { x: 0.5, y: 0.353 } as const;
+/** Thinking of You: how long the sealed envelope holds still after the name's step before its flap opens (ms). */
+export const LETTER_SEALED_HOLD_MS = 400;
+/** Thinking of You: the sparkles' colours (warm gold and lilac, so they read on the pale disc and the dark stage). */
+export const LETTER_SPARKLE_COLORS = ["#ffcf5a", "#b98cf5", "#ffe08a"] as const;
 
 /** The Shooting Star's star (fraction of the art's box): where the stars it shoots launch from. */
 export const SHOOTING_STAR_SOURCE = { x: 0.815, y: 0.47 } as const;
@@ -106,7 +173,7 @@ export type SignatureTrack = {
 export type SignatureParticle = {
   /** The data-sig id of its track. */
   id: string;
-  shape: "rect" | "circle" | "line";
+  shape: "rect" | "circle" | "line" | "heart" | "sparkle";
   color: string;
   /** Start position, as a fraction of the art's box (its centre). */
   x: number;
@@ -578,6 +645,257 @@ function shootingStarsPlan(motion: GiftEffectMotion, hit: number, size: number, 
   return finish("shooting-stars", motion, tracks, [], hit, hit, stars);
 }
 
+// ---------- The five free kind words (2026-11-30) ----------
+
+function heartPopPlan(motion: GiftEffectMotion, hit: number, size: number, random: () => number): GiftSignaturePlan {
+  const light = motion === "light";
+  const popFrom = Math.round(hit * 0.15);
+  const tracks: Record<string, SignatureTrack> = {
+    // The disc and the little accent hearts settle in; the heart itself pops (only grows: no overshoot).
+    art: track([
+      { at: 0, transform: "scale(0.92)", opacity: 0, easing: EASE_OUT },
+      { at: Math.max(160, hit * 0.6), transform: "scale(1)", opacity: 1 },
+    ]),
+    pop: track([
+      { at: popFrom, transform: "scale(0.3)", opacity: 0, easing: EASE_OUT },
+      { at: popFrom + 90, transform: "scale(0.5)", opacity: 1, easing: EASE_OUT },
+      { at: hit, transform: "scale(1)", opacity: 1 },
+    ]),
+  };
+  // Two beats from the name's step: a swell and back to exactly scale(1), eased in and out (a tween, no spring).
+  const b0 = hit + 80;
+  const b1 = b0 + PURPLE_HEART_BEAT.gapMs;
+  tracks.beat = track([
+    { at: b0, transform: "scale(1)", easing: EASE_IN_OUT },
+    { at: b0 + 140, transform: `scale(${PURPLE_HEART_BEAT.firstScale})`, easing: EASE_IN_OUT },
+    { at: b0 + 320, transform: "scale(1)", easing: EASE_IN_OUT },
+    { at: b1, transform: "scale(1)", easing: EASE_IN_OUT },
+    { at: b1 + 140, transform: `scale(${PURPLE_HEART_BEAT.secondScale})`, easing: EASE_IN_OUT },
+    { at: b1 + 320, transform: "scale(1)" },
+  ]);
+  // Then a few small hearts float up from it, sway a little, grow a little (only grow) and fade.
+  const particles: SignatureParticle[] = [];
+  const count = light ? PURPLE_HEART_FLOATS.light : PURPLE_HEART_FLOATS.full;
+  const stops = light ? [0, 0.3, 1] : [0, 0.2, 0.45, 0.7, 1];
+  for (let i = 0; i < count; i++) {
+    const id = `float${i}`;
+    const side = i % 2 === 0 ? -1 : 1;
+    const start = b1 + 160 + i * 110 + Math.round(random() * 60);
+    const dur = Math.round(1150 + random() * 350);
+    const dx = side * size * (0.04 + random() * 0.14);
+    const dy = -size * (0.3 + random() * 0.14);
+    const sway = size * (0.015 + random() * 0.02) * side;
+    tracks[id] = track(
+      stops.map((t) => {
+        const rise = 1 - Math.pow(1 - t, 1.6);
+        const x = dx * t + sway * Math.sin(t * Math.PI * 2);
+        const opacity = t === 0 ? 0 : t >= 1 ? 0 : t <= 0.3 ? 1 : r3(1 - ((t - 0.3) / 0.7) * 0.75);
+        return { at: start + t * dur, transform: `translate(${px(x)}, ${px(dy * rise)}) scale(${r3(0.55 + 0.45 * t)})`, opacity };
+      }),
+    );
+    const w = r1(size * (0.11 + random() * 0.05));
+    particles.push({
+      id,
+      shape: "heart",
+      color: PURPLE_HEART_PALETTE[i % PURPLE_HEART_PALETTE.length],
+      x: r3(0.5 + side * (0.06 + random() * 0.14)),
+      y: r3(0.36 + random() * 0.08),
+      width: w,
+      height: r1(w * 0.94),
+    });
+  }
+  return finish("heart-pop", motion, tracks, particles, hit, hit);
+}
+
+function hugPlan(motion: GiftEffectMotion, hit: number): GiftSignaturePlan {
+  const light = motion === "light";
+  // The arms are there, wide open, from 80 ms; they start closing on the name's step, slowly (eased in and out, the
+  // forearms wrapping round a little after the upper arms), squeeze once, and then the glow brightens.
+  const shown = 80;
+  const visible = 150;
+  const closeFrom = Math.max(shown + 120, hit);
+  const closed = closeFrom + HUG_ARMS.closeMs[light ? "light" : "full"];
+  const squeeze = closed + 150;
+  const squeezeEnd = squeeze + HUG_ARMS.squeezeMs;
+  // side +1: the start-side arm; -1: the end side (mirrored turns).
+  const turn = (side: 1 | -1, openDeg: number, from: number, until: number) =>
+    track([
+      { at: 0, transform: `rotate(${deg(side * openDeg)})`, opacity: 0, easing: "linear" },
+      { at: shown, transform: `rotate(${deg(side * openDeg)})`, opacity: 1, easing: EASE_IN_OUT },
+      { at: from, transform: `rotate(${deg(side * openDeg)})`, opacity: 1, easing: EASE_IN_OUT },
+      { at: until, transform: "rotate(0deg)", opacity: 1 },
+    ]);
+  const tracks: Record<string, SignatureTrack> = {
+    art: track([
+      { at: 0, opacity: 0, easing: EASE_OUT },
+      { at: visible, opacity: 1 },
+    ]),
+    armStart: turn(1, HUG_ARMS.shoulderDeg, closeFrom, closed - 120),
+    armEnd: turn(-1, HUG_ARMS.shoulderDeg, closeFrom, closed - 120),
+    foreStart: turn(1, HUG_ARMS.elbowDeg, closeFrom + 80, closed),
+    foreEnd: turn(-1, HUG_ARMS.elbowDeg, closeFrom + 80, closed),
+    // One squeeze: the arms (and the glow they hold) press in towards the glow's centre and come back to exactly
+    // scaleX(1), eased in and out (allow-listed in the test as a scale that returns, like the heartbeats).
+    squeeze: track([
+      { at: squeeze, transform: "scaleX(1)", easing: EASE_IN_OUT },
+      { at: squeeze + Math.round(HUG_ARMS.squeezeMs * 0.45), transform: `scaleX(${HUG_ARMS.squeezeScaleX})`, easing: EASE_IN_OUT },
+      { at: squeezeEnd, transform: "scaleX(1)" },
+    ]),
+    // The glow is soft while the arms close and brightens after the squeeze (only grows, only brightens).
+    glow: track([
+      { at: 0, transform: "scale(0.86)", opacity: 0, easing: EASE_OUT },
+      { at: visible + 60, transform: "scale(0.9)", opacity: 0.75, easing: EASE_IN_OUT },
+      { at: squeeze + 150, transform: "scale(0.9)", opacity: 0.75, easing: EASE_OUT },
+      { at: squeezeEnd + 300, transform: "scale(1)", opacity: 1 },
+    ]),
+  };
+  if (!light) {
+    tracks.bloom = track([
+      { at: squeeze + 120, transform: "scale(0.6)", opacity: 0, easing: EASE_OUT },
+      { at: squeeze + 380, transform: "scale(0.95)", opacity: 0.7, easing: EASE_IN_OUT },
+      { at: squeezeEnd + 650, transform: "scale(1.3)", opacity: 0 },
+    ]);
+  }
+  // arrivedMs: the gift is fully visible (arms open) by 150 ms; the arms then close over the name's step.
+  return finish("hug", motion, tracks, [], hit, visible);
+}
+
+function bloomPlan(motion: GiftEffectMotion, hit: number, size: number): GiftSignaturePlan {
+  const light = motion === "light";
+  const petals = (from: number, until: number, turn: number) =>
+    track([
+      { at: from, transform: `rotate(${deg(turn)}) scale(0.2)`, opacity: 0, easing: EASE_OUT },
+      { at: from + 120, transform: `rotate(${deg(turn * 0.82)}) scale(0.36)`, opacity: 1, easing: EASE_OUT },
+      { at: until, transform: "rotate(0deg) scale(1)", opacity: 1 },
+    ]);
+  const tracks: Record<string, SignatureTrack> = {
+    art: track([
+      { at: 0, transform: `translateY(${px(size * 0.05)})`, opacity: 0, easing: EASE_OUT },
+      { at: Math.max(160, hit * 0.6), transform: "translateY(0px)", opacity: 1 },
+    ]),
+    center: track([
+      { at: Math.round(hit * 0.2), transform: "scale(0.45)", opacity: 0, easing: EASE_OUT },
+      { at: Math.round(hit * 0.2) + 120, transform: "scale(0.55)", opacity: 1, easing: EASE_OUT },
+      { at: hit + 150, transform: "scale(1)", opacity: 1 },
+    ]),
+    // The petals open: the back ring, then the front ring, each growing and turning into place.
+    petalsBack: petals(Math.round(hit * 0.3), hit + 450, -40),
+    petalsFront: petals(Math.round(hit * 0.3) + 150, hit + 620, -58),
+  };
+  if (!light) {
+    // Once open, the flower sways once on its stem and comes to rest.
+    const s = hit + 720;
+    tracks.sway = track([
+      { at: s, transform: "rotate(0deg)", easing: EASE_IN_OUT },
+      { at: s + 480, transform: "rotate(4deg)", easing: EASE_IN_OUT },
+      { at: s + 1020, transform: "rotate(-2.5deg)", easing: EASE_IN_OUT },
+      { at: s + 1500, transform: "rotate(0deg)" },
+    ]);
+  }
+  return finish("bloom", motion, tracks, [], hit, hit);
+}
+
+/** Good Vibes: how long the sun takes to rise (ms) and how far below its place it starts (in art sizes). */
+export const SUN_RISE = { ms: { full: 1000, light: 800 }, travel: 0.3 } as const;
+
+function sunRisePlan(motion: GiftEffectMotion, hit: number, size: number): GiftSignaturePlan {
+  const light = motion === "light";
+  // The disc and the halo are there at once (opaque by 150 ms) and the sun rises slowly into place from low in the disc
+  // (clipped to the disc, so its lower rays never hang out below it), across the name's step, in place before the
+  // reveal's last line; its rays keep turning slowly after it has arrived.
+  const visible = 150;
+  const riseMs = SUN_RISE.ms[light ? "light" : "full"];
+  const riseTo = Math.max(riseMs, hit + (light ? 250 : 300));
+  const riseFrom = riseTo - riseMs;
+  const travel = size * SUN_RISE.travel;
+  const tracks: Record<string, SignatureTrack> = {
+    art: track([
+      { at: 0, opacity: 0, easing: EASE_OUT },
+      { at: visible, opacity: 1 },
+    ]),
+    halo: track([
+      { at: 0, transform: "scale(0.75)", opacity: 0, easing: EASE_OUT },
+      { at: riseTo + 200, transform: "scale(1)", opacity: 1 },
+    ]),
+    rise: track([
+      { at: riseFrom, transform: `translateY(${px(travel)})`, opacity: 0, easing: "linear" },
+      { at: riseFrom + 100, transform: `translateY(${px(travel * 0.95)})`, opacity: 1, easing: "cubic-bezier(0.35, 0.15, 0.35, 1)" },
+      { at: riseTo, transform: "translateY(0px)", opacity: 1 },
+    ]),
+    // The rays turn one way, slowly, slowing to rest well after the sun is in place.
+    spin: track(
+      light
+        ? [
+            { at: 0, transform: "rotate(-30deg)", easing: EASE_OUT },
+            { at: riseTo + 700, transform: "rotate(0deg)" },
+          ]
+        : [
+            { at: 0, transform: "rotate(-80deg)", easing: EASE_OUT },
+            { at: riseTo + 1900, transform: "rotate(0deg)" },
+          ],
+    ),
+  };
+  return finish("sun-rise", motion, tracks, [], hit, riseTo);
+}
+
+function letterPlan(motion: GiftEffectMotion, hit: number, size: number, random: () => number): GiftSignaturePlan {
+  const light = motion === "light";
+  const arrive = Math.max(160, Math.round(hit * 0.7));
+  // The sealed envelope (flap closed, the tiny purple heart on it) holds still a moment so the seal registers, then opens.
+  const opens = hit + LETTER_SEALED_HOLD_MS;
+  const fold = opens + 260;
+  const unfold = fold + 260;
+  const slideFrom = fold + 140;
+  const slideTo = slideFrom + 680;
+  const tracks: Record<string, SignatureTrack> = {
+    art: track([
+      { at: 0, transform: `translateY(${px(size * 0.08)})`, opacity: 0, easing: EASE_OUT },
+      { at: arrive, transform: "translateY(0px)", opacity: 1 },
+    ]),
+    // The sealed flap (its rest pose is hidden: the gift ends open) folds up into its hinge...
+    flapFront: track([
+      { at: 0, transform: "scaleY(1)", opacity: 0, easing: EASE_OUT },
+      { at: arrive, transform: "scaleY(1)", opacity: 1 },
+      { at: opens, transform: "scaleY(1)", opacity: 1, easing: EASE_IN },
+      { at: fold - 20, transform: "scaleY(0.08)", opacity: 1, easing: "linear" },
+      { at: fold, transform: "scaleY(0)", opacity: 0 },
+    ]),
+    // ...and the open flap unfolds above it, behind the note.
+    flapBack: track([
+      { at: fold, transform: "scaleY(0)", opacity: 0, easing: "linear" },
+      { at: fold + 20, transform: "scaleY(0.08)", opacity: 1, easing: EASE_OUT },
+      { at: unfold, transform: "scaleY(1)", opacity: 1 },
+    ]),
+    // The note slides up out of the envelope.
+    note: track([
+      { at: slideFrom, transform: `translateY(${px(size * 0.18)})`, opacity: 0, easing: EASE_OUT },
+      { at: slideFrom + 100, transform: `translateY(${px(size * 0.16)})`, opacity: 1, easing: EASE_OUT },
+      { at: slideTo, transform: "translateY(0px)", opacity: 1 },
+    ]),
+  };
+  const particles: SignatureParticle[] = [];
+  if (!light) {
+    // A light sparkle round the note's top as it arrives (soft, below full brightness).
+    const spots = [
+      { x: 0.25, y: 0.16 },
+      { x: 0.77, y: 0.12 },
+      { x: 0.7, y: 0.33 },
+    ];
+    spots.forEach((p, i) => {
+      const id = `sparkle${i}`;
+      const at = slideTo - 220 + i * 130 + Math.round(random() * 40);
+      tracks[id] = track([
+        { at, transform: "rotate(0deg) scale(0.3)", opacity: 0, easing: EASE_OUT },
+        { at: at + 220, transform: "rotate(30deg) scale(1)", opacity: 0.9, easing: EASE_IN_OUT },
+        { at: at + 620, transform: "rotate(60deg) scale(1)", opacity: 0 },
+      ]);
+      const w = r1(size * (i === 1 ? 0.13 : 0.1));
+      particles.push({ id, shape: "sparkle", color: LETTER_SPARKLE_COLORS[i % LETTER_SPARKLE_COLORS.length], x: p.x, y: p.y, width: w, height: w });
+    });
+  }
+  return finish("letter", motion, tracks, particles, hit, arrive);
+}
+
 const SEEDS: Record<GiftSignatureKind, number> = {
   wave: 1,
   "high-five": 2,
@@ -585,6 +903,11 @@ const SEEDS: Record<GiftSignatureKind, number> = {
   "confetti-rise": 0xc0ff37,
   heartbeat: 0x4ea7,
   "shooting-stars": 0x57a75,
+  "heart-pop": 0x9e4a7,
+  hug: 0x4a6,
+  bloom: 0xb100,
+  "sun-rise": 0x5a7,
+  letter: 0x1e77e,
 };
 
 /**
@@ -608,5 +931,15 @@ export function giftSignaturePlan(kind: GiftSignatureKind, effect: GiftEffectPla
       return heartbeatPlan(effect.motion, hit, size, effect.tier === "COMMON");
     case "shooting-stars":
       return shootingStarsPlan(effect.motion, hit, size, random, effect.tier === "COMMON");
+    case "heart-pop":
+      return heartPopPlan(effect.motion, hit, size, random);
+    case "hug":
+      return hugPlan(effect.motion, hit);
+    case "bloom":
+      return bloomPlan(effect.motion, hit, size);
+    case "sun-rise":
+      return sunRisePlan(effect.motion, hit, size);
+    case "letter":
+      return letterPlan(effect.motion, hit, size, random);
   }
 }

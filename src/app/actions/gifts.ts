@@ -547,7 +547,8 @@ async function createFreeSend(input: {
 }
 
 /**
- * A free "kind words" gift (Thank You, Appreciate You, Cheering You On, Proud of You): a product priced 0 that carries
+ * A free "kind words" gift (Thank You, Appreciate You, Cheering You On, Proud of You, Purple Heart, Warm Hug, Little
+ * Sunflower, Good Vibes, Thinking of You): a product priced 0 that carries
  * the appreciation tag, from a profile or a 1:1 chat (never a live room). Exactly the paid gift's rules (gate, blocks
  * either way, age, the recipient's giftsFrom, the chat's), the note moderated, and stricter limits that fail closed
  * with the database fallback (FREE_GIFT_DAILY_MAX in all, FREE_GIFT_PER_RECIPIENT_DAILY_MAX to one person a day). It

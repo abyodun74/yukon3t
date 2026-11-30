@@ -20,7 +20,7 @@ export const it5 = {
   },
   "kind-words-free-thank-you": {
     q: "Cosa sono le parole gentili e il Grazie gratuito?",
-    a: "Le **parole gentili** sono quattro regali gratuiti: Grazie, Ti apprezzo, Faccio il tifo per te e Che orgoglio. Puoi inviarle da un profilo o da una chat singola (non in una diretta), con le stesse regole di qualsiasi regalo, fino a 20 al giorno in totale e fino a 3 al giorno alla stessa persona.\n\nQuando ricevi un regalo, puoi restituire un **Grazie** gratuito, una volta per ogni regalo ricevuto. Arriva nella chat da cui è venuto il regalo quando è ancora possibile; altrimenti, tra i regali di chi l'ha inviato. A un Grazie non si può rispondere con un altro Grazie.",
+    a: "Le **parole gentili** sono nove regali gratuiti: Grazie, Ti apprezzo, Faccio il tifo per te, Che orgoglio, Cuore viola, Abbraccio caloroso, Piccolo girasole, Buone vibrazioni e Penso a te. Puoi inviarle da un profilo o da una chat singola (non in una diretta), con le stesse regole di qualsiasi regalo, fino a 20 al giorno in totale e fino a 3 al giorno alla stessa persona.\n\nQuando ricevi un regalo, puoi restituire un **Grazie** gratuito, una volta per ogni regalo ricevuto. Arriva nella chat da cui è venuto il regalo quando è ancora possibile; altrimenti, tra i regali di chi l'ha inviato. A un Grazie non si può rispondere con un altro Grazie.",
   },
   "gift-picker-suggests-first": {
     q: "Perché il selettore dei regali suggerisce per primi alcuni regali?",
