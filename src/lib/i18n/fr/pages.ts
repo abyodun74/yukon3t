@@ -114,7 +114,7 @@ export const pages: typeof pagesEn = {
       LIVE_STAGE_INVITE: "{name} vous invite à le rejoindre sur scène en direct",
       COLLAB_SESSION_REMINDER: "Une session de collaboration à laquelle vous participez commence bientôt",
       LIVE_RECORDING_POST_FAILED: "L'enregistrement d'un direct que vous aviez demandé à publier n'a pas pu être publié",
-      CIRCLE_INVITE: "{name} vous invite à rejoindre un Circle privé",
+      CIRCLE_INVITE: "{name} vous invite à rejoindre un Circle",
       CIRCLE_INVITE_ACCEPTED: "{name} a accepté votre invitation à rejoindre le Circle",
       COLLAB_SESSION_STARTED: "{name} a démarré une session de collaboration en direct",
       POLL_CREATED: "{name} a lancé un sondage",

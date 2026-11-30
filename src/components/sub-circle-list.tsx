@@ -42,7 +42,7 @@ export async function SubCircleList({
   parentSlug: string;
   subCircles: SubCircleSummary[];
   viewerId: string;
-  /** Private sub-circles the viewer has a standing invite to (loadStandingCircleInvites): "Accept invite". */
+  /** Sub-circles, public or private, the viewer has a standing invite to (loadStandingCircleInvites): "Accept invite". */
   pendingInviteCircleIds: string[];
   canAdd: boolean;
 }) {

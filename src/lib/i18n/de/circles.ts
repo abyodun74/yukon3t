@@ -110,7 +110,7 @@ export const circles: typeof circlesEn = {
   },
   invites: {
     heading: "Eingeladen ({count})",
-    note: "Lade deine Kontakte zu diesem privaten Circle ein. Sie treten bei, sobald sie annehmen; du kannst entfernte Personen erneut einladen.",
+    note: "Lade deine Kontakte zu diesem Circle ein. Sie treten bei, sobald sie annehmen; du kannst entfernte Personen erneut einladen.",
     pending: "Einladung ausstehend",
     accepted: "Beigetreten",
     declined: "Abgelehnt",
@@ -133,7 +133,7 @@ export const circles: typeof circlesEn = {
     error: "Diese Einladungen konnten nicht gesendet werden. Versuche es noch einmal.",
   },
   inviteResponse: {
-    text: "{name} hat dich eingeladen, diesem privaten Circle beizutreten.",
+    text: "{name} hat dich eingeladen, diesem Circle beizutreten.",
     someone: "Jemand",
     accept: "Annehmen",
     decline: "Ablehnen",
@@ -242,9 +242,9 @@ export const circles: typeof circlesEn = {
     privateHelp:
       "Nur auf Einladung. Nur seine Mitglieder können ihn sehen: Name, Foto, Beschreibung, Mitglieder, Beiträge, Events, Umfragen und Livestreams sind für alle anderen verborgen, und er erscheint nie in der Circle-Liste, auf dem Start oder in Suchergebnissen.",
     goingPrivate:
-      "Wenn du diesen Circle privat machst, ist er für Nicht-Mitglieder sofort nicht mehr sichtbar: Er verschwindet aus der Circle-Liste und aus Suchergebnissen, und seine aktuellen Beiträge, Events und Livestreams verschwinden für sie. Wer schon Mitglied ist, bleibt es; ab jetzt kommt man nur noch per Einladung hinein.",
+      "Wenn du diesen Circle privat machst, ist er für Nicht-Mitglieder sofort nicht mehr sichtbar: Er verschwindet aus der Circle-Liste und aus Suchergebnissen, und seine aktuellen Beiträge, Events und Livestreams verschwinden für sie. Wer schon Mitglied ist, bleibt es; ab jetzt kommt man nur noch per Einladung hinein. Offene Einladungen werden zurückgezogen; lade die Personen erneut ein, wenn du sie weiterhin dabeihaben willst.",
     goingPrivateSubs:
-      "Wenn du diesen Circle privat machst, ist er für Nicht-Mitglieder sofort nicht mehr sichtbar: Er verschwindet aus der Circle-Liste und aus Suchergebnissen, seine aktuellen Beiträge, Events und Livestreams verschwinden für sie, und auch seine Sub-Circles werden privat. Wer schon Mitglied ist, bleibt es; ab jetzt kommt man nur noch per Einladung hinein.",
+      "Wenn du diesen Circle privat machst, ist er für Nicht-Mitglieder sofort nicht mehr sichtbar: Er verschwindet aus der Circle-Liste und aus Suchergebnissen, seine aktuellen Beiträge, Events und Livestreams verschwinden für sie, und auch seine Sub-Circles werden privat. Wer schon Mitglied ist, bleibt es; ab jetzt kommt man nur noch per Einladung hinein. Offene Einladungen werden zurückgezogen; lade die Personen erneut ein, wenn du sie weiterhin dabeihaben willst.",
     saving: "Wird gespeichert...",
     save: "Änderungen speichern",
     errors: {

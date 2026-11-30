@@ -6,10 +6,11 @@ import { joinCircle, leaveCircle } from "@/app/actions/circles";
 import { useCirclesText } from "@/components/circles-text";
 
 /**
- * Join / Leave / Accept invite. A PRIVATE Circle is invite-only (lib/circle-visibility.ts): a non-member only ever sees
- * one with a standing invite, and the button then accepts it. There is no "request to join" any more, so a private
- * non-member without an invite gets no button at all (the page itself is a 404 for them), and leaving one goes back
- * to the Circles list.
+ * Join / Leave / Accept invite. With a standing invite (PUBLIC or PRIVATE Circle) the button reads "Accept invite" and
+ * joinCircle accepts it, so its inviter hears it as an accepted invite. A PRIVATE Circle is invite-only
+ * (lib/circle-visibility.ts): a non-member only ever sees one with a standing invite. There is no "request to join" any
+ * more, so a private non-member without an invite gets no button at all (the page itself is a 404 for them), and
+ * leaving one goes back to the Circles list.
  */
 export function CircleMembershipButton({
   circleId,
@@ -22,7 +23,7 @@ export function CircleMembershipButton({
   isMember: boolean;
   isOwner: boolean;
   visibility: "PUBLIC" | "PRIVATE";
-  /** Invited to this PRIVATE Circle: joinCircle then accepts the invite. */
+  /** A standing invite to this Circle (loadStandingCircleInvites): joinCircle then accepts it. */
   hasPendingInvite?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();

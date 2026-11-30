@@ -6,13 +6,18 @@ import { respondToCircleInvite } from "@/app/actions/circles";
 import { useCirclesText } from "@/components/circles-text";
 import { aroundPlaceholder } from "@/lib/i18n/locales";
 
-/** Shown on a PRIVATE Circle's page to someone with a pending CircleInvite to it: accept (become a member) or decline. */
+/**
+ * Shown on a Circle's page to a non-member with a standing CircleInvite to it, PUBLIC or PRIVATE: accept (become a
+ * member) or decline.
+ */
 export function CircleInviteResponse({
   inviteId,
   inviterName,
+  visibility,
 }: {
   inviteId: string;
   inviterName: string | null;
+  visibility: "PUBLIC" | "PRIVATE";
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -37,12 +42,13 @@ export function CircleInviteResponse({
         );
         // not_found: answered or cancelled meanwhile — the refresh shows the page as it now is (the Circle if they're in,
         // otherwise the 404 a PRIVATE Circle is to a non-member). invite_expired keeps the message on screen instead:
-        // a refresh would replace it with that 404 and no explanation.
+        // a refresh would replace a PRIVATE Circle's page with that 404 and no explanation.
         if (result.error === "not_found") router.refresh();
         return;
       }
-      // Declined: the Circle no longer exists for them (lib/circle-visibility.ts), so back to the Circles list.
-      if (accept) router.refresh();
+      // Declined a PRIVATE Circle's invite: the Circle no longer exists for them (lib/circle-visibility.ts), so back to
+      // the Circles list. A PUBLIC one stays open to them (they can still join it any time); only the prompt goes.
+      if (accept || visibility === "PUBLIC") router.refresh();
       else router.push("/circles");
     });
   }

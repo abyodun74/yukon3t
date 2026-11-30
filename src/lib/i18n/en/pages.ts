@@ -115,7 +115,7 @@ export const pagesEn = {
       LIVE_STAGE_INVITE: "{name} invited you to join them live on stage",
       COLLAB_SESSION_REMINDER: "A collaboration session you're part of is starting soon",
       LIVE_RECORDING_POST_FAILED: "A live stream recording you asked to be posted couldn't be posted",
-      CIRCLE_INVITE: "{name} invited you to join a private Circle",
+      CIRCLE_INVITE: "{name} invited you to join a Circle",
       CIRCLE_INVITE_ACCEPTED: "{name} accepted your invitation to join the Circle",
       COLLAB_SESSION_STARTED: "{name} started a live collaboration session",
       POLL_CREATED: "{name} started a poll",

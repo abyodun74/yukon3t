@@ -111,7 +111,7 @@ export const pages: typeof pagesEn = {
       LIVE_STAGE_INVITE: "{name} amekualika ujiunge naye jukwaani mubashara",
       COLLAB_SESSION_REMINDER: "Kipindi cha ushirikiano unaoshiriki kinakaribia kuanza",
       LIVE_RECORDING_POST_FAILED: "Rekodi ya matangazo ya moja kwa moja uliyoomba kuchapishwa haikuweza kuchapishwa",
-      CIRCLE_INVITE: "{name} amekualika ujiunge na Circle ya faragha",
+      CIRCLE_INVITE: "{name} amekualika ujiunge na Circle",
       CIRCLE_INVITE_ACCEPTED: "{name} amekubali mwaliko wako wa kujiunga na Circle",
       COLLAB_SESSION_STARTED: "{name} ameanzisha kipindi cha ushirikiano cha moja kwa moja",
       POLL_CREATED: "{name} ameunda kura",

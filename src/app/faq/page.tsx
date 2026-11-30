@@ -2611,8 +2611,10 @@ const sections: Section[] = [
             live streams (and reposts of its posts) disappear for them. It also
             makes its sub-circles private; existing members stay, and from then
             on people join only by invite. Making it public lets anyone find,
-            join and see it, and clears any pending join requests and invites
-            since they&apos;re no longer needed. A sub-circle under a private
+            join and see it, and clears any pending join requests since
+            they&apos;re no longer needed; pending invites stay. Making a public
+            Circle private withdraws its pending invites, so invite people
+            again if you still want them in. A sub-circle under a private
             Circle can&apos;t be made public.
           </>
         ),
@@ -2643,31 +2645,34 @@ const sections: Section[] = [
       },
       {
         id: "invite-people-private-circle",
-        q: "How do I invite people to a private Circle?",
+        q: "How do I invite people to a Circle?",
         a: (
           <>
-            A private Circle is invite-only: nobody else can find it or ask to
-            join it, so an invite is the only way in. On a private
-            Circle&apos;s page, its owner or a co-admin can tap &ldquo;Invite
-            people&rdquo; and pick from their own connections, up to 50 at a
-            time. Each person gets a notification, and on the Circle&apos;s
-            page an Accept/Decline prompt (the only part of the Circle they
-            can see until they accept); nobody becomes a member until they
-            accept, and declining doesn&apos;t notify anyone, after which the
-            Circle is hidden from them again. Inviting someone who asked to
-            join before private Circles became invite-only simply lets them
-            in. Every admin sees the &ldquo;Invited&rdquo; list with each
-            invite&apos;s status and can cancel one that&apos;s still pending.
-            Invites don&apos;t expire, but one can no longer be accepted once
-            the person who sent it is no longer an admin of the Circle; the
-            list marks it, and inviting that person again sends a fresh
-            invite. Someone who declined, left or was removed can be invited
-            again.
-            A sub-circle is its own Circle, so invite people to it from its
-            own page. Making the Circle public cancels pending invites, since
-            anyone can join it then. A private Circle can&apos;t be shared as
-            a link or in chats: an invite is the only way to bring someone
-            in.
+            On a Circle&apos;s page, its owner or a co-admin can tap
+            &ldquo;Invite people&rdquo; and pick from their own connections, up
+            to 50 at a time. This works for public and private Circles. Each
+            person gets a notification and, on the Circle&apos;s page, an
+            Accept/Decline prompt; on a public Circle, tapping &ldquo;Accept
+            invite&rdquo; (or simply joining) accepts it. Nobody becomes a
+            member until they accept, and declining doesn&apos;t notify anyone.
+            When someone accepts, the admin who invited them is told; the
+            owner and the other co-admins are told someone joined. A private
+            Circle is invite-only: nobody else can find it or ask to join it,
+            someone who was invited sees only its name, picture and
+            description until they answer, and after declining it&apos;s hidden
+            from them again. Inviting someone who asked to join before private
+            Circles became invite-only simply lets them in. Every admin sees
+            the &ldquo;Invited&rdquo; list with each invite&apos;s status and can
+            cancel one that&apos;s still pending. Invites don&apos;t expire, but
+            one can no longer be accepted once the person who sent it is no
+            longer an admin of the Circle; the list marks it, and inviting that
+            person again sends a fresh invite. Someone who declined, left or
+            was removed can be invited again. A sub-circle is its own Circle,
+            so invite people to it from its own page. Making a private Circle
+            public keeps pending invites; making a public Circle private
+            withdraws them, so invite people again if you still want them in.
+            A private Circle can&apos;t be shared as a link or in chats: an
+            invite is the only way to bring someone in.
           </>
         ),
       },
@@ -2686,7 +2691,9 @@ const sections: Section[] = [
             link while signed out is asked to sign in first. Only public
             Circles can be shared: a private Circle is invite-only, so its
             share sheet says so instead, and its owner and co-admins add
-            people with &ldquo;Invite people&rdquo; on its page.
+            people with &ldquo;Invite people&rdquo; on its page. The owner and
+            co-admins of a public Circle can also invite their connections with
+            &ldquo;Invite people&rdquo; on its page.
           </>
         ),
       },

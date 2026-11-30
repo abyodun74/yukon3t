@@ -110,7 +110,7 @@ export const circles: typeof circlesEn = {
   },
   invites: {
     heading: "Invitados ({count})",
-    note: "Invita a tus contactos a este Circle privado. Se unen cuando aceptan; puedes volver a invitar a quien hayas eliminado.",
+    note: "Invita a tus contactos a este Circle. Se unen cuando aceptan; puedes volver a invitar a quien hayas eliminado.",
     pending: "Invitación pendiente",
     accepted: "Se unió",
     declined: "Rechazada",
@@ -133,7 +133,7 @@ export const circles: typeof circlesEn = {
     error: "No se pudieron enviar esas invitaciones. Inténtalo de nuevo.",
   },
   inviteResponse: {
-    text: "{name} te invitó a unirte a este Circle privado.",
+    text: "{name} te invitó a unirte a este Circle.",
     someone: "Alguien",
     accept: "Aceptar",
     decline: "Rechazar",
@@ -242,9 +242,9 @@ export const circles: typeof circlesEn = {
     privateHelp:
       "Solo por invitación. Solo sus miembros pueden verlo: su nombre, foto, descripción, miembros, publicaciones, eventos, encuestas y transmisiones en vivo quedan ocultos para todos los demás, y nunca aparece en la lista de Circles, en Inicio ni en las búsquedas.",
     goingPrivate:
-      "Al hacer privado este Circle, deja de verse de inmediato para quienes no son miembros: sale de la lista de Circles y de las búsquedas, y sus publicaciones, eventos y transmisiones en vivo actuales desaparecen para ellos. Quienes ya son miembros lo siguen siendo; a partir de ahora solo se entra por invitación.",
+      "Al hacer privado este Circle, deja de verse de inmediato para quienes no son miembros: sale de la lista de Circles y de las búsquedas, y sus publicaciones, eventos y transmisiones en vivo actuales desaparecen para ellos. Quienes ya son miembros lo siguen siendo; a partir de ahora solo se entra por invitación. Las invitaciones pendientes se retiran; vuelve a invitar a quien todavía quieras que entre.",
     goingPrivateSubs:
-      "Al hacer privado este Circle, deja de verse de inmediato para quienes no son miembros: sale de la lista de Circles y de las búsquedas, sus publicaciones, eventos y transmisiones en vivo actuales desaparecen para ellos, y sus sub-Circles también pasan a ser privados. Quienes ya son miembros lo siguen siendo; a partir de ahora solo se entra por invitación.",
+      "Al hacer privado este Circle, deja de verse de inmediato para quienes no son miembros: sale de la lista de Circles y de las búsquedas, sus publicaciones, eventos y transmisiones en vivo actuales desaparecen para ellos, y sus sub-Circles también pasan a ser privados. Quienes ya son miembros lo siguen siendo; a partir de ahora solo se entra por invitación. Las invitaciones pendientes se retiran; vuelve a invitar a quien todavía quieras que entre.",
     saving: "Guardando...",
     save: "Guardar cambios",
     errors: {

@@ -108,11 +108,9 @@ export default async function CirclePage({
   const isMember = circle.members.length > 0;
   // A PRIVATE Circle doesn't exist for a non-member (lib/circle-visibility.ts): the same 404 as a Circle that was never
   // created, site admins included (they have /admin/circles). The one exception is a standing invite, which shows the
-  // Circle's header and the Accept/Decline prompt, and nothing inside it.
-  const myInvite =
-    circle.visibility === "PRIVATE" && !isMember
-      ? ((await loadStandingCircleInvites(me.id, [circle])).get(circle.id) ?? null)
-      : null;
+  // Circle's header and the Accept/Decline prompt, and nothing inside it. A non-member's standing invite to a PUBLIC
+  // Circle shows the same prompt above its (already visible) content.
+  const myInvite = !isMember ? ((await loadStandingCircleInvites(me.id, [circle])).get(circle.id) ?? null) : null;
   if (!canSeeCircle(circle, { isMember, hasStandingInvite: !!myInvite })) notFound();
 
   const isOwner = circle.createdById === me.id;
@@ -120,8 +118,9 @@ export default async function CirclePage({
   // opens a PRIVATE Circle the admin isn't a member of.
   const isPrivateNonMember = !canSeeCircleContent(circle, isMember);
   const canModerate = !isPrivateNonMember && isCircleAdmin(circle, circle.members[0] ?? null, me);
-  // Inviting is the owner's and co-admins' only, by membership role — no site-admin shortcut (see inviteToCircle).
-  const canInvite = circle.visibility === "PRIVATE" && canInviteToCircle(circle, circle.members[0] ?? null, me.id);
+  // Inviting (PUBLIC or PRIVATE) is the owner's and co-admins' only, by membership role — no site-admin shortcut (see
+  // inviteToCircle).
+  const canInvite = canInviteToCircle(circle, circle.members[0] ?? null, me.id);
   // The main Circle, for the "Sub-circle of …" link and Back, only when the viewer may see it.
   const visibleParent =
     circle.parent && canSeeCircle(circle.parent, { isMember: circle.parent.members.length > 0 }) ? circle.parent : null;
@@ -191,12 +190,12 @@ export default async function CirclePage({
         })
       : Promise.resolve([]),
 
-    // Invites waiting on the viewer's answer to a private sub-circle listed below (its button reads "Accept invite").
-    // Only ones whose inviter can still invite; a private sub-circle with none is dropped from the list.
+    // Invites waiting on the viewer's answer to a sub-circle listed below, public or private (its button reads "Accept
+    // invite"). Only ones whose inviter can still invite; a private sub-circle with none is dropped from the list.
     !isPrivateNonMember
       ? loadStandingCircleInvites(
           me.id,
-          circle.subCircles.filter((s) => s.visibility === "PRIVATE" && s.members.length === 0),
+          circle.subCircles.filter((s) => s.members.length === 0),
         )
       : Promise.resolve(new Map<string, { id: string; inviterName: string | null }>()),
   ]);
@@ -361,9 +360,15 @@ export default async function CirclePage({
 
       {isPrivateNonMember ? (
         // canSeeCircle above let a private non-member this far only with a standing invite.
-        myInvite && <CircleInviteResponse inviteId={myInvite.id} inviterName={myInvite.inviterName} />
+        myInvite && (
+          <CircleInviteResponse inviteId={myInvite.id} inviterName={myInvite.inviterName} visibility={circle.visibility} />
+        )
       ) : (
         <>
+          {myInvite && (
+            <CircleInviteResponse inviteId={myInvite.id} inviterName={myInvite.inviterName} visibility={circle.visibility} />
+          )}
+
           {canModerate && (
             <div className="mt-4">
               <CircleCoverUpload circleId={circle.id} currentUrl={circle.coverImageUrl} />

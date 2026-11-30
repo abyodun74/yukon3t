@@ -111,7 +111,7 @@ export const pages: typeof pagesEn = {
       LIVE_STAGE_INVITE: "{name} hat dich eingeladen, live mit auf die Bühne zu kommen",
       COLLAB_SESSION_REMINDER: "Eine Collab-Sitzung, an der du teilnimmst, beginnt bald",
       LIVE_RECORDING_POST_FAILED: "Die Aufnahme eines Livestreams, die du posten lassen wolltest, konnte nicht gepostet werden",
-      CIRCLE_INVITE: "{name} hat dich eingeladen, einem privaten Circle beizutreten",
+      CIRCLE_INVITE: "{name} hat dich eingeladen, einem Circle beizutreten",
       CIRCLE_INVITE_ACCEPTED: "{name} hat deine Einladung in den Circle angenommen",
       COLLAB_SESSION_STARTED: "{name} hat eine Live-Collab-Sitzung gestartet",
       POLL_CREATED: "{name} hat eine Umfrage erstellt",

@@ -11,11 +11,17 @@ const OTHER_CHANNEL = "cchannel000002";
 
 let user = { id: ME, email: "me@example.com", isAdmin: false };
 let membership: { role: string } | null = { role: "MEMBER" };
-let circle: { id: string; createdById: string; visibility: "PUBLIC" | "PRIVATE" } | null;
+let circle: {
+  id: string;
+  createdById: string;
+  visibility: "PUBLIC" | "PRIVATE";
+  slug?: string;
+  parentId?: string | null;
+} | null;
 const membershipFindMany = vi.fn();
 const channelMembershipFindMany = vi.fn();
 const channelFindUnique = vi.fn();
-const rateLimit = vi.fn(async (_name?: string) => true);
+const rateLimit = vi.fn<(name?: string) => Promise<boolean>>(async () => true);
 const membershipCreateMany = vi.fn();
 const inviteFindFirst = vi.fn();
 const inviteFindUnique = vi.fn();
@@ -24,6 +30,16 @@ const inviteDeleteMany = vi.fn();
 const notifyCircleJoined = vi.fn();
 const notifySubscribers = vi.fn();
 let blocked = false;
+const inviteFindMany = vi.fn();
+const inviteCreateManyAndReturn = vi.fn();
+const joinRequestFindMany = vi.fn();
+const joinRequestDeleteMany = vi.fn();
+const notificationCreateMany = vi.fn();
+const notificationDeleteMany = vi.fn();
+const circleUpdate = vi.fn();
+const circleFindMany = vi.fn();
+const circleUpdateMany = vi.fn();
+const pushActivityNotification = vi.fn();
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -32,7 +48,11 @@ vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (name: string) => rateLimit
 vi.mock("@/lib/device-id", () => ({ getDeviceId: async () => null, getDeviceLabel: async () => "test" }));
 vi.mock("@/lib/device-trust", () => ({ evaluateDevice: vi.fn(), trustDevice: vi.fn(), touchKnownDevice: vi.fn() }));
 vi.mock("@/lib/device-challenge", () => ({ createDeviceChallenge: vi.fn(), verifyDeviceChallenge: vi.fn() }));
-vi.mock("@/lib/moderation", () => ({ moderateText: vi.fn(), moderateImage: vi.fn(), moderateMediaChecks: vi.fn() }));
+vi.mock("@/lib/moderation", () => ({
+  moderateText: vi.fn(async () => ({ allowed: true })),
+  moderateImage: vi.fn(),
+  moderateMediaChecks: vi.fn(),
+}));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: {},
   HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
@@ -51,12 +71,29 @@ vi.mock("@/lib/circle-join-notify", () => ({ notifyCircleJoined: (...a: unknown[
 vi.mock("@/lib/embeddings", () => ({ updateCircleEmbedding: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/realtime-server", () => ({ publishEvent: vi.fn(), notifyBadgeChange: vi.fn() }));
-vi.mock("@/lib/notify-push", () => ({ pushActivityNotification: vi.fn() }));
+vi.mock("@/lib/notify-push", () => ({ pushActivityNotification: (...a: unknown[]) => pushActivityNotification(...a) }));
+// Who can be invited is lib/circle-invite.ts's (tested there); here everyone named is eligible.
+vi.mock("@/lib/circle-invite-data", () => ({
+  inviterStandingSelect: () => ({ select: { id: true } }),
+  loadCircleInviteExclusions: async (_c: unknown, inviterId: string, ids: string[]) => ({
+    inviterId,
+    connectionIds: ids,
+    memberIds: [],
+    blockedIds: [],
+    hiddenPeerIds: [],
+    statusById: new Map(ids.map((id) => [id, "ACTIVE"])),
+  }),
+}));
 vi.mock("@/lib/blocks", () => ({ isBlockedWithAny: async () => blocked }));
 vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    circle: { findUnique: async () => circle },
+    circle: {
+      findUnique: async () => circle,
+      findMany: (a: unknown) => circleFindMany(a),
+      update: (a: unknown) => circleUpdate(a),
+      updateMany: (a: unknown) => circleUpdateMany(a),
+    },
     channel: { findUnique: (a: unknown) => channelFindUnique(a) },
     circleMembership: {
       findMany: (a: unknown) => membershipFindMany(a),
@@ -68,15 +105,26 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: (a: unknown) => inviteFindUnique(a),
       updateMany: (a: unknown) => inviteUpdateMany(a),
       deleteMany: (a: unknown) => inviteDeleteMany(a),
+      findMany: (a: unknown) => inviteFindMany(a),
+      createManyAndReturn: (a: unknown) => inviteCreateManyAndReturn(a),
     },
-    circleJoinRequest: { updateMany: async () => ({ count: 0 }) },
-    notification: { deleteMany: async () => ({ count: 0 }) },
+    circleJoinRequest: {
+      updateMany: async () => ({ count: 0 }),
+      findMany: (a: unknown) => joinRequestFindMany(a),
+      deleteMany: (a: unknown) => joinRequestDeleteMany(a),
+    },
+    notification: {
+      deleteMany: (a: unknown) => notificationDeleteMany(a),
+      createMany: (a: unknown) => notificationCreateMany(a),
+    },
     user: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, status: "ACTIVE" }) },
     channelMembership: { findMany: (a: unknown) => channelMembershipFindMany(a) },
   },
 }));
 
-const { loadCircleMembers, joinCircle, respondToCircleInvite } = await import("@/app/actions/circles");
+const { loadCircleMembers, joinCircle, respondToCircleInvite, inviteToCircle, updateCircleDetails } = await import(
+  "@/app/actions/circles"
+);
 
 function rows(from: number, count: number) {
   return Array.from({ length: count }, (_, i) => {
@@ -103,6 +151,17 @@ beforeEach(() => {
   inviteUpdateMany.mockResolvedValue({ count: 1 });
   inviteDeleteMany.mockResolvedValue({ count: 1 });
   blocked = false;
+  inviteFindMany.mockResolvedValue([]);
+  inviteCreateManyAndReturn.mockImplementation(async ({ data }: { data: { inviteeId: string }[] }) =>
+    data.map((d) => ({ inviteeId: d.inviteeId })),
+  );
+  joinRequestFindMany.mockResolvedValue([]);
+  joinRequestDeleteMany.mockResolvedValue({ count: 0 });
+  notificationCreateMany.mockResolvedValue({ count: 0 });
+  notificationDeleteMany.mockResolvedValue({ count: 0 });
+  circleUpdate.mockResolvedValue({});
+  circleFindMany.mockResolvedValue([]);
+  circleUpdateMany.mockResolvedValue({ count: 0 });
 });
 
 describe("loadCircleMembers", () => {
@@ -263,5 +322,142 @@ describe("joinCircle and accepting an invite notify the Circle's admins", () => 
     expect(await respondToCircleInvite("cinvite0000001", false)).toEqual({ error: null });
     expect(rateLimit).not.toHaveBeenCalled();
     expect(notifyCircleJoined).not.toHaveBeenCalled();
+  });
+});
+
+// Invitations to PUBLIC Circles: the owner and co-admins invite there too, joining answers the invite (the inviter is
+// told it was accepted, once), and a privacy change never turns a public-Circle invite into a way into a private one.
+describe("invites to a PUBLIC Circle", () => {
+  const INVITER = "ccoadmin000001";
+  const INVITEE = "cinvitee000001";
+  const ada = { id: ME, name: "Ada" };
+  const pendingInvite = { id: "cinvite0000001", inviterId: INVITER };
+
+  beforeEach(() => {
+    user = { ...user, name: "Ada" } as typeof user;
+    circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PUBLIC", slug: "runners", parentId: null };
+  });
+
+  it("lets the owner or a co-admin invite connections, and never a plain member or a site admin as such", async () => {
+    const fd = new FormData();
+    fd.append("inviteeIds", INVITEE);
+    membership = { role: "MODERATOR" };
+    expect(await inviteToCircle(CIRCLE, fd)).toEqual({ error: null, invited: 1, approved: 0, skipped: 0 });
+    expect(inviteCreateManyAndReturn.mock.calls[0][0].data).toEqual([
+      { circleId: CIRCLE, inviterId: ME, inviteeId: INVITEE },
+    ]);
+    expect(notificationCreateMany.mock.calls[0][0].data).toEqual([
+      { recipientId: INVITEE, actorId: ME, type: "CIRCLE_INVITE", circleId: CIRCLE },
+    ]);
+    expect(pushActivityNotification).toHaveBeenCalledWith(INVITEE, "CIRCLE_INVITE", "Ada", "/circles/runners");
+
+    membership = { role: "MEMBER" };
+    expect(await inviteToCircle(CIRCLE, fd)).toEqual({ error: "forbidden" });
+    user = { ...user, isAdmin: true };
+    membership = null;
+    expect(await inviteToCircle(CIRCLE, fd)).toEqual({ error: "forbidden" });
+  });
+
+  it("joining accepts a standing invite: the inviter is told it was accepted, nobody twice", async () => {
+    membership = { role: "MODERATOR" };
+    inviteFindFirst.mockResolvedValue(pendingInvite);
+    expect((await joinCircle(CIRCLE)).error).toBeNull();
+    expect(inviteUpdateMany).toHaveBeenCalledTimes(1);
+    expect(inviteUpdateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: pendingInvite.id, inviteeId: ME, status: "PENDING", inviterId: INVITER },
+      data: { status: "ACCEPTED" },
+    });
+    expect(notifyCircleJoined).toHaveBeenCalledTimes(1);
+    expect(notifyCircleJoined).toHaveBeenCalledWith({ circle, joiner: ada, inviterId: INVITER });
+    // A PUBLIC Circle's new member is announced to their subscribers as any public join is.
+    expect(notifySubscribers).toHaveBeenCalledWith(ME, "SUBSCRIPTION_CIRCLE_JOINED", { circleId: CIRCLE });
+  });
+
+  it("the invite banner's Accept on a PUBLIC Circle is the same join", async () => {
+    membership = { role: "MODERATOR" };
+    inviteFindUnique.mockResolvedValue({
+      id: pendingInvite.id,
+      inviteeId: ME,
+      inviterId: INVITER,
+      circle: { id: CIRCLE, slug: "runners", visibility: "PUBLIC", createdById: "cowner00000001" },
+    });
+    inviteFindFirst.mockResolvedValue(pendingInvite);
+    expect(await respondToCircleInvite(pendingInvite.id, true)).toEqual({ error: null });
+    expect(notifyCircleJoined).toHaveBeenCalledTimes(1);
+    expect(notifyCircleJoined.mock.calls[0][0]).toMatchObject({ joiner: ada, inviterId: INVITER });
+  });
+
+  it("an invite that can't be accepted (blocked with the inviter or owner) still lets them join plainly, without an inviter notice", async () => {
+    membership = { role: "MODERATOR" };
+    blocked = true;
+    inviteFindFirst.mockResolvedValue(pendingInvite);
+    expect((await joinCircle(CIRCLE)).error).toBeNull();
+    expect(membershipCreateMany).toHaveBeenCalledTimes(1);
+    expect(notifyCircleJoined).toHaveBeenCalledWith({ circle, joiner: ada });
+    // The leftover invite is answered by the join, so the admins' list doesn't show a member as invited.
+    expect(inviteUpdateMany).toHaveBeenCalledWith({
+      where: { circleId: CIRCLE, inviteeId: ME, status: "PENDING" },
+      data: { status: "ACCEPTED", respondedAt: expect.any(Date) },
+    });
+  });
+
+  it("a PRIVATE Circle still can't be joined without a standing invite", async () => {
+    circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PRIVATE", slug: "runners", parentId: null };
+    expect(await joinCircle(CIRCLE)).toEqual({ error: "not_found", requested: false });
+    expect(membershipCreateMany).not.toHaveBeenCalled();
+    blocked = true;
+    membership = { role: "MODERATOR" };
+    inviteFindFirst.mockResolvedValue(pendingInvite);
+    expect(await joinCircle(CIRCLE)).toEqual({ error: "unavailable", requested: false });
+    expect(membershipCreateMany).not.toHaveBeenCalled();
+    expect(notifyCircleJoined).not.toHaveBeenCalled();
+  });
+
+  function detailsForm(visibility: "PUBLIC" | "PRIVATE") {
+    const fd = new FormData();
+    fd.append("name", "Runners");
+    fd.append("description", "People who like running together");
+    fd.append("category", "Sports");
+    fd.append("visibility", visibility);
+    return fd;
+  }
+
+  it("going PRIVATE withdraws pending invites (and their bell rows), its sub-circles' too", async () => {
+    membership = { role: "OWNER" };
+    user = { ...user, id: "cowner00000001" };
+    circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PUBLIC", slug: "runners", parentId: null };
+    circleFindMany.mockResolvedValue([{ id: "csub0000000001", slug: "runners-sub" }]);
+    inviteFindMany.mockResolvedValue([
+      { id: "cinvite0000001", circleId: CIRCLE, inviteeId: INVITEE },
+      { id: "cinvite0000002", circleId: "csub0000000001", inviteeId: ME },
+    ]);
+    expect(await updateCircleDetails(CIRCLE, detailsForm("PRIVATE"))).toEqual({ error: null });
+    expect(inviteFindMany.mock.calls[0][0].where).toEqual({
+      circleId: { in: [CIRCLE, "csub0000000001"] },
+      status: "PENDING",
+    });
+    expect(inviteDeleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ["cinvite0000001", "cinvite0000002"] }, status: "PENDING" },
+    });
+    expect(notificationDeleteMany).toHaveBeenCalledWith({
+      where: {
+        type: "CIRCLE_INVITE",
+        OR: [
+          { circleId: CIRCLE, recipientId: INVITEE },
+          { circleId: "csub0000000001", recipientId: ME },
+        ],
+      },
+    });
+    expect(joinRequestDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("going PUBLIC keeps pending invites and clears pending join requests", async () => {
+    membership = { role: "OWNER" };
+    user = { ...user, id: "cowner00000001" };
+    circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PRIVATE", slug: "runners", parentId: null };
+    expect(await updateCircleDetails(CIRCLE, detailsForm("PUBLIC"))).toEqual({ error: null });
+    expect(joinRequestDeleteMany).toHaveBeenCalledWith({ where: { circleId: CIRCLE, status: "PENDING" } });
+    expect(inviteDeleteMany).not.toHaveBeenCalled();
+    expect(inviteFindMany).not.toHaveBeenCalled();
   });
 });

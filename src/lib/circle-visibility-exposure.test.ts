@@ -101,6 +101,15 @@ describe("the Circle page", () => {
     expect(page).toContain("const canModerate = !isPrivateNonMember && isCircleAdmin(");
   });
 
+  it("offers invites, and the invite prompt, on PUBLIC Circles too, without opening a PRIVATE one", () => {
+    // The owner/co-admin rule alone decides who invites (no PRIVATE-only gate, no site-admin shortcut).
+    expect(page).toContain("const canInvite = canInviteToCircle(circle, circle.members[0] ?? null, me.id);");
+    // A non-member's standing invite is loaded whatever the privacy, and only a standing one counts for canSeeCircle.
+    expect(page).toContain("const myInvite = !isMember ? ((await loadStandingCircleInvites(me.id, [circle])).get(circle.id) ?? null) : null;");
+    const actions = readFileSync(join(SRC, "app", "actions", "circles.ts"), "utf8");
+    expect(actions).not.toMatch(/not_private/);
+  });
+
   it("has no request-to-join path for a PRIVATE Circle", () => {
     expect(page).not.toMatch(/hasPendingRequest|privateNotice/);
     const actions = readFileSync(join(SRC, "app", "actions", "circles.ts"), "utf8");

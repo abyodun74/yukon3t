@@ -19,7 +19,7 @@ type Invite = {
 };
 
 /**
- * Owner/co-admin only, shown on a PRIVATE Circle: invite your connections, and see every invite (whoever sent it)
+ * Owner/co-admin only, shown on a Circle's page (PUBLIC or PRIVATE): invite your connections, and see every invite (whoever sent it)
  * with its status; a pending one can be cancelled. A stale one is labelled as no longer acceptable (still
  * cancellable, and its invitee stays in the picker so it can be re-sent). `candidates` are already filtered (see
  * eligibleCircleInvitees).
@@ -48,7 +48,8 @@ export function CircleInviteManager({
   }
 
   return (
-    // #circle-invites: the Circle share sheet's "Invite people" (a PRIVATE Circle is shared by invite only).
+    // #circle-invites: the Circle share sheet's "Invite people" (a PRIVATE Circle is shared by invite only; a PUBLIC one
+    // can be shared and invited to).
     <div id="circle-invites" className="mt-8 scroll-mt-20">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground-soft">
         {format(t.heading, { count: invites.length })}

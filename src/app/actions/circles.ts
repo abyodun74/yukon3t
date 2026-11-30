@@ -78,6 +78,7 @@ import {
   isStaleCircleInvite,
   planCircleInvites,
   selectCircleInvitees,
+  visibilityChangeCleanup,
 } from "@/lib/circle-invite";
 import { inviterStandingSelect, loadCircleInviteExclusions } from "@/lib/circle-invite-data";
 import { loadCircleMemberPage } from "@/lib/circle-members-data";
@@ -288,43 +289,64 @@ export async function joinCircle(circleId: string) {
     return { error: "not_found" as const, requested: false };
   }
 
-  if (circle.visibility === "PRIVATE") {
-    // A PRIVATE Circle is invite-only and doesn't exist for a non-member (lib/circle-visibility.ts): the only way in is
-    // a pending invite, which "Accept invite" (this action) accepts. There is no request to join any more: without an
-    // invite this answers exactly like a Circle that doesn't exist, and no CircleJoinRequest is created. Requests made
-    // before this rule stay in the database and the Circle's admins can still answer them (respondToCircleJoinRequest),
-    // but the person who sent one no longer sees the Circle.
-    const alreadyMember = await prisma.circleMembership.findUnique({
-      where: { userId_circleId: { userId: user.id, circleId } },
-    });
-    if (alreadyMember) {
-      revalidatePath("/circles");
-      return { error: null, requested: false };
-    }
-    // Invited: the button reads "Accept invite", and this accepts it.
-    const pendingInvite = await prisma.circleInvite.findFirst({
-      where: { circleId, inviteeId: user.id, status: "PENDING" },
-      select: { id: true, inviterId: true },
-    });
-    if (pendingInvite) {
-      const accepted = await acceptCircleInvite({ id: user.id, name: user.name }, pendingInvite, circle);
-      if (!accepted.error) {
-        revalidatePath("/circles");
-        return { error: null, requested: false };
-      }
-      // Refused (invite_expired: its inviter can no longer invite, so it was deleted; a block; a race): answered as is.
-      return { error: accepted.error, requested: false };
-    }
-    return { error: "not_found" as const, requested: false };
+  const { error } = await joinCircleAs({ id: user.id, name: user.name }, circle);
+  revalidatePath("/circles");
+  return { error, requested: false };
+}
+
+/**
+ * The join itself, shared by joinCircle and by accepting an invite to a PUBLIC Circle (respondToCircleInvite). The
+ * caller has checked the rate limit.
+ */
+async function joinCircleAs(
+  joiner: { id: string; name: string | null },
+  circle: { id: string; slug: string; visibility: string; createdById: string },
+) {
+  const circleId = circle.id;
+  const alreadyMember = await prisma.circleMembership.findUnique({
+    where: { userId_circleId: { userId: joiner.id, circleId } },
+    select: { id: true },
+  });
+  if (alreadyMember) {
+    return { error: null };
   }
 
-  if (await addCircleMember(user.id, circleId)) {
-    await track("CIRCLE_JOINED", user.id, { circleId });
-    await notifyCircleJoined({ circle, joiner: { id: user.id, name: user.name } });
-    await notifySubscribers(user.id, "SUBSCRIPTION_CIRCLE_JOINED", { circleId });
+  // Invited (to a PUBLIC or a PRIVATE Circle): the button reads "Accept invite", and joining accepts it, so the
+  // inviter hears it as an accepted invite (notifyCircleJoined, once) rather than as a plain join.
+  const pendingInvite = await prisma.circleInvite.findFirst({
+    where: { circleId, inviteeId: joiner.id, status: "PENDING" },
+    select: { id: true, inviterId: true },
+  });
+  const accepted = pendingInvite ? await acceptCircleInvite(joiner, pendingInvite, circle) : null;
+  if (accepted && !accepted.error) {
+    return { error: null };
   }
-  revalidatePath("/circles");
-  return { error: null, requested: false };
+
+  if (circle.visibility === "PRIVATE") {
+    // A PRIVATE Circle is invite-only and doesn't exist for a non-member (lib/circle-visibility.ts): the only way in is
+    // a pending invite, accepted above. There is no request to join any more: without an invite this answers exactly
+    // like a Circle that doesn't exist, and no CircleJoinRequest is created. Requests made before this rule stay in the
+    // database and the Circle's admins can still answer them (respondToCircleJoinRequest), but the person who sent one
+    // no longer sees the Circle. A refused invite (invite_expired: its inviter can no longer invite, so it was
+    // deleted; a block; a race) is answered as is.
+    return { error: accepted?.error ?? ("not_found" as const) };
+  }
+
+  // A PUBLIC Circle anyone can join. An invite that couldn't be accepted (stale and now deleted, blocked with its
+  // inviter or the owner, or answered meanwhile) doesn't stop that: it is a plain join, announced without an inviter.
+  if (await addCircleMember(joiner.id, circleId)) {
+    // Whatever invite of theirs is still PENDING is answered by this join (no notice to its inviter: blocked, or the
+    // invite is stale), so the admins' Invited list doesn't show a member as still invited.
+    await prisma.circleInvite.updateMany({
+      where: { circleId, inviteeId: joiner.id, status: "PENDING" },
+      data: { status: "ACCEPTED", respondedAt: new Date() },
+    });
+    await track("CIRCLE_JOINED", joiner.id, { circleId });
+    await notifyCircleJoined({ circle, joiner });
+    await notifySubscribers(joiner.id, "SUBSCRIPTION_CIRCLE_JOINED", { circleId });
+  }
+  revalidatePath(`/circles/${circle.slug}`);
+  return { error: null };
 }
 
 /** Owner or co-admin of a PRIVATE Circle: approves or declines a pending join request. */
@@ -381,10 +403,11 @@ export async function respondToCircleJoinRequest(requestId: string, approve: boo
 }
 
 /**
- * Owner or co-admin of a PRIVATE Circle: invites some of their accepted connections to join (each must accept via
- * respondToCircleInvite). Judged by membership role, not isCircleAdmin — its site-admin shortcut would let a site admin
- * invite people into anyone's private Circle. Who can be invited, the 50-person cap and what a re-invite does are in
- * lib/circle-invite.ts. Someone who already asked to join (a PENDING CircleJoinRequest) is let straight in instead.
+ * Owner or co-admin of a Circle, PUBLIC or PRIVATE: invites some of their accepted connections to join (each accepts via
+ * respondToCircleInvite, or on a PUBLIC Circle by simply joining). Judged by membership role, not isCircleAdmin — its
+ * site-admin shortcut would let a site admin invite people into anyone's Circle. Who can be invited, the 50-person cap
+ * and what a re-invite does are in lib/circle-invite.ts. Someone who already asked to join (a PENDING
+ * CircleJoinRequest) is let straight in instead.
  * `invited` counts invites actually sent (new or re-sent), `approved` the join requests approved, `skipped` the people
  * named who can't be invited.
  */
@@ -401,9 +424,6 @@ export async function inviteToCircle(circleId: string, formData: FormData) {
   const myMembership = await getCircleMembership(circleId, user.id);
   if (!canInviteToCircle(circle, myMembership, user.id)) {
     return { error: "forbidden" as const };
-  }
-  if (circle.visibility !== "PRIVATE") {
-    return { error: "not_private" as const };
   }
 
   const parsed = circleInviteSchema.safeParse({ inviteeIds: formData.getAll("inviteeIds") });
@@ -538,7 +558,8 @@ export async function inviteToCircle(circleId: string, formData: FormData) {
       })),
       skipDuplicates: true,
     });
-    // Personally addressed, so it also pushes (unlike the bell-only COLLAB_INVITE).
+    // Personally addressed, so it also pushes (unlike the bell-only COLLAB_INVITE). Worded the same for a PUBLIC and a
+    // PRIVATE Circle ("invited you to join a Circle"), and names neither the Circle nor its privacy.
     await Promise.all(
       notifiedIds.map(async (recipientId) => {
         await pushActivityNotification(recipientId, "CIRCLE_INVITE", user.name, `/circles/${circle.slug}`);
@@ -643,6 +664,12 @@ export async function respondToCircleInvite(inviteId: string, accept: boolean) {
   }
 
   if (accept) {
+    // A PUBLIC Circle is open to them anyway: Accept joins it, accepting this invite when it still can be (so its
+    // inviter is told) and otherwise joining plainly, exactly like the Join button.
+    if (invite.circle.visibility === "PUBLIC") {
+      const { error } = await joinCircleAs({ id: user.id, name: user.name }, invite.circle);
+      return { error };
+    }
     return acceptCircleInvite({ id: user.id, name: user.name }, invite, invite.circle);
   }
 
@@ -775,6 +802,7 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
     if (parent) visibility = subCircleVisibility(parent.visibility, visibility);
   }
   const visibilityChanged = visibility !== circle.visibility;
+  const cleanup = visibilityChangeCleanup(circle.visibility, visibility);
 
   // Same text gate as creation (createCircle): name and theme together, so a
   // Circle can't be created clean and then edited into something that
@@ -807,18 +835,39 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
         },
       });
     }
+    // Invites sent while it was public must not become a way into it now (visibilityChangeCleanup): withdrawn like a
+    // cancelled invite, with the invitee's bell entry. The sub-circles made private with it go the same way.
+    if (cleanup.deletePendingInvites) {
+      await withdrawPendingCircleInvites([circleId, ...subs.map((s) => s.id)]);
+    }
     for (const s of subs) revalidatePath(`/circles/${s.slug}`);
     await publishEvent(REALTIME_CHANNELS.liveStreams(), "changed");
-  } else if (visibilityChanged) {
-    // Going public: a pending "request to join" or invite is moot now that anyone can join directly.
+  } else if (cleanup.deletePendingJoinRequests) {
+    // Going public: a pending "request to join" is moot now that anyone can join directly. Pending invites stay: an
+    // invite to a PUBLIC Circle is still a personal nudge from an admin, and joining answers it.
     await prisma.circleJoinRequest.deleteMany({ where: { circleId, status: "PENDING" } });
-    await prisma.circleInvite.deleteMany({ where: { circleId, status: "PENDING" } });
   }
 
   revalidatePath(`/circles/${circle.slug}`);
   revalidatePath("/circles");
   revalidatePath("/home");
   return { error: null };
+}
+
+/** Deletes every PENDING invite to `circleIds`, and each invitee's CIRCLE_INVITE bell row for that Circle. */
+async function withdrawPendingCircleInvites(circleIds: string[]) {
+  const pending = await prisma.circleInvite.findMany({
+    where: { circleId: { in: circleIds }, status: "PENDING" },
+    select: { id: true, circleId: true, inviteeId: true },
+  });
+  if (pending.length === 0) return;
+  await prisma.circleInvite.deleteMany({ where: { id: { in: pending.map((i) => i.id) }, status: "PENDING" } });
+  await prisma.notification.deleteMany({
+    where: {
+      type: "CIRCLE_INVITE",
+      OR: pending.map((i) => ({ circleId: i.circleId, recipientId: i.inviteeId })),
+    },
+  });
 }
 
 /**

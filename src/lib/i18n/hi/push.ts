@@ -36,7 +36,7 @@ export const push: typeof pushEn = {
     SCREENSHOT_TAKEN: "ने स्क्रीनशॉट लिया",
     LIVE_STREAM_INVITE: "ने आपके साथ लाइव स्ट्रीम शुरू की",
     LIVE_STAGE_INVITE: "ने आपको अपनी लाइव स्ट्रीम के स्टेज पर आने का न्योता दिया",
-    CIRCLE_INVITE: "ने आपको एक प्राइवेट Circle से जुड़ने के लिए इनवाइट किया",
+    CIRCLE_INVITE: "ने आपको एक Circle से जुड़ने के लिए इनवाइट किया",
     CIRCLE_JOINED: "आपके Circle से जुड़े",
     CIRCLE_INVITE_ACCEPTED: "ने Circle से जुड़ने का आपका न्योता स्वीकार किया",
     COLLAB_SESSION_STARTED: "ने लाइव कोलैबोरेशन सेशन शुरू किया",

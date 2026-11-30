@@ -110,7 +110,7 @@ export const circles: typeof circlesEn = {
   },
   invites: {
     heading: "Convidados ({count})",
-    note: "Convide suas conexões para este Circle privado. Elas entram quando aceitam; quem foi removido pode ser convidado de novo.",
+    note: "Convide suas conexões para este Circle. Elas entram quando aceitam; quem foi removido pode ser convidado de novo.",
     pending: "Convite pendente",
     accepted: "Entrou",
     declined: "Recusado",
@@ -133,7 +133,7 @@ export const circles: typeof circlesEn = {
     error: "Não foi possível enviar esses convites. Tente de novo.",
   },
   inviteResponse: {
-    text: "{name} convidou você para entrar neste Circle privado.",
+    text: "{name} convidou você para entrar neste Circle.",
     someone: "Alguém",
     accept: "Aceitar",
     decline: "Recusar",
@@ -242,9 +242,9 @@ export const circles: typeof circlesEn = {
     privateHelp:
       "Somente por convite. Só os membros podem vê-lo: o nome, a foto, a descrição, os membros, as publicações, os eventos, as enquetes e as transmissões ao vivo dele ficam ocultos para todas as outras pessoas, e ele nunca aparece na lista de Circles, no Início nem na busca.",
     goingPrivate:
-      "Ao tornar este Circle privado, ele deixa de aparecer imediatamente para quem não é membro: sai da lista de Circles e da busca, e as publicações, eventos e transmissões ao vivo já existentes somem para essas pessoas. Quem já é membro continua sendo; a partir de agora, só se entra por convite.",
+      "Ao tornar este Circle privado, ele deixa de aparecer imediatamente para quem não é membro: sai da lista de Circles e da busca, e as publicações, eventos e transmissões ao vivo já existentes somem para essas pessoas. Quem já é membro continua sendo; a partir de agora, só se entra por convite. Os convites pendentes são retirados; convide de novo quem você ainda quiser que entre.",
     goingPrivateSubs:
-      "Ao tornar este Circle privado, ele deixa de aparecer imediatamente para quem não é membro: sai da lista de Circles e da busca, as publicações, eventos e transmissões ao vivo já existentes somem para essas pessoas, e os sub-Circles dele também passam a ser privados. Quem já é membro continua sendo; a partir de agora, só se entra por convite.",
+      "Ao tornar este Circle privado, ele deixa de aparecer imediatamente para quem não é membro: sai da lista de Circles e da busca, as publicações, eventos e transmissões ao vivo já existentes somem para essas pessoas, e os sub-Circles dele também passam a ser privados. Quem já é membro continua sendo; a partir de agora, só se entra por convite. Os convites pendentes são retirados; convide de novo quem você ainda quiser que entre.",
     saving: "Salvando...",
     save: "Salvar alterações",
     errors: {

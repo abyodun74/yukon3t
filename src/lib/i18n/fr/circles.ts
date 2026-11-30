@@ -112,7 +112,7 @@ export const circles: typeof circlesEn = {
   },
   invites: {
     heading: "Invités ({count})",
-    note: "Invitez vos relations dans ce Circle privé. Elles le rejoignent une fois l'invitation acceptée ; une personne retirée peut être invitée à nouveau.",
+    note: "Invitez vos relations dans ce Circle. Elles le rejoignent une fois l'invitation acceptée ; une personne retirée peut être invitée à nouveau.",
     pending: "Invitation en attente",
     accepted: "A rejoint",
     declined: "Refusée",
@@ -135,7 +135,7 @@ export const circles: typeof circlesEn = {
     error: "Impossible d'envoyer ces invitations. Réessayez.",
   },
   inviteResponse: {
-    text: "{name} vous invite à rejoindre ce Circle privé.",
+    text: "{name} vous invite à rejoindre ce Circle.",
     someone: "Quelqu'un",
     accept: "Accepter",
     decline: "Refuser",
@@ -244,9 +244,9 @@ export const circles: typeof circlesEn = {
     privateHelp:
       "Sur invitation uniquement. Seuls ses membres peuvent le voir : son nom, sa photo, sa description, ses membres, ses publications, ses événements, ses sondages et ses directs sont cachés à tous les autres, et il n'apparaît jamais dans la liste des Circles, dans l'Accueil ni dans la recherche.",
     goingPrivate:
-      "Dès que ce Circle devient privé, il disparaît pour les non-membres : il quitte la liste des Circles et la recherche, et ses publications, événements et directs existants ne leur sont plus visibles. Les membres actuels le restent ; désormais, on ne le rejoint que sur invitation.",
+      "Dès que ce Circle devient privé, il disparaît pour les non-membres : il quitte la liste des Circles et la recherche, et ses publications, événements et directs existants ne leur sont plus visibles. Les membres actuels le restent ; désormais, on ne le rejoint que sur invitation. Les invitations en attente sont retirées ; invitez à nouveau les personnes que vous souhaitez toujours accueillir.",
     goingPrivateSubs:
-      "Dès que ce Circle devient privé, il disparaît pour les non-membres : il quitte la liste des Circles et la recherche, ses publications, événements et directs existants ne leur sont plus visibles, et ses sous-Circles deviennent privés eux aussi. Les membres actuels le restent ; désormais, on ne le rejoint que sur invitation.",
+      "Dès que ce Circle devient privé, il disparaît pour les non-membres : il quitte la liste des Circles et la recherche, ses publications, événements et directs existants ne leur sont plus visibles, et ses sous-Circles deviennent privés eux aussi. Les membres actuels le restent ; désormais, on ne le rejoint que sur invitation. Les invitations en attente sont retirées ; invitez à nouveau les personnes que vous souhaitez toujours accueillir.",
     saving: "Enregistrement...",
     save: "Enregistrer les modifications",
     errors: {

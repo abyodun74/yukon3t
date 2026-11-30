@@ -1,7 +1,7 @@
 /**
- * Inviting people to a PRIVATE Circle (inviteToCircle / respondToCircleInvite in actions/circles.ts). Only the
- * Circle's owner or a co-admin (MODERATOR membership) invites, and only their own accepted connections. Pure, so every
- * exclusion, the cap and the re-invite rules are unit-tested.
+ * Inviting people to a Circle, PUBLIC or PRIVATE (inviteToCircle / respondToCircleInvite / joinCircle in
+ * actions/circles.ts). Only the Circle's owner or a co-admin (MODERATOR membership) invites, and only their own accepted
+ * connections. Pure, so every exclusion, the cap and the re-invite rules are unit-tested.
  */
 
 import { holdsInviteRight, inviterStillQualifies } from "@/lib/invite-standing";
@@ -162,4 +162,23 @@ export function planCircleInvites({
     else plan.unchanged.push(inviteeId);
   }
   return plan;
+}
+
+/**
+ * What a privacy change does to a Circle's PENDING invites and join requests (updateCircleDetails).
+ *
+ * PRIVATE -> PUBLIC: pending join requests go (anyone can join now); pending invites stay, since an invite to a PUBLIC
+ * Circle is still a personal nudge and joining answers it.
+ *
+ * PUBLIC -> PRIVATE: pending invites go (withdrawn with their bell rows, like a cancel). An invite to a PUBLIC Circle
+ * was sent when it let anyone in; keeping it would let its invitee into the now invite-only Circle on a decision made
+ * under the old rule, so the admins invite again if they still want that person. Nothing records when an invite was
+ * sent, so one sent while it was earlier PRIVATE goes too. There are no pending join requests to handle: a PUBLIC
+ * Circle never creates any, and going public deleted the old ones.
+ */
+export function visibilityChangeCleanup(from: string, to: string) {
+  if (from === to) return { deletePendingInvites: false, deletePendingJoinRequests: false };
+  return to === "PRIVATE"
+    ? { deletePendingInvites: true, deletePendingJoinRequests: false }
+    : { deletePendingInvites: false, deletePendingJoinRequests: true };
 }

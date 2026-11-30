@@ -110,7 +110,7 @@ export const circles: typeof circlesEn = {
   },
   invites: {
     heading: "Invitati ({count})",
-    note: "Invita i tuoi contatti in questo Circle privato. Entrano quando accettano; puoi invitare di nuovo chi hai rimosso.",
+    note: "Invita i tuoi contatti in questo Circle. Entrano quando accettano; puoi invitare di nuovo chi hai rimosso.",
     pending: "Invito in sospeso",
     accepted: "Si è unito",
     declined: "Rifiutato",
@@ -133,7 +133,7 @@ export const circles: typeof circlesEn = {
     error: "Impossibile inviare questi inviti. Riprova.",
   },
   inviteResponse: {
-    text: "{name} ti ha invitato a unirti a questo Circle privato.",
+    text: "{name} ti ha invitato a unirti a questo Circle.",
     someone: "Qualcuno",
     accept: "Accetta",
     decline: "Rifiuta",
@@ -242,9 +242,9 @@ export const circles: typeof circlesEn = {
     privateHelp:
       "Solo su invito. Solo i suoi membri possono vederlo: nome, foto, descrizione, membri, post, eventi, sondaggi e dirette restano nascosti a tutti gli altri, e non compare mai nell'elenco dei Circle, nella Home né nelle ricerche.",
     goingPrivate:
-      "Rendendo privato questo Circle, smette subito di essere visibile a chi non ne fa parte: esce dall'elenco dei Circle e dalle ricerche, e i suoi post, eventi e dirette attuali scompaiono per loro. Chi è già membro lo resta; da ora in poi si entra solo su invito.",
+      "Rendendo privato questo Circle, smette subito di essere visibile a chi non ne fa parte: esce dall'elenco dei Circle e dalle ricerche, e i suoi post, eventi e dirette attuali scompaiono per loro. Chi è già membro lo resta; da ora in poi si entra solo su invito. Gli inviti in sospeso vengono ritirati; invita di nuovo chi vuoi ancora far entrare.",
     goingPrivateSubs:
-      "Rendendo privato questo Circle, smette subito di essere visibile a chi non ne fa parte: esce dall'elenco dei Circle e dalle ricerche, i suoi post, eventi e dirette attuali scompaiono per loro, e anche i suoi sub-Circle diventano privati. Chi è già membro lo resta; da ora in poi si entra solo su invito.",
+      "Rendendo privato questo Circle, smette subito di essere visibile a chi non ne fa parte: esce dall'elenco dei Circle e dalle ricerche, i suoi post, eventi e dirette attuali scompaiono per loro, e anche i suoi sub-Circle diventano privati. Chi è già membro lo resta; da ora in poi si entra solo su invito. Gli inviti in sospeso vengono ritirati; invita di nuovo chi vuoi ancora far entrare.",
     saving: "Salvataggio...",
     save: "Salva modifiche",
     errors: {

@@ -64,6 +64,8 @@ describe("phone push payload", () => {
   it.each([
     ["CIRCLE_JOINED", "joined your Circle"],
     ["CIRCLE_INVITE_ACCEPTED", "accepted your invitation to join the Circle"],
+    // Neutral: the same invite reaches PUBLIC and PRIVATE Circles' invitees.
+    ["CIRCLE_INVITE", "invited you to join a Circle"],
   ] as const)("pushes %s to the Circle's page, worded like its bell row", async (type, body) => {
     await pushActivityNotification("u2", type, "Ada", "/circles/runners");
     const message = sendEachForMulticast.mock.calls[0][0];

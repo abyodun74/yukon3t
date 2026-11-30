@@ -9,6 +9,7 @@ import {
   isStaleCircleInvite,
   planCircleInvites,
   selectCircleInvitees,
+  visibilityChangeCleanup,
   type CircleInviteExclusions,
 } from "@/lib/circle-invite";
 
@@ -221,5 +222,27 @@ describe("planCircleInvites", () => {
       ],
       unchanged: ["pending"],
     });
+  });
+});
+
+describe("visibilityChangeCleanup", () => {
+  it("keeps pending invites when a Circle goes PUBLIC (joining answers them) and clears join requests", () => {
+    expect(visibilityChangeCleanup("PRIVATE", "PUBLIC")).toEqual({
+      deletePendingInvites: false,
+      deletePendingJoinRequests: true,
+    });
+  });
+
+  it("withdraws pending invites when a Circle goes PRIVATE, so a public-Circle invite can't become a way in", () => {
+    expect(visibilityChangeCleanup("PUBLIC", "PRIVATE")).toEqual({
+      deletePendingInvites: true,
+      deletePendingJoinRequests: false,
+    });
+  });
+
+  it("does nothing when the privacy doesn't change", () => {
+    for (const v of ["PUBLIC", "PRIVATE"]) {
+      expect(visibilityChangeCleanup(v, v)).toEqual({ deletePendingInvites: false, deletePendingJoinRequests: false });
+    }
   });
 });

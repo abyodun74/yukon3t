@@ -39,7 +39,7 @@ export const push: typeof pushEn = {
     SCREENSHOT_TAKEN: "تم التقاط لقطة شاشة",
     LIVE_STREAM_INVITE: "بث مباشر معك الآن",
     LIVE_STAGE_INVITE: "يدعوك للانضمام إليه على منصة البث المباشر",
-    CIRCLE_INVITE: "دعوة للانضمام إلى Circle خاص",
+    CIRCLE_INVITE: "دعوة للانضمام إلى Circle",
     CIRCLE_JOINED: "انضمام إلى Circle الخاص بك",
     CIRCLE_INVITE_ACCEPTED: "قبول دعوتك للانضمام إلى Circle",
     COLLAB_SESSION_STARTED: "جلسة تعاون مباشرة بدأت الآن",

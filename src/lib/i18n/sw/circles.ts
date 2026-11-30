@@ -109,7 +109,7 @@ export const circles: typeof circlesEn = {
   },
   invites: {
     heading: "Walioalikwa ({count})",
-    note: "Alika wasiliani wako kwenye Circle hii ya faragha. Wanajiunga wanapokubali; unaweza kumwalika tena yeyote uliyemwondoa.",
+    note: "Alika wasiliani wako kwenye Circle hii. Wanajiunga wanapokubali; unaweza kumwalika tena yeyote uliyemwondoa.",
     pending: "Mwaliko unasubiri",
     accepted: "Amejiunga",
     declined: "Amekataa",
@@ -132,7 +132,7 @@ export const circles: typeof circlesEn = {
     error: "Mialiko hiyo imeshindwa kutumwa. Jaribu tena.",
   },
   inviteResponse: {
-    text: "{name} amekualika ujiunge na Circle hii ya faragha.",
+    text: "{name} amekualika ujiunge na Circle hii.",
     someone: "Mtu fulani",
     accept: "Kubali",
     decline: "Kataa",
@@ -241,9 +241,9 @@ export const circles: typeof circlesEn = {
     privateHelp:
       "Kwa mwaliko tu. Wanachama wake pekee ndio wanaoweza kuiona: jina lake, picha, maelezo, wanachama, machapisho, matukio, kura na matangazo ya moja kwa moja vimefichwa kwa kila mtu mwingine, na haionekani kamwe kwenye orodha ya Circles, kwenye Mwanzo wala kwenye utafutaji.",
     goingPrivate:
-      "Ukiifanya Circle hii iwe ya faragha, itaacha mara moja kuonekana kwa wasio wanachama: itaondoka kwenye orodha ya Circles na kwenye utafutaji, na machapisho yake, matukio na matangazo yake ya moja kwa moja ya sasa yatatoweka kwao. Wanachama waliopo wanabaki; kuanzia sasa kuingia ni kwa mwaliko tu.",
+      "Ukiifanya Circle hii iwe ya faragha, itaacha mara moja kuonekana kwa wasio wanachama: itaondoka kwenye orodha ya Circles na kwenye utafutaji, na machapisho yake, matukio na matangazo yake ya moja kwa moja ya sasa yatatoweka kwao. Wanachama waliopo wanabaki; kuanzia sasa kuingia ni kwa mwaliko tu. Mialiko inayosubiri huondolewa; waalike tena watu ikiwa bado unataka wajiunge.",
     goingPrivateSubs:
-      "Ukiifanya Circle hii iwe ya faragha, itaacha mara moja kuonekana kwa wasio wanachama: itaondoka kwenye orodha ya Circles na kwenye utafutaji, machapisho yake, matukio na matangazo yake ya moja kwa moja ya sasa yatatoweka kwao, na sub-Circles zake pia zitakuwa za faragha. Wanachama waliopo wanabaki; kuanzia sasa kuingia ni kwa mwaliko tu.",
+      "Ukiifanya Circle hii iwe ya faragha, itaacha mara moja kuonekana kwa wasio wanachama: itaondoka kwenye orodha ya Circles na kwenye utafutaji, machapisho yake, matukio na matangazo yake ya moja kwa moja ya sasa yatatoweka kwao, na sub-Circles zake pia zitakuwa za faragha. Wanachama waliopo wanabaki; kuanzia sasa kuingia ni kwa mwaliko tu. Mialiko inayosubiri huondolewa; waalike tena watu ikiwa bado unataka wajiunge.",
     saving: "Inahifadhi...",
     save: "Hifadhi mabadiliko",
     errors: {

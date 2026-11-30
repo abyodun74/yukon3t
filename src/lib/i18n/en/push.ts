@@ -42,7 +42,7 @@ export const pushEn = {
     SCREENSHOT_TAKEN: "took a screenshot",
     LIVE_STREAM_INVITE: "started a live stream with you",
     LIVE_STAGE_INVITE: "invited you to join them live on stage",
-    CIRCLE_INVITE: "invited you to join a private Circle",
+    CIRCLE_INVITE: "invited you to join a Circle",
     CIRCLE_JOINED: "joined your Circle",
     CIRCLE_INVITE_ACCEPTED: "accepted your invitation to join the Circle",
     COLLAB_SESSION_STARTED: "started a live collaboration session",

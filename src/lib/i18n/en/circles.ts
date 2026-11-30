@@ -114,7 +114,7 @@ export const circlesEn = {
   },
   invites: {
     heading: "Invited ({count})",
-    note: "Invite your connections to this private Circle. They join once they accept; anyone removed can be invited again.",
+    note: "Invite your connections to this Circle. They join once they accept; anyone removed can be invited again.",
     pending: "Invite pending",
     accepted: "Joined",
     declined: "Declined",
@@ -137,7 +137,7 @@ export const circlesEn = {
     error: "Couldn't send those invites — try again.",
   },
   inviteResponse: {
-    text: "{name} invited you to join this private Circle.",
+    text: "{name} invited you to join this Circle.",
     someone: "Someone",
     accept: "Accept",
     decline: "Decline",
@@ -245,9 +245,9 @@ export const circlesEn = {
     privateHelp:
       "Invite only. Only its members can see it: its name, picture, description, members, posts, events, polls and live streams are hidden from everyone else, and it never appears in the Circles list, on Home or in search.",
     goingPrivate:
-      "Making this Circle private hides it right away from everyone who isn't a member: it leaves the Circles list and search, and its existing posts, events and live streams disappear for them. Members stay members; from now on people join only by invite.",
+      "Making this Circle private hides it right away from everyone who isn't a member: it leaves the Circles list and search, and its existing posts, events and live streams disappear for them. Members stay members; from now on people join only by invite. Pending invites are withdrawn; invite people again if you still want them in.",
     goingPrivateSubs:
-      "Making this Circle private hides it right away from everyone who isn't a member: it leaves the Circles list and search, its existing posts, events and live streams disappear for them, and its sub-circles become private too. Members stay members; from now on people join only by invite.",
+      "Making this Circle private hides it right away from everyone who isn't a member: it leaves the Circles list and search, its existing posts, events and live streams disappear for them, and its sub-circles become private too. Members stay members; from now on people join only by invite. Pending invites are withdrawn; invite people again if you still want them in.",
     saving: "Saving...",
     save: "Save changes",
     errors: {
