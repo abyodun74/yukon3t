@@ -40,6 +40,12 @@ const circleUpdate = vi.fn();
 const circleFindMany = vi.fn();
 const circleUpdateMany = vi.fn();
 const pushActivityNotification = vi.fn();
+const updateCircleEmbedding = vi.fn();
+const advisoryLock = vi.fn();
+// What ran, in order, and whether inside the transaction: the privacy race tests read it.
+let events: string[] = [];
+let inTransaction = false;
+let circleReread: (() => { visibility: "PUBLIC" | "PRIVATE" } | null) | null = null;
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -68,7 +74,12 @@ vi.mock("@/lib/feed-category", () => ({ classifyPostCategory: vi.fn() }));
 vi.mock("@/lib/post-created", () => ({ afterPostCreated: vi.fn() }));
 vi.mock("@/lib/notify-subscribers", () => ({ notifySubscribers: (...a: unknown[]) => notifySubscribers(...a) }));
 vi.mock("@/lib/circle-join-notify", () => ({ notifyCircleJoined: (...a: unknown[]) => notifyCircleJoined(...a) }));
-vi.mock("@/lib/embeddings", () => ({ updateCircleEmbedding: vi.fn() }));
+vi.mock("@/lib/embeddings", () => ({
+  updateCircleEmbedding: (...a: unknown[]) => {
+    events.push(`embedding${inTransaction ? ":tx" : ""}`);
+    return updateCircleEmbedding(...a);
+  },
+}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/realtime-server", () => ({ publishEvent: vi.fn(), notifyBadgeChange: vi.fn() }));
 vi.mock("@/lib/notify-push", () => ({ pushActivityNotification: (...a: unknown[]) => pushActivityNotification(...a) }));
@@ -86,27 +97,48 @@ vi.mock("@/lib/circle-invite-data", () => ({
 }));
 vi.mock("@/lib/blocks", () => ({ isBlockedWithAny: async () => blocked }));
 vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
+function logged<A>(name: string, fn: (a: A) => unknown) {
+  return (a: A) => {
+    events.push(`${name}${inTransaction ? ":tx" : ""}`);
+    return fn(a);
+  };
+}
+vi.mock("@/lib/prisma", () => {
+  const prisma = {
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      inTransaction = true;
+      events.push("begin");
+      try {
+        return await fn(prisma);
+      } finally {
+        inTransaction = false;
+        events.push("commit");
+      }
+    },
+    $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
+      events.push(`lock:${String(values[0])}`);
+      return advisoryLock(strings.join("?"), ...values);
+    },
     circle: {
-      findUnique: async () => circle,
-      findMany: (a: unknown) => circleFindMany(a),
-      update: (a: unknown) => circleUpdate(a),
-      updateMany: (a: unknown) => circleUpdateMany(a),
+      // Inside the transaction (under the access lock) the Circle is read again, as it is then.
+      findUnique: async () => (inTransaction && circleReread ? circleReread() : circle),
+      findMany: logged("circle.findMany", (a: unknown) => circleFindMany(a)),
+      update: logged("circle.update", (a: unknown) => circleUpdate(a)),
+      updateMany: logged("circle.updateMany", (a: unknown) => circleUpdateMany(a)),
     },
     channel: { findUnique: (a: unknown) => channelFindUnique(a) },
     circleMembership: {
       findMany: (a: unknown) => membershipFindMany(a),
       findUnique: async () => null,
-      createMany: (a: unknown) => membershipCreateMany(a),
+      createMany: logged("membership.createMany", (a: unknown) => membershipCreateMany(a)),
     },
     circleInvite: {
       findFirst: (a: unknown) => inviteFindFirst(a),
       findUnique: (a: unknown) => inviteFindUnique(a),
-      updateMany: (a: unknown) => inviteUpdateMany(a),
-      deleteMany: (a: unknown) => inviteDeleteMany(a),
+      updateMany: logged("invite.updateMany", (a: unknown) => inviteUpdateMany(a)),
+      deleteMany: logged("invite.deleteMany", (a: unknown) => inviteDeleteMany(a)),
       findMany: (a: unknown) => inviteFindMany(a),
-      createManyAndReturn: (a: unknown) => inviteCreateManyAndReturn(a),
+      createManyAndReturn: logged("invite.createManyAndReturn", (a: unknown) => inviteCreateManyAndReturn(a)),
     },
     circleJoinRequest: {
       updateMany: async () => ({ count: 0 }),
@@ -114,13 +146,14 @@ vi.mock("@/lib/prisma", () => ({
       deleteMany: (a: unknown) => joinRequestDeleteMany(a),
     },
     notification: {
-      deleteMany: (a: unknown) => notificationDeleteMany(a),
-      createMany: (a: unknown) => notificationCreateMany(a),
+      deleteMany: logged("notification.deleteMany", (a: unknown) => notificationDeleteMany(a)),
+      createMany: logged("notification.createMany", (a: unknown) => notificationCreateMany(a)),
     },
     user: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, status: "ACTIVE" }) },
     channelMembership: { findMany: (a: unknown) => channelMembershipFindMany(a) },
-  },
-}));
+  };
+  return { prisma };
+});
 
 const { loadCircleMembers, joinCircle, respondToCircleInvite, inviteToCircle, updateCircleDetails } = await import(
   "@/app/actions/circles"
@@ -140,6 +173,9 @@ function rows(from: number, count: number) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  events = [];
+  inTransaction = false;
+  circleReread = null;
   user = { id: ME, email: "me@example.com", isAdmin: false };
   membership = { role: "MEMBER" };
   circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PUBLIC" };
@@ -449,6 +485,96 @@ describe("invites to a PUBLIC Circle", () => {
       },
     });
     expect(joinRequestDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("going PRIVATE commits the privacy change and the invite withdrawal together, under the lock, before the embedding call", async () => {
+    membership = { role: "OWNER" };
+    user = { ...user, id: "cowner00000001" };
+    circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PUBLIC", slug: "runners", parentId: null };
+    circleFindMany.mockResolvedValue([{ id: "csub0000000002", slug: "b" }, { id: "csub0000000001", slug: "a" }]);
+    inviteFindMany.mockResolvedValue([{ id: "cinvite0000001", circleId: CIRCLE, inviteeId: INVITEE }]);
+    expect(await updateCircleDetails(CIRCLE, detailsForm("PRIVATE"))).toEqual({ error: null });
+    const commit = events.indexOf("commit");
+    expect(events.slice(0, commit + 1)).toEqual([
+      "begin",
+      `lock:circle-access:${CIRCLE}`,
+      "circle.update:tx",
+      "circle.findMany:tx",
+      // Sub-circles locked after their parent, in a fixed order.
+      "lock:circle-access:csub0000000001",
+      "lock:circle-access:csub0000000002",
+      "circle.updateMany:tx",
+      "invite.deleteMany:tx",
+      "notification.deleteMany:tx",
+      "commit",
+    ]);
+    // The slow external call only once that has committed.
+    expect(events.indexOf("embedding")).toBeGreaterThan(commit);
+    expect(events).not.toContain("embedding:tx");
+  });
+
+  it("judges the privacy change on the Circle as it is under the lock, not as first read", async () => {
+    membership = { role: "OWNER" };
+    user = { ...user, id: "cowner00000001" };
+    // Read PUBLIC, but another edit made it PRIVATE (and withdrew its invites) before this one got the lock.
+    circle = { id: CIRCLE, createdById: "cowner00000001", visibility: "PUBLIC", slug: "runners", parentId: null };
+    circleReread = () => ({ visibility: "PRIVATE" });
+    expect(await updateCircleDetails(CIRCLE, detailsForm("PRIVATE"))).toEqual({ error: null });
+    // No change of privacy any more, so nothing is withdrawn: invites sent since it went private stand.
+    expect(inviteFindMany).not.toHaveBeenCalled();
+    expect(inviteDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("a plain join racing a change to PRIVATE never gets in through the public path", async () => {
+    // Read PUBLIC at the start; under the lock the Circle has gone PRIVATE and the invite was withdrawn.
+    circleReread = () => ({ visibility: "PRIVATE" });
+    inviteFindFirst.mockResolvedValue(pendingInvite);
+    inviteUpdateMany.mockResolvedValue({ count: 0 });
+    membership = { role: "MODERATOR" };
+    expect(await joinCircle(CIRCLE)).toEqual({ error: "not_found", requested: false });
+    expect(membershipCreateMany).not.toHaveBeenCalled();
+    expect(notifyCircleJoined).not.toHaveBeenCalled();
+    expect(notifySubscribers).not.toHaveBeenCalled();
+    expect(events.filter((e) => e.startsWith("lock:"))).toEqual([
+      `lock:circle-access:${CIRCLE}`,
+      `lock:circle-access:${CIRCLE}`,
+    ]);
+  });
+
+  it("accepting an invite claims it and adds the member in one transaction under the lock", async () => {
+    membership = { role: "MODERATOR" };
+    inviteFindFirst.mockResolvedValue(pendingInvite);
+    // It went PRIVATE after being read, but the invite still stood when claimed: they are in, and a PRIVATE Circle's
+    // membership is not announced to subscribers.
+    circleReread = () => ({ visibility: "PRIVATE" });
+    expect((await joinCircle(CIRCLE)).error).toBeNull();
+    expect(events.slice(0, events.indexOf("commit") + 1)).toEqual([
+      "begin",
+      `lock:circle-access:${CIRCLE}`,
+      "invite.updateMany:tx",
+      "membership.createMany:tx",
+      "commit",
+    ]);
+    expect(notifyCircleJoined).toHaveBeenCalledTimes(1);
+    expect(notifySubscribers).not.toHaveBeenCalled();
+  });
+
+  it("sends invites and their bell rows under the lock, pushing only after", async () => {
+    const fd = new FormData();
+    fd.append("inviteeIds", INVITEE);
+    membership = { role: "MODERATOR" };
+    pushActivityNotification.mockImplementation(async () => {
+      events.push("push");
+    });
+    expect((await inviteToCircle(CIRCLE, fd)).error).toBeNull();
+    expect(events).toEqual([
+      "begin",
+      `lock:circle-access:${CIRCLE}`,
+      "invite.createManyAndReturn:tx",
+      "notification.createMany:tx",
+      "commit",
+      "push",
+    ]);
   });
 
   it("going PUBLIC keeps pending invites and clears pending join requests", async () => {

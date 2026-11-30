@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser, requireVerifiedUser, requireVerifiedViewer, requireViewer } from "@/lib/auth-guards";
-import { prisma } from "@/lib/prisma";
+import { prisma, type TransactionClient } from "@/lib/prisma";
 import { parseClientRequestId } from "@/lib/client-request-id";
 import { buildSeriesRule, type EventSeriesRule } from "@/lib/event-recurrence";
 import {
@@ -263,12 +263,25 @@ export async function createCircle(formData: FormData) {
  * Adds `userId` to the Circle as a MEMBER. True only when this call created the membership (skipDuplicates makes a
  * concurrent or repeated join a no-op), so only the first of two racing joins announces anything.
  */
-async function addCircleMember(userId: string, circleId: string): Promise<boolean> {
-  const { count } = await prisma.circleMembership.createMany({
+async function addCircleMember(userId: string, circleId: string, db: TransactionClient = prisma): Promise<boolean> {
+  const { count } = await db.circleMembership.createMany({
     data: [{ userId, circleId }],
     skipDuplicates: true,
   });
   return count > 0;
+}
+
+/**
+ * Serializes, per Circle, a privacy change (updateCircleDetails) against everything that lets someone in or invites
+ * them: joining, accepting an invite, sending one. Taken inside the writing transaction, parent before sub-circle
+ * whenever both are taken, so a racer waits for the privacy change and its invite withdrawal to commit and then judges
+ * the Circle as it is.
+ */
+async function lockCircleAccess(tx: TransactionClient, circleIds: string[]) {
+  for (const id of circleIds) {
+    const key = "circle-access:" + id;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  }
 }
 
 export async function joinCircle(circleId: string) {
@@ -334,13 +347,24 @@ async function joinCircleAs(
 
   // A PUBLIC Circle anyone can join. An invite that couldn't be accepted (stale and now deleted, blocked with its
   // inviter or the owner, or answered meanwhile) doesn't stop that: it is a plain join, announced without an inviter.
-  if (await addCircleMember(joiner.id, circleId)) {
+  // Judged again under the access lock: a Circle made PRIVATE since it was read can't be joined this way.
+  const joined = await prisma.$transaction(async (tx) => {
+    await lockCircleAccess(tx, [circleId]);
+    const current = await tx.circle.findUnique({ where: { id: circleId }, select: { visibility: true } });
+    if (current?.visibility !== "PUBLIC") return null;
+    if (!(await addCircleMember(joiner.id, circleId, tx))) return false;
     // Whatever invite of theirs is still PENDING is answered by this join (no notice to its inviter: blocked, or the
     // invite is stale), so the admins' Invited list doesn't show a member as still invited.
-    await prisma.circleInvite.updateMany({
+    await tx.circleInvite.updateMany({
       where: { circleId, inviteeId: joiner.id, status: "PENDING" },
       data: { status: "ACCEPTED", respondedAt: new Date() },
     });
+    return true;
+  });
+  if (joined === null) {
+    return { error: accepted?.error ?? ("not_found" as const) };
+  }
+  if (joined) {
     await track("CIRCLE_JOINED", joiner.id, { circleId });
     await notifyCircleJoined({ circle, joiner });
     await notifySubscribers(joiner.id, "SUBSCRIPTION_CIRCLE_JOINED", { circleId });
@@ -521,43 +545,48 @@ export async function inviteToCircle(circleId: string, formData: FormData) {
   // Only rows this request actually created or re-opened are notified: skipDuplicates drops an invite a concurrent
   // request got to first, and each reset is guarded on the status and inviter it was read with (so two admins
   // re-sending the same stale PENDING invite at once reset and notify it only once).
-  const createdIds =
-    plan.create.length > 0
-      ? (
-          await prisma.circleInvite.createManyAndReturn({
-            data: plan.create.map((inviteeId) => ({ circleId, inviterId: user.id, inviteeId })),
-            skipDuplicates: true,
-            select: { inviteeId: true },
-          })
-        ).map((c) => c.inviteeId)
-      : [];
+  // Written under the access lock with their bell rows: an invite (re)opened here lands either before a privacy change
+  // to PRIVATE (and is withdrawn by it, bell row included) or after it (and stands), never half-withdrawn in between.
   const existingById = new Map(existingInvites.map((i) => [i.id, i]));
-  const resetIds = (
-    await Promise.all(
-      plan.reset.map(async ({ inviteId, inviteeId }) => {
-        const existing = existingById.get(inviteId);
-        if (!existing) return null;
-        const { count } = await prisma.circleInvite.updateMany({
-          where: { id: inviteId, status: existing.status, inviterId: existing.inviterId },
-          // Whoever asks again becomes the inviter the invitee sees.
-          data: { status: "PENDING", inviterId: user.id, createdAt: now, respondedAt: null },
-        });
-        return count > 0 ? inviteeId : null;
-      }),
-    )
-  ).filter((id): id is string => id !== null);
+  const notifiedIds = await prisma.$transaction(async (tx) => {
+    await lockCircleAccess(tx, [circleId]);
+    const createdIds =
+      plan.create.length > 0
+        ? (
+            await tx.circleInvite.createManyAndReturn({
+              data: plan.create.map((inviteeId) => ({ circleId, inviterId: user.id, inviteeId })),
+              skipDuplicates: true,
+              select: { inviteeId: true },
+            })
+          ).map((c) => c.inviteeId)
+        : [];
+    const resetIds: string[] = [];
+    for (const { inviteId, inviteeId } of plan.reset) {
+      const existing = existingById.get(inviteId);
+      if (!existing) continue;
+      const { count } = await tx.circleInvite.updateMany({
+        where: { id: inviteId, status: existing.status, inviterId: existing.inviterId },
+        // Whoever asks again becomes the inviter the invitee sees.
+        data: { status: "PENDING", inviterId: user.id, createdAt: now, respondedAt: null },
+      });
+      if (count > 0) resetIds.push(inviteeId);
+    }
+    const ids = [...createdIds, ...resetIds];
+    if (ids.length > 0) {
+      await tx.notification.createMany({
+        data: ids.map((recipientId) => ({
+          recipientId,
+          actorId: user.id,
+          type: "CIRCLE_INVITE" as const,
+          circleId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    return ids;
+  });
 
-  const notifiedIds = [...createdIds, ...resetIds];
   if (notifiedIds.length > 0) {
-    await prisma.notification.createMany({
-      data: notifiedIds.map((recipientId) => ({
-        recipientId,
-        actorId: user.id,
-        type: "CIRCLE_INVITE" as const,
-        circleId,
-      })),
-      skipDuplicates: true,
-    });
     // Personally addressed, so it also pushes (unlike the bell-only COLLAB_INVITE). Worded the same for a PUBLIC and a
     // PRIVATE Circle ("invited you to join a Circle"), and names neither the Circle nor its privacy.
     await Promise.all(
@@ -610,28 +639,36 @@ async function acceptCircleInvite(
     return { error: "unavailable" as const };
   }
 
+  // Claimed under the access lock, together with the membership: a privacy change that withdrew this invite has
+  // committed before (the claim finds nothing) or waits until they are in (they joined before it went private).
   const now = new Date();
-  const { count } = await prisma.circleInvite.updateMany({
-    where: { id: invite.id, inviteeId: userId, status: "PENDING", inviterId: invite.inviterId },
-    data: { status: "ACCEPTED", respondedAt: now },
+  const claim = await prisma.$transaction(async (tx) => {
+    await lockCircleAccess(tx, [circle.id]);
+    const current = await tx.circle.findUnique({ where: { id: circle.id }, select: { visibility: true } });
+    if (!current) return null;
+    const { count } = await tx.circleInvite.updateMany({
+      where: { id: invite.id, inviteeId: userId, status: "PENDING", inviterId: invite.inviterId },
+      data: { status: "ACCEPTED", respondedAt: now },
+    });
+    if (count === 0) return null;
+    const joined = await addCircleMember(userId, circle.id, tx);
+    // A request to join they'd also sent is answered by this.
+    await tx.circleJoinRequest.updateMany({
+      where: { circleId: circle.id, userId, status: "PENDING" },
+      data: { status: "APPROVED", respondedAt: now },
+    });
+    return { joined, visibility: current.visibility };
   });
-  if (count === 0) {
+  if (!claim) {
     return { error: "not_found" as const };
   }
 
-  const joined = await addCircleMember(userId, circle.id);
-  // A request to join they'd also sent is answered by this.
-  await prisma.circleJoinRequest.updateMany({
-    where: { circleId: circle.id, userId, status: "PENDING" },
-    data: { status: "APPROVED", respondedAt: now },
-  });
-
-  if (joined) {
+  if (claim.joined) {
     await track("CIRCLE_JOINED", userId, { circleId: circle.id });
     // The inviter gets CIRCLE_INVITE_ACCEPTED, the owner and the other co-admins CIRCLE_JOINED.
     await notifyCircleJoined({ circle, joiner, inviterId: invite.inviterId });
     // Membership of a PRIVATE Circle is never announced to subscribers: to them it doesn't exist.
-    if (circle.visibility === "PUBLIC") {
+    if (claim.visibility === "PUBLIC") {
       await notifySubscribers(userId, "SUBSCRIPTION_CIRCLE_JOINED", { circleId: circle.id });
     }
   }
@@ -795,15 +832,6 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
   }
   const { name, description, category } = parsed.data;
 
-  // Privacy. A sub-circle can never be more open than the main Circle it sits under (same rule as at creation).
-  let visibility = parsed.data.visibility ?? circle.visibility;
-  if (circle.parentId) {
-    const parent = await prisma.circle.findUnique({ where: { id: circle.parentId }, select: { visibility: true } });
-    if (parent) visibility = subCircleVisibility(parent.visibility, visibility);
-  }
-  const visibilityChanged = visibility !== circle.visibility;
-  const cleanup = visibilityChangeCleanup(circle.visibility, visibility);
-
   // Same text gate as creation (createCircle): name and theme together, so a
   // Circle can't be created clean and then edited into something that
   // wouldn't have passed.
@@ -812,21 +840,55 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
     return { error: "moderation" as const };
   }
 
-  await prisma.circle.update({ where: { id: circleId }, data: { name, description, category, visibility } });
-  await updateCircleEmbedding(circleId, { name, description, category });
-
-  if (visibilityChanged && visibility === "PRIVATE") {
-    // Going private also takes a main Circle's sub-circles private (a sub-circle can't be more open than its parent),
-    // and pulls everything back to members-only: notifications that already told non-members about this Circle's
-    // posts / live streams would otherwise keep pointing at content they can no longer open.
-    const subs = await prisma.circle.findMany({
-      where: { parentId: circleId, visibility: "PUBLIC" },
-      select: { id: true, slug: true },
-    });
-    if (subs.length > 0) {
-      await prisma.circle.updateMany({ where: { id: { in: subs.map((s) => s.id) } }, data: { visibility: "PRIVATE" } });
+  // The privacy change and what it withdraws commit together, under the Circle's access lock (lockCircleAccess), before
+  // any slow call: nobody can see the Circle PRIVATE while a public-era invite still stands, accept one on the private
+  // path, or have an invite sent after the change withdrawn by it.
+  const changed = await prisma.$transaction(async (tx) => {
+    await lockCircleAccess(tx, circle.parentId ? [circle.parentId, circleId] : [circleId]);
+    const current = await tx.circle.findUnique({ where: { id: circleId }, select: { visibility: true } });
+    if (!current) return null;
+    // Privacy. A sub-circle can never be more open than the main Circle it sits under (same rule as at creation).
+    let visibility = parsed.data.visibility ?? current.visibility;
+    if (circle.parentId) {
+      const parent = await tx.circle.findUnique({ where: { id: circle.parentId }, select: { visibility: true } });
+      if (parent) visibility = subCircleVisibility(parent.visibility, visibility);
     }
-    for (const id of [circleId, ...subs.map((s) => s.id)]) {
+    const cleanup = visibilityChangeCleanup(current.visibility, visibility);
+    await tx.circle.update({ where: { id: circleId }, data: { name, description, category, visibility } });
+
+    if (visibility !== current.visibility && visibility === "PRIVATE") {
+      // Going private also takes a main Circle's sub-circles private (a sub-circle can't be more open than its parent).
+      // A sub-circle's own edit takes this Circle's lock first, so none changes between this read and the lock.
+      const subs = await tx.circle.findMany({
+        where: { parentId: circleId, visibility: "PUBLIC" },
+        select: { id: true, slug: true },
+      });
+      if (subs.length > 0) {
+        await lockCircleAccess(tx, subs.map((s) => s.id).sort());
+        await tx.circle.updateMany({ where: { id: { in: subs.map((s) => s.id) } }, data: { visibility: "PRIVATE" } });
+      }
+      // Invites sent while it was public must not become a way into it now (visibilityChangeCleanup): withdrawn like a
+      // cancelled invite, with the invitee's bell entry. The sub-circles made private with it go the same way.
+      if (cleanup.deletePendingInvites) {
+        await withdrawPendingCircleInvites(tx, [circleId, ...subs.map((s) => s.id)]);
+      }
+      return { madePrivate: true as const, subs };
+    }
+    if (cleanup.deletePendingJoinRequests) {
+      // Going public: a pending "request to join" is moot now that anyone can join directly. Pending invites stay: an
+      // invite to a PUBLIC Circle is still a personal nudge from an admin, and joining answers it.
+      await tx.circleJoinRequest.deleteMany({ where: { circleId, status: "PENDING" } });
+    }
+    return { madePrivate: false as const, subs: [] };
+  });
+  if (!changed) {
+    return { error: "not_found" as const };
+  }
+
+  if (changed.madePrivate) {
+    // Pulls everything back to members-only: notifications that already told non-members about this Circle's posts /
+    // live streams would otherwise keep pointing at content they can no longer open.
+    for (const id of [circleId, ...changed.subs.map((s) => s.id)]) {
       await prisma.notification.deleteMany({
         where: {
           type: { in: ["SUBSCRIPTION_POST", "CONNECTION_POST", "SUBSCRIPTION_LIVE"] },
@@ -835,18 +897,10 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
         },
       });
     }
-    // Invites sent while it was public must not become a way into it now (visibilityChangeCleanup): withdrawn like a
-    // cancelled invite, with the invitee's bell entry. The sub-circles made private with it go the same way.
-    if (cleanup.deletePendingInvites) {
-      await withdrawPendingCircleInvites([circleId, ...subs.map((s) => s.id)]);
-    }
-    for (const s of subs) revalidatePath(`/circles/${s.slug}`);
+    for (const s of changed.subs) revalidatePath(`/circles/${s.slug}`);
     await publishEvent(REALTIME_CHANNELS.liveStreams(), "changed");
-  } else if (cleanup.deletePendingJoinRequests) {
-    // Going public: a pending "request to join" is moot now that anyone can join directly. Pending invites stay: an
-    // invite to a PUBLIC Circle is still a personal nudge from an admin, and joining answers it.
-    await prisma.circleJoinRequest.deleteMany({ where: { circleId, status: "PENDING" } });
   }
+  await updateCircleEmbedding(circleId, { name, description, category });
 
   revalidatePath(`/circles/${circle.slug}`);
   revalidatePath("/circles");
@@ -855,14 +909,14 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
 }
 
 /** Deletes every PENDING invite to `circleIds`, and each invitee's CIRCLE_INVITE bell row for that Circle. */
-async function withdrawPendingCircleInvites(circleIds: string[]) {
-  const pending = await prisma.circleInvite.findMany({
+async function withdrawPendingCircleInvites(db: TransactionClient, circleIds: string[]) {
+  const pending = await db.circleInvite.findMany({
     where: { circleId: { in: circleIds }, status: "PENDING" },
     select: { id: true, circleId: true, inviteeId: true },
   });
   if (pending.length === 0) return;
-  await prisma.circleInvite.deleteMany({ where: { id: { in: pending.map((i) => i.id) }, status: "PENDING" } });
-  await prisma.notification.deleteMany({
+  await db.circleInvite.deleteMany({ where: { id: { in: pending.map((i) => i.id) }, status: "PENDING" } });
+  await db.notification.deleteMany({
     where: {
       type: "CIRCLE_INVITE",
       OR: pending.map((i) => ({ circleId: i.circleId, recipientId: i.inviteeId })),
