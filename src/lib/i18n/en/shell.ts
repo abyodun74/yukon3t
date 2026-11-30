@@ -64,6 +64,22 @@ export const shellEn = {
   offline: "You're offline — some actions won't work until you're back online.",
   // A small pill while a request the reader is waiting on is being retried.
   slowRetrying: "Slow connection — retrying…",
+  // The "New version available" banner (stale-update-banner.tsx): this page is a build behind and reloading
+  // right away would interrupt something (a call, an upload, unsent work), so the reader decides when.
+  staleUpdate: {
+    label: "App update",
+    available: "New version available.",
+    tapToReload: "Tap to reload.",
+    afterSession: "Reload after your call or live stream ends.",
+    afterUpload: "You can reload once what you're sending has finished.",
+    notWorking: "Some things won't work until you reload.",
+    callsNotWorking: "Calls can't connect until you reload.",
+    lossMedia: "Reloading now will discard something you added but haven't posted or sent yet, such as a photo, video or recording.",
+    lossText: "Reloading now will clear text you typed here that can't be kept.",
+    lossBoth: "Reloading now will discard something you added but haven't posted or sent yet (such as a photo, video or recording) and clear text you typed here that can't be kept.",
+    reloadAnyway: "Reload anyway",
+    notNow: "Not now",
+  },
   error: {
     title: "Something went wrong",
     body: "That didn't load right. Try again, or head back home.",

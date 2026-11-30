@@ -31,7 +31,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Privacy Policy</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: November 28, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: November 30, 2026</p>
 
       <p className="mt-4 text-foreground-soft">
         YuKon3t is operated by Motiff Core Holdings, a Delaware company,
@@ -399,7 +399,17 @@ export default function PrivacyPage() {
         data, the app reads the connection information your browser provides
         (such as whether your device&apos;s data saver is on) and how long
         its own recent requests took; this is worked out on your device and
-        is not sent to us.
+        is not sent to us. When we have updated YuKon3t and you tap
+        &ldquo;New version available&rdquo; (or the app reloads by itself
+        for an incoming call), text you were typing in a post or comment is
+        kept in that browser tab&apos;s session storage on your device so it
+        can be put back after the reload (an unsent chat message is already
+        kept on your device as a draft until it is sent); it is tied to your
+        account, deleted once put back, after 10 minutes or when you sign out,
+        and never sent to us. Passwords, codes and payment details are never
+        kept this way. If you had just accepted or declined a call, the app
+        notes that call and your answer there for up to 30 seconds so it can
+        answer or decline it after reloading.
       </p>
 
       <h2 className="mt-8 font-semibold">11. Data security</h2>

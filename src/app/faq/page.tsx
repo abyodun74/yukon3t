@@ -1037,6 +1037,40 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "new-version-available-banner",
+        q: "What does \"New version available. Tap to reload.\" mean?",
+        a: (
+          <>
+            We updated YuKon3t after this page was opened, so some things
+            (sending, liking, calls) may not work on it until it reloads.
+            Usually the app moves onto the new version by itself when you come
+            back to it. When that would interrupt you (you&apos;re typing,
+            you&apos;ve added a photo or video, something is still sending, or
+            you&apos;re in a call or live stream), it shows this small banner
+            under the top bar instead, and you choose when.
+            <br />
+            <br />
+            Tap it to reload. Text you were typing in a post, a comment or a
+            message is put back after the reload: it is kept only in that
+            browser tab or app, only for your account, for up to 10 minutes,
+            and is never sent to us. If reloading would lose something that
+            can&apos;t be kept, such as a photo, video or recording you added
+            but haven&apos;t sent yet, or text in another form, the banner says
+            so and asks first. While something is still sending it waits until
+            that&apos;s done, and during a call or live stream it never
+            reloads: it tells you to reload after it ends.
+            <br />
+            <br />
+            If a call comes in while the app is out of date, the app reloads by
+            itself when nothing would be lost, and the call keeps ringing so
+            you can answer it; if you had already tapped Accept, it answers that
+            same call after reloading, as long as it is still ringing. If
+            reloading would interrupt something, the banner says calls
+            can&apos;t connect until you reload, and it&apos;s up to you.
+          </>
+        ),
+      },
+      {
         id: "there-way-see-older-posts",
         q: "Is there a way to see older posts on a profile, in a Circle, or in search results?",
         a: (

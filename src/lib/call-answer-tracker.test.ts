@@ -119,3 +119,26 @@ describe("out-of-app Decline", () => {
     expect(tracker.noteOutOfAppDecline("c1")).toBe(true);
   });
 });
+
+describe("an answer that couldn't be sent because the page is a build behind", () => {
+  it("is never retried (every retry would fail until the ring times out) and gives the ring back", () => {
+    expect(tracker.noteOutOfAppAnswer("call-1")).toBe(true);
+    expect(tracker.begin("call-1")).toBe(true);
+    expect(tracker.finish("call-1", "stale")).toBe("show");
+    // Not auto-accepted again by the next ring check: the user decides (after the reload the banner offers).
+    expect(tracker.ringDecision("call-1")).toBe("show");
+  });
+
+  it("an Accept carried across a reload keeps its original time, so it auto-accepts no longer than any other", () => {
+    const tappedAt = clock - (OUT_OF_APP_ANSWER_TTL_MS - 1_000);
+    expect(tracker.noteOutOfAppAnswer("call-2", tappedAt)).toBe(true);
+    expect(tracker.ringDecision("call-2")).toBe("accept");
+    clock += 1_001;
+    expect(tracker.ringDecision("call-2")).toBe("show");
+  });
+
+  it("an Accept carried across a reload that is already too old is not noted at all", () => {
+    expect(tracker.noteOutOfAppAnswer("call-3", clock - OUT_OF_APP_ANSWER_TTL_MS - 1)).toBe(false);
+    expect(tracker.ringDecision("call-3")).toBe("show");
+  });
+});

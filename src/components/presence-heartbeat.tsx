@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { pingPresence } from "@/app/actions/presence";
 import { HEARTBEAT_INTERVAL_MS } from "@/lib/presence";
+import { noteStaleActionError } from "@/lib/stale-build-client";
 
 /**
  * Mounted app-wide (layout.tsx) for signed-in users. Client-only effect, not
@@ -23,7 +24,10 @@ export function PresenceHeartbeat() {
   useEffect(() => {
     const ping = () => {
       if (document.visibilityState === "visible") {
-        pingPresence(deviceTimeZone()).catch(() => {});
+        // A failed beat is otherwise ignored (the next one is 45s away). The one failure that matters is this page
+        // being a build behind (its Server Actions no longer exist after a deploy): that starts the usual guarded
+        // reload, or the "New version available" banner when something on the page holds the reload back.
+        pingPresence(deviceTimeZone()).catch(noteStaleActionError);
       }
     };
 

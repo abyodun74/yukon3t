@@ -77,6 +77,7 @@ export const FAQ_IDS = [
   "people-you-may-know-discover",
   "long-post-get-cut-off",
   "got-message-saying-new-version",
+  "new-version-available-banner",
   "there-way-see-older-posts",
   // Going Live
   "start-join-live-stream",

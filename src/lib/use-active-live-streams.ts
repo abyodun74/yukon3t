@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { getActiveLiveStreams } from "@/app/actions/live-streams";
 import { createSignalThrottle, useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
+import { noteStaleActionError } from "@/lib/stale-build-client";
 import { LIVE_LIST_SIGNAL_COOLDOWN_MS, LIVE_LIST_SIGNAL_MAX_DELAY_MS } from "@/lib/live-stream-signal";
 
 export type ActiveLiveStream = Awaited<ReturnType<typeof getActiveLiveStreams>>["streams"][number];
@@ -32,8 +33,11 @@ function load(): Promise<void> {
       current = streams;
       for (const listener of listeners) listener();
     })
-    // A transient failure keeps the last list; the next signal or foreground tries again.
-    .catch(() => undefined)
+    // A transient failure keeps the last list; the next signal or foreground tries again. A page left behind by a
+    // deploy (its Server Actions are gone) is told so (stale-build-client.ts).
+    .catch((error: unknown) => {
+      noteStaleActionError(error);
+    })
     .finally(() => {
       inFlight = null;
     });

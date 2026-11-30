@@ -63,6 +63,7 @@ import {
   shouldUseAndroidNativePicker,
 } from "@/lib/native-picker-activity";
 import { useReloadHold } from "@/lib/stale-build-client";
+import { useReloadDraftRestore } from "@/lib/use-reload-draft";
 import { DictationRecorder, dictationErrorMessage } from "@/components/dictation-recorder";
 import { useUiText, useShellText } from "@/components/ui-text";
 import { cn } from "@/lib/utils";
@@ -302,7 +303,19 @@ export function PostComposer({
   const styledLength = suggestionText.trim().length;
   // Attached media lives only in this component's state — a stale-build
   // reload (lib/stale-build-client.ts) would silently empty the composer.
-  useReloadHold("work", imageCount > 0 || hasOtherMedia || isPending || status === "uploading");
+  // Sending (or a native video upload running) is never reloaded over; media
+  // that is only attached waits too, and the "New version available" banner
+  // reloads over it only once the user confirmed losing it.
+  useReloadHold("work", isPending || status === "uploading" || nativeVideoUploading);
+  useReloadHold("media", imageCount > 0 || hasOtherMedia);
+  // The text itself survives that reload (reload-draft-stash.ts): it is put back here, once, if the field is empty.
+  const reloadDraftKey = `post:${circleId ?? ""}:${channelId ?? ""}`;
+  useReloadDraftRestore(reloadDraftKey, (text) => {
+    const el = contentRef.current;
+    if (!el || el.value !== "") return;
+    el.value = text;
+    setSuggestionText(text);
+  });
 
   // The styled preview centres the text vertically, so the textarea is as tall as its text (the box scrolls past
   // that); back to its own rows when the background is taken off.
@@ -1211,6 +1224,7 @@ export function PostComposer({
         <textarea data-guest-block dir="auto"
           ref={contentRef}
           name="content"
+          data-reload-draft={reloadDraftKey}
           maxLength={textBackground ? STYLED_POST_MAX_CHARS : 50000}
           rows={textBackground ? 1 : 3}
           placeholder={placeholder}

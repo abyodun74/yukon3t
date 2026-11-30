@@ -17,6 +17,8 @@ import { announce } from "@/lib/announce";
 import { useUiText } from "@/components/ui-text";
 import type { uiEn } from "@/lib/i18n/en/ui";
 import { plural } from "@/lib/i18n/locales";
+import { useReloadHold } from "@/lib/stale-build-client";
+import { useReloadDraftRestore } from "@/lib/use-reload-draft";
 
 // Kept in sync with storage.ts's MAX_AUDIO_NOTE_SECONDS — duplicated locally
 // since storage.ts pulls in the server-only @aws-sdk/client-s3 SDK and can't
@@ -71,6 +73,13 @@ export function CommentComposer({
   const t = ui.comments.composer;
 
   const hasOtherMedia = Boolean(pendingGif) || Boolean(pendingAudio) || Boolean(pendingVideo);
+  // A stale-build reload (lib/stale-build-client.ts) waits while the comment is being sent, and while a GIF, voice
+  // note or video is attached but not sent (the "New version available" banner reloads over that only once the user
+  // confirmed losing it). Typed text is put back after that reload (reload-draft-stash.ts).
+  useReloadHold("work", isPending);
+  useReloadHold("media", hasOtherMedia);
+  const reloadDraftKey = `comment:${postId}:${parentId ?? ""}`;
+  useReloadDraftRestore(reloadDraftKey, (text) => setContent((current) => (current === "" ? text : current)));
 
   function appendDictatedText(text: string) {
     const trimmed = text.trim();
@@ -195,6 +204,7 @@ export function CommentComposer({
         ref={textareaRef}
         value={content}
         onChange={(e) => setContent(e.target.value)}
+        data-reload-draft={reloadDraftKey}
         maxLength={1000}
         rows={2}
         placeholder={parentId ? t.reply : t.comment}

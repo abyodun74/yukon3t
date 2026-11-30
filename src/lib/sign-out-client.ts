@@ -4,6 +4,8 @@ import { unregisterVoipToken } from "@/app/actions/voip";
 import { FCM_TOKEN_STORAGE_KEY } from "@/lib/fcm-token-storage";
 import { VOIP_TOKEN_STORAGE_KEY } from "@/lib/voip-token-storage";
 import { clearDraftsForUser } from "@/lib/message-draft-storage";
+import { clearReloadDrafts } from "@/lib/reload-draft-stash";
+import { clearCallAcceptIntent } from "@/lib/stale-call-accept";
 import { resetPostHog } from "@/lib/posthog-client";
 import { removeWebPushSubscription } from "@/lib/web-push-client";
 import { Capacitor } from "@capacitor/core";
@@ -38,6 +40,10 @@ export async function signOutThisDevice(userId: string | null | undefined) {
   // So a shared/public device doesn't keep this account's unsent draft
   // text around after they've signed out — see message-draft-storage.ts.
   if (userId) clearDraftsForUser(userId);
+  // And the text a "New version available" reload carried over (reload-draft-stash.ts), plus any Accept carried across
+  // one (stale-call-accept.ts): both are this tab's sessionStorage only, and both belong to the account signing out.
+  clearReloadDrafts();
+  clearCallAcceptIntent();
   // Same reasoning — clears the identified user from PostHog so the next
   // signed-in session on this device isn't recorded/attributed under the
   // account that just signed out.

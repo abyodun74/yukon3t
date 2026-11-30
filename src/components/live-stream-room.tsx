@@ -25,6 +25,7 @@ import {
   getLiveStreamComments,
 } from "@/app/actions/live-streams";
 import { looksLikeStaleServerActionError } from "@/lib/stale-build";
+import { noteStaleActionError } from "@/lib/stale-build-client";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { createCoalescer, createTrailingThrottle, liveStreamSignalKind } from "@/lib/live-stream-signal";
@@ -619,7 +620,8 @@ export function LiveStreamRoom({
     if (phase === "joining" || !(isHost || role === "COHOST")) return undefined;
     // A missed beat is fine (the next one is a minute away; the cutoff is 30).
     const interval = setInterval(() => {
-      recordLiveStreamHeartbeat(liveStreamId).catch(() => {});
+      // A page left behind by a deploy can't beat at all: the banner says to reload after the live (never during it).
+      recordLiveStreamHeartbeat(liveStreamId).catch(noteStaleActionError);
     }, HEARTBEAT_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [phase, isHost, role, liveStreamId]);

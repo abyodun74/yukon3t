@@ -5,12 +5,14 @@ import { MessageSquare, Phone, PhoneOff, Video } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { declineCallWithReply, getIncomingCall, getCallStatus, respondToCall } from "@/app/actions/calls";
 import { useCallSession } from "@/lib/call-session";
-import { useReloadHold } from "@/lib/stale-build-client";
-import { holdReload } from "@/lib/stale-build";
+import { primeBuildCheckForCall, recoverStaleForCall, useReloadHold } from "@/lib/stale-build-client";
+import { holdReload, looksLikeStaleServerActionError } from "@/lib/stale-build";
+import { takeCallAcceptIntent } from "@/lib/stale-call-accept";
 import {
   OUT_OF_APP_ANSWER_RETRY_DELAY_MS,
   answerOutcome,
   createCallAnswerTracker,
+  type AnswerOutcome,
 } from "@/lib/call-answer-tracker";
 import { createCallKitRingSync, planCallKitEnd } from "@/lib/callkit-ring-sync";
 import { createNativeCallKitRingPort } from "@/lib/native-callkit";
@@ -126,6 +128,20 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // Accept: CallKit's Accept (iOS) and the notification's Accept (Android) reach this page while it is also checking
   // for a ring, on a cold start and on every return from the background. See call-answer-tracker.ts.
   const [answers] = useState(createCallAnswerTracker);
+  // An Accept (or Decline) the user gave on this page just before it had to reload onto a new build (it couldn't be
+  // sent: see stale-call-accept.ts). Same user, same call, short expiry, read once. An Accept counts as one tapped
+  // outside the ring, so the ring check below answers that call if, and only if, the server still has it ringing for
+  // this user; a Decline is sent now and its ring isn't shown again. A layout effect, so it is noted before the mount
+  // ring check (a passive effect) runs.
+  const carriedDeclineRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const carried = takeCallAcceptIntent(currentUserId);
+    if (carried?.action === "accept") answers.noteOutOfAppAnswer(carried.callId, carried.at);
+    else if (carried?.action === "decline" && answers.noteOutOfAppDecline(carried.callId)) {
+      answers.noteKept(carried.callId);
+      carriedDeclineRef.current = carried.callId;
+    }
+  }, [answers, currentUserId]);
   // iOS: stops CallKit's ring when the call is answered or declined in the app, or is resolved anywhere else
   // (another device, the caller, the timeout). See callkit-ring-sync.ts.
   const [callKitRing] = useState(() =>
@@ -162,7 +178,20 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     // iOS: a CallKit answer the live event didn't deliver (the page was suspended or not loaded yet when it was
     // tapped) is picked up here, before deciding whether this ring needs the in-app Accept at all.
     await syncNativeCallEventsRef.current();
-    const { call, ringtone: userRingtone } = await getIncomingCall();
+    let fetched: Awaited<ReturnType<typeof getIncomingCall>>;
+    try {
+      fetched = await getIncomingCall();
+    } catch (error) {
+      // This page is a build behind (a deploy since it loaded): it can't even see a ring, let alone answer one. Reload
+      // onto the new build when nothing would be lost; the new page's ring check shows the call if it still rings.
+      // Otherwise the "New version available" banner says calls can't connect until a reload.
+      if (looksLikeStaleServerActionError(error)) {
+        void recoverStaleForCall({ userId: currentUserId, actionFailed: true });
+        return;
+      }
+      throw error;
+    }
+    const { call, ringtone: userRingtone } = fetched;
     void callKitRing.reconcile(call?.id ?? null);
     // Ignore a response about the call this side is already in (it arrived after that call started). A different call
     // ringing during this one is shown: answering it asks to end this one first (session-switch.ts).
@@ -177,7 +206,7 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
       if (decision === "hide") return;
     }
     setIncoming(call as IncomingCall | null);
-  }, [answers, callKitRing]);
+  }, [answers, callKitRing, currentUserId]);
 
   // Fires immediately on mount (in case a call is already ringing by the
   // time this component appears — a cold start from a push notification,
@@ -193,6 +222,15 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   useEffect(() => {
     if (!activeCall) checkIncomingRef.current();
   }, [activeCall]);
+  // The Decline carried across a reload (above), sent once from this build. The server ignores it unless that call is
+  // still ringing for this user.
+  useEffect(() => {
+    const callId = carriedDeclineRef.current;
+    if (!callId) return;
+    carriedDeclineRef.current = null;
+    void respondToCall(callId, false, currentCallDevice()).catch(() => null);
+    void callKitRing.declinedHere(callId);
+  }, [callKitRing]);
 
   // Replaces the old 5s ring poll — startCall publishes onto the callee's
   // own call:{userId} channel the instant a call is placed (see
@@ -405,15 +443,33 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     // and kept a moment past the reply, until that hold and the call
     // session's own have taken over.
     const release = holdReload("call");
+    // While the answer itself is on its way it also counts as work in flight, so the "New version available" banner
+    // can't reload over it (a ringing call alone it may: the ring comes back after the reload). Released the moment
+    // the answer settles, before any stale-build recovery below looks at the page.
+    const releaseInFlight = holdReload("work");
     let result: Awaited<ReturnType<typeof respondToCall>> | null;
+    let staleAnswer = false;
     try {
       result = await respondToCall(callId, true, currentCallDevice());
-    } catch {
+    } catch (error) {
       result = null;
+      // "Server Action not found": this page is a build behind and no retry can ever get through.
+      staleAnswer = looksLikeStaleServerActionError(error);
     } finally {
+      releaseInFlight();
       setTimeout(release, 1_000);
     }
-    const outcome = answerOutcome(result);
+    let outcome: AnswerOutcome = answerOutcome(result);
+    if (staleAnswer && !callKitHungUpRef.current.has(callId)) {
+      // Reload onto the new build and answer this same call there (stale-call-accept.ts), when nothing else would be
+      // lost or interrupted; never retried into the ring timeout. The check is short and fails open: not known to be
+      // stale means the ordinary failure path below, exactly as before.
+      const recovery = await recoverStaleForCall({ userId: currentUserId, acceptCallId: callId, actionFailed: true });
+      // The page is going away; its ring stays hidden until then (the call keeps ringing on the server).
+      if (recovery === "reloading") return;
+      // Stale but not reloadable now: give the ring back, no retries; the banner explains and offers the reload.
+      if (recovery === "blocked" || recovery === "skipped") outcome = "stale";
+    }
     const followUp = answers.finish(callId, outcome);
     setAnsweringId((current) => (current === callId ? null : current));
     if (callKitHungUpRef.current.delete(callId)) {
@@ -468,7 +524,7 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     activeCallRef.current = next;
     setActiveCall(next);
     setIncoming((current) => (current?.id === callId ? null : current));
-  }, [answers, callKitRing]);
+  }, [answers, callKitRing, currentUserId]);
 
   // Layout effects, so both refs are set before the mount ring check (a
   // passive effect further up) first reads them.
@@ -477,10 +533,22 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   });
 
   const declineCall = useCallback(async (callId: string) => {
-    await respondToCall(callId, false, currentCallDevice());
+    // In flight for the banner's sake, as for an answer (acceptCall).
+    const releaseInFlight = holdReload("work");
+    try {
+      await respondToCall(callId, false, currentCallDevice());
+    } catch (error) {
+      if (!looksLikeStaleServerActionError(error)) throw error;
+      // A page a build behind can't send the decline. The user still declined: the ring stops here and in CallKit, and
+      // when nothing would be lost the page reloads carrying the decline, which the new build then sends (so the ring
+      // doesn't come back). Otherwise the call rings out on the server (missed) and the banner explains.
+      void recoverStaleForCall({ userId: currentUserId, acceptCallId: callId, carryAction: "decline", actionFailed: true });
+    } finally {
+      releaseInFlight();
+    }
     void callKitRing.declinedHere(callId);
     setIncoming((current) => (current?.id === callId ? null : current));
-  }, [callKitRing]);
+  }, [callKitRing, currentUserId]);
 
   // "Keep current session" (or the prompt dismissed / timed out) for a call answered during another session: the
   // call is declined exactly like Decline (it stops ringing everywhere, CallKit included, and the caller is told), and
@@ -503,11 +571,15 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   const declineWithReply = useCallback(
     async (callId: string, reply: CallQuickReplyChoice) => {
       setReplyingId(callId);
+      // In flight for the banner's sake, as for an answer (acceptCall).
+      const releaseInFlight = holdReload("work");
       let result: Awaited<ReturnType<typeof declineCallWithReply>> | null;
       try {
         result = await declineCallWithReply({ callId, reply }, currentCallDevice());
       } catch {
         result = null;
+      } finally {
+        releaseInFlight();
       }
       if (result?.error === "not_ringing") {
         void callKitRing.settle(callId);
@@ -623,6 +695,11 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
       : null;
   const pageVisible = usePageVisible();
   const onScreenCallId = inAppRingOnScreen({ cardCallId, pageVisible });
+  // A call is ringing: find out now (in the background, never in the way of Accept) whether this page is a build
+  // behind, so an Accept that then can't be sent recovers at once (stale-build-client.ts).
+  useEffect(() => {
+    if (cardCallId) primeBuildCheckForCall();
+  }, [cardCallId]);
   useEffect(() => {
     if (!onScreenCallId) return;
     const ring = systemRingFor(Capacitor.getPlatform());

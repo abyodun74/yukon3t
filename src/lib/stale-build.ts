@@ -146,24 +146,127 @@ export function isReloadSafe(
   return !busy.work && !busy.unsentText;
 }
 
-// Things in flight that a reload would destroy, registered by whoever owns
-// them. "work" is an upload or a recording; a call is kept apart because it
-// is the one thing that still matters once the page itself has crashed.
-export type ReloadHold = "call" | "work";
+// Things a reload would destroy, registered by whoever owns them. "work" is
+// something in flight (an upload, a post or comment being sent, a recording
+// still running): a reload is never offered over it. "media" is something
+// added but not sent yet (a picked photo or video, a GIF, a recorded voice
+// note, a chat's unsent shopping list): automatic reloads wait for it, and
+// the "New version available" banner reloads over it only after the user
+// confirmed the loss. A call is kept apart because it is the one thing that
+// still matters once the page itself has crashed.
+export type ReloadHold = "call" | "work" | "media";
 
-const holds: Record<ReloadHold, number> = { call: 0, work: 0 };
+const holds: Record<ReloadHold, number> = { call: 0, work: 0, media: 0 };
+const holdListeners = new Set<() => void>();
+
+/** Called whenever a hold is taken or released (the banner re-evaluates). */
+export function subscribeReloadHolds(listener: () => void): () => void {
+  holdListeners.add(listener);
+  return () => {
+    holdListeners.delete(listener);
+  };
+}
+
+function notifyHolds() {
+  for (const listener of holdListeners) {
+    try {
+      listener();
+    } catch {
+      // A listener's own failure never affects a hold.
+    }
+  }
+}
 
 /** Blocks stale-build reloads until the returned release function is called. */
 export function holdReload(kind: ReloadHold): () => void {
   holds[kind]++;
+  notifyHolds();
   let released = false;
   return () => {
     if (released) return;
     released = true;
     holds[kind]--;
+    notifyHolds();
   };
 }
 
 export function isReloadHeld(kind: ReloadHold): boolean {
   return holds[kind] > 0;
+}
+
+/**
+ * What is on the page that a reload would touch, as the "New version
+ * available" banner and the call recovery see it (stale-build-client.ts
+ * gathers it from the holds above and the DOM).
+ * - otherSession: a call, live stream, Collab or voice room, or the user's
+ *   own outgoing ring. Never reloaded over, whatever the user taps.
+ * - inFlight: an upload, a post or comment being sent, a recording running,
+ *   the OS photo picker open. Never reloaded over either: it finishes first.
+ * - media: added but not sent (see ReloadHold "media"). Reloaded over only
+ *   after a confirmation that names the loss.
+ * - unpreservedText: typed text the reload can't put back (a field without
+ *   a draft key, a sensitive field, an edit form). Confirmation, like media.
+ * - modalOpen: a sheet or dialog is open. The banner sits under it and waits.
+ * Text the reload can put back (a composer's own saved draft, or the
+ * sessionStorage stash in reload-draft-stash.ts) isn't listed: it is safe.
+ */
+export type PageInventory = {
+  otherSession: boolean;
+  inFlight: boolean;
+  media: boolean;
+  unpreservedText: boolean;
+  modalOpen: boolean;
+};
+
+/**
+ * The banner's state while a newer build is known but this page is still on
+ * the old one. "afterSession": a call or live is going, say to reload after
+ * it ends, no button (a tap must never end it). "afterUpload": something is
+ * being sent, wait for it, no button. "hidden": no newer build, or a sheet is
+ * open over the banner's place. "confirm": the tap first asks, naming what
+ * would be lost. "tap": one tap reloads; typed drafts are put back.
+ */
+export type StaleBannerMode = "hidden" | "afterSession" | "afterUpload" | "confirm" | "tap";
+
+export function staleBannerMode(pending: boolean, page: PageInventory): StaleBannerMode {
+  if (!pending) return "hidden";
+  if (page.otherSession) return "afterSession";
+  if (page.modalOpen) return "hidden";
+  if (page.inFlight) return "afterUpload";
+  if (page.media || page.unpreservedText) return "confirm";
+  return "tap";
+}
+
+/** What a "confirm" banner names as the loss. */
+export type ReloadLoss = "media" | "text" | "both";
+
+export function reloadLoss(page: PageInventory): ReloadLoss | null {
+  if (page.media && page.unpreservedText) return "both";
+  if (page.media) return "media";
+  if (page.unpreservedText) return "text";
+  return null;
+}
+
+/**
+ * Whether a tap on the banner may reload now. `confirmed`: the user has
+ * accepted the named loss. Sessions and things in flight are never reloaded
+ * over, confirmed or not.
+ */
+export function bannerTapMayReload(page: PageInventory, confirmed: boolean): boolean {
+  if (page.otherSession || page.inFlight || page.modalOpen) return false;
+  if (page.media || page.unpreservedText) return confirmed;
+  return true;
+}
+
+/**
+ * Whether a stale page may reload by itself for a call (a ring it can't
+ * fetch, an Accept it can't send): only when nothing would be lost or
+ * interrupted. A call can't wait for a later trigger, so unlike the other
+ * automatic reloads this one goes ahead over typed text the reload puts back
+ * (it is stashed first), but never over a session, anything in flight,
+ * unsent media, text it can't put back or an open sheet. Otherwise the
+ * banner says calls can't connect, and the user decides.
+ */
+export function callMayReload(page: PageInventory): boolean {
+  return !page.otherSession && !page.inFlight && !page.media && !page.unpreservedText && !page.modalOpen;
 }

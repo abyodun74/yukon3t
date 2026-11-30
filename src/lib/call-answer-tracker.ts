@@ -20,7 +20,10 @@ export const OUT_OF_APP_ANSWER_ATTEMPTS = 3;
 export const OUT_OF_APP_ANSWER_RETRY_DELAY_MS = 1_500;
 
 export type RingDecision = "show" | "accept" | "hide";
-export type AnswerOutcome = "connected" | "refused" | "failed";
+// "stale": the answer could not be sent at all because this page is a build behind (respondToCall's Server Action no
+// longer exists after a deploy) and the page could not reload by itself (stale-build-client.ts recoverStaleForCall).
+// Never retried: every retry would fail the same way until the 60s ring timeout marked the call missed.
+export type AnswerOutcome = "connected" | "refused" | "failed" | "stale";
 export type AnswerFollowUp = "done" | "retry" | "show";
 
 type RespondResult = { error: string | null; roomUrl?: string | null; token?: string | null } | null;
@@ -55,11 +58,14 @@ export function createCallAnswerTracker(now: () => number = Date.now) {
      * delivery of an answer already being handled (iOS reports the same CallKit answer both as a live event and in its
      * pending queue).
      */
-    noteOutOfAppAnswer(callId: string): boolean {
+    noteOutOfAppAnswer(callId: string, at: number = now()): boolean {
       prune();
       if (inFlight.has(callId) || settled.has(callId) || outOfApp.has(callId)) return false;
-      outOfApp.set(callId, { at: now(), attempts: 0 });
-      return true;
+      // `at`: when the Accept was tapped. An Accept carried across a stale-build reload (stale-call-accept.ts) keeps
+      // its original time, so it auto-accepts for no longer than one tapped on this page would have.
+      outOfApp.set(callId, { at, attempts: 0 });
+      prune();
+      return outOfApp.has(callId);
     },
 
     /** A Decline tapped outside the app. False for a repeat delivery of the same decline. */
@@ -85,6 +91,10 @@ export function createCallAnswerTracker(now: () => number = Date.now) {
      */
     finish(callId: string, outcome: AnswerOutcome): AnswerFollowUp {
       inFlight.delete(callId);
+      if (outcome === "stale") {
+        outOfApp.delete(callId);
+        return "show";
+      }
       if (outcome !== "failed") {
         outOfApp.delete(callId);
         settled.set(callId, now());

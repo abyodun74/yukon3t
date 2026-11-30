@@ -3,6 +3,8 @@ import {
   BUILD_CHECK_MIN_INTERVAL_MS,
   ERROR_BUILD_CHECK_MIN_INTERVAL_MS,
   STALE_BUILD_RELOAD_COOLDOWN_MS,
+  bannerTapMayReload,
+  callMayReload,
   holdReload,
   isBuildCheckThrottled,
   isReloadHeld,
@@ -10,7 +12,10 @@ import {
   looksLikeStaleBuildError,
   looksLikeStaleServerActionError,
   parseReloadRecord,
+  reloadLoss,
   shouldReloadForBuild,
+  staleBannerMode,
+  subscribeReloadHolds,
 } from "./stale-build";
 
 function errorWith(message: string, stack = "", name = "Error") {
@@ -194,5 +199,71 @@ describe("holdReload", () => {
     expect(isReloadHeld("work")).toBe(true);
     second();
     expect(isReloadHeld("work")).toBe(false);
+  });
+});
+
+describe("ReloadHold media + subscribeReloadHolds", () => {
+  it("counts media holds apart from work and tells listeners on every take and release", () => {
+    let calls = 0;
+    const unsubscribe = subscribeReloadHolds(() => {
+      calls += 1;
+    });
+    const release = holdReload("media");
+    expect(isReloadHeld("media")).toBe(true);
+    expect(isReloadHeld("work")).toBe(false);
+    release();
+    release();
+    expect(isReloadHeld("media")).toBe(false);
+    expect(calls).toBe(2);
+    unsubscribe();
+    holdReload("media")();
+    expect(calls).toBe(2);
+  });
+});
+
+describe("the New version available banner and call recovery", () => {
+  const idle = { otherSession: false, inFlight: false, media: false, unpreservedText: false, modalOpen: false };
+
+  it("stays hidden while no newer build is pending", () => {
+    expect(staleBannerMode(false, idle)).toBe("hidden");
+    expect(staleBannerMode(false, { ...idle, otherSession: true })).toBe("hidden");
+  });
+
+  it("never offers a reload during a call, live or voice room, nor while something is being sent", () => {
+    expect(staleBannerMode(true, { ...idle, otherSession: true, media: true })).toBe("afterSession");
+    expect(staleBannerMode(true, { ...idle, inFlight: true, unpreservedText: true })).toBe("afterUpload");
+    for (const confirmed of [false, true]) {
+      expect(bannerTapMayReload({ ...idle, otherSession: true }, confirmed)).toBe(false);
+      expect(bannerTapMayReload({ ...idle, inFlight: true }, confirmed)).toBe(false);
+      expect(bannerTapMayReload({ ...idle, modalOpen: true }, confirmed)).toBe(false);
+    }
+  });
+
+  it("hides under an open sheet", () => {
+    expect(staleBannerMode(true, { ...idle, modalOpen: true })).toBe("hidden");
+  });
+
+  it("asks first, naming the loss, for unsent media or text it can't put back", () => {
+    expect(staleBannerMode(true, { ...idle, media: true })).toBe("confirm");
+    expect(staleBannerMode(true, { ...idle, unpreservedText: true })).toBe("confirm");
+    expect(reloadLoss({ ...idle, media: true })).toBe("media");
+    expect(reloadLoss({ ...idle, unpreservedText: true })).toBe("text");
+    expect(reloadLoss({ ...idle, media: true, unpreservedText: true })).toBe("both");
+    expect(reloadLoss(idle)).toBeNull();
+    expect(bannerTapMayReload({ ...idle, media: true }, false)).toBe(false);
+    expect(bannerTapMayReload({ ...idle, media: true }, true)).toBe(true);
+    expect(bannerTapMayReload({ ...idle, unpreservedText: true }, true)).toBe(true);
+  });
+
+  it("reloads on one tap when nothing would be lost", () => {
+    expect(staleBannerMode(true, idle)).toBe("tap");
+    expect(bannerTapMayReload(idle, false)).toBe(true);
+  });
+
+  it("lets a call reload the page by itself only when nothing at all would be lost or interrupted", () => {
+    expect(callMayReload(idle)).toBe(true);
+    for (const key of Object.keys(idle) as Array<keyof typeof idle>) {
+      expect(callMayReload({ ...idle, [key]: true }), key).toBe(false);
+    }
   });
 });

@@ -9,6 +9,7 @@ import { AppSplash } from "@/components/app-splash";
 import { RegisterServiceWorker } from "@/components/register-sw";
 import { StaleBuildReload } from "@/components/stale-build-reload";
 import { OfflineBanner } from "@/components/offline-banner";
+import { StaleUpdateBanner } from "@/components/stale-update-banner";
 import { IncomingCallListener } from "@/components/incoming-call-listener";
 import { GlobalCallFrame } from "@/components/global-call-frame";
 import { SessionSwitchPrompt } from "@/components/session-switch-prompt";
@@ -277,6 +278,8 @@ export default async function RootLayout({
             <InAppLinkGuard />
             <RegisterServiceWorker />
             <StaleBuildReload />
+            {/* "New version available. Tap to reload." while a stale-build reload is held back (stale-build-client.ts). */}
+            <StaleUpdateBanner userId={member?.id ?? null} />
             <OfflineBanner />
             {/* App-wide: press-and-hold / context menu on a photo or link highlights it and offers "Copy photo" /
                 "Copy link" (the picture itself / the link's real destination) instead of the native menu

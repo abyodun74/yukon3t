@@ -51,6 +51,8 @@ import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { formatClockTime, formatDateTime, formatDaySeparator } from "@/lib/format-date";
 import { markNativePickerInactive, openFilePicker } from "@/lib/native-picker-activity";
 import { getDraft, setDraft } from "@/lib/message-draft-storage";
+import { useReloadHold } from "@/lib/stale-build-client";
+import { RELOAD_DRAFT_KEPT } from "@/lib/reload-draft-stash";
 import { announce } from "@/lib/announce";
 import { hiddenUnlockPath } from "@/lib/hidden-chats-rules";
 import { useMessagesText } from "@/components/messages-text";
@@ -1317,6 +1319,16 @@ export function ChatThread({
   // cleared once the list has been sent.
   const [shoppingListOpen, setShoppingListOpen] = useState(false);
   const [shoppingListDraft, setShoppingListDraft] = useState<ShoppingListDraft>(emptyShoppingListDraft);
+  // A stale-build reload (lib/stale-build-client.ts) would drop a picked photo/video/GIF, a voice or video message
+  // still in the outbox and an unsent shopping list: automatic reloads wait for them, and the "New version available"
+  // banner reloads over them only once the user confirmed losing them. (Typed text is kept by message-draft-storage.)
+  useReloadHold(
+    "media",
+    Boolean(pendingImage || pendingVideo || pendingGif) ||
+      outbox.length > 0 ||
+      shoppingListDraft.title.trim() !== "" ||
+      shoppingListDraft.rows.some((row) => row.text.trim() !== ""),
+  );
   const [error, setError] = useState<string | null>(null);
   const { locale, t: messagesText } = useMessagesText();
   const { t: ui } = useUiText();
@@ -2497,6 +2509,7 @@ export function ChatThread({
           ref={textareaRef}
           value={content}
           onChange={(e) => setContent(e.target.value)}
+          data-reload-draft={RELOAD_DRAFT_KEPT}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
