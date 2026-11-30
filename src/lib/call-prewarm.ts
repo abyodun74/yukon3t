@@ -62,6 +62,14 @@ export async function readyForNewDailyInstance(
 }
 
 /**
+ * Resolves once every tracked destroy() has finished, or after DAILY_TEARDOWN_WAIT_MS. Never rejects and never
+ * evicts anything: used after leaving a session for an arriving call (src/lib/session-switch.ts), before joining it.
+ */
+export async function waitForPendingDailyDestroys(): Promise<void> {
+  if (pendingDestroys.size > 0) await settledWithin(Promise.all(pendingDestroys), DAILY_TEARDOWN_WAIT_MS);
+}
+
+/**
  * A new call object for DirectCallFrame's cold start, or null if
  * `isCancelled()` turned true first. The call is what the user just placed
  * or accepted, so anything still holding Daily's one instance slot (a

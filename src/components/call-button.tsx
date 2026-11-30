@@ -16,6 +16,7 @@ import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { isCallOverStatus } from "@/lib/call-resilience";
 import { endCallDurably } from "@/lib/end-call-durably";
+import { sessionSwitch } from "@/lib/session-switch-instance";
 import { useCallsText } from "@/components/calls-text";
 import { byCode, format } from "@/lib/i18n/locales";
 
@@ -149,6 +150,26 @@ export function CallButton({
   // away from here any more (lib/app-resume.ts).
   const isRinging = state.phase === "ringing";
   useReloadHold("call", isRinging);
+
+  // While this button's own call rings it is an ongoing session (src/lib/session-switch.ts): a call answered meanwhile
+  // asks "Do you want to end current session and answer?" first, and "End and answer" cancels this ring exactly like
+  // the sheet's Cancel (durable endCall, the caller's live prewarm torn down). Once connected, the call is
+  // CallSessionProvider's session instead, and leaving it is that session's hang-up.
+  const ringingCallId = state.phase === "ringing" ? state.callId : null;
+  useEffect(() => {
+    if (!ringingCallId) return undefined;
+    return sessionSwitch.register({
+      key: `outgoing:${ringingCallId}`,
+      kind: "outgoingCall",
+      leave: () => {
+        const current = stateRef.current;
+        if (current.phase !== "ringing" || current.callId !== ringingCallId) return;
+        endCallDurably(current.callId);
+        abandonOwnedPrewarm();
+        setState({ phase: "idle" });
+      },
+    });
+  }, [ringingCallId, abandonOwnedPrewarm]);
 
   // Hands the fullscreen/minimizable UI off to the root-mounted
   // GlobalCallFrame the moment the call connects, so navigating away doesn't

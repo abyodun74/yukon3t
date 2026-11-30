@@ -2020,6 +2020,38 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "call-while-in-call-or-live",
+        q: "What happens if a call comes in while I'm already in a call or live stream?",
+        a: (
+          <>
+            YuKon3t asks before anything changes. The new call still rings,
+            and when you answer it (in the app, or from your phone&apos;s call
+            screen or notification) you&apos;re asked &ldquo;Do you want to
+            end current session and answer?&rdquo;. This covers a call, a
+            call you&apos;re still ringing out on, a live stream you&apos;re
+            hosting, on stage in or watching, a Collab session and a Circle
+            voice room, also when it&apos;s minimized. End and answer leaves
+            what you&apos;re in the same way your own Leave or Hang up button
+            does (the other people in it are told), then connects the new
+            call. Keep current session leaves what you&apos;re in exactly as
+            it is and declines the new call, so the caller stops hearing it
+            ring. Closing the question (Back, Esc or tapping outside it) also
+            keeps your current session. If you&apos;re hosting a live stream,
+            the question says that ending it ends it for everyone watching.
+            If the caller hangs up while you decide, the question goes away
+            and nothing changes. The same question comes up when you accept
+            an invitation onto someone&apos;s live stream while you&apos;re in
+            another session; keeping your session there just leaves the
+            invitation open. Starting a call, joining a room or opening a
+            live stream yourself doesn&apos;t ask. On iPhone, answering from
+            the iPhone&apos;s own call screen can already change things
+            before YuKon3t asks: iOS may switch the call sound over to the new
+            call, and its &ldquo;End &amp; Accept&rdquo; button ends a call
+            you answered on that iPhone.
+          </>
+        ),
+      },
+      {
         id: "add-more-people-call",
         q: "Can I add more people to a call?",
         a: (

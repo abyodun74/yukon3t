@@ -97,8 +97,8 @@ export function Sheet({
   /** For a sheet whose wording is in the reader's language while the screen under it is English (see ui-text.tsx): a sheet inside an already-translated screen inherits both and passes neither. */
   lang?: string;
   dir?: "ltr" | "rtl";
-  /** Which tier of the overlay scale (src/lib/overlay-layers.ts) this sheet sits on: "sheet" (pickers, menus, forms) or "confirm" (ConfirmDialog). Opened from inside another overlay it always lands one above that overlay. */
-  layer?: Extract<OverlayLayer, "sheet" | "confirm">;
+  /** Which tier of the overlay scale (src/lib/overlay-layers.ts) this sheet sits on: "sheet" (pickers, menus, forms), "confirm" (ConfirmDialog) or "sessionSwitch" (the end-current-session prompt, above calls and the ring). Opened from inside another overlay it always lands one above that overlay. */
+  layer?: Extract<OverlayLayer, "sheet" | "confirm" | "sessionSwitch">;
   /** Closed (through onClose) when a call starts, so a started call never sits behind the sheet that started it. Off only for a sheet whose onClose has side effects a call start must not trigger (CallButton's own "Calling…" sheet, whose onClose cancels the call). */
   closeOnCallStart?: boolean;
   /** Runs once the close animation has finished and the sheet is gone from the screen: lets a caller open the next overlay only after this one has left (create picker -> Story composer). */

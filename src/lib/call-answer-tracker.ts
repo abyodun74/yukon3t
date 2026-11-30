@@ -98,6 +98,16 @@ export function createCallAnswerTracker(now: () => number = Date.now) {
       return "show";
     },
 
+    /**
+     * Forgets an Accept tapped outside the app without answering: the user then chose to keep the session they were
+     * in ("end current session and answer?", session-switch.ts), so a later ring check must not auto-answer it, and a
+     * repeat delivery of that same Accept (iOS: live event plus queue) is not taken as a new one for a while.
+     */
+    noteKept(callId: string) {
+      outOfApp.delete(callId);
+      settled.set(callId, now());
+    },
+
     /** What to do with a call the server reports as ringing for this user. */
     ringDecision(callId: string): RingDecision {
       prune();

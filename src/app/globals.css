@@ -49,6 +49,7 @@
   --z-call: 100;
   --z-call-controls: 105;
   --z-incoming-call: 110;
+  --z-session-switch: 115;
   --z-toast: 120;
   --z-system: 130;
   --z-context-menu: 140;

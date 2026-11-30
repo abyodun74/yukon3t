@@ -41,7 +41,7 @@ function captureAlertText(alert: CaptureAlert, t: typeof callsEn.frame.capture) 
  */
 /** `mediaBaseUrl`: the media bucket's public base (R2_PUBLIC_URL), the only place a shared material may come from. */
 export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null }) {
-  const { session, minimized, dailyCall, setDailyCall, endSession, hangUp, minimize, expand, reconnectingRef } = useCallSession();
+  const { session, minimized, dailyCall, setDailyCall, finishSession, hangUp, minimize, expand, reconnectingRef } = useCallSession();
   const [sharedMaterial, setSharedMaterial] = useState<SharedMaterial | null>(null);
   const [uploadingMaterial, setUploadingMaterial] = useState(false);
   const { t: calls } = useCallsText();
@@ -184,8 +184,7 @@ export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null 
             onLeave={() => {
               // Same reconnect-vs-real-hangup distinction as CallFrame below.
               if (reconnectingRef.current) return;
-              session.onLeave();
-              endSession();
+              finishSession(session.key);
             }}
           />
         ) : session.renderer === "direct" ? (
@@ -209,8 +208,7 @@ export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null 
               // the peer never came back) — see call-resilience.ts. The
               // user's own hang-up doesn't come through here at all (see
               // hangUp on CallSessionContext).
-              session.onLeave();
-              endSession();
+              finishSession(session.key);
             }}
           />
         ) : (
@@ -226,8 +224,7 @@ export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null 
               // canSend-token-refresh flow) still fires "left-meeting" same as
               // a real hangup — this is what tells the two apart.
               if (reconnectingRef.current) return;
-              session.onLeave();
-              endSession();
+              finishSession(session.key);
             }}
           />
         )}

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Check, Circle as RecordIcon, Download, Eye, Home, Send, Smile, UserPlus, Users, X } from "lucide-react";
 import { useCallSession } from "@/lib/call-session";
+import { sessionSwitch } from "@/lib/session-switch-instance";
 import { useGuestPreview } from "@/components/guest-preview";
 import {
   joinLiveStream,
@@ -413,6 +414,26 @@ export function LiveStreamRoom({
    */
   function answerInvite(accept: boolean) {
     if (answeringInvite) return;
+    // Accepting while another session is going (a call, another live stream, a Collab or voice room, an outgoing
+    // ring) asks "Do you want to end current session and answer?" first (src/lib/session-switch.ts). Keep current:
+    // the invite is just left open, nothing is answered or joined. This stream's own session (watching it, then being
+    // moved to the stage) is not "another session".
+    if (accept) {
+      const verdict = sessionSwitch.arrive({
+        key: `live:${liveStreamId}`,
+        kind: "liveInvite",
+        name: myInvite?.inviter.name ?? null,
+        video: true,
+        keep: () => {},
+        join: () => answerInviteNowRef.current(true),
+      });
+      if (verdict !== "proceed") return;
+    }
+    answerInviteNow(accept);
+  }
+
+  function answerInviteNow(accept: boolean) {
+    if (answeringInvite) return;
     setAnsweringInvite(true);
     setInviteAnswerError(null);
     answeredHereRef.current = true;
@@ -439,6 +460,11 @@ export function LiveStreamRoom({
         setInviteAnswerError("other");
       });
   }
+  // "End and answer" runs this once the other session is gone, with this render's latest state (phase).
+  const answerInviteNowRef = useRef(answerInviteNow);
+  useEffect(() => {
+    answerInviteNowRef.current = answerInviteNow;
+  });
 
   // The full refetch, split into the four independent fetches it's made of so
   // a realtime signal can re-run only the one its `kind` is about (see
@@ -819,13 +845,16 @@ export function LiveStreamRoom({
   }, [dailyCall]);
 
   async function handleLeave() {
+    // Left to accept a stage invite on another live stream (session-switch.ts): the person stays on that stream's
+    // page, where the invite is being answered, instead of being sent Home.
+    const forInvite = sessionSwitch.isLeavingFor("liveInvite");
     if (isHost) {
       await endLiveStream(liveStreamId);
     } else {
       await leaveLiveStream(liveStreamId);
     }
     setActive(null);
-    router.push("/home");
+    if (!forInvite) router.push("/home");
   }
 
   // Hands the fullscreen/minimizable UI off to the root-mounted

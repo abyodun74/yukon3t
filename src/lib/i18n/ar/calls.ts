@@ -68,6 +68,27 @@ export const calls: typeof callsEn = {
     send: "إرسال",
     sendLabel: "رفض المكالمة وإرسال هذا الرد",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "هل تريد إنهاء الجلسة الحالية والرد؟",
+    callFrom: "مكالمة واردة من {name}",
+    videoCallFrom: "مكالمة فيديو واردة من {name}",
+    callUnnamed: "مكالمة واردة",
+    liveInviteFrom: "دعاك {name} للانضمام إلى بث مباشر",
+    liveInviteUnnamed: "دعوة للانضمام إلى بث مباشر",
+    hostWarning: "أنت مقدّم بث مباشر. إنهاؤه ينهيه لكل من يشاهده.",
+    endAndAnswer: "إنهاء والرد",
+    keepCurrent: "الإبقاء على الجلسة الحالية",
+    ending: "جارٍ إنهاء الجلسة الحالية…",
+    notices: {
+      arrivalEndedKept: "انتهت المكالمة قبل أن يتسنى الرد عليها. لم تتغير جلستك الحالية.",
+      arrivalEnded: "انتهت المكالمة قبل أن يتسنى الرد عليها.",
+      leaveFailed: "تعذّر إنهاء جلستك الحالية، لذلك لم يتم الرد على المكالمة.",
+      leaveFailedInvite: "تعذّر إنهاء جلستك الحالية، لذلك لم تنضم.",
+    },
+    ok: "حسنًا",
+  },
   frame: {
     expand: "تكبير",
     hangUp: "إنهاء المكالمة",

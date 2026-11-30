@@ -23,6 +23,9 @@ import { startScreenCaptureWatch, stopScreenCaptureWatch } from "@/lib/screen-ca
 import { beginCallMediaHold, endCallMediaHold } from "@/lib/video-playback-guard";
 import { useReloadHold } from "@/lib/stale-build-client";
 import { sessionNeedsWakeLock } from "@/lib/call-resilience";
+import { leaveCallSession } from "@/lib/call-session-leave";
+import { sessionSwitch } from "@/lib/session-switch-instance";
+import type { OngoingSessionKind } from "@/lib/session-switch";
 
 type StartSessionInput = {
   /** Dedupe key — e.g. `call:${callId}` or `live:${liveStreamId}`. Starting a
@@ -80,6 +83,12 @@ type CallSessionContextValue = {
   setDailyCall: (call: DailyCall | null) => void;
   startSession: (session: StartSessionInput) => void;
   endSession: () => void;
+  /**
+   * Ends the session with `key` as the user's own leave does: its onLeave, then endSession. Runs onLeave at most once
+   * per session and does nothing once that session is no longer the one shown, so a late "left-meeting" from a
+   * session already left (or replaced) can never end the next one. GlobalCallFrame's leave handlers come through here.
+   */
+  finishSession: (key: string) => void;
   /**
    * The user's own hang-up — the in-call Leave/Hang up buttons come
    * through here, and so does iOS's CallKit End on a call answered on that
@@ -196,16 +205,63 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Sessions whose onLeave already ran: each runs once, whichever leave path gets there first.
+  const finishedRef = useRef(new WeakSet<StartSessionInput>());
+  const finishSession = useCallback(
+    (key: string) => {
+      const current = sessionRef.current;
+      if (!current || current.key !== key || finishedRef.current.has(current)) return;
+      finishedRef.current.add(current);
+      // Cleared now, not on the next render: the switch (session-switch.ts) polls whether this session is gone.
+      sessionRef.current = null;
+      current.onLeave();
+      endSession();
+    },
+    [endSession],
+  );
+
   const hangUp = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
     if (current.renderer === "direct") {
-      current.onLeave();
-      endSession();
+      finishSession(current.key);
       return;
     }
     dailyCallRef.current?.leave();
-  }, [endSession]);
+  }, [finishSession]);
+
+  // The current session as an ongoing session for arrivals (src/lib/session-switch.ts): an incoming call or a live
+  // invite accepted while it is up asks "Do you want to end current session and answer?" first, and "End and
+  // answer" leaves it through leaveCallSession (the same path as hangUp, bounded).
+  const sessionKey = session?.key ?? null;
+  const sessionKind: OngoingSessionKind | null = !session
+    ? null
+    : session.renderer === "direct"
+      ? "call"
+      : session.renderer === "custom"
+        ? session.isHost
+          ? "liveHost"
+          : "liveViewer"
+        : "collab";
+  useEffect(() => {
+    if (!sessionKey || !sessionKind) return undefined;
+    return sessionSwitch.register({
+      key: sessionKey,
+      kind: sessionKind,
+      leave: () => {
+        const current = sessionRef.current;
+        if (!current || current.key !== sessionKey) return undefined;
+        return leaveCallSession({
+          key: sessionKey,
+          renderer: current.renderer,
+          dailyCall: dailyCallRef.current,
+          isCurrent: () => sessionRef.current?.key === sessionKey,
+          finish: finishSession,
+          wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
+      },
+    });
+  }, [sessionKey, sessionKind, finishSession]);
 
   // Only a 1:1 call needs this (see sessionNeedsWakeLock) — the other
   // renderers hand their call object over too, but it's never read for them.
@@ -275,6 +331,7 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
         setDailyCall,
         startSession,
         endSession,
+        finishSession,
         hangUp,
         minimize,
         expand,

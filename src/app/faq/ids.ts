@@ -130,6 +130,7 @@ export const FAQ_IDS = [
   "when-open-chat-jump-straight",
   "voice-video-calls-work",
   "decline-call-with-message",
+  "call-while-in-call-or-live",
   "add-more-people-call",
   "put-call-hold",
   "share-screen-during-call",

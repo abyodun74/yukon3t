@@ -66,6 +66,27 @@ export const calls: typeof callsEn = {
     send: "Tuma",
     sendLabel: "Kataa simu na utume jibu hili",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "Je, unataka kumaliza kipindi cha sasa na kujibu?",
+    callFrom: "Simu inayoingia kutoka kwa {name}",
+    videoCallFrom: "Simu ya video inayoingia kutoka kwa {name}",
+    callUnnamed: "Simu inayoingia",
+    liveInviteFrom: "{name} amekualika ujiunge na matangazo ya moja kwa moja",
+    liveInviteUnnamed: "Mwaliko wa kujiunga na matangazo ya moja kwa moja",
+    hostWarning: "Wewe ndiye mwenyeji wa matangazo ya moja kwa moja. Ukiyamaliza, yanaisha kwa kila anayetazama.",
+    endAndAnswer: "Maliza na ujibu",
+    keepCurrent: "Endelea na kipindi cha sasa",
+    ending: "Inamaliza kipindi cha sasa…",
+    notices: {
+      arrivalEndedKept: "Simu iliisha kabla haijajibiwa. Kipindi chako cha sasa hakijabadilika.",
+      arrivalEnded: "Simu iliisha kabla haijajibiwa.",
+      leaveFailed: "Kipindi chako cha sasa hakikuweza kumalizwa, kwa hiyo simu haikujibiwa.",
+      leaveFailedInvite: "Kipindi chako cha sasa hakikuweza kumalizwa, kwa hiyo hukujiunga.",
+    },
+    ok: "Sawa",
+  },
   frame: {
     expand: "Panua",
     hangUp: "Kata simu",

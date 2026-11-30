@@ -11,6 +11,7 @@ import { StaleBuildReload } from "@/components/stale-build-reload";
 import { OfflineBanner } from "@/components/offline-banner";
 import { IncomingCallListener } from "@/components/incoming-call-listener";
 import { GlobalCallFrame } from "@/components/global-call-frame";
+import { SessionSwitchPrompt } from "@/components/session-switch-prompt";
 import { CallSessionProvider } from "@/lib/call-session";
 import { FcmTokenBridge } from "@/components/fcm-token-bridge";
 import { PresenceHeartbeat } from "@/components/presence-heartbeat";
@@ -286,6 +287,8 @@ export default async function RootLayout({
             <AppUpdateGate userId={session?.user?.id ?? null} />
             {member && <IncomingCallListener currentUserId={member.id} />}
             {member && <GlobalCallFrame mediaBaseUrl={process.env.R2_PUBLIC_URL || null} />}
+            {/* "Do you want to end current session and answer?" (src/lib/session-switch.ts), above the ring and the call. */}
+            {member && <SessionSwitchPrompt />}
             {member && <FcmTokenBridge />}
             {member && <PresenceHeartbeat />}
             {member && <SessionKeepAlive />}

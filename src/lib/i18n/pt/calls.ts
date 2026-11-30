@@ -66,6 +66,27 @@ export const calls: typeof callsEn = {
     send: "Enviar",
     sendLabel: "Recusar e enviar esta resposta",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "Quer encerrar a sessão atual e atender?",
+    callFrom: "Chamada recebida de {name}",
+    videoCallFrom: "Chamada de vídeo recebida de {name}",
+    callUnnamed: "Chamada recebida",
+    liveInviteFrom: "{name} convidou você para participar de uma transmissão ao vivo",
+    liveInviteUnnamed: "Convite para participar de uma transmissão ao vivo",
+    hostWarning: "Você está apresentando uma transmissão ao vivo. Encerrá-la encerra para todos que estão assistindo.",
+    endAndAnswer: "Encerrar e atender",
+    keepCurrent: "Manter a sessão atual",
+    ending: "Encerrando a sessão atual…",
+    notices: {
+      arrivalEndedKept: "A chamada terminou antes de ser atendida. Sua sessão atual não mudou.",
+      arrivalEnded: "A chamada terminou antes de ser atendida.",
+      leaveFailed: "Não foi possível encerrar sua sessão atual, então a chamada não foi atendida.",
+      leaveFailedInvite: "Não foi possível encerrar sua sessão atual, então você não entrou.",
+    },
+    ok: "Entendi",
+  },
   frame: {
     expand: "Expandir",
     hangUp: "Desligar",

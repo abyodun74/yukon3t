@@ -66,6 +66,27 @@ export const calls: typeof callsEn = {
     send: "Senden",
     sendLabel: "Ablehnen und diese Antwort senden",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "Möchtest du die aktuelle Sitzung beenden und annehmen?",
+    callFrom: "Eingehender Anruf von {name}",
+    videoCallFrom: "Eingehender Videoanruf von {name}",
+    callUnnamed: "Eingehender Anruf",
+    liveInviteFrom: "{name} hat dich zu einem Livestream eingeladen",
+    liveInviteUnnamed: "Einladung zu einem Livestream",
+    hostWarning: "Du hostest einen Livestream. Wenn du ihn beendest, endet er für alle Zuschauer.",
+    endAndAnswer: "Beenden und annehmen",
+    keepCurrent: "Aktuelle Sitzung behalten",
+    ending: "Aktuelle Sitzung wird beendet…",
+    notices: {
+      arrivalEndedKept: "Der Anruf war vorbei, bevor er angenommen werden konnte. Deine aktuelle Sitzung bleibt unverändert.",
+      arrivalEnded: "Der Anruf war vorbei, bevor er angenommen werden konnte.",
+      leaveFailed: "Deine aktuelle Sitzung konnte nicht beendet werden, deshalb wurde der Anruf nicht angenommen.",
+      leaveFailedInvite: "Deine aktuelle Sitzung konnte nicht beendet werden, deshalb bist du nicht beigetreten.",
+    },
+    ok: "Verstanden",
+  },
   frame: {
     expand: "Vergrößern",
     hangUp: "Auflegen",

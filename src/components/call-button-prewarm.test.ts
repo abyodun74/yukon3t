@@ -470,3 +470,56 @@ describe("CallButton: the caller's prewarm never outlives the call UI", () => {
     expect(textOf(row.tree)).toContain("Couldn't start the call");
   });
 });
+
+const { sessionSwitch } = await import("@/lib/session-switch-instance");
+
+describe("CallButton's ring is an ongoing session for 'Do you want to end current session and answer?'", () => {
+  const arrival = (log: string[]) => ({
+    key: "call:IN",
+    kind: "call" as const,
+    name: "Bo",
+    keep: () => {
+      log.push("keep");
+    },
+    join: () => {
+      log.push("join");
+    },
+  });
+
+  it("an incoming call answered while this call rings asks first; Keep leaves the ring and its prewarm untouched", async () => {
+    keysUsed = ["call:R"];
+    const row = mountButton();
+    actions.startCall.mockResolvedValue(ok("R"));
+    press(row, "Voice call");
+    await flush();
+    expect(view(row).sheets).toContain("Calling");
+    expect(sessionSwitch.sessions().map((s) => s.kind)).toEqual(["outgoingCall"]);
+
+    const log: string[] = [];
+    expect(sessionSwitch.arrive(arrival(log))).toBe("prompt");
+    sessionSwitch.keepCurrent();
+    await flush();
+    expect(log).toEqual(["keep"]);
+    expect(actions.endCallDurably).not.toHaveBeenCalled();
+    expect(view(row).sheets).toContain("Calling");
+    expect(fake.daily.live()).toHaveLength(1);
+    press(row, "Cancel");
+    await flush();
+  });
+
+  it("End and answer cancels the ring exactly like Cancel (durable endCall, prewarm destroyed) before joining", async () => {
+    keysUsed = ["call:R"];
+    const row = mountButton();
+    actions.startCall.mockResolvedValue(ok("R"));
+    press(row, "Voice call");
+    await flush();
+    const log: string[] = [];
+    sessionSwitch.arrive(arrival(log));
+    await sessionSwitch.endAndAnswer();
+    expect(actions.endCallDurably).toHaveBeenCalledWith("R");
+    expect(view(row).sheets).not.toContain("Calling");
+    expect(fake.daily.registry.size).toBe(0);
+    expect(log).toEqual(["join"]);
+    expect(sessionSwitch.hasOngoingSession()).toBe(false);
+  });
+});

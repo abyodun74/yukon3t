@@ -32,6 +32,7 @@ describe("overlay layer scale", () => {
       "call",
       "callControls",
       "incomingCall",
+      "sessionSwitch",
       "toast",
       "system",
       "contextMenu",

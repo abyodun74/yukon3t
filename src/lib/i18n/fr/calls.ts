@@ -66,6 +66,27 @@ export const calls: typeof callsEn = {
     send: "Envoyer",
     sendLabel: "Refuser et envoyer cette réponse",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "Voulez-vous mettre fin à la session en cours et répondre ?",
+    callFrom: "Appel entrant de {name}",
+    videoCallFrom: "Appel vidéo entrant de {name}",
+    callUnnamed: "Appel entrant",
+    liveInviteFrom: "{name} vous invite à rejoindre un direct",
+    liveInviteUnnamed: "Invitation à rejoindre un direct",
+    hostWarning: "Vous animez un direct. Y mettre fin l'arrête pour tous ceux qui le regardent.",
+    endAndAnswer: "Mettre fin et répondre",
+    keepCurrent: "Garder la session en cours",
+    ending: "Fin de la session en cours…",
+    notices: {
+      arrivalEndedKept: "L'appel s'est terminé avant que vous ne puissiez répondre. Votre session en cours n'a pas changé.",
+      arrivalEnded: "L'appel s'est terminé avant que vous ne puissiez répondre.",
+      leaveFailed: "Impossible de mettre fin à votre session en cours : l'appel n'a pas été pris.",
+      leaveFailedInvite: "Impossible de mettre fin à votre session en cours : vous n'avez pas rejoint le direct.",
+    },
+    ok: "D'accord",
+  },
   frame: {
     expand: "Agrandir",
     hangUp: "Raccrocher",

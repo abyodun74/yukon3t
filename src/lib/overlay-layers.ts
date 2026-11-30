@@ -9,7 +9,8 @@
 //   page content < bottom tab bar < scroll FAB < sticky header < pickers/sheets/menus
 //     < live video < live gift effects < full-screen composers/viewers (Story, Muse, lightbox, live room chrome)
 //     < live call controls < confirm dialogs < blocking screens < ACTIVE CALL UI < call controls
-//     < incoming-call ring < toasts/system banners < system (splash) < context menu
+//     < incoming-call ring < "end current session and answer?" < toasts/system banners < system (splash)
+//     < context menu
 //
 // Why the active call sits above every picker, sheet and viewer: a call that was just started or answered must always
 // be visible, whatever was on screen when it started (the call start also closes every registered sheet, see
@@ -52,6 +53,11 @@ export const OVERLAY_LAYERS = {
   callControls: 105,
   /** The incoming-call ring card. */
   incomingCall: 110,
+  /**
+   * "Do you want to end current session and answer?" (session-switch-prompt.tsx): asked when the ring card's Accept
+   * (or CallKit / the call notification) answers during another session, so above that card and every call UI.
+   */
+  sessionSwitch: 115,
   /** Toasts and system banners (offline). */
   toast: 120,
   /** The launch splash. */

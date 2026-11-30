@@ -74,6 +74,27 @@ export const callsEn = {
     send: "Send",
     sendLabel: "Decline and send this reply",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "Do you want to end current session and answer?",
+    callFrom: "Incoming call from {name}",
+    videoCallFrom: "Incoming video call from {name}",
+    callUnnamed: "Incoming call",
+    liveInviteFrom: "{name} invited you to join a live stream",
+    liveInviteUnnamed: "Invitation to join a live stream",
+    hostWarning: "You're hosting a live stream. Ending it ends it for everyone watching.",
+    endAndAnswer: "End and answer",
+    keepCurrent: "Keep current session",
+    ending: "Ending current session…",
+    notices: {
+      arrivalEndedKept: "The call ended before it could be answered. Your current session wasn't changed.",
+      arrivalEnded: "The call ended before it could be answered.",
+      leaveFailed: "Your current session couldn't be ended, so the call wasn't answered.",
+      leaveFailedInvite: "Your current session couldn't be ended, so you didn't join.",
+    },
+    ok: "OK",
+  },
   frame: {
     expand: "Expand",
     hangUp: "Hang up",

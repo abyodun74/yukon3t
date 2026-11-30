@@ -21,6 +21,7 @@ import { CircleMembersLoadMore } from "@/components/circle-members-load-more";
 import { useCircleMemberPages } from "@/components/use-circle-member-pages";
 import { byCode, format, plural } from "@/lib/i18n/locales";
 import type { CircleMemberPage } from "@/lib/circle-members";
+import { sessionSwitch } from "@/lib/session-switch-instance";
 
 type Participant = { id: string; name: string };
 type ActiveRoom = { roomUrl: string; token: string };
@@ -109,6 +110,19 @@ export function CircleVoiceRoom({
     leaveCircleVoiceRoom(channelId);
     setActive(null);
   }
+
+  // While joined, this voice room is an ongoing session (src/lib/session-switch.ts): a call answered meanwhile asks
+  // "Do you want to end current session and answer?" first, and "End and answer" leaves the room through leave()
+  // (presence removed; the room frame unmounts, and its tracked destroy is waited for before the call joins).
+  const leaveRef = useRef(leave);
+  useEffect(() => {
+    leaveRef.current = leave;
+  });
+  const joined = active !== null;
+  useEffect(() => {
+    if (!joined) return undefined;
+    return sessionSwitch.register({ key: `voice:${channelId}`, kind: "voiceRoom", leave: () => leaveRef.current() });
+  }, [joined, channelId]);
 
   async function invite(memberId: string) {
     setInviteError(null);

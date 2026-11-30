@@ -65,6 +65,27 @@ export const calls: typeof callsEn = {
     send: "भेजें",
     sendLabel: "कॉल अस्वीकार करें और यह जवाब भेजें",
   },
+  // Asked when a call (or a live stage invite) is answered while another call or live session is going
+  // (src/lib/session-switch.ts). {name} is the caller / inviter.
+  switchPrompt: {
+    question: "क्या आप मौजूदा सेशन खत्म करके जवाब देना चाहते हैं?",
+    callFrom: "{name} का कॉल आ रहा है",
+    videoCallFrom: "{name} का वीडियो कॉल आ रहा है",
+    callUnnamed: "आने वाला कॉल",
+    liveInviteFrom: "{name} ने आपको एक लाइव स्ट्रीम में शामिल होने का न्योता दिया है",
+    liveInviteUnnamed: "लाइव स्ट्रीम में शामिल होने का न्योता",
+    hostWarning: "आप एक लाइव स्ट्रीम होस्ट कर रहे हैं। इसे खत्म करने पर यह सभी देखने वालों के लिए खत्म हो जाएगी।",
+    endAndAnswer: "खत्म करें और जवाब दें",
+    keepCurrent: "मौजूदा सेशन जारी रखें",
+    ending: "मौजूदा सेशन खत्म हो रहा है…",
+    notices: {
+      arrivalEndedKept: "जवाब देने से पहले ही कॉल खत्म हो गया। आपका मौजूदा सेशन नहीं बदला।",
+      arrivalEnded: "जवाब देने से पहले ही कॉल खत्म हो गया।",
+      leaveFailed: "आपका मौजूदा सेशन खत्म नहीं हो सका, इसलिए कॉल का जवाब नहीं दिया गया।",
+      leaveFailedInvite: "आपका मौजूदा सेशन खत्म नहीं हो सका, इसलिए आप शामिल नहीं हुए।",
+    },
+    ok: "ठीक है",
+  },
   frame: {
     expand: "बड़ा करें",
     hangUp: "कॉल काटें",

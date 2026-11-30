@@ -33,6 +33,8 @@ import { offersQuickReply, type CallQuickReplyChoice } from "@/lib/call-quick-re
 import { inAppRingOnScreen, systemRingFor, systemRingGivesWay } from "@/lib/incoming-call-surface";
 import { closeCallPushNotifications, usePageVisible } from "@/lib/system-ring-client";
 import { claimIncomingRingInApp, releaseIncomingRingInApp } from "@/lib/call-foreground-native";
+import { sessionSwitch, useHasOngoingSession, useSessionSwitchState } from "@/lib/session-switch-instance";
+import { CALL_PROMPT_TIMEOUT_MS } from "@/lib/session-switch";
 
 type IncomingCall = {
   id: string;
@@ -147,7 +149,13 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   }, []);
 
   // Assigned below: checkIncoming needs acceptCall and the native drain, which are declared after it.
-  const acceptCallRef = useRef<(callId: string) => Promise<void>>(async () => {});
+  const acceptCallRef = useRef<(callId: string, confirmed?: boolean) => Promise<void>>(async () => {});
+  // "Keep current session" for a call the switch prompt asked about (assigned below, after declineCall).
+  const keepCurrentRef = useRef<(callId: string) => Promise<void>>(async () => {});
+  const callsTextRef = useRef(calls);
+  useEffect(() => {
+    callsTextRef.current = calls;
+  });
   const syncNativeCallEventsRef = useRef<() => Promise<void>>(async () => {});
 
   const checkIncoming = useCallback(async () => {
@@ -156,8 +164,9 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     await syncNativeCallEventsRef.current();
     const { call, ringtone: userRingtone } = await getIncomingCall();
     void callKitRing.reconcile(call?.id ?? null);
-    // Ignore a response that arrives after a call has since started.
-    if (activeCallRef.current) return;
+    // Ignore a response about the call this side is already in (it arrived after that call started). A different call
+    // ringing during this one is shown: answering it asks to end this one first (session-switch.ts).
+    if (call && activeCallRef.current?.callId === call.id) return;
     if (userRingtone) setRingtone(userRingtone);
     if (call) {
       const decision = answers.ringDecision(call.id);
@@ -190,12 +199,7 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // REALTIME_CHANNELS.callSignal in actions/calls.ts). Its immediate resync on
   // every return to the foreground is also what drains a CallKit answer
   // tapped while the app was in the background (checkIncoming).
-  useRealtimeEvent(
-    !activeCall ? REALTIME_CHANNELS.callSignal(currentUserId) : null,
-    "changed",
-    checkIncoming,
-    { resync: "immediate" },
-  );
+  // (The subscription itself is below, shared with the in-call status check: a second call can ring during this one.)
 
   // Fallback for the caller hanging up mid-call: normally that ejects us
   // from the Daily room, which fires CallFrame's "left-meeting" -> onLeave
@@ -223,12 +227,24 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     // resolved elsewhere meanwhile. See callkit-ring-sync.ts.
     void callKitRing.reconcileDuringCall(call.callId);
   }, [endSession, callKitRing]);
-  useRealtimeEvent(
-    activeCall ? REALTIME_CHANNELS.callSignal(currentUserId) : null,
-    "changed",
-    checkActiveCallStatus,
-    { resync: "immediate" },
-  );
+  // A call the "end current session and answer?" prompt is asking about (session-switch.ts) that stopped ringing
+  // meanwhile (the caller cancelled, it timed out, it was answered elsewhere): the prompt closes and the current
+  // session is kept.
+  const checkPromptedCall = useCallback(async () => {
+    const key = sessionSwitch.pendingKey();
+    if (!key?.startsWith("call:")) return;
+    const result = await getCallStatus(key.slice("call:".length)).catch(() => null);
+    if (result && !result.error && result.status !== "RINGING") sessionSwitch.arrivalGone(key);
+  }, []);
+
+  // One subscription to this user's call:{userId} signal for everything here: the call in progress (if any), a ring
+  // (also during a call), and a prompted call going away.
+  const onCallSignal = useCallback(async () => {
+    if (activeCallRef.current) await checkActiveCallStatus();
+    await checkIncoming();
+    await checkPromptedCall();
+  }, [checkActiveCallStatus, checkIncoming, checkPromptedCall]);
+  useRealtimeEvent(REALTIME_CHANNELS.callSignal(currentUserId), "changed", onCallSignal, { resync: "immediate" });
 
   // Hands the fullscreen/minimizable UI off to the root-mounted
   // GlobalCallFrame the moment the call connects (see call-session.tsx).
@@ -283,8 +299,13 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // or this component unmounts), except when acceptCall has already
   // cleared pendingPrewarmKeyRef to hand ownership to DirectCallFrame
   // first, in which case the guard below correctly does nothing.
+  //
+  // Not while another session is going (a call, a live stream, a Collab or voice room, this user's own outgoing
+  // ring): answering then asks to end that session first, and nothing may touch Daily's one instance slot (or the
+  // network) for the ring until the user has chosen. Once that session is gone the prewarm may start.
+  const busy = useHasOngoingSession();
   useEffect(() => {
-    if (!incoming?.roomUrl || !incoming.calleeToken) return;
+    if (busy || !incoming?.roomUrl || !incoming.calleeToken) return;
     const key = `call:${incoming.id}`;
     prewarmCall(key, { roomUrl: incoming.roomUrl, token: incoming.calleeToken, type: incoming.type, muted: true });
     pendingPrewarmKeyRef.current = key;
@@ -294,15 +315,27 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
         pendingPrewarmKeyRef.current = null;
       }
     };
-  }, [incoming?.id, incoming?.roomUrl, incoming?.calleeToken, incoming?.type]);
+  }, [busy, incoming?.id, incoming?.roomUrl, incoming?.calleeToken, incoming?.type]);
 
   // Plays the callee's chosen ringtone on loop for as long as a call is
   // actually ringing, and stops the moment it isn't — accepted, declined,
   // hung up by the caller, or this component unmounts.
   const playerRef = useRef<RingtonePlayer | null>(null);
   // Quiet while the reply panel is open, as on a phone: the call still rings for the caller until a reply is sent.
+  // Quiet too while the "end current session and answer?" prompt is open for it: the user has already picked up.
+  const switchState = useSessionSwitchState();
+  const promptedCallId =
+    (switchState.phase === "asking" || switchState.phase === "leaving") && switchState.arrival.key.startsWith("call:")
+      ? switchState.arrival.key.slice("call:".length)
+      : null;
+  // A stale-build reload would lose the question (and, while leaving, the answer that follows it).
+  useReloadHold("call", promptedCallId !== null);
   const ringingId =
-    incoming && incoming.id !== answeringId && incoming.id !== replyPickerId && incoming.id !== replyingId
+    incoming &&
+    incoming.id !== answeringId &&
+    incoming.id !== replyPickerId &&
+    incoming.id !== replyingId &&
+    incoming.id !== promptedCallId
       ? incoming.id
       : null;
   useEffect(() => {
@@ -338,7 +371,30 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // Answers each call once however many paths ask (in-app button, CallKit's
   // live event, its pending queue, the ring check's auto-accept); the server
   // still guards the RINGING -> ACCEPTED write on its own.
-  const acceptCall = useCallback(async (callId: string) => {
+  //
+  // Every answer comes through here, so this is where an answer during another session (a call, a live stream, a
+  // Collab or voice room, this user's own outgoing ring) stops to ask "Do you want to end current session and
+  // answer?" (session-switch.ts) instead of replacing that session. `confirmed`: the user chose "End and answer" and
+  // every other session is gone.
+  const acceptCall = useCallback(async (callId: string, confirmed = false) => {
+    if (!confirmed && activeCallRef.current?.callId !== callId) {
+      const ring = incomingRef.current?.id === callId ? incomingRef.current : null;
+      const verdict = sessionSwitch.arrive({
+        key: `call:${callId}`,
+        kind: "call",
+        name: ring ? callLabel(incomingCallLabel(ring, someoneRef.current), callsTextRef.current) : null,
+        video: ring?.type === "VIDEO",
+        stillAnswerable: async () => {
+          const result = await getCallStatus(callId);
+          return result.error ? null : result.status === "RINGING";
+        },
+        // Keep current: declined exactly like Decline, so the caller isn't left ringing.
+        keep: () => keepCurrentRef.current(callId),
+        join: () => acceptCallRef.current(callId, true),
+        expiresInMs: CALL_PROMPT_TIMEOUT_MS,
+      });
+      if (verdict !== "proceed") return;
+    }
     if (!answers.begin(callId)) return;
     setAnsweringId(callId);
     const ringLabel =
@@ -425,6 +481,20 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     void callKitRing.declinedHere(callId);
     setIncoming((current) => (current?.id === callId ? null : current));
   }, [callKitRing]);
+
+  // "Keep current session" (or the prompt dismissed / timed out) for a call answered during another session: the
+  // call is declined exactly like Decline (it stops ringing everywhere, CallKit included, and the caller is told), and
+  // an Accept from outside the app no longer auto-answers it. The current session is not touched.
+  const keepCurrent = useCallback(
+    async (callId: string) => {
+      answers.noteKept(callId);
+      await declineCall(callId).catch(() => {});
+    },
+    [answers, declineCall],
+  );
+  useLayoutEffect(() => {
+    keepCurrentRef.current = keepCurrent;
+  });
 
   // Declines with a quick reply: the call stops ringing everywhere exactly as for Decline, and the caller is shown the
   // reply and sent it as a chat message (declineCallWithReply). Refused before anything was declined (a block, a locked
@@ -548,7 +618,9 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // rings). Browser: the call's web push is closed. iOS: CallKit is left alone, so its Accept / Decline keep answering
   // / declining the call (the CallKit listeners below), and a tap there closes this card.
   const cardCallId =
-    !activeCall && incoming && incoming.id !== answeringId && incoming.id !== replyingId ? incoming.id : null;
+    incoming && incoming.id !== activeCall?.callId && incoming.id !== answeringId && incoming.id !== replyingId
+      ? incoming.id
+      : null;
   const pageVisible = usePageVisible();
   const onScreenCallId = inAppRingOnScreen({ cardCallId, pageVisible });
   useEffect(() => {
@@ -675,11 +747,12 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   }, [answeredOutOfApp, declinedOutOfApp, hungUpOutOfApp, syncNativeCallEvents]);
 
   // Once active, the call itself renders via the root-mounted GlobalCallFrame
-  // (see the startSession effect above) — nothing left to render here.
-  if (activeCall) return null;
-
-  // Nothing to answer while this call's answer is already on its way.
-  if (!incoming || incoming.id === answeringId || incoming.id === replyingId) return null;
+  // (see the startSession effect above). Another call ringing during it still gets its card (above the call UI):
+  // answering it asks to end this one first (session-switch.ts). Nothing to answer while this call's answer is
+  // already on its way.
+  if (!incoming || incoming.id === activeCall?.callId || incoming.id === answeringId || incoming.id === replyingId) {
+    return null;
+  }
 
   // One sentence per kind of ring, the caller's name in bold wherever that language puts it. A caller whose chat
   // the reader has hidden is shown as the app's stand-in for the name, in a sentence worded for it.
