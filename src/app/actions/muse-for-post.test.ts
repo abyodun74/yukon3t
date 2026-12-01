@@ -72,7 +72,7 @@ function muse(overrides: Record<string, unknown> = {}) {
     repostCount: 1,
     viewCount: 9,
     sharedPostId: null,
-    author: { id: MUSE_AUTHOR, name: "Ada", avatarUrl: null },
+    author: { id: MUSE_AUTHOR, name: "Ada", avatarUrl: null, allowMuseDownloads: true },
     reactions: [],
     reposts: [],
     ...overrides,
@@ -128,6 +128,17 @@ describe("getMuseForPost", () => {
     isBlockedEitherWay.mockResolvedValue(true);
     expect((await getMuseForPost(POST)).item).toBeNull();
     expect(isBlockedEitherWay).toHaveBeenCalledWith(ME, MUSE_AUTHOR);
+  });
+
+  it("says whether Download is offered, and keeps the creator's setting itself on the server", async () => {
+    const item = (await getMuseForPost(POST)).item;
+    expect(item).toMatchObject({ downloadable: true, author: { id: MUSE_AUTHOR, name: "Ada", avatarUrl: null } });
+    expect(item?.author).not.toHaveProperty("allowMuseDownloads");
+
+    museFindUnique.mockResolvedValue(muse({ author: { id: MUSE_AUTHOR, name: "Ada", avatarUrl: null, allowMuseDownloads: false } }));
+    expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
+    museFindUnique.mockResolvedValue(muse({ audioUrl: "https://media.example/sound.m4a" }));
+    expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
   });
 
   it("answers no Muse when the reshared Muse is gone", async () => {

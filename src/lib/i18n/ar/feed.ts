@@ -117,6 +117,7 @@ export const feed: typeof feedEn = {
     shared: "تمت المشاركة",
     back: "رجوع",
     linkOnlyFetchFailed: "تعذّر إرفاق الوسائط، فأُرسل الرابط فقط (فشل التنزيل: {details})",
+    linkOnlyVideo: "لا يمكن مشاركة هذا الفيديو إلا كرابط.",
     linkOnlyUnsupported: "تعذّر إرفاق الوسائط، فأُرسل الرابط فقط (هذا المتصفح لا يستطيع مشاركة الملفات)",
     musicVideoLinkOnly: "صوت هذا الفيديو هو موسيقاه التي تعمل داخل YuKon3t: تتم مشاركته كرابط ولا يمكن نشره في قصتك أو على Muse.",
     musicStaysOnPost: "تبقى الموسيقى مع المنشور.",

@@ -209,6 +209,8 @@ export const privacySchema = z.object({
   discoverable: z.boolean(),
   // "Allow others to repost my Stories" (actions/story-reshare.ts); an unticked box is the opt-out.
   allowStoryReposts: z.boolean(),
+  // "Allow others to download my Muses" (actions/muse-download.ts); an unticked box is the opt-out.
+  allowMuseDownloads: z.boolean(),
 });
 
 const ringtoneValues = ["CLASSIC", "CHIME", "DIGITAL", "MARIMBA", "PULSE"] as const;

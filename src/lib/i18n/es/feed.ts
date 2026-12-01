@@ -117,6 +117,7 @@ export const feed: typeof feedEn = {
     shared: "Compartido",
     back: "Atrás",
     linkOnlyFetchFailed: "No se pudo adjuntar el archivo; se envió solo el enlace (falló la descarga: {details})",
+    linkOnlyVideo: "Este video solo se puede compartir como enlace.",
     linkOnlyUnsupported:
       "No se pudo adjuntar el archivo; se envió solo el enlace (este navegador no puede compartir archivos)",
     musicVideoLinkOnly: "El sonido de este video es su música, que suena en YuKon3t: se comparte como enlace y no puede ir a tu historia ni a Muse.",

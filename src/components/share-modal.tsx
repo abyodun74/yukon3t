@@ -195,11 +195,14 @@ export function ShareModal({
     // still image is below — resolves to the original, unwatermarked URL if
     // Cloudflare Stream can't produce a branded copy within a short wait, so
     // a share is never blocked or degraded over this.
-    const sources = await Promise.all(
-      rawSources.map((src) =>
-        mediaType === "VIDEO" ? resolveBrandedVideoUrl({ kind: "post", id: postId }, src) : Promise.resolve(src),
-      ),
+    const resolved = await Promise.all(
+      rawSources.map((src) => (mediaType === "VIDEO" ? resolveBrandedVideoUrl(postId, src) : Promise.resolve(src))),
     );
+    // A reshared Muse whose file this viewer may not take (its creator's download setting, or its own sound track) is
+    // shared as the link alone.
+    const linkOnly = resolved.some((src) => src === null);
+    const sources = linkOnly ? [] : resolved.filter((src): src is string => src !== null);
+    if (linkOnly) setShareWarning(t.share.linkOnlyVideo);
 
     if (canShareNatively()) {
       try {

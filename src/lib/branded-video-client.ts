@@ -1,6 +1,6 @@
 "use client";
 
-import { getBrandedVideoStatus, type BrandedVideoTarget } from "@/app/actions/branded-video";
+import { getBrandedVideoStatus } from "@/app/actions/branded-video";
 
 const POLL_INTERVAL_MS = 2500;
 // Most videos this app shares are short (a Story/Muse clip, a post video) —
@@ -12,16 +12,19 @@ const POLL_INTERVAL_MS = 2500;
 const MAX_WAIT_MS = 20_000;
 
 /**
- * Best-effort: resolves to a yukon3t-watermarked copy of the video `target` (a post or Muse the viewer can see) holds
- * if Cloudflare Stream can produce one within a short bounded wait, otherwise `sourceUrl` unchanged — a share should
- * never be blocked indefinitely, or fail outright, over branding not being ready yet. Never throws.
+ * Best-effort, for a post's device share: resolves to a yukon3t-watermarked copy of the video post `postId` holds if
+ * Cloudflare Stream can produce one within a short bounded wait, otherwise `sourceUrl` unchanged — a share should
+ * never be blocked indefinitely, or fail outright, over branding not being ready yet. Null when the video may only be
+ * shared as a link (a reshared Muse whose file the viewer may not take): attach no file then. Never throws.
+ * A Muse's own share sheet doesn't use this (muse-download-client.ts, no unbranded fallback).
  */
-export async function resolveBrandedVideoUrl(target: BrandedVideoTarget, sourceUrl: string): Promise<string> {
+export async function resolveBrandedVideoUrl(postId: string, sourceUrl: string): Promise<string | null> {
   const deadline = Date.now() + MAX_WAIT_MS;
   while (Date.now() < deadline) {
     try {
-      const result = await getBrandedVideoStatus(target);
+      const result = await getBrandedVideoStatus(postId);
       if (result.status === "ready") return result.url;
+      if (result.status === "link_only") return null;
       if (result.status === "failed" || result.status === "unavailable") return sourceUrl;
     } catch {
       return sourceUrl;

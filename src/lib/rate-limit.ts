@@ -253,6 +253,12 @@ const limiterDefinitions = {
   // loop while a share is preparing (a few calls over ~20s), tight enough
   // to bound spend if something calls this in a loop.
   brandedVideo: makeLimiter(30, "5 m", "brandedVideo"),
+  // Muse downloads (actions/muse-download.ts). museDownload is charged when a download (or a file share) is handed
+  // out and when one starts a new branded copy (a Cloudflare Stream encode), so it bounds both; museDownloadPoll is
+  // the "Preparing…" polling in between (about one call every 3s for up to a minute), kept apart so a slow encode is
+  // never cut off by its own polling.
+  museDownload: makeLimiter(20, "10 m"),
+  museDownloadPoll: makeLimiter(120, "10 m"),
   // Ambient presence groundwork (actions/ambient.ts). Adding/removing a
   // handful of people is an occasional settings action, not something
   // anyone legitimately does dozens of times a minute.
@@ -423,6 +429,7 @@ export const FAIL_CLOSED_NO_FALLBACK: ReadonlySet<LimiterName> = new Set<Limiter
   "translateGlobal", // the bill's ceiling across everyone
   "announcementDraft", // an admin's machine-drafted announcement translations (OpenAI per call)
   "brandedVideo", // Cloudflare Stream encode
+  "museDownload", // can start a Cloudflare Stream encode of a Muse video
   "linkResolve", // up to 3 outbound requests to a caller-chosen host; refused, the shared link just stays a link
 ]);
 

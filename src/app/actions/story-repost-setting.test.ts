@@ -63,12 +63,12 @@ beforeEach(() => {
 
 describe("updatePrivacy: Allow others to repost my Stories", () => {
   it("saves the ticked box as on", async () => {
-    expect(await save(form({ postsVisibility: "PUBLIC", discoverable: "on", allowStoryReposts: "on" }))).toBe(
-      "/settings?saved=1",
-    );
+    expect(
+      await save(form({ postsVisibility: "PUBLIC", discoverable: "on", allowStoryReposts: "on", allowMuseDownloads: "on" })),
+    ).toBe("/settings?saved=1");
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: ME },
-      data: { postsVisibility: "PUBLIC", discoverable: true, allowStoryReposts: true },
+      data: { postsVisibility: "PUBLIC", discoverable: true, allowStoryReposts: true, allowMuseDownloads: true },
     });
   });
 
@@ -76,7 +76,7 @@ describe("updatePrivacy: Allow others to repost my Stories", () => {
     await save(form({ postsVisibility: "CONNECTIONS_ONLY" }));
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: ME },
-      data: { postsVisibility: "CONNECTIONS_ONLY", discoverable: false, allowStoryReposts: false },
+      data: { postsVisibility: "CONNECTIONS_ONLY", discoverable: false, allowStoryReposts: false, allowMuseDownloads: false },
     });
   });
 
@@ -85,6 +85,22 @@ describe("updatePrivacy: Allow others to repost my Stories", () => {
     expect(page).toContain('name="allowStoryReposts"');
     expect(page).toContain("defaultChecked={user.allowStoryReposts}");
     expect(page).toContain("t.privacy.allowStoryRepostsHint");
+  });
+
+  it("saves \"Allow others to download my Muses\" on its own box, and shows it ticked from the account's value", async () => {
+    await save(form({ postsVisibility: "PUBLIC", allowStoryReposts: "on" }));
+    expect(userUpdate.mock.calls[0][0].data).toMatchObject({ allowStoryReposts: true, allowMuseDownloads: false });
+    const page = readFileSync("src/app/settings/page.tsx", "utf8");
+    expect(page).toContain('name="allowMuseDownloads"');
+    expect(page).toContain("defaultChecked={user.allowMuseDownloads}");
+    expect(page).toContain("t.privacy.allowMuseDownloadsHint");
+  });
+
+  it("downloads are on by default for every account, existing ones included", () => {
+    expect(readFileSync("prisma/schema.prisma", "utf8")).toContain("allowMuseDownloads Boolean @default(true)");
+    expect(readFileSync("prisma/migrations/20261208120000_muse_downloads/migration.sql", "utf8")).toContain(
+      'ADD COLUMN     "allowMuseDownloads" BOOLEAN NOT NULL DEFAULT true',
+    );
   });
 
   it("is on by default for every account, existing ones included", () => {

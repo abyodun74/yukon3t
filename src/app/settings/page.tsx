@@ -167,6 +167,22 @@ export default async function SettingsPage({
                 {t.privacy.allowStoryRepostsHint}
               </p>
             </div>
+            {/* On by default; unticked, nobody else gets Download or a file share of this person's Muses, only the
+                link (actions/muse-download.ts). Their own downloads are never affected. */}
+            <div>
+              <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="allowMuseDownloads"
+                  defaultChecked={user.allowMuseDownloads}
+                  aria-describedby="settings-muse-downloads-hint"
+                />
+                {t.privacy.allowMuseDownloads}
+              </label>
+              <p id="settings-muse-downloads-hint" className="mt-1 text-xs text-foreground-soft">
+                {t.privacy.allowMuseDownloadsHint}
+              </p>
+            </div>
             <SubmitButton
               label={t.privacy.save}
               pendingLabel={t.saving}

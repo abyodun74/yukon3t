@@ -1,34 +1,38 @@
 import { prisma } from "@/lib/prisma";
 import { getVisiblePostsWhere } from "@/lib/post-visibility";
-import { isBlockedEitherWay } from "@/lib/blocks";
 import { musicReplacesVideoSound } from "@/lib/post-music";
+import { museDownloadsOffForFile, museFileAccess } from "@/lib/muse-download-server";
+
+export type BrandablePostVideo = { kind: "brand"; url: string } | { kind: "link_only" } | null;
 
 /**
- * The video file a branded copy may be made of for `viewerId`, or null. Only the uploaded VIDEO the post or Muse
- * itself holds, and only when the viewer may see that content now: a post through getVisiblePostsWhere (the feed's
- * own rule: moderation, blocks, audience, private Circles), a Muse PUBLISHED (or the viewer's own) and not blocked
- * either way. A post whose music replaces its video's sound never hands its file out (the file still has the
- * original sound; same rule as the share sheet). Any refusal is null, the same as content that doesn't exist.
+ * The video file a branded copy may be made of for a device share of post `postId` by `viewerId`. Only the uploaded
+ * VIDEO the post itself holds, and only when the viewer may see the post now (getVisiblePostsWhere: the feed's own
+ * rule: moderation, blocks, audience, private Circles); null otherwise, the same as a post that doesn't exist. A post
+ * whose music replaces its video's sound never hands its file out (the file still has the original sound; same rule
+ * as the share sheet).
+ *
+ * A Muse reshared to Home (toggleMuseRepost's post, same file) follows the Muse's own file rules (museFileAccess:
+ * replacement audio, the creator's "Allow others to download my Muses"): when the Muse's file isn't theirs to take,
+ * "link_only", and the share sheet shares the link without any file; so does any other later copy of such a Muse's
+ * video (museDownloadsOffForFile), while a post a Muse was made from keeps its own rules.
+ *
+ * Muses themselves go through prepareMuseDownload (actions/muse-download.ts), which never falls back to the original.
  */
-export async function brandableVideoUrlFor(
-  viewerId: string,
-  target: { kind: "post" | "muse"; id: string },
-): Promise<string | null> {
-  if (target.kind === "post") {
-    const post = await prisma.post.findFirst({
-      where: { id: target.id, ...(await getVisiblePostsWhere(viewerId)) },
-      select: { mediaType: true, videoUrl: true, musicTrack: true },
-    });
-    if (!post || post.mediaType !== "VIDEO" || !post.videoUrl || musicReplacesVideoSound(post)) return null;
-    return post.videoUrl;
-  }
-
-  const muse = await prisma.muse.findUnique({
-    where: { id: target.id },
-    select: { authorId: true, moderationStatus: true, mediaType: true, videoUrl: true },
+export async function brandablePostVideo(viewerId: string, postId: string): Promise<BrandablePostVideo> {
+  const post = await prisma.post.findFirst({
+    where: { id: postId, ...(await getVisiblePostsWhere(viewerId)) },
+    select: { authorId: true, createdAt: true, mediaType: true, videoUrl: true, musicTrack: true },
   });
-  if (!muse || muse.mediaType !== "VIDEO" || !muse.videoUrl) return null;
-  if (muse.moderationStatus !== "PUBLISHED" && muse.authorId !== viewerId) return null;
-  if (await isBlockedEitherWay(viewerId, muse.authorId)) return null;
-  return muse.videoUrl;
+  if (!post || post.mediaType !== "VIDEO" || !post.videoUrl || musicReplacesVideoSound(post)) return null;
+
+  // Matched on the resharer too, which keeps it on MuseRepost's (userId, museId) index (as getMuseForPost does).
+  const reshareOf = await prisma.museRepost.findFirst({
+    where: { userId: post.authorId, postId },
+    select: { museId: true },
+  });
+  if (reshareOf && !(await museFileAccess(viewerId, reshareOf.museId)).ok) return { kind: "link_only" };
+  // Any other copy of a Muse whose creator turned downloads off (a Story repost, a post made from it).
+  if (await museDownloadsOffForFile(post.videoUrl, viewerId, post.createdAt)) return { kind: "link_only" };
+  return { kind: "brand", url: post.videoUrl };
 }

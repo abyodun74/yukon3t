@@ -66,6 +66,8 @@ export function museSeedItem(post: MuseSeedPost) {
     isReposted: false,
     isFollowingAuthor: false,
     sharedPostId: null,
+    // A stand-in for a post, not a Muse: it has no Muse share sheet and nothing to download.
+    downloadable: false,
   };
 }
 

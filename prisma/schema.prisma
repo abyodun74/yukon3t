@@ -325,6 +325,12 @@ model User {
   // always repost their own Story.
   allowStoryReposts Boolean @default(true)
 
+  // Settings -> Privacy "Allow others to download my Muses" (src/app/actions/muse-download.ts): whether other people
+  // who can see this person's uploaded VIDEO Muses may download them (always the yukon3t-branded copy) or attach the
+  // file to a device share. On by default (owner decision); off leaves others a link share only, server-side. The
+  // creator can always download their own.
+  allowMuseDownloads Boolean @default(true)
+
   // "New on YuKon3t" alerts (src/lib/new-member-alerts.ts, the announce-new-members cron). onboardedAt is when
   // completeOnboarding first finished the profile (backfilled to createdAt for profiles complete before it existed).
   // newMemberAnnouncedAt is the cron's once-only claim on announcing this account (backfilled for every account that

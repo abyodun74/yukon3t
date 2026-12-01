@@ -41,6 +41,8 @@ export const settingsEn = {
     discoverable: "Show my profile in Discover",
     allowStoryReposts: "Allow others to repost my Stories",
     allowStoryRepostsHint: "People who can see your Story can post a copy to their feed, Muse or a Circle, credited to you. The copy stays after your Story disappears. You can always repost your own.",
+    allowMuseDownloads: "Allow others to download my Muses",
+    allowMuseDownloadsHint: "People who can see your video Muses can save them with the yukon3t mark, or attach them when sharing from their device. A Muse with an added sound track can never be downloaded. You can always download your own.",
     save: "Save privacy settings",
     // Always shown, and worded the same, whether or not the account has a PIN or a hidden chat.
     hiddenChats: "Hidden chats",

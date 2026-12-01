@@ -35,6 +35,8 @@ export const settings: typeof settingsEn = {
     discoverable: "Onyesha wasifu wangu kwenye Gundua",
     allowStoryReposts: "Ruhusu wengine wachapishe upya Story zangu",
     allowStoryRepostsHint: "Watu wanaoweza kuona Story yako wanaweza kuchapisha nakala yake kwenye mlisho wao, Muse au Circle, wakikutaja. Nakala hubaki hata Story yako ikitoweka. Unaweza kuchapisha upya Story zako mwenyewe wakati wowote.",
+    allowMuseDownloads: "Ruhusu wengine kupakua Muse zangu",
+    allowMuseDownloadsHint: "Watu wanaoweza kuona Muse zako za video wanaweza kuzihifadhi pamoja na alama ya yukon3t, au kuziambatisha wanaposhiriki kutoka kwenye vifaa vyao. Muse yenye wimbo wa sauti ulioongezwa haiwezi kupakuliwa kamwe. Unaweza kupakua Muse zako mwenyewe wakati wowote.",
     save: "Hifadhi mipangilio ya faragha",
     hiddenChats: "Mazungumzo yaliyofichwa",
   },

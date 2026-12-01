@@ -118,6 +118,7 @@ export const feed: typeof feedEn = {
     back: "Retour",
     linkOnlyFetchFailed:
       "Impossible de joindre le média ; seul le lien a été envoyé (échec du téléchargement : {details})",
+    linkOnlyVideo: "Cette vidéo ne peut être partagée que sous forme de lien.",
     linkOnlyUnsupported:
       "Impossible de joindre le média ; seul le lien a été envoyé (ce navigateur ne peut pas partager de fichiers)",
     musicVideoLinkOnly: "Le son de cette vidéo est sa musique, qui se joue dans YuKon3t : elle est partagée sous forme de lien et ne peut pas aller dans votre story ni sur Muse.",

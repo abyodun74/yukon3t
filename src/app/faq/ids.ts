@@ -109,6 +109,7 @@ export const FAQ_IDS = [
   "post-muse",
   "delete-muse-after-ive-posted",
   "share-reshare-follow-muse",
+  "download-muse",
   "share-post-muse",
   "muse-feed-copy-same-likes",
   "view-count-muse-mean",

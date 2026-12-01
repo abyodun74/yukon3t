@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { Link as LinkIcon, Share as ShareIcon, Send, CirclePlus, House } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Link as LinkIcon, Share as ShareIcon, Send, CirclePlus, House, Download, Check } from "lucide-react";
 import { Skeleton } from "@/components/skeleton";
 import { recordMuseShare, shareMuseToStory } from "@/app/actions/muse";
 import { getMyConversationsForShare } from "@/app/actions/messages";
 import { shareMuseToConversations } from "@/app/actions/share-to-chats";
 import { canShareNatively, shareNative } from "@/lib/native-share";
 import { canonicalUrl } from "@/lib/app-links";
-import { resolveBrandedVideoUrl } from "@/lib/branded-video-client";
+import { prepareBrandedMuseVideo, type BrandedMuseVideo } from "@/lib/muse-download-client";
+import { museDownloadFileName } from "@/lib/muse-download";
+import { saveMediaToGalleryDetailed } from "@/lib/save-to-gallery";
 import { Sheet } from "@/components/sheet";
 import { useFeedText } from "@/components/feed-text";
 import { SendToChatsPicker } from "@/components/send-to-chats-picker";
@@ -34,15 +36,17 @@ async function fetchAsFile(url: string, name: string): Promise<File | null> {
 }
 
 /**
- * Share sheet for a Muse. Everything here sends the actual VIDEO, not a link to it: onto your Home, into your Story,
- * to a friend as a video message, or through the device's share sheet with the file attached. "Copy link" is the one
- * exception, because a link is what it is.
+ * Share sheet for a Muse. Home, Story and "Send to a friend" share the actual VIDEO in the app. Download and the
+ * device's share sheet hand the file out of the app: only when `downloadable` (an uploaded video without replacement
+ * audio whose creator allows downloads, or the viewer's own; prepareMuseDownload decides again), and only ever the
+ * yukon3t-branded copy: while it is being made the button says "Preparing…" (up to a minute), and if it isn't ready
+ * the person is asked to try again, never given the original file. Otherwise the device share sends the link only.
  */
 export function MuseShareModal({
   museId,
   caption,
-  videoUrl,
   videoDurationSeconds,
+  downloadable,
   reshared,
   onToggleReshare,
   onShareCountChange,
@@ -51,8 +55,9 @@ export function MuseShareModal({
 }: {
   museId: string;
   caption: string | null;
-  videoUrl: string;
   videoDurationSeconds: number;
+  /** Download and a device share with the file are offered (lib/muse-download.ts); otherwise link share only. */
+  downloadable: boolean;
   /** Whether the viewer has already put this Muse on their Home. */
   reshared: boolean;
   onToggleReshare: () => Promise<void> | void;
@@ -80,6 +85,14 @@ export function MuseShareModal({
   const [sharedToStory, setSharedToStory] = useState(false);
   const [sharingToHome, setSharingToHome] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [download, setDownload] = useState<"idle" | "preparing" | "saving" | "saved">("idle");
+  // One file hand-out at a time (Download or the device share), refused in the same tick as the tap.
+  const fileBusyRef = useRef(false);
+  // A closed sheet stops its "Preparing…" loop.
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const [, startTransition] = useTransition();
 
   const canShareToStory = videoDurationSeconds <= MAX_STORY_VIDEO_SECONDS;
@@ -110,46 +123,102 @@ export function MuseShareModal({
       .catch(() => setNotice(t.copyFailed));
   }
 
+  /** Why a branded copy couldn't be handed out, in words. Never offers the original file instead. */
+  function fileMessage(result: Exclude<BrandedMuseVideo, { kind: "ready" } | { kind: "cancelled" }>, sharing: boolean) {
+    if (result.kind === "timeout") return sharing ? t.download.notReadyShare : t.download.notReady;
+    if (result.kind === "unavailable" && result.reason === "rate_limited") return t.download.rateLimited;
+    if (result.kind === "unavailable" && result.reason !== "failed" && result.reason !== "not_configured") {
+      return t.download.unavailable;
+    }
+    return t.download.failed;
+  }
+
+  async function downloadVideo() {
+    if (fileBusyRef.current) return;
+    fileBusyRef.current = true;
+    setNotice(null);
+    setDownload("preparing");
+    try {
+      const branded = await prepareBrandedMuseVideo(museId, () => !openRef.current);
+      if (branded.kind === "cancelled") {
+        setDownload("idle");
+        return;
+      }
+      if (branded.kind !== "ready") {
+        setDownload("idle");
+        setNotice(fileMessage(branded, false));
+        return;
+      }
+      setDownload("saving");
+      const outcome = await saveMediaToGalleryDetailed(branded.url, "video", museDownloadFileName(museId));
+      if (outcome === "saved") {
+        setDownload("saved");
+        setTimeout(() => setDownload("idle"), 2500);
+        return;
+      }
+      setDownload("idle");
+      setNotice(outcome === "denied" ? t.download.permissionDenied : t.download.saveFailed);
+    } finally {
+      fileBusyRef.current = false;
+    }
+  }
+
   async function shareViaDevice() {
+    if (fileBusyRef.current) return;
+    fileBusyRef.current = true;
     setNotice(null);
     setSharingViaDevice(true);
     try {
-      // Bakes the yukon3t brand mark into the actual video file server-side
-      // (see branded-video-client.ts) — the video counterpart to
-      // watermark.ts's client-side canvas stamp for a still image. Resolves
-      // to the original, unwatermarked URL if Cloudflare Stream can't
-      // produce a branded copy within a short wait, so a share is never
-      // blocked or degraded over this.
-      const brandedVideoUrl = await resolveBrandedVideoUrl({ kind: "muse", id: museId }, videoUrl);
+      // The file goes along only when it's theirs to take, and only as the branded copy (prepareMuseDownload). If that
+      // copy isn't ready the share stops with "try again" (Copy link is right below): no unbranded fallback.
+      let fileUrl: string | null = null;
+      if (downloadable) {
+        const branded = await prepareBrandedMuseVideo(museId, () => !openRef.current);
+        if (branded.kind === "cancelled") return;
+        if (branded.kind !== "ready") {
+          setNotice(fileMessage(branded, true));
+          return;
+        }
+        fileUrl = branded.url;
+      }
+      const fileName = museDownloadFileName(museId);
 
       if (canShareNatively()) {
         const result = await shareNative({
           url,
           text: caption ?? undefined,
-          sources: [{ src: brandedVideoUrl, fileName: `muse-${museId}.mp4`, watermark: false }],
+          sources: fileUrl ? [{ src: fileUrl, fileName, watermark: false }] : [],
         });
         if (result.canceled) return;
         if (result.warning) setNotice(result.warning);
+        else if (!fileUrl) setNotice(t.linkOnlyByRule);
         countShare();
         return;
       }
       const data: ShareData = { url, text: caption ?? undefined };
-      // Attach the actual video so WhatsApp / SMS / etc. receive it, not a bare link. Needs the file to be fetchable
-      // from the browser (storage CORS) and the browser to support sharing files; otherwise it falls back to text+link.
-      const file = await fetchAsFile(brandedVideoUrl, `muse-${museId}.mp4`);
-      if (file && navigator.canShare?.({ files: [file] })) {
-        data.files = [file];
+      if (fileUrl) {
+        // Attach the video so WhatsApp / SMS / etc. receive it, not a bare link. Needs the file to be fetchable from
+        // the browser (storage CORS) and the browser to support sharing files; otherwise it falls back to text+link.
+        const file = await fetchAsFile(fileUrl, fileName);
+        if (file && navigator.canShare?.({ files: [file] })) {
+          data.files = [file];
+        } else {
+          setNotice(t.linkOnly);
+        }
       } else {
-        setNotice(t.linkOnly);
+        setNotice(t.linkOnlyByRule);
       }
       try {
         await navigator.share(data);
         countShare();
-      } catch {
-        /* cancelled */
+      } catch (err) {
+        // Cancelled, or (after a long "Preparing…") the browser no longer counts this as the tap's own share: the copy
+        // is ready now, so a second tap shares it at once.
+        if (fileUrl && (err as { name?: unknown } | null)?.name === "NotAllowedError") setNotice(t.download.readyTapAgain);
       }
     } finally {
       setSharingViaDevice(false);
+      fileBusyRef.current = false;
     }
   }
 
@@ -226,7 +295,7 @@ export function MuseShareModal({
             {canNativeShare && (
               <button
                 type="button"
-                disabled={sharingViaDevice}
+                disabled={sharingViaDevice || download !== "idle"}
                 onClick={shareViaDevice}
                 className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-line/60 disabled:opacity-60"
               >
@@ -234,6 +303,32 @@ export function MuseShareModal({
                 {sharingViaDevice ? feed.share.preparing : feed.share.viaDevice}
               </button>
             )}
+            {downloadable && (
+              <button
+                type="button"
+                disabled={sharingViaDevice || download !== "idle"}
+                onClick={downloadVideo}
+                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start text-sm hover:bg-line/60 disabled:opacity-60"
+              >
+                {download === "saved" ? <Check size={16} className="shrink-0" /> : <Download size={16} className="shrink-0" />}
+                <span className="flex flex-col">
+                  <span>
+                    {download === "preparing"
+                      ? feed.share.preparing
+                      : download === "saving"
+                        ? t.download.saving
+                        : download === "saved"
+                          ? t.download.saved
+                          : t.download.label}
+                  </span>
+                  <span className="text-xs text-foreground-soft">{t.download.hint}</span>
+                </span>
+              </button>
+            )}
+            {/* Announced while the visible label changes under a screen reader already on the button. */}
+            <span role="status" className="sr-only">
+              {download === "preparing" ? feed.share.preparing : download === "saved" ? t.download.saved : ""}
+            </span>
             <button
               type="button"
               onClick={copyLink}

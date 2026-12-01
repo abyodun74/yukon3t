@@ -35,6 +35,8 @@ export const settings: typeof settingsEn = {
     discoverable: "Mein Profil auf Entdecken anzeigen",
     allowStoryReposts: "Anderen erlauben, meine Storys erneut zu posten",
     allowStoryRepostsHint: "Wer deine Story sehen kann, kann eine Kopie mit deinem Namen in seinem Feed, auf Muse oder in einem Circle posten. Die Kopie bleibt, auch wenn deine Story verschwindet. Deine eigenen kannst du immer erneut posten.",
+    allowMuseDownloads: "Anderen erlauben, meine Muses herunterzuladen",
+    allowMuseDownloadsHint: "Wer deine Video-Muses sehen kann, kann sie mit dem yukon3t-Zeichen speichern oder beim Teilen von seinem Gerät anhängen. Ein Muse mit hinzugefügter Tonspur kann nie heruntergeladen werden. Deine eigenen kannst du immer herunterladen.",
     save: "Privatsphäre-Einstellungen speichern",
     hiddenChats: "Verborgene Chats",
   },

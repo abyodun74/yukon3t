@@ -35,6 +35,8 @@ export const settings: typeof settingsEn = {
     discoverable: "Mostra il mio profilo in Scopri",
     allowStoryReposts: "Consenti ad altri di ripubblicare le mie storie",
     allowStoryRepostsHint: "Chi può vedere la tua storia può pubblicarne una copia nel proprio feed, su Muse o in un Circle, citandoti. La copia resta anche dopo che la tua storia scompare. Puoi sempre ripubblicare le tue.",
+    allowMuseDownloads: "Consenti agli altri di scaricare i miei Muse",
+    allowMuseDownloadsHint: "Chi può vedere i tuoi Muse video può salvarli con il marchio yukon3t o allegarli quando condivide dal proprio dispositivo. Un Muse con una traccia audio aggiunta non si può mai scaricare. Puoi sempre scaricare i tuoi.",
     save: "Salva le impostazioni di privacy",
     hiddenChats: "Chat nascoste",
   },

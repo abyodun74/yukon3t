@@ -182,6 +182,9 @@ export async function updatePrivacy(formData: FormData) {
     discoverable: formData.get("discoverable") === "on",
     // On by default (User.allowStoryReposts); unticking it refuses every repost of this person's Stories by anyone else.
     allowStoryReposts: formData.get("allowStoryReposts") === "on",
+    // On by default (User.allowMuseDownloads); unticking it leaves everyone else a link share only for this person's
+    // Muses (no Download, no file attached to a device share). Their own downloads are never affected.
+    allowMuseDownloads: formData.get("allowMuseDownloads") === "on",
   });
 
   if (!parsed.success) {

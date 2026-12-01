@@ -113,6 +113,8 @@ type MuseItem = {
   sharedPostId: string | null;
   /** Set when this Muse shares one like count with its author's own feed copy of the video (src/lib/like-groups.ts). */
   likeGroupId?: string | null;
+  /** The viewer is offered Download and a device share with the file (lib/muse-download.ts; the server decides again). */
+  downloadable: boolean;
   // Only on the card a Home feed video opened the viewer on (museSeedItem): that post, not a Muse.
   seedPostId?: string;
 };
@@ -624,8 +626,8 @@ export function MuseFeed({
           <MuseShareModal
             museId={displayedShareMuse.id}
             caption={displayedShareMuse.caption}
-            videoUrl={displayedShareMuse.videoUrl}
             videoDurationSeconds={displayedShareMuse.videoDurationSeconds}
+            downloadable={displayedShareMuse.downloadable}
             reshared={displayedShareMuse.isReposted}
             onToggleReshare={() => toggleRepost(displayedShareMuse.id)}
             onShareCountChange={(count) =>
@@ -1258,9 +1260,9 @@ function MuseCard({
                   </span>
                   <span className="text-[0.6875rem]">{item.repostCount}</span>
                 </button>
-                {/* "Share via device" brands/downloads the actual video file
-                    (see resolveBrandedVideoUrl) — nothing to brand or
-                    download for an EMBED item, which has no file of ours at
+                {/* The share sheet's Download and "Share via device" use the branded
+                    copy of the actual video file (prepareMuseDownload) — nothing to
+                    brand or download for an EMBED item, which has no file of ours at
                     all. Reshare-to-Home/Story above already cover it. */}
                 {!isEmbed && (
                   <button data-guest-block

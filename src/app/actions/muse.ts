@@ -34,6 +34,7 @@ import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { parseVideoEmbedUrl } from "@/lib/video-embed";
 import { captureError } from "@/lib/error-tracking";
+import { museFileRefusal } from "@/lib/muse-download";
 import { isRotationCursor, loadRotatedPage, orderByIds } from "@/lib/feed-rotation";
 import { museRotationSource } from "@/lib/feed-rotation-sources";
 import { getFeedOrder } from "@/lib/feed-order-server";
@@ -284,10 +285,33 @@ const MUSE_FEED_PAGE_SIZE = 10;
 
 const museFeedInclude = (viewerId: string) =>
   ({
-    author: { select: { id: true, name: true, avatarUrl: true } },
+    author: { select: { id: true, name: true, avatarUrl: true, allowMuseDownloads: true } },
     reactions: { where: { userId: viewerId }, select: { emoji: true } },
     reposts: { where: { userId: viewerId }, select: { id: true } },
   }) as const;
+
+/**
+ * Whether the viewer is offered Download and a device share with the file attached (lib/muse-download.ts). Only a
+ * hint for the UI: prepareMuseDownload decides again on every call.
+ */
+function museDownloadable(
+  m: {
+    authorId: string;
+    mediaType: string;
+    videoUrl: string | null;
+    audioUrl: string | null;
+    moderationStatus: string;
+    author: { allowMuseDownloads: boolean };
+  },
+  viewerId: string,
+) {
+  return museFileRefusal({ ...m, authorAllowsDownloads: m.author.allowMuseDownloads }, viewerId) === null;
+}
+
+/** The author fields a Muse card shows; the download setting stays on the server (museDownloadable). */
+function museCardAuthor(author: { id: string; name: string | null; avatarUrl: string | null }) {
+  return { id: author.id, name: author.name, avatarUrl: author.avatarUrl };
+}
 
 /**
  * The /muse public discovery feed, cursor-paginated (no existing precedent for this in the codebase: Post/Story feeds
@@ -366,12 +390,13 @@ export async function getMuseFeed({ cursor }: { cursor?: string | null } = {}) {
       shareCount: m.shareCount,
       repostCount: m.repostCount,
       viewCount: m.viewCount,
-      author: m.author,
+      author: museCardAuthor(m.author),
       myReaction: m.reactions[0]?.emoji ?? null,
       isReposted: m.reposts.length > 0,
       isFollowingAuthor: followingIds.has(m.authorId),
       sharedPostId: m.sharedPostId,
       likeGroupId: m.likeGroupId,
+      downloadable: museDownloadable(m, user.id),
     })),
     nextCursor,
   };
@@ -411,11 +436,7 @@ export async function getMuseForPost(postId: string) {
 async function museItemForViewer(id: string, user: { id: string; isAdmin: boolean }) {
   const m = await prisma.muse.findUnique({
     where: { id },
-    include: {
-      author: { select: { id: true, name: true, avatarUrl: true } },
-      reactions: { where: { userId: user.id }, select: { emoji: true } },
-      reposts: { where: { userId: user.id }, select: { id: true } },
-    },
+    include: museFeedInclude(user.id),
   });
   // Same author/admin exception /post/[id] already has: the point of
   // notifying an author their Muse is held pending review (see
@@ -453,12 +474,13 @@ async function museItemForViewer(id: string, user: { id: string; isAdmin: boolea
       shareCount: m.shareCount,
       repostCount: m.repostCount,
       viewCount: m.viewCount,
-      author: m.author,
+      author: museCardAuthor(m.author),
       myReaction: m.reactions[0]?.emoji ?? null,
       isReposted: m.reposts.length > 0,
       isFollowingAuthor,
       sharedPostId: m.sharedPostId,
       likeGroupId: m.likeGroupId,
+      downloadable: museDownloadable(m, user.id),
     },
   };
 }

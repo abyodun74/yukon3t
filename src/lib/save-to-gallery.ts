@@ -57,6 +57,11 @@ async function saveViaBrowserDownload(url: string, fileName: string): Promise<bo
   }
 }
 
+export type SaveOutcome = "saved" | "denied" | "failed";
+
+/** The native Media plugin's code for a refused Photos / storage permission (both platforms). */
+const ACCESS_DENIED_CODE = "accessDenied";
+
 /**
  * Saves a post/message/story photo or video to the device's own gallery
  * (Photos on iOS, an app-named album under Gallery on Android) via the
@@ -65,12 +70,17 @@ async function saveViaBrowserDownload(url: string, fileName: string): Promise<bo
  * build predates this feature (web ships ahead of a native release in this
  * app — see CLAUDE.md's "Mobile" section — so isPluginAvailable can be
  * false even though Capacitor.isNativePlatform() is true).
+ *
+ * "denied" when the person refused (or earlier turned off) YuKon3t's access to Photos / storage, so the caller can
+ * say where to turn it back on. `fileName` (with its extension) names the saved file; a timestamped name otherwise.
  */
-export async function saveMediaToGallery(url: string, kind: "photo" | "video"): Promise<boolean> {
-  const fileName = `yukon3t-${Date.now()}.${guessExtension(url, kind)}`;
-
+export async function saveMediaToGalleryDetailed(
+  url: string,
+  kind: "photo" | "video",
+  fileName = `yukon3t-${Date.now()}.${guessExtension(url, kind)}`,
+): Promise<SaveOutcome> {
   if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable("Media")) {
-    return saveViaBrowserDownload(url, fileName);
+    return (await saveViaBrowserDownload(url, fileName)) ? "saved" : "failed";
   }
 
   try {
@@ -79,8 +89,12 @@ export async function saveMediaToGallery(url: string, kind: "photo" | "video"): 
     const options = { path: url, albumIdentifier, fileName: fileName.replace(/\.\w+$/, "") };
     if (kind === "video") await Media.saveVideo(options);
     else await Media.savePhoto(options);
-    return true;
-  } catch {
-    return false;
+    return "saved";
+  } catch (err) {
+    return (err as { code?: unknown } | null)?.code === ACCESS_DENIED_CODE ? "denied" : "failed";
   }
+}
+
+export async function saveMediaToGallery(url: string, kind: "photo" | "video"): Promise<boolean> {
+  return (await saveMediaToGalleryDetailed(url, kind)) === "saved";
 }

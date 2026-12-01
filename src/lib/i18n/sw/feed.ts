@@ -117,6 +117,7 @@ export const feed: typeof feedEn = {
     shared: "Imeshirikiwa",
     back: "Rudi",
     linkOnlyFetchFailed: "Faili haikuweza kuambatishwa; kiungo pekee kimetumwa (upakuaji ulishindwa: {details})",
+    linkOnlyVideo: "Video hii inaweza kushirikiwa kama kiungo pekee.",
     linkOnlyUnsupported:
       "Faili haikuweza kuambatishwa; kiungo pekee kimetumwa (kivinjari hiki hakiwezi kushiriki faili)",
     musicVideoLinkOnly: "Sauti ya video hii ni muziki wake, unaocheza ndani ya YuKon3t: inashirikiwa kama kiungo na haiwezi kwenda kwenye hadithi yako wala Muse.",

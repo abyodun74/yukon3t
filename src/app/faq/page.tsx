@@ -809,7 +809,10 @@ const sections: Section[] = [
             Device sharing attaches the actual photo or video where
             possible (not just a bare link), stamped with a small yukon3t
             logo, so apps like WhatsApp or Messages show the real post
-            branded back to where it came from. In &ldquo;Send to a
+            branded back to where it came from. A video that came from a
+            Muse whose creator turned off downloads (a reshare to Home, or a
+            Story reposted to the feed), or a reshared Muse with its own
+            sound track, is shared as a link only. In &ldquo;Send to a
             friend&rdquo; you can tick up to 5 chats and send to all of them
             at once; the same works when sharing a Muse, a Story, or
             something shared in from another app. Secret chats aren&apos;t on
@@ -1630,9 +1633,12 @@ const sections: Section[] = [
             each Muse. The share icon opens a sheet: share it to your{" "}
             <strong>Home</strong>, add it to your <strong>Story</strong>{" "}
             (for Muses up to 2 minutes), send it to a friend or group, use
-            your device&apos;s share sheet, or copy the link. Home, Story,
-            friends and the device share sheet all send the actual video,
-            not just a link. The reshare icon (a circular arrow) is a
+            your device&apos;s share sheet, or copy the link. Home, Story
+            and friends send the actual video, not just a link. The
+            device&apos;s share sheet attaches the video, with a small
+            yukon3t mark baked in, when you could download that Muse (see
+            &ldquo;Can I download a Muse?&rdquo;); otherwise it shares the
+            link. The reshare icon (a circular arrow) is a
             one-tap way to put the video on your Home — it credits the
             creator, notifies them, and tapping it again takes it back off.
             &ldquo;Subscribe&rdquo; next to the creator&apos;s name follows
@@ -1640,6 +1646,45 @@ const sections: Section[] = [
             being connected to the creator first, same as liking or
             commenting. If a Muse uses an added sound track, a Story made
             from it keeps that sound track.
+          </>
+        ),
+      },
+      {
+        id: "download-muse",
+        q: "Can I download a Muse?",
+        a: (
+          <>
+            Yes, if it&apos;s a video uploaded to Muse and its creator allows
+            it: tap the share icon on the Muse, then &ldquo;Download.&rdquo;
+            The saved video has a small yukon3t mark baked into it. While
+            that copy is being made the button says &ldquo;Preparing…&rdquo;;
+            it usually takes seconds, but a longer video can take up to a
+            minute, and if it isn&apos;t ready by then you&apos;re asked to try
+            again a little later. In the app the video is saved to Photos on
+            iPhone or to a YuKon3t album in your gallery on Android (if
+            YuKon3t isn&apos;t allowed to save photos, allow it in your
+            phone&apos;s settings); in a browser it goes to your downloads.
+            The same marked copy is what the device&apos;s share sheet
+            attaches.
+            <br />
+            <br />
+            A Muse that embeds a video from another site, or that has an
+            added sound track (its file still has the original sound),
+            can&apos;t be downloaded or attached to a share by anyone, its
+            creator included; you can still share its link. Creators choose
+            whether others may download their Muses in Settings → Privacy
+            → &ldquo;Allow others to download my Muses&rdquo; (on unless
+            you turn it off). While it&apos;s off, nobody else gets a
+            Download button for those Muses, and the device share sheet
+            sends only the link, for the Muse and for copies of its video
+            on Home or in Stories. You can always download your own Muses.
+            Nobody is notified when a Muse is downloaded.
+            <br />
+            <br />
+            Turning downloads off is a deterrent, not a lock: YuKon3t
+            can&apos;t stop someone who can watch a Muse from recording their
+            screen or keeping the video their app plays, and a copy already
+            downloaded can&apos;t be called back.
           </>
         ),
       },
@@ -1655,7 +1700,10 @@ const sections: Section[] = [
             the original author gets notified and credited with a share, the
             same as sharing it to your Story or a Circle. Posts without
             video (text, photo, link, embed, GIF) can&apos;t be shared to
-            Muse — there&apos;s no non-video Muse format.
+            Muse — there&apos;s no non-video Muse format. Whether others can
+            download your new Muse follows your own download setting, and if
+            the video came from someone&apos;s Muse with downloads turned off,
+            nobody else can download it from yours either.
           </>
         ),
       },
