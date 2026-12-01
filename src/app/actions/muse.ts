@@ -320,7 +320,7 @@ async function museDownloadHints(muses: readonly DownloadHintMuse[], viewerId: s
   }
 }
 
-/** The author fields a Muse card shows; the download setting stays on the server (museDownloadable). */
+/** The author fields a Muse card shows; the download setting stays on the server (museDownloadHints). */
 function museCardAuthor(author: { id: string; name: string | null; avatarUrl: string | null }) {
   return { id: author.id, name: author.name, avatarUrl: author.avatarUrl };
 }

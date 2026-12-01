@@ -95,8 +95,17 @@ export default function TermsPage() {
         your uploaded video Muses download them, or attach them to a share
         from their device, as a copy carrying the yukon3t mark (never a Muse
         with an added sound track, or a copy of one); copies of your Muse&apos;s video
-        elsewhere in YuKon3t (reshared, sent in a chat, in a Story) are never
-        offered for saving as the original file. What people do with a copy
+        elsewhere in YuKon3t (reshared, sent in a chat, in a Story) are not
+        offered for saving as the original file. These limits on copies,
+        including your download setting, apply only while the original is
+        still there: your Muse or, for an added sound track, a Story that
+        carries that track. If the original is deleted (or a Story carrying
+        the sound track is deleted or expires) and nothing else that sets a
+        limit remains, remaining copies can lose it: they may become
+        downloadable with the video&apos;s original sound, and copies in posts
+        or chats may again offer Save, or file sharing, of the unmarked file.
+        Deleting the original does not recall or protect copies others have
+        already made. What people do with a copy
         they downloaded is their responsibility under these Terms. This license ends when you delete
         the content or your account, except for content already shared with
         others in ways it can&apos;t practically be recalled (e.g., a message

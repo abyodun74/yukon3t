@@ -812,7 +812,8 @@ const sections: Section[] = [
             branded back to where it came from. A video that is a copy of a
             Muse (reshared to Home, or a Story reposted to the feed) is never
             attached as its original file: only as the marked copy when you
-            could download that Muse, otherwise as a link. In &ldquo;Send to a
+            could download that Muse, otherwise as a link. That applies only
+            while the original is still there. In &ldquo;Send to a
             friend&rdquo; you can tick up to 5 chats and send to all of them
             at once; the same works when sharing a Muse, a Story, or
             something shared in from another app. Secret chats aren&apos;t on
@@ -1690,6 +1691,19 @@ const sections: Section[] = [
             Nobody is notified when a Muse is downloaded.
             <br />
             <br />
+            These limits on copies are worked out from the originals that
+            still exist, so they apply only while the original is still
+            there: the Muse that sets the limit or, for an added sound
+            track, a Story that carries that track. If the original is
+            deleted (or a Story carrying the sound track is deleted or
+            expires) and nothing else that sets the limit remains, the
+            remaining copies can lose it: they may become downloadable, with
+            the video&apos;s original sound, and copies in posts and chats
+            can offer Save again, or attach the file without the yukon3t mark
+            when you share it from your device. Deleting the original
+            doesn&apos;t recall or protect copies other people already made.
+            <br />
+            <br />
             Turning downloads off is a deterrent, not a lock: YuKon3t
             can&apos;t stop someone who can watch a Muse from recording their
             screen or keeping the video their app plays, and a copy already
@@ -1714,7 +1728,9 @@ const sections: Section[] = [
             video came from someone&apos;s Muse with downloads turned off, or
             with its own sound track, nobody else can download it from yours
             either (with downloads off, the person who first uploaded the
-            video still can).
+            video still can). That lasts only while the original is still
+            there; if it&apos;s deleted (or a Story carrying its sound track
+            is deleted or expires), your Muse can lose that limit.
           </>
         ),
       },
