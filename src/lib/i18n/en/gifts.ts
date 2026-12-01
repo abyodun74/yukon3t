@@ -226,6 +226,8 @@ export const giftsEn = {
     bannerTitle: "A gift for every moment",
     bannerBody: "Nine categories, from Love & Romance to Special Moments.",
     featuredHeading: "Featured",
+    freeHeading: "Free",
+    freeIntro: "Kind words with no coins needed. Sent from a card, like any gift.",
     categoriesNav: "Gift categories",
     allCategories: "All",
     allGiftsHeading: "All gifts",

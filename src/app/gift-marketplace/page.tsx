@@ -7,5 +7,5 @@ import { GiftMarketplace } from "@/components/gift-marketplace";
 export default async function GiftMarketplacePage() {
   const user = await requireGiftsUser();
   const data = await loadGiftMarketplace(user.id);
-  return <GiftMarketplace gifts={data.gifts} initialFavorites={data.favorites} initialBalance={data.coinBalance} category={null} />;
+  return <GiftMarketplace gifts={data.gifts} freeGifts={data.freeGifts} initialFavorites={data.favorites} initialBalance={data.coinBalance} category={null} />;
 }

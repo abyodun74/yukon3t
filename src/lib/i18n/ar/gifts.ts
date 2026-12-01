@@ -222,6 +222,8 @@ export const gifts: typeof giftsEn = {
     bannerTitle: "هدية لكل لحظة",
     bannerBody: "تسع فئات، من الحب والرومانسية إلى اللحظات المميزة.",
     featuredHeading: "مختارات",
+    freeHeading: "مجانية",
+    freeIntro: "كلمات طيبة دون الحاجة إلى عملات. تُرسل كبطاقة مثل أي هدية.",
     categoriesNav: "فئات الهدايا",
     allCategories: "الكل",
     allGiftsHeading: "كل الهدايا",

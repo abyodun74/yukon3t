@@ -221,6 +221,8 @@ export const gifts: typeof giftsEn = {
     bannerTitle: "Um presente para cada momento",
     bannerBody: "Nove categorias, de Amor e romance a Momentos especiais.",
     featuredHeading: "Destaques",
+    freeHeading: "Grátis",
+    freeIntro: "Palavras gentis, sem precisar de moedas. Enviado como um cartão, como qualquer presente.",
     categoriesNav: "Categorias de presentes",
     allCategories: "Todos",
     allGiftsHeading: "Todos os presentes",

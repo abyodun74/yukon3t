@@ -221,6 +221,8 @@ export const gifts: typeof giftsEn = {
     bannerTitle: "Un regalo per ogni momento",
     bannerBody: "Nove categorie, da Amore e romanticismo a Momenti speciali.",
     featuredHeading: "In evidenza",
+    freeHeading: "Gratis",
+    freeIntro: "Parole gentili senza bisogno di monete. Si invia come una cartolina, come ogni regalo.",
     categoriesNav: "Categorie di regali",
     allCategories: "Tutti",
     allGiftsHeading: "Tutti i regali",

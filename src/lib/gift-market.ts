@@ -1,4 +1,5 @@
 import { GIFT_CATEGORIES, GIFT_TIERS, type GiftCategoryName, type GiftTierName } from "@/lib/gifts-data";
+import { inYearlyWindow, isFreeGiftProduct } from "@/lib/gifts";
 
 // The gift marketplace: pure rules, unit-tested (gift-market.test.ts) and client-safe. The marketplace is a way to
 // browse and send the existing Gift Universe catalog (src/lib/gifts-data.ts): its nine categories, four rarity tiers
@@ -38,6 +39,42 @@ export type MarketGift = {
   addedOrder: number;
   items: { slug: string; kind: "STICKER" | "FRAME" | "BADGE" | "LIVE_EFFECT"; assetKey: string }[];
 };
+
+/** One gift of the marketplace's separate Free shelf: no category, tier or coin price, sent through sendFreeGift. */
+export type FreeMarketGift = {
+  sku: string;
+  items: MarketGift["items"];
+};
+
+type FreeShelfRow = {
+  sku: string;
+  webPriceMinor: number;
+  occasionTags: readonly string[];
+  availableFrom: string | null;
+  availableUntil: string | null;
+  items: { item: MarketGift["items"][number] & { sortOrder: number; active: boolean; availableFrom: string | null; availableUntil: string | null } }[];
+};
+
+/**
+ * The Free shelf, from products already ordered by catalog order: the picker's rule for a free gift (isFreeGiftProduct,
+ * every item active, product and items in season), in the same order. Never touches the paid list.
+ */
+export function selectFreeShelf(rows: readonly FreeShelfRow[], today: { month: number; day: number }): FreeMarketGift[] {
+  return rows
+    .filter(
+      (p) =>
+        isFreeGiftProduct(p) &&
+        p.items.length > 0 &&
+        inYearlyWindow(p.availableFrom, p.availableUntil, today) &&
+        p.items.every(({ item }) => item.active && inYearlyWindow(item.availableFrom, item.availableUntil, today)),
+    )
+    .map((p) => ({
+      sku: p.sku,
+      items: [...p.items]
+        .sort((a, b) => a.item.sortOrder - b.item.sortOrder)
+        .map(({ item }) => ({ slug: item.slug, kind: item.kind, assetKey: item.assetKey })),
+    }));
+}
 
 export type MarketFilters = {
   categories: GiftCategoryName[];

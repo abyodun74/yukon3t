@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useReducedMotion } from "motion/react";
 import { Heart, History, Search, SlidersHorizontal, X } from "lucide-react";
 import { GiftStage, useLowEndDevice } from "@/components/gift-stage";
+import { GiftArt } from "@/components/gift-art";
 import { GiftReveal, useGiftRevealClose } from "@/components/gift-reveal";
 import { CoinAmount, CoinMark } from "@/components/coin-amount";
 import { GiftMarketFilterSheet } from "@/components/gift-market-filter-sheet";
@@ -14,7 +15,7 @@ import { setGiftFavorite } from "@/app/actions/gift-market";
 import { formatCoins } from "@/lib/coins";
 import { prefetchGiftReveal } from "@/lib/gift-render-capability";
 import { armGiftSound } from "@/lib/gift-sound";
-import { giftProductDescription, giftProductName } from "@/lib/gift-names";
+import { giftItemName, giftProductDescription, giftProductName } from "@/lib/gift-names";
 import {
   DEFAULT_MARKET_FILTERS,
   GIFT_CATEGORIES,
@@ -22,6 +23,7 @@ import {
   applyMarket,
   categorySlug,
   marketEmptyState,
+  type FreeMarketGift,
   type GiftCategoryName,
   type MarketFilters,
   type MarketGift,
@@ -38,11 +40,14 @@ import { format } from "@/lib/i18n/locales";
  */
 export function GiftMarketplace({
   gifts,
+  freeGifts,
   initialFavorites,
   initialBalance,
   category,
 }: {
   gifts: MarketGift[];
+  /** The separate Free shelf (home only): free gifts are sent through sendFreeGift, never the coin path. */
+  freeGifts: FreeMarketGift[];
   initialFavorites: string[];
   initialBalance: number;
   /** A category page: only this category, no banner or featured row. */
@@ -61,6 +66,7 @@ export function GiftMarketplace({
   const [filterOpen, setFilterOpen] = useState(false);
   const [previewSku, setPreviewSku] = useState<string | null>(null);
   const [sendSku, setSendSku] = useState<string | null>(null);
+  const [sendFreeSku, setSendFreeSku] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const bySku = useMemo(() => new Map(gifts.map((g) => [g.sku, g])), [gifts]);
@@ -78,7 +84,8 @@ export function GiftMarketplace({
   const empty = marketEmptyState({ total: scoped.length, shown: shown.length, query, filtersActive: filtersOn > 0, favoritesOnly });
   const featured = !category && !query.trim() && filtersOn === 0 && !favoritesOnly ? gifts.filter((g) => g.featured) : [];
   const preview = previewSku ? (bySku.get(previewSku) ?? null) : null;
-  const sending = sendSku ? (bySku.get(sendSku) ?? null) : null;
+  const sending = sendSku ? (bySku.get(sendSku) ?? null) : sendFreeSku ? (freeGifts.find((g) => g.sku === sendFreeSku) ?? null) : null;
+  const freeShelf = !category && !query.trim() && filtersOn === 0 && !favoritesOnly ? freeGifts : [];
 
   function clearFilters() {
     setFilters({ ...DEFAULT_MARKET_FILTERS, categories: category ? [category] : [] });
@@ -145,6 +152,27 @@ export function GiftMarketplace({
             </span>
             {!gift.available && <span className="text-[11px] text-foreground-soft">{m.notAvailableNow}</span>}
           </span>
+        </button>
+      </li>
+    );
+  }
+
+  function freeCard(gift: FreeMarketGift) {
+    const name = giftProductName(t, { sku: gift.sku, isBox: false, items: gift.items });
+    return (
+      <li key={gift.sku}>
+        <button
+          type="button"
+          onClick={() => setSendFreeSku(gift.sku)}
+          className="flex h-full w-full flex-col items-center gap-1.5 rounded-2xl border border-line bg-surface p-3 text-center transition-colors hover:bg-accent-soft/40"
+        >
+          <span className="flex -space-x-3 rtl:space-x-reverse">
+            {gift.items.slice(0, 3).map((item, i) => (
+              <GiftArt key={`${item.slug}-${i}`} assetKey={item.assetKey} name={giftItemName(t, item.slug)} size={56} />
+            ))}
+          </span>
+          <span className="line-clamp-2 text-sm font-semibold">{name}</span>
+          <span className="mt-auto text-sm text-foreground-soft">{t.free}</span>
         </button>
       </li>
     );
@@ -263,6 +291,16 @@ export function GiftMarketplace({
         </section>
       )}
 
+      {freeShelf.length > 0 && (
+        <section aria-labelledby="gift-market-free" className="mt-5">
+          <h2 id="gift-market-free" className="text-sm font-semibold uppercase tracking-wide text-foreground-soft">
+            {m.freeHeading}
+          </h2>
+          <p className="mt-1 text-xs text-foreground-soft">{m.freeIntro}</p>
+          <ul className="-mx-4 mt-2 flex gap-3 overflow-x-auto px-4 pb-1 [&>li]:w-36 [&>li]:shrink-0">{freeShelf.map(freeCard)}</ul>
+        </section>
+      )}
+
       <section aria-labelledby="gift-market-all" className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="gift-market-all" className="text-sm font-semibold uppercase tracking-wide text-foreground-soft">
@@ -368,7 +406,15 @@ export function GiftMarketplace({
         />
       )}
 
-      <GiftMarketSendSheet gift={sending} onClose={() => setSendSku(null)} coinBalance={balance} onBalance={setBalance} />
+      <GiftMarketSendSheet
+        gift={sending}
+        onClose={() => {
+          setSendSku(null);
+          setSendFreeSku(null);
+        }} 
+        coinBalance={balance}
+        onBalance={setBalance}
+      />
     </div>
   );
 }

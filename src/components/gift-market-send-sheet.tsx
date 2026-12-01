@@ -7,14 +7,14 @@ import { GiftArt } from "@/components/gift-art";
 import { UserAvatar } from "@/components/user-link";
 import { CoinAmount } from "@/components/coin-amount";
 import { useGiftsText } from "@/components/gifts-text";
-import { checkGiftRecipient, createGiftIntent } from "@/app/actions/gifts";
+import { checkGiftRecipient, createGiftIntent, sendFreeGift } from "@/app/actions/gifts";
 import { searchGiftRecipients, type GiftRecipientOption } from "@/app/actions/gift-market";
 import { GIFT_MESSAGE_MAX } from "@/lib/gifts";
 import { GIFT_QUANTITY_MAX, balanceAfterSpend, coinTotal } from "@/lib/coins";
 import { giftItemName, giftProductName } from "@/lib/gift-names";
 import { useCheckoutRequestId } from "@/lib/use-checkout-request-id";
 import { byCode, format } from "@/lib/i18n/locales";
-import type { MarketGift } from "@/lib/gift-market";
+import type { FreeMarketGift, MarketGift } from "@/lib/gift-market";
 
 type Step = "recipient" | "checkout" | "result";
 type Outcome = "sent" | "refunded" | "undeliverable" | "pending";
@@ -35,7 +35,8 @@ export function GiftMarketSendSheet({
   coinBalance,
   onBalance,
 }: {
-  gift: MarketGift | null;
+  /** A paid marketplace gift (coins, createGiftIntent) or a Free-shelf gift (no price, sendFreeGift). */
+  gift: MarketGift | FreeMarketGift | null;
   onClose: () => void;
   coinBalance: number;
   onBalance: (balance: number) => void;
@@ -55,6 +56,7 @@ export function GiftMarketSendSheet({
   const [sendError, setSendError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const open = gift !== null;
+  const paid = gift && "coinPrice" in gift ? gift : null;
 
   // A fresh flow on every open (adjusted during render).
   const [openedFor, setOpenedFor] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function GiftMarketSendSheet({
   const noteText = note.trim();
   const noteLength = [...noteText].length;
   const noteTooLong = noteLength > GIFT_MESSAGE_MAX;
-  const total = gift ? (coinTotal(gift.coinPrice, quantity) ?? 0) : 0;
+  const total = paid ? (coinTotal(paid.coinPrice, quantity) ?? 0) : 0;
   const insufficient = total > coinBalance;
   const checkout = useCheckoutRequestId([gift?.sku ?? "", recipient?.id ?? "", quantity, noteText].join("|"));
 
@@ -127,6 +129,16 @@ export function GiftMarketSendSheet({
     setSendError(null);
     startTransition(async () => {
       try {
+        if (!paid) {
+          const free = await sendFreeGift(gift.sku, recipient.id, noteText || null, { context: "DIRECT" });
+          if (free.error) {
+            setSendError(free.error === "unavailable" || free.error === "not_accepting" ? m.recipient.unavailable : byCode(t.errors, free.error));
+            return;
+          }
+          setOutcome(free.delivered ? "sent" : "undeliverable");
+          setStep("result");
+          return;
+        }
         const result = await createGiftIntent(gift.sku, recipient.id, noteText || null, { context: "DIRECT" }, {
           clientRequestId: checkout.id(),
           quantity,
@@ -251,9 +263,13 @@ export function GiftMarketSendSheet({
               <span className="min-w-0 flex-1">
                 <span className="block text-xs text-foreground-soft">{m.checkout.gift}</span>
                 <span className="block truncate text-sm font-semibold">{giftName}</span>
-                <span className={`gift-tier-${gift.tier.toLowerCase()} gift-tier-badge mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold`}>
-                  {m.tiers[gift.tier]}
-                </span>
+                {paid ? (
+                  <span className={`gift-tier-${paid.tier.toLowerCase()} gift-tier-badge mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold`}>
+                    {m.tiers[paid.tier]}
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-xs text-foreground-soft">{t.free}</span>
+                )}
               </span>
             </div>
 
@@ -273,6 +289,8 @@ export function GiftMarketSendSheet({
               </button>
             </div>
 
+            {paid && (
+              <>
             <div className="flex items-center justify-between gap-3">
               <span id="gift-quantity-label" className="text-sm font-medium">
                 {m.checkout.quantity}
@@ -306,7 +324,7 @@ export function GiftMarketSendSheet({
               <div className="flex justify-between gap-3">
                 <dt className="text-foreground-soft">{m.checkout.priceEach}</dt>
                 <dd>
-                  <CoinAmount amount={gift.coinPrice} />
+                  <CoinAmount amount={paid?.coinPrice ?? 0} />
                 </dd>
               </div>
               <div className="flex justify-between gap-3 font-semibold">
@@ -338,6 +356,9 @@ export function GiftMarketSendSheet({
               </div>
             )}
 
+              </>
+            )}
+
             <div>
               <div className="flex items-baseline justify-between gap-2">
                 <label htmlFor="gift-market-note" className="text-xs font-medium text-foreground-soft">
@@ -360,7 +381,7 @@ export function GiftMarketSendSheet({
                 className="mt-1 w-full resize-none rounded-lg border border-line bg-background px-3 py-2 text-base sm:text-sm"
               />
             </div>
-            <p className="text-xs text-foreground-soft">{m.noCashValue}</p>
+            {paid && <p className="text-xs text-foreground-soft">{m.noCashValue}</p>}
           </div>
 
           <div className="shrink-0 space-y-2 border-t border-line px-4 pt-3">
@@ -372,7 +393,7 @@ export function GiftMarketSendSheet({
             <button
               type="button"
               onClick={send}
-              disabled={isPending || insufficient || noteTooLong}
+              disabled={isPending || (paid !== null && insufficient) || noteTooLong}
               aria-busy={isPending}
               className="w-full rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-accent-ink disabled:opacity-50"
             >

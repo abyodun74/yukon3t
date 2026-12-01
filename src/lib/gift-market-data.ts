@@ -3,7 +3,7 @@ import { localDateTime } from "@/lib/birthdays";
 import { getCoinBalance } from "@/lib/coin-wallet";
 import { GIFT_PRICE_CEILING_MINOR, type GiftCategoryName, type GiftTierName } from "@/lib/gifts-data";
 import { inYearlyWindow } from "@/lib/gifts";
-import { popularRanks, type MarketGift } from "@/lib/gift-market";
+import { popularRanks, selectFreeShelf, type FreeMarketGift, type MarketGift } from "@/lib/gift-market";
 
 // The server half of the gift marketplace's catalog (pure rules: src/lib/gift-market.ts). Called by the marketplace
 // pages for a viewer the gift gate (giftsEnabledFor) already let in. It returns the 36 launch gifts (products with a
@@ -41,17 +41,23 @@ const productSelect = {
   },
 } as const;
 
-export type GiftMarketplaceData = { gifts: MarketGift[]; favorites: string[]; coinBalance: number };
+export type GiftMarketplaceData = { gifts: MarketGift[]; freeGifts: FreeMarketGift[]; favorites: string[]; coinBalance: number };
 
 export async function loadGiftMarketplace(userId: string, now = new Date()): Promise<GiftMarketplaceData> {
   const today = localDateTime(now, "UTC");
-  const [rows, favorites, coinBalance] = await Promise.all([
+  const [rows, freeRows, favorites, coinBalance] = await Promise.all([
     prisma.giftProduct.findMany({
       // Only active products: a gift an admin switched off is gone from the marketplace (a stale screen that still
       // shows it gets "gift_unavailable" when sending).
       where: { active: true, category: { not: null }, tier: { not: null }, coinPrice: { not: null }, items: { some: {} } },
       orderBy: { sortOrder: "asc" },
       select: productSelect,
+    }),
+    // The separate Free shelf: its own query, so the paid query above never loosens (free products have no category).
+    prisma.giftProduct.findMany({
+      where: { active: true, webPriceMinor: 0, items: { some: {} } },
+      orderBy: { sortOrder: "asc" },
+      select: { ...productSelect, occasionTags: true },
     }),
     prisma.giftFavorite.findMany({ where: { userId }, select: { product: { select: { sku: true } } } }),
     getCoinBalance(userId),
@@ -101,7 +107,7 @@ export async function loadGiftMarketplace(userId: string, now = new Date()): Pro
     };
   });
 
-  return { gifts, favorites: favorites.map((f) => f.product.sku), coinBalance };
+  return { gifts, freeGifts: selectFreeShelf(freeRows, today), favorites: favorites.map((f) => f.product.sku), coinBalance };
 }
 
 /** The ids of limited (EDITION with a size) items that have given every copy. Never said how many are left. */

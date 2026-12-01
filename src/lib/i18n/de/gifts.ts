@@ -221,6 +221,8 @@ export const gifts: typeof giftsEn = {
     bannerTitle: "Ein Geschenk für jeden Moment",
     bannerBody: "Neun Kategorien, von Liebe & Romantik bis Besondere Momente.",
     featuredHeading: "Empfohlen",
+    freeHeading: "Kostenlos",
+    freeIntro: "Liebe Worte, ganz ohne Münzen. Wird wie jedes Geschenk als Karte gesendet.",
     categoriesNav: "Geschenkkategorien",
     allCategories: "Alle",
     allGiftsHeading: "Alle Geschenke",

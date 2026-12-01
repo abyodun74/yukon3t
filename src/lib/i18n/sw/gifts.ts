@@ -221,6 +221,8 @@ export const gifts: typeof giftsEn = {
     bannerTitle: "Zawadi kwa kila wakati",
     bannerBody: "Makundi tisa, kuanzia Mapenzi na mahaba hadi Nyakati maalum.",
     featuredHeading: "Zilizochaguliwa",
+    freeHeading: "Bure",
+    freeIntro: "Maneno mazuri bila haja ya sarafu. Hutumwa kama kadi, kama zawadi yoyote.",
     categoriesNav: "Makundi ya zawadi",
     allCategories: "Zote",
     allGiftsHeading: "Zawadi zote",

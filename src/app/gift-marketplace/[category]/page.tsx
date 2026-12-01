@@ -10,5 +10,5 @@ export default async function GiftMarketplaceCategoryPage({ params }: { params: 
   const category = categoryFromSlug((await params).category);
   if (!category) notFound();
   const data = await loadGiftMarketplace(user.id);
-  return <GiftMarketplace gifts={data.gifts} initialFavorites={data.favorites} initialBalance={data.coinBalance} category={category} />;
+  return <GiftMarketplace gifts={data.gifts} freeGifts={[]} initialFavorites={data.favorites} initialBalance={data.coinBalance} category={category} />;
 }

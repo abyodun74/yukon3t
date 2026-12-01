@@ -221,6 +221,8 @@ export const gifts: typeof giftsEn = {
     bannerTitle: "हर पल के लिए एक गिफ़्ट",
     bannerBody: "नौ श्रेणियाँ, प्यार और रोमांस से लेकर खास पलों तक।",
     featuredHeading: "चुनिंदा",
+    freeHeading: "मुफ़्त",
+    freeIntro: "बिना सिक्कों के प्यारे शब्द। किसी भी गिफ़्ट की तरह कार्ड के रूप में भेजा जाता है।",
     categoriesNav: "गिफ़्ट की श्रेणियाँ",
     allCategories: "सभी",
     allGiftsHeading: "सभी गिफ़्ट",
