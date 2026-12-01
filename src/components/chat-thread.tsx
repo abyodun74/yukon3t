@@ -27,6 +27,7 @@ import { VideoRecorderModal } from "@/components/video-recorder-modal";
 import { MediaPickerButton } from "@/components/media-picker-button";
 import { DictationRecorder, dictationErrorMessage } from "@/components/dictation-recorder";
 import { UserLink } from "@/components/user-link";
+import { useOriginalVideoSave } from "@/lib/use-original-video-save";
 import { Lightbox } from "@/components/lightbox";
 import { StoryViewer, type StoryData } from "@/components/story-viewer";
 import { PageMediaHold } from "@/components/page-media-hold";
@@ -364,6 +365,28 @@ function ViewOnceChip({
 
 // Memoised: ChatThread re-renders on every composer keystroke, and every prop it passes here is kept stable (see
 // shownMessages and the useCallback handlers there), so a bubble re-renders only when its own message changes.
+/**
+ * A video message. Its native controls offer their own download only once the server says the original file may be
+ * saved (getOriginalVideoSave): never for a copy of a Muse's video (a Muse sent with "Send to a friend", forwarded on),
+ * which leaves the app only as the Muse's branded copy. Until then, and on any failure, no download.
+ */
+function ChatVideo({ messageId, src, poster, label }: { messageId: string; src: string; poster?: string; label: string }) {
+  const saveAllowed = useOriginalVideoSave({ kind: "message", id: messageId });
+  return (
+    <video
+      controls
+      controlsList={saveAllowed ? undefined : "nodownload"}
+      onContextMenu={saveAllowed ? undefined : (e) => e.preventDefault()}
+      preload="metadata"
+      poster={poster}
+      aria-label={label}
+      className="max-h-72 w-full rounded-lg bg-black"
+    >
+      <source src={src} />
+    </video>
+  );
+}
+
 const MessageBubble = memo(function MessageBubble({
   message,
   mine,
@@ -869,15 +892,12 @@ const MessageBubble = memo(function MessageBubble({
                 <audio controls preload="metadata" aria-label={t.voiceNote} className="h-10 w-56 max-w-full" src={message.mediaUrl} />
               )}
               {message.mediaType === "VIDEO" && message.mediaUrl && (
-                <video
-                  controls
-                  preload="metadata"
+                <ChatVideo
+                  messageId={message.id}
+                  src={message.mediaUrl}
                   poster={message.mediaThumbnailUrl ?? undefined}
-                  aria-label={t.videoMessage}
-                  className="max-h-72 w-full rounded-lg bg-black"
-                >
-                  <source src={message.mediaUrl} />
-                </video>
+                  label={t.videoMessage}
+                />
               )}
               {message.mediaType === "IMAGE" && message.mediaUrl && (
                 <button

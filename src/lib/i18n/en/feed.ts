@@ -127,6 +127,7 @@ export const feedEn = {
     back: "Back",
     linkOnlyFetchFailed: "Couldn't attach media, sent link only (fetch failed: {details})",
     linkOnlyVideo: "This video can only be shared as a link.",
+    linkOnlyNotReady: "The video wasn't ready yet, so only the link was shared. Try again in a minute to share the video.",
     linkOnlyUnsupported: "Couldn't attach media, sent link only (this browser can't share files)",
     musicVideoLinkOnly: "This video's sound is its music, which plays in YuKon3t: it's shared as a link and can't go to your story or Muse.",
     musicStaysOnPost: "The music stays with the post.",

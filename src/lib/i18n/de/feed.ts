@@ -118,6 +118,7 @@ export const feed: typeof feedEn = {
     back: "Zurück",
     linkOnlyFetchFailed: "Die Datei konnte nicht angehängt werden; es wurde nur der Link gesendet (Download fehlgeschlagen: {details})",
     linkOnlyVideo: "Dieses Video kann nur als Link geteilt werden.",
+    linkOnlyNotReady: "Das Video war noch nicht fertig, deshalb wurde nur der Link geteilt. Versuch es in einer Minute noch einmal, um das Video zu teilen.",
     linkOnlyUnsupported:
       "Die Datei konnte nicht angehängt werden; es wurde nur der Link gesendet (dieser Browser kann keine Dateien teilen)",
     musicVideoLinkOnly: "Der Ton dieses Videos ist seine Musik, die in YuKon3t spielt: Es wird als Link geteilt und kann nicht in deine Story oder auf Muse.",

@@ -938,6 +938,10 @@ export function StoryViewer({
             playsInline
             // A Muse's sound track replaces the video's own sound (never both at once), like the Muse viewer.
             muted={Boolean(soundTrackUrl)}
+            // A Story can be a copy of a Muse's video: no browser save through its menu or controls (the app-wide
+            // LinkCopyMenu suppresses video menus too; this keeps it true wherever the viewer is shown).
+            controlsList="nodownload"
+            onContextMenu={(e) => e.preventDefault()}
             aria-label={format(t.stories.viewer.videoBy, { name: authorName })}
             className="max-h-full max-w-full object-contain"
             onTimeUpdate={(e) => {

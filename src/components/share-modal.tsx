@@ -196,13 +196,18 @@ export function ShareModal({
     // Cloudflare Stream can't produce a branded copy within a short wait, so
     // a share is never blocked or degraded over this.
     const resolved = await Promise.all(
-      rawSources.map((src) => (mediaType === "VIDEO" ? resolveBrandedVideoUrl(postId, src) : Promise.resolve(src))),
+      rawSources.map((src) =>
+        mediaType === "VIDEO"
+          ? resolveBrandedVideoUrl(postId, src)
+          : Promise.resolve({ kind: "file" as const, url: src }),
+      ),
     );
-    // A reshared Muse whose file this viewer may not take (its creator's download setting, or its own sound track) is
-    // shared as the link alone.
-    const linkOnly = resolved.some((src) => src === null);
-    const sources = linkOnly ? [] : resolved.filter((src): src is string => src !== null);
-    if (linkOnly) setShareWarning(t.share.linkOnlyVideo);
+    // No file when the video may only go as a link (a Muse copy whose file this viewer may not take), or when its
+    // branded copy didn't come in time and the server allowed no original instead (any copy of a Muse's video, or no
+    // answer at all): the link alone, saying why.
+    const noFile = resolved.find((r) => r.kind === "link");
+    const sources = noFile ? [] : resolved.flatMap((r) => (r.kind === "file" ? [r.url] : []));
+    if (noFile) setShareWarning(noFile.reason === "rule" ? t.share.linkOnlyVideo : t.share.linkOnlyNotReady);
 
     if (canShareNatively()) {
       try {

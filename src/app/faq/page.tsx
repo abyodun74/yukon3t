@@ -809,10 +809,10 @@ const sections: Section[] = [
             Device sharing attaches the actual photo or video where
             possible (not just a bare link), stamped with a small yukon3t
             logo, so apps like WhatsApp or Messages show the real post
-            branded back to where it came from. A video that came from a
-            Muse whose creator turned off downloads (a reshare to Home, or a
-            Story reposted to the feed), or a reshared Muse with its own
-            sound track, is shared as a link only. In &ldquo;Send to a
+            branded back to where it came from. A video that is a copy of a
+            Muse (reshared to Home, or a Story reposted to the feed) is never
+            attached as its original file: only as the marked copy when you
+            could download that Muse, otherwise as a link. In &ldquo;Send to a
             friend&rdquo; you can tick up to 5 chats and send to all of them
             at once; the same works when sharing a Muse, a Story, or
             something shared in from another app. Secret chats aren&apos;t on
@@ -1677,7 +1677,12 @@ const sections: Section[] = [
             you turn it off). While it&apos;s off, nobody else gets a
             Download button for those Muses, and the device share sheet
             sends only the link, for the Muse and for copies of its video
-            on Home or in Stories. You can always download your own Muses.
+            on Home or in Stories. Copies of a Muse&apos;s video elsewhere in
+            the app (reshared to Home, sent in a chat, in a Story or a post
+            made from it) never offer the original file: their full-screen
+            viewer has no Save, and sharing them from your device attaches
+            only the marked copy, under the same rules, or the link. You can
+            always download your own Muses.
             Nobody is notified when a Muse is downloaded.
             <br />
             <br />

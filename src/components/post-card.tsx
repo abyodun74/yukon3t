@@ -1723,6 +1723,8 @@ export function PostCard({
           video={displayPost.videoUrl}
           // A video whose sound is its music: the viewer plays the music, never the file's own sound, and has no Save.
           videoMusic={shownVideoMusic ?? undefined}
+          // Save is offered only when the server says this isn't a copy of a Muse's video (getOriginalVideoSave).
+          videoSave={{ kind: "post", id: displayPost.id }}
           onClose={() => setLightboxVideo(false)}
           alt={format(t.post.videoBy, { name: displayPost.author.name ?? t.post.someone })}
         />

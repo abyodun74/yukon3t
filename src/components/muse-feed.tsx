@@ -1045,6 +1045,10 @@ function MuseCard({
             muted={Boolean(item.audioUrl) || muted || soundBlocked}
             loop
             playsInline
+            // The original file never leaves through the browser's own menu or controls: a Muse is downloaded only as
+            // its branded copy (the share sheet's Download).
+            controlsList="nodownload"
+            onContextMenu={(e) => e.preventDefault()}
             className="absolute inset-0 h-full w-full object-contain"
           />
         ) : item.videoThumbnailUrl ? (

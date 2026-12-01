@@ -27,31 +27,45 @@ const postIdSchema = z.string().cuid();
  * (brandablePostVideo); anything else answers "unavailable", exactly like a missing one. "link_only": the post is a
  * Muse reshare whose file this viewer may not take (the Muse's own rules), so the share carries the link and no file.
  * A Muse's own share sheet uses prepareMuseDownload instead.
+ *
+ * Every answer says whether the client may fall back to the post's ORIGINAL file when no branded copy comes in time
+ * (`fallback`): never for a copy of a Muse's video (lib/muse-copy.ts), nor when the check itself failed, nor for a
+ * post the viewer can't see. The client also never falls back without such an answer (a thrown call, no answer yet).
  */
-export async function getBrandedVideoStatus(postId: string): Promise<BrandedVideoResult | { status: "link_only" }> {
+export async function getBrandedVideoStatus(
+  postId: string,
+): Promise<(BrandedVideoResult | { status: "link_only" }) & { fallback: boolean }> {
   const user = await requireVerifiedUser();
 
-  if (!postIdSchema.safeParse(postId).success) return { status: "unavailable" };
+  if (!postIdSchema.safeParse(postId).success) return { status: "unavailable", fallback: false };
 
-  // Judged before anything that can answer "pending" or "unavailable" (the client shares the original file after
-  // those), so a link-only video is never handed out through a busy limiter or missing configuration.
-  const video = await brandablePostVideo(user.id, postId);
-  if (!video) return { status: "unavailable" };
-  if (video.kind === "link_only") return { status: "link_only" };
+  // Judged before anything that can answer "pending" or "unavailable", so a link-only video is never handed out
+  // through a busy limiter or missing configuration.
+  let video: Awaited<ReturnType<typeof brandablePostVideo>>;
+  try {
+    video = await brandablePostVideo(user.id, postId);
+  } catch (err) {
+    console.error("[getBrandedVideoStatus] access check failed", err);
+    await captureError(err, { action: "getBrandedVideoStatus", postId });
+    return { status: "unavailable", fallback: false };
+  }
+  if (!video) return { status: "unavailable", fallback: false };
+  if (video.kind === "link_only") return { status: "link_only", fallback: false };
+  const fallback = !video.museCopy;
 
   const allowed = await checkRateLimit("brandedVideo", user.id);
-  if (!allowed) return { status: "pending" };
+  if (!allowed) return { status: "pending", fallback };
 
-  if (!isBrandingConfigured()) return { status: "unavailable" };
+  if (!isBrandingConfigured()) return { status: "unavailable", fallback };
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await getOrAdvanceBrandedVideo(video.url, controller.signal, { create: true });
+    return { ...(await getOrAdvanceBrandedVideo(video.url, controller.signal, { create: true })), fallback };
   } catch (err) {
     console.error("[getBrandedVideoStatus] failed", err);
     await captureError(err, { action: "getBrandedVideoStatus", postId });
-    return { status: "pending" };
+    return { status: "pending", fallback };
   } finally {
     clearTimeout(timeout);
   }

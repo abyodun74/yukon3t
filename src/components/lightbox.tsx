@@ -14,6 +14,8 @@ import { useShellText } from "@/components/ui-text";
 import { format } from "@/lib/i18n/locales";
 import { MusicVideoPlayer } from "@/components/music-video-player";
 import type { PostMusicKey } from "@/lib/post-music";
+import { useOriginalVideoSave } from "@/lib/use-original-video-save";
+import type { VideoSaveTarget } from "@/app/actions/video-save";
 
 function SaveButton({ url, kind }: { url: string; kind: "photo" | "video" }) {
   const { t } = useShellText();
@@ -77,6 +79,7 @@ export function Lightbox({
   protect = false,
   blockScreenCapture = false,
   videoMusic,
+  videoSave,
 }: {
   images?: string[];
   index?: number;
@@ -95,11 +98,19 @@ export function Lightbox({
    * volume would bring the original sound back) are replaced, and there is no Save (the file has the original sound).
    */
   videoMusic?: PostMusicKey;
+  /**
+   * The post or message the video belongs to. A video gets Save (and its native controls' download) only once the
+   * server says its original file may be saved (getOriginalVideoSave: never a copy of a Muse's video); without this,
+   * or until then, or on any failure, it has neither.
+   */
+  videoSave?: VideoSaveTarget;
 }) {
   const { t } = useShellText();
   useSecureWindow(blockScreenCapture);
   const isGallery = Boolean(images && images.length > 0 && index !== undefined && onIndexChange);
   const currentMediaUrl = isGallery && images && index !== undefined ? images[index] : video;
+  const videoSaveAllowed = useOriginalVideoSave(video && !videoMusic ? (videoSave ?? null) : null);
+  const saveOffered = video ? videoSaveAllowed : true;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -162,7 +173,7 @@ export function Lightbox({
           image/video doesn't carry over when navigating to the next one —
           simpler than resetting state in an effect for the same reason
           ZoomableImage below is keyed on index. */}
-      {currentMediaUrl && !protect && !(video && videoMusic) && <SaveButton key={currentMediaUrl} url={currentMediaUrl} kind={video ? "video" : "photo"} />}
+      {currentMediaUrl && !protect && saveOffered && !(video && videoMusic) && <SaveButton key={currentMediaUrl} url={currentMediaUrl} kind={video ? "video" : "photo"} />}
 
       {isGallery && images && index !== undefined && onIndexChange && (
         <>
@@ -205,6 +216,9 @@ export function Lightbox({
         <video
           src={video}
           controls
+          // The browser's own download in the controls, only where Save is offered too.
+          controlsList={videoSaveAllowed ? undefined : "nodownload"}
+          onContextMenu={videoSaveAllowed ? undefined : (e) => e.preventDefault()}
           autoPlay
           onClick={(e) => e.stopPropagation()}
           aria-label={alt || t.viewer.videoLabel}

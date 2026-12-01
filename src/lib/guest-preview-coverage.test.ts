@@ -37,6 +37,8 @@ const GUEST_READ_ALLOWED: Record<string, readonly string[]> = {
   "search.ts": ["loadMoreSearchPosts"],
   "stories.ts": ["getConnectionsStories", "getStory", "getStoryReactionSummary", "getStoryComments"],
   "subscriptions.ts": ["loadMoreSubscribers", "loadMoreSubscribing"],
+  // Read-only yes/no: whether the full-screen viewer may offer Save for a post video they can see (never a Muse copy).
+  "video-save.ts": ["getOriginalVideoSave"],
 };
 
 /** Actions that need no session at all, so a guest calls them exactly like a signed-out visitor. Reason for each. */
