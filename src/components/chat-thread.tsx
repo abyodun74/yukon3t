@@ -367,7 +367,7 @@ function ViewOnceChip({
 // shownMessages and the useCallback handlers there), so a bubble re-renders only when its own message changes.
 /**
  * A video message. Its native controls offer their own download only once the server says the original file may be
- * saved (getOriginalVideoSave): never for a copy of a Muse's video (a Muse sent with "Send to a friend", forwarded on),
+ * saved (POST /api/video-save, batched): never for a copy of a Muse's video (a Muse sent with "Send to a friend", forwarded on),
  * which leaves the app only as the Muse's branded copy. Until then, and on any failure, no download.
  */
 function ChatVideo({ messageId, src, poster, label }: { messageId: string; src: string; poster?: string; label: string }) {

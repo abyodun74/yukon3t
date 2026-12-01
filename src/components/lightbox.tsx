@@ -15,7 +15,7 @@ import { format } from "@/lib/i18n/locales";
 import { MusicVideoPlayer } from "@/components/music-video-player";
 import type { PostMusicKey } from "@/lib/post-music";
 import { useOriginalVideoSave } from "@/lib/use-original-video-save";
-import type { VideoSaveTarget } from "@/app/actions/video-save";
+import type { VideoSaveTarget } from "@/lib/original-video-save-shared";
 
 function SaveButton({ url, kind }: { url: string; kind: "photo" | "video" }) {
   const { t } = useShellText();
@@ -100,7 +100,7 @@ export function Lightbox({
   videoMusic?: PostMusicKey;
   /**
    * The post or message the video belongs to. A video gets Save (and its native controls' download) only once the
-   * server says its original file may be saved (getOriginalVideoSave: never a copy of a Muse's video); without this,
+   * server says its original file may be saved (POST /api/video-save: never a copy of a Muse's video); without this,
    * or until then, or on any failure, it has neither.
    */
   videoSave?: VideoSaveTarget;

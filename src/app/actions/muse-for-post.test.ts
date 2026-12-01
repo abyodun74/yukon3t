@@ -15,6 +15,9 @@ const VISIBLE = { moderationStatus: "PUBLISHED", OR: [{ visibility: "PUBLIC" }] 
 const postFindFirst = vi.fn();
 const museRepostFindFirst = vi.fn();
 const museFindUnique = vi.fn();
+// The Muses holding the Muse's file (its download-hint sources: video-file-rules.ts), read in one query.
+const museFindMany = vi.fn();
+const DAY = (d: number) => new Date(Date.UTC(2026, 10, d, 10));
 const isBlockedEitherWay = vi.fn();
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -45,7 +48,8 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     post: { findFirst: (a: unknown) => postFindFirst(a) },
     museRepost: { findFirst: (a: unknown) => museRepostFindFirst(a) },
-    muse: { findUnique: (a: unknown) => museFindUnique(a) },
+    muse: { findUnique: (a: unknown) => museFindUnique(a), findMany: (a: unknown) => museFindMany(a) },
+    story: { findMany: async () => [] },
     subscription: { findUnique: async () => null },
   },
 }));
@@ -85,7 +89,18 @@ beforeEach(() => {
   postFindFirst.mockResolvedValue({ authorId: RESHARER });
   museRepostFindFirst.mockResolvedValue({ museId: MUSE });
   museFindUnique.mockResolvedValue(muse());
+  museFindMany.mockResolvedValue([source(DAY(1), MUSE_AUTHOR)]);
 });
+
+function source(createdAt: Date, authorId: string, opts: { audioUrl?: string | null; allow?: boolean } = {}) {
+  return {
+    videoUrl: "https://media.example/clip.mp4",
+    createdAt,
+    authorId,
+    audioUrl: opts.audioUrl ?? null,
+    author: { allowMuseDownloads: opts.allow ?? true },
+  };
+}
 
 describe("getMuseForPost", () => {
   it("returns the Muse a visible reshare post plays", async () => {
@@ -135,9 +150,25 @@ describe("getMuseForPost", () => {
     expect(item).toMatchObject({ downloadable: true, author: { id: MUSE_AUTHOR, name: "Ada", avatarUrl: null } });
     expect(item?.author).not.toHaveProperty("allowMuseDownloads");
 
-    museFindUnique.mockResolvedValue(muse({ author: { id: MUSE_AUTHOR, name: "Ada", avatarUrl: null, allowMuseDownloads: false } }));
+    // Its creator turned downloads off.
+    museFindMany.mockResolvedValue([source(DAY(1), MUSE_AUTHOR, { allow: false })]);
     expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
     museFindUnique.mockResolvedValue(muse({ audioUrl: "https://media.example/sound.m4a" }));
+    museFindMany.mockResolvedValue([source(DAY(1), MUSE_AUTHOR)]);
+    expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
+  });
+
+  it("the hint follows inherited rules (an older audio Muse or a downloads-off creator of the file) and fails closed", async () => {
+    // B1: this Muse (day 1 in the fixture) was made from a reshare of an older Muse with its own sound track.
+    museFindUnique.mockResolvedValue(muse({ createdAt: DAY(10) }));
+    museFindMany.mockResolvedValue([source(DAY(1), "cother00000001", { audioUrl: "https://media.example/s.m4a" }), source(DAY(10), MUSE_AUTHOR)]);
+    expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
+    museFindMany.mockResolvedValue([source(DAY(1), "cother00000001", { allow: false }), source(DAY(10), MUSE_AUTHOR)]);
+    expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
+    // A copy made later from this Muse never changes it.
+    museFindMany.mockResolvedValue([source(DAY(10), MUSE_AUTHOR), source(DAY(20), "cother00000001", { allow: false })]);
+    expect((await getMuseForPost(POST)).item?.downloadable).toBe(true);
+    museFindMany.mockRejectedValue(new Error("db down"));
     expect((await getMuseForPost(POST)).item?.downloadable).toBe(false);
   });
 

@@ -94,7 +94,7 @@ export default function TermsPage() {
         Muses&rdquo; in Settings, it also covers letting people who can see
         your uploaded video Muses download them, or attach them to a share
         from their device, as a copy carrying the yukon3t mark (never a Muse
-        with an added sound track); copies of your Muse&apos;s video
+        with an added sound track, or a copy of one); copies of your Muse&apos;s video
         elsewhere in YuKon3t (reshared, sent in a chat, in a Story) are never
         offered for saving as the original file. What people do with a copy
         they downloaded is their responsibility under these Terms. This license ends when you delete

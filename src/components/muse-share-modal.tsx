@@ -35,6 +35,11 @@ async function fetchAsFile(url: string, name: string): Promise<File | null> {
   }
 }
 
+/** The server's "this file isn't yours to take" answers (link share instead), as opposed to "not now" (try again). */
+function isFileRefusal(reason: string): boolean {
+  return reason === "not_allowed" || reason === "audio" || reason === "embed" || reason === "not_found";
+}
+
 /**
  * Share sheet for a Muse. Home, Story and "Send to a friend" share the actual VIDEO in the app. Download and the
  * device's share sheet hand the file out of the app: only when `downloadable` (an uploaded video without replacement
@@ -169,17 +174,19 @@ export function MuseShareModal({
     setNotice(null);
     setSharingViaDevice(true);
     try {
-      // The file goes along only when it's theirs to take, and only as the branded copy (prepareMuseDownload). If that
-      // copy isn't ready the share stops with "try again" (Copy link is right below): no unbranded fallback.
+      // The file goes along only when it's theirs to take, and only as the branded copy (prepareMuseDownload). The
+      // server refusing the file (its rules: a copy of a Muse with downloads off or its own sound, an embed, gone)
+      // still shares the link; a copy that isn't ready, or a failure, stops with "try again" (Copy link is right
+      // below): never an unbranded fallback.
       let fileUrl: string | null = null;
       if (downloadable) {
         const branded = await prepareBrandedMuseVideo(museId, () => !openRef.current);
         if (branded.kind === "cancelled") return;
-        if (branded.kind !== "ready") {
+        if (branded.kind === "ready") fileUrl = branded.url;
+        else if (!(branded.kind === "unavailable" && isFileRefusal(branded.reason))) {
           setNotice(fileMessage(branded, true));
           return;
         }
-        fileUrl = branded.url;
       }
       const fileName = museDownloadFileName(museId);
 

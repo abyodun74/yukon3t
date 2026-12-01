@@ -48,8 +48,13 @@ vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     muse: {
-      findMany: async (args: Parameters<typeof findManyInMemory>[1]) =>
-        findManyInMemory(muses, args).map((m) => ({
+      findMany: async (args: Parameters<typeof findManyInMemory>[1]) => {
+        // The page's download-hint read (video-file-rules-server.ts loadFileSources): counted, answered empty.
+        if ((args as { where?: { videoUrl?: unknown } }).where?.videoUrl) {
+          hintQueries.push(args);
+          return [];
+        }
+        return findManyInMemory(muses, args).map((m) => ({
           ...m,
           caption: null,
           mediaType: "VIDEO",
@@ -69,12 +74,20 @@ vi.mock("@/lib/prisma", () => ({
           author: { id: m.authorId, name: "A", avatarUrl: null },
           reactions: [],
           reposts: [],
-        })),
+        }));
+      },
+    },
+    story: {
+      findMany: async (args: unknown) => {
+        hintQueries.push(args);
+        return [];
+      },
     },
     subscription: { findMany: async () => [] },
   },
 }));
 
+const hintQueries: unknown[] = [];
 const { getMuseFeed } = await import("@/app/actions/muse");
 
 async function readAll(cursor: string | null = null) {
@@ -113,6 +126,14 @@ afterEach(() => {
 const visibleIds = () => muses.filter((m) => m.id.startsWith("cmuse")).map((m) => m.id);
 
 describe("getMuseFeed", () => {
+  it("works out every card's Download hint for a whole page in one Muse and one Story query (no N+1)", async () => {
+    hintQueries.length = 0;
+    const page = await getMuseFeed();
+    expect(page.items.length).toBeGreaterThan(1);
+    expect(hintQueries).toHaveLength(2);
+    expect(page.items.every((m) => m.downloadable === true)).toBe(true);
+  });
+
   it("is a rotated mix by default, covering every visible Muse once and no blocked or held one", async () => {
     const first = await getMuseFeed();
     expect(isRotationCursor(first.nextCursor)).toBe(true);

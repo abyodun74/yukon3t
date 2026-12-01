@@ -35,6 +35,8 @@ import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { parseVideoEmbedUrl } from "@/lib/video-embed";
 import { captureError } from "@/lib/error-tracking";
 import { museFileRefusal } from "@/lib/muse-download";
+import { inheritedFileRefusal } from "@/lib/video-file-rules";
+import { fileUploader, loadFileSources } from "@/lib/video-file-rules-server";
 import { isRotationCursor, loadRotatedPage, orderByIds } from "@/lib/feed-rotation";
 import { museRotationSource } from "@/lib/feed-rotation-sources";
 import { getFeedOrder } from "@/lib/feed-order-server";
@@ -285,27 +287,37 @@ const MUSE_FEED_PAGE_SIZE = 10;
 
 const museFeedInclude = (viewerId: string) =>
   ({
-    author: { select: { id: true, name: true, avatarUrl: true, allowMuseDownloads: true } },
+    author: { select: { id: true, name: true, avatarUrl: true } },
     reactions: { where: { userId: viewerId }, select: { emoji: true } },
     reposts: { where: { userId: viewerId }, select: { id: true } },
   }) as const;
 
+type DownloadHintMuse = {
+  mediaType: string;
+  videoUrl: string | null;
+  audioUrl: string | null;
+  moderationStatus: string;
+  createdAt: Date;
+};
+
 /**
- * Whether the viewer is offered Download and a device share with the file attached (lib/muse-download.ts). Only a
- * hint for the UI: prepareMuseDownload decides again on every call.
+ * For each Muse, whether the viewer is offered Download and a device share with the file attached
+ * (lib/muse-download.ts, with every rule its file inherits: video-file-rules.ts). Two queries for the whole page,
+ * whatever its size. Only a yes/no hint for the UI (no other creator's setting reaches the browser), and false for all
+ * if the check fails; prepareMuseDownload decides again on every call.
  */
-function museDownloadable(
-  m: {
-    authorId: string;
-    mediaType: string;
-    videoUrl: string | null;
-    audioUrl: string | null;
-    moderationStatus: string;
-    author: { allowMuseDownloads: boolean };
-  },
-  viewerId: string,
-) {
-  return museFileRefusal({ ...m, authorAllowsDownloads: m.author.allowMuseDownloads }, viewerId) === null;
+async function museDownloadHints(muses: readonly DownloadHintMuse[], viewerId: string): Promise<boolean[]> {
+  try {
+    const sources = await loadFileSources(muses.flatMap((m) => (m.videoUrl ? [m.videoUrl] : [])));
+    return muses.map((m) => {
+      if (!m.videoUrl) return false;
+      const inherited = inheritedFileRefusal(sources.get(m.videoUrl) ?? [], m.createdAt, viewerId, fileUploader(m.videoUrl));
+      return museFileRefusal(m, inherited) === null;
+    });
+  } catch (err) {
+    console.error("[muse] download hint check failed, offering no Download", err);
+    return muses.map(() => false);
+  }
 }
 
 /** The author fields a Muse card shows; the download setting stays on the server (museDownloadable). */
@@ -362,6 +374,7 @@ export async function getMuseFeed({ cursor }: { cursor?: string | null } = {}) {
   }
 
   const authorIds = [...new Set(items.map((m) => m.authorId).filter((id) => id !== user.id))];
+  const downloadable = await museDownloadHints(items, user.id);
   const followingIds = authorIds.length
     ? new Set(
         (
@@ -374,7 +387,7 @@ export async function getMuseFeed({ cursor }: { cursor?: string | null } = {}) {
     : new Set<string>();
 
   return {
-    items: items.map((m) => ({
+    items: items.map((m, i) => ({
       id: m.id,
       caption: m.caption,
       mediaType: m.mediaType,
@@ -396,7 +409,7 @@ export async function getMuseFeed({ cursor }: { cursor?: string | null } = {}) {
       isFollowingAuthor: followingIds.has(m.authorId),
       sharedPostId: m.sharedPostId,
       likeGroupId: m.likeGroupId,
-      downloadable: museDownloadable(m, user.id),
+      downloadable: downloadable[i],
     })),
     nextCursor,
   };
@@ -480,7 +493,7 @@ async function museItemForViewer(id: string, user: { id: string; isAdmin: boolea
       isFollowingAuthor,
       sharedPostId: m.sharedPostId,
       likeGroupId: m.likeGroupId,
-      downloadable: museDownloadable(m, user.id),
+      downloadable: (await museDownloadHints([m], user.id))[0],
     },
   };
 }

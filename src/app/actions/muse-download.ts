@@ -31,7 +31,14 @@ export async function prepareMuseDownload(museId: string): Promise<MuseDownloadA
 
   if (!museIdSchema.safeParse(museId).success) return { status: "unavailable", reason: "not_found" };
 
-  const access = await museFileAccess(user.id, museId);
+  let access: Awaited<ReturnType<typeof museFileAccess>>;
+  try {
+    access = await museFileAccess(user.id, museId);
+  } catch (err) {
+    // Can't tell whether the file may leave: it doesn't.
+    console.error("[prepareMuseDownload] access check failed", err);
+    return { status: "unavailable", reason: "failed" };
+  }
   if (!access.ok) return { status: "unavailable", reason: access.reason };
   if (!isBrandingConfigured()) return { status: "unavailable", reason: "not_configured" };
 

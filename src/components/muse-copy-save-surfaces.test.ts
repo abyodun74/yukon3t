@@ -41,18 +41,45 @@ describe("Save for a video's original file is server-decided", () => {
 });
 
 describe("askOriginalVideoSave", () => {
-  it("is false on a refusal or a failed request, true only on the server's yes", async () => {
-    vi.resetModules();
-    const getOriginalVideoSave = vi.fn();
-    vi.doMock("@/app/actions/video-save", () => ({ getOriginalVideoSave }));
-    const { askOriginalVideoSave } = await import("@/lib/use-original-video-save");
-    getOriginalVideoSave.mockRejectedValueOnce(new Error("offline"));
-    expect(await askOriginalVideoSave({ kind: "post", id: "cpost000000001" })).toBe(false);
-    getOriginalVideoSave.mockResolvedValueOnce({ allowed: false });
-    expect(await askOriginalVideoSave({ kind: "post", id: "cpost000000002" })).toBe(false);
-    getOriginalVideoSave.mockResolvedValueOnce({ allowed: true });
-    expect(await askOriginalVideoSave({ kind: "post", id: "cpost000000003" })).toBe(true);
-    getOriginalVideoSave.mockResolvedValueOnce({});
-    expect(await askOriginalVideoSave({ kind: "message", id: "cmessage000004" })).toBe(false);
+  it("asks through one batched route request, never a Server Action (they run one at a time per page)", async () => {
+    const hook = readFileSync(path.resolve(import.meta.dirname, "../lib/use-original-video-save.ts"), "utf8");
+    expect(hook).not.toMatch(/@\/app\/actions/);
+    expect(hook).toContain('fetch("/api/video-save"');
+
+    const { askOriginalVideoSave, setVideoSaveFetcherForTests } = await import("@/lib/use-original-video-save");
+    const fetcher = vi.fn(async (targets: { kind: string; id: string }[]) =>
+      Object.fromEntries(targets.map((t) => [`${t.kind}:${t.id}`, t.id.endsWith("1")])),
+    );
+    setVideoSaveFetcherForTests(fetcher);
+    // A chat with several video messages on screen: one request.
+    const answers = await Promise.all([
+      askOriginalVideoSave({ kind: "message", id: "cmessage000001" }),
+      askOriginalVideoSave({ kind: "message", id: "cmessage000002" }),
+      askOriginalVideoSave({ kind: "post", id: "cpost000000001" }),
+    ]);
+    expect(answers).toEqual([true, false, true]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    // A remembered yes isn't asked again.
+    expect(await askOriginalVideoSave({ kind: "message", id: "cmessage000001" })).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Fail closed: a failed request or a missing key is no.
+    setVideoSaveFetcherForTests(async () => {
+      throw new Error("offline");
+    });
+    expect(await askOriginalVideoSave({ kind: "post", id: "cpost000000003" })).toBe(false);
+    setVideoSaveFetcherForTests(async () => ({}));
+    expect(await askOriginalVideoSave({ kind: "post", id: "cpost000000004" })).toBe(false);
+    setVideoSaveFetcherForTests(null);
+  });
+});
+
+describe("Muse share sheet: a refused file still shares the link", () => {
+  it("treats the server's refusals as link-only, and only 'not now' answers as try again", () => {
+    const sheet = read("muse-share-modal.tsx");
+    expect(sheet).toContain(
+      'return reason === "not_allowed" || reason === "audio" || reason === "embed" || reason === "not_found";',
+    );
+    expect(sheet).toContain('else if (!(branded.kind === "unavailable" && isFileRefusal(branded.reason))) {');
   });
 });

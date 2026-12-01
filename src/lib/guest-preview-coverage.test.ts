@@ -37,8 +37,6 @@ const GUEST_READ_ALLOWED: Record<string, readonly string[]> = {
   "search.ts": ["loadMoreSearchPosts"],
   "stories.ts": ["getConnectionsStories", "getStory", "getStoryReactionSummary", "getStoryComments"],
   "subscriptions.ts": ["loadMoreSubscribers", "loadMoreSubscribing"],
-  // Read-only yes/no: whether the full-screen viewer may offer Save for a post video they can see (never a Muse copy).
-  "video-save.ts": ["getOriginalVideoSave"],
 };
 
 /** Actions that need no session at all, so a guest calls them exactly like a signed-out visitor. Reason for each. */
@@ -81,6 +79,8 @@ const VIEWER_CALLERS = [
   "src/lib/page-guards.ts",
   "src/app/api/badge-counts/route.ts",
   "src/app/api/feed/[category]/latest/route.ts",
+  // Read-only yes/no per video: whether the full-screen viewer may offer Save (never for a copy of a Muse's video).
+  "src/app/api/video-save/route.ts",
 ];
 
 const MEMBER_GUARD = /\brequire(?:User|VerifiedUser|Admin)\s*\(/;

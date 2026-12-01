@@ -29,7 +29,7 @@ const postIdSchema = z.string().cuid();
  * A Muse's own share sheet uses prepareMuseDownload instead.
  *
  * Every answer says whether the client may fall back to the post's ORIGINAL file when no branded copy comes in time
- * (`fallback`): never for a copy of a Muse's video (lib/muse-copy.ts), nor when the check itself failed, nor for a
+ * (`fallback`): never for a copy of a Muse's video (video-file-rules.ts isMuseCopy), nor when the check itself failed, nor for a
  * post the viewer can't see. The client also never falls back without such an answer (a thrown call, no answer yet).
  */
 export async function getBrandedVideoStatus(

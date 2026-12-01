@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { getVisiblePostsWhere } from "@/lib/post-visibility";
 import { musicReplacesVideoSound } from "@/lib/post-music";
-import { museDownloadsOffForFile, museFileAccess } from "@/lib/muse-download-server";
-import { isMuseCopyVideo } from "@/lib/muse-copy";
+import { museFileAccess } from "@/lib/muse-download-server";
+import { inheritedFileRefusal, isMuseCopy } from "@/lib/video-file-rules";
+import { fileUploader, loadFileSources } from "@/lib/video-file-rules-server";
 
-/** `museCopy`: a copy of a Muse's video (lib/muse-copy.ts), which never falls back to its original file. */
+/** `museCopy`: a copy of a Muse's video (video-file-rules.ts isMuseCopy), which never falls back to its original file. */
 export type BrandablePostVideo = { kind: "brand"; url: string; museCopy: boolean } | { kind: "link_only" } | null;
 
 /**
@@ -16,8 +17,10 @@ export type BrandablePostVideo = { kind: "brand"; url: string; museCopy: boolean
  *
  * A Muse reshared to Home (toggleMuseRepost's post, same file) follows the Muse's own file rules (museFileAccess:
  * replacement audio, the creator's "Allow others to download my Muses"): when the Muse's file isn't theirs to take,
- * "link_only", and the share sheet shares the link without any file; so does any other later copy of such a Muse's
- * video (museDownloadsOffForFile), while a post a Muse was made from keeps its own rules.
+ * "link_only", and the share sheet shares the link without any file; so does any other copy that inherits a refusal
+ * from the file's older Muses or sound-track Stories (video-file-rules.ts: replacement audio for everyone, a creator's
+ * "off" for everyone but the video's uploader), e.g. a Story made from an audio Muse and reposted to the feed. A post
+ * a Muse was made from (older than the Muse) keeps its own rules.
  *
  * Any other copy of a Muse's video is branded too, but marked `museCopy`: the share sheet must never fall back to its
  * original file (getBrandedVideoStatus answers `fallback: false`). Throws if a check fails; the caller fails closed.
@@ -37,7 +40,7 @@ export async function brandablePostVideo(viewerId: string, postId: string): Prom
     select: { museId: true },
   });
   if (reshareOf && !(await museFileAccess(viewerId, reshareOf.museId)).ok) return { kind: "link_only" };
-  // Any other copy of a Muse whose creator turned downloads off (a Story repost, a post made from it).
-  if (await museDownloadsOffForFile(post.videoUrl, viewerId, post.createdAt)) return { kind: "link_only" };
-  return { kind: "brand", url: post.videoUrl, museCopy: await isMuseCopyVideo(post.videoUrl, post.createdAt) };
+  const sources = (await loadFileSources([post.videoUrl])).get(post.videoUrl) ?? [];
+  if (inheritedFileRefusal(sources, post.createdAt, viewerId, fileUploader(post.videoUrl))) return { kind: "link_only" };
+  return { kind: "brand", url: post.videoUrl, museCopy: isMuseCopy(sources, post.createdAt) };
 }

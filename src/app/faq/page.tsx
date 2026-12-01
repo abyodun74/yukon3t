@@ -1671,7 +1671,9 @@ const sections: Section[] = [
             A Muse that embeds a video from another site, or that has an
             added sound track (its file still has the original sound),
             can&apos;t be downloaded or attached to a share by anyone, its
-            creator included; you can still share its link. Creators choose
+            creator included; you can still share its link. The same goes for
+            every copy of such a Muse&apos;s video, such as a Muse made from a
+            reshare or a Story of it. Creators choose
             whether others may download their Muses in Settings → Privacy
             → &ldquo;Allow others to download my Muses&rdquo; (on unless
             you turn it off). While it&apos;s off, nobody else gets a
@@ -1681,8 +1683,10 @@ const sections: Section[] = [
             the app (reshared to Home, sent in a chat, in a Story or a post
             made from it) never offer the original file: their full-screen
             viewer has no Save, and sharing them from your device attaches
-            only the marked copy, under the same rules, or the link. You can
-            always download your own Muses.
+            only the marked copy, under the same rules, or the link. Someone
+            else&apos;s setting never stops the person who first uploaded a
+            video from downloading their own Muse of it. You can always
+            download your own Muses.
             Nobody is notified when a Muse is downloaded.
             <br />
             <br />
@@ -1706,9 +1710,11 @@ const sections: Section[] = [
             same as sharing it to your Story or a Circle. Posts without
             video (text, photo, link, embed, GIF) can&apos;t be shared to
             Muse — there&apos;s no non-video Muse format. Whether others can
-            download your new Muse follows your own download setting, and if
-            the video came from someone&apos;s Muse with downloads turned off,
-            nobody else can download it from yours either.
+            download your new Muse follows your own download setting; if the
+            video came from someone&apos;s Muse with downloads turned off, or
+            with its own sound track, nobody else can download it from yours
+            either (with downloads off, the person who first uploaded the
+            video still can).
           </>
         ),
       },

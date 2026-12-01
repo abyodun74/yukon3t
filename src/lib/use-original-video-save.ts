@@ -1,28 +1,69 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getOriginalVideoSave, type VideoSaveTarget } from "@/app/actions/video-save";
+import { VIDEO_SAVE_MAX_TARGETS, videoSaveKey, type VideoSaveTarget } from "@/lib/original-video-save-shared";
 
-// One answer per post/message per page session: whether an older video counts as a Muse copy can't change later
-// (a copy is never older than its Muse), so it is asked once however often the viewer re-renders or reopens.
-const answers = new Map<string, Promise<boolean>>();
+// Asked through a route (POST /api/video-save), never a Server Action: Next runs a page's Server Actions one at a
+// time, and a chat full of video messages must not hold up sending. Every video that mounts within BATCH_DELAY_MS
+// shares one request.
+const BATCH_DELAY_MS = 30;
 
-/** Server-decided, fail-closed: true only when getOriginalVideoSave said so. Exported for tests. */
-export function askOriginalVideoSave(target: VideoSaveTarget): Promise<boolean> {
-  const key = `${target.kind}:${target.id}`;
-  let answer = answers.get(key);
-  if (!answer) {
-    answer = getOriginalVideoSave(target).then(
-      (r) => r.allowed === true,
-      () => false,
-    );
-    answers.set(key, answer);
-    // A failed request (offline, a stale build) is asked again next time rather than remembered.
-    void answer.then((allowed) => {
-      if (!allowed) answers.delete(key);
-    });
+// Only a "yes" is remembered for the page session: whether an older video counts as a Muse copy can't flip to "no"
+// later (a copy is never older than its Muse). A "no" or a failure is asked again next time it is shown.
+const allowedKeys = new Set<string>();
+let pending: { target: VideoSaveTarget; resolve: (allowed: boolean) => void }[] = [];
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+type Fetcher = (targets: VideoSaveTarget[]) => Promise<Record<string, boolean>>;
+
+async function fetchAllowed(targets: VideoSaveTarget[]): Promise<Record<string, boolean>> {
+  const res = await fetch("/api/video-save", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ targets }),
+    cache: "no-store",
+  });
+  if (!res.ok) return {};
+  const data = (await res.json()) as { allowed?: Record<string, unknown> };
+  const out: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(data.allowed ?? {})) out[key] = value === true;
+  return out;
+}
+
+let fetcher: Fetcher = fetchAllowed;
+/** Tests only. */
+export function setVideoSaveFetcherForTests(next: Fetcher | null) {
+  fetcher = next ?? fetchAllowed;
+  allowedKeys.clear();
+}
+
+async function flush() {
+  timer = null;
+  const batch = pending;
+  pending = [];
+  for (let i = 0; i < batch.length; i += VIDEO_SAVE_MAX_TARGETS) {
+    const chunk = batch.slice(i, i + VIDEO_SAVE_MAX_TARGETS);
+    let answers: Record<string, boolean> = {};
+    try {
+      answers = await fetcher(chunk.map((p) => p.target));
+    } catch {
+      answers = {};
+    }
+    for (const { target, resolve } of chunk) {
+      const allowed = answers[videoSaveKey(target)] === true;
+      if (allowed) allowedKeys.add(videoSaveKey(target));
+      resolve(allowed);
+    }
   }
-  return answer;
+}
+
+/** Server-decided, fail-closed: true only when the server said so for this target. */
+export function askOriginalVideoSave(target: VideoSaveTarget): Promise<boolean> {
+  if (allowedKeys.has(videoSaveKey(target))) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    pending.push({ target, resolve });
+    if (!timer) timer = setTimeout(() => void flush(), BATCH_DELAY_MS);
+  });
 }
 
 /**

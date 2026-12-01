@@ -6,8 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const ME = "cme00000000001";
 const AUTHOR = "cauthor0000001";
 const MUSE = "cmuse000000001";
-const VIDEO = "https://media.example.com/video/u1/a.mp4";
-const BRANDED = "https://media.example.com/video/u1/a.branded.mp4";
+const BASE = "https://media.example.com";
+// Uploaded by UPLOADER: the owner is the key's second segment, as storage.ts issues it.
+const UPLOADER = "cuploader00001";
+const VIDEO = `${BASE}/video/${UPLOADER}/a.mp4`;
+const BRANDED = `${BASE}/video/${UPLOADER}/a.branded.mp4`;
+const T = (day: number) => new Date(Date.UTC(2026, 10, day, 10));
 
 type MuseRow = {
   authorId: string;
@@ -18,9 +22,12 @@ type MuseRow = {
   author: { allowMuseDownloads: boolean };
 };
 let muse: MuseRow | null;
-// Another (or this) Muse with the same file whose creator turned downloads off, as museDownloadsOffForFile finds it.
-let offMuse: { id: string } | null = null;
-const museFindFirst = vi.fn();
+// The Muse asked about is created on day 10; other Muses / sound-track Stories holding the same file.
+type SourceMuse = { createdAt: Date; authorId: string; audioUrl: string | null; author: { allowMuseDownloads: boolean } };
+let otherMuses: SourceMuse[] = [];
+let audioStories: { createdAt: Date; authorId: string }[] = [];
+let sourcesFail = false;
+const museFindMany = vi.fn();
 let blocked = false;
 let configured = true;
 let rendition: { status: string } | null = null;
@@ -28,7 +35,6 @@ const limiterCalls: string[] = [];
 let limited = new Set<string>();
 const getOrAdvance = vi.fn();
 
-vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => ({ id: ME }) }));
 vi.mock("@/lib/rate-limit", () => ({
   checkRateLimit: async (name: string) => {
     limiterCalls.push(name);
@@ -41,20 +47,47 @@ vi.mock("@/lib/branded-video-service", () => ({
   isBrandingConfigured: () => configured,
   getOrAdvanceBrandedVideo: (...a: unknown[]) => getOrAdvance(...a),
 }));
+vi.mock("@/lib/storage", () => ({
+  keyFromPublicUrl: (url: string) => (url.startsWith(`${BASE}/`) ? url.slice(BASE.length + 1) : null),
+}));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     muse: {
-      findUnique: async () => (muse ? { ...muse, createdAt: new Date("2026-11-01T10:00:00Z") } : null),
-      findFirst: async (a: unknown) => {
-        museFindFirst(a);
-        return offMuse;
+      findUnique: async () => (muse ? { ...muse, createdAt: T(10) } : null),
+      findMany: async (a: unknown) => {
+        museFindMany(a);
+        if (sourcesFail) throw new Error("db down");
+        const self = muse?.videoUrl
+          ? [{ videoUrl: muse.videoUrl, createdAt: T(10), authorId: muse.authorId, audioUrl: muse.audioUrl, author: muse.author }]
+          : [];
+        return [...self, ...otherMuses.map((m) => ({ ...m, videoUrl: VIDEO }))];
       },
     },
+    story: { findMany: async () => audioStories.map((s) => ({ ...s, mediaUrl: VIDEO })) },
     brandedVideoRendition: { findUnique: async () => rendition },
   },
 }));
 
-const { prepareMuseDownload } = await import("./muse-download");
+let viewerId = ME;
+vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => ({ id: viewerId }) }));
+const { prepareMuseDownload: prepareAsMe } = await import("./muse-download");
+const prepareMuseDownload = async (id: string) => {
+  viewerId = ME;
+  return prepareAsMe(id);
+};
+/** The same action, asked by someone else. */
+async function importAs(id: string) {
+  return {
+    prepareMuseDownload: async (museId: string) => {
+      viewerId = id;
+      try {
+        return await prepareAsMe(museId);
+      } finally {
+        viewerId = ME;
+      }
+    },
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -69,7 +102,9 @@ beforeEach(() => {
   blocked = false;
   configured = true;
   rendition = null;
-  offMuse = null;
+  otherMuses = [];
+  audioStories = [];
+  sourcesFail = false;
   limiterCalls.length = 0;
   limited = new Set();
   getOrAdvance.mockResolvedValue({ status: "pending" });
@@ -119,18 +154,48 @@ describe("prepareMuseDownload", () => {
     expect(getOrAdvance).not.toHaveBeenCalled();
   });
 
-  it("follows a creator's \"off\" to every later copy of their video (a Muse made from a reshare or a Story)", async () => {
-    offMuse = { id: "coriginal00001" };
+  it("B1: a Muse made from a Home reshare of an audio Muse can't be downloaded (the file has the original sound)", async () => {
+    // Day 1: AUTHOR's Muse with replacement audio. Day 5: someone reshares it to Home (the post keeps only the video).
+    // Day 10: "Share to Muse" on that post makes this Muse, with no audioUrl of its own.
+    otherMuses = [{ createdAt: T(1), authorId: AUTHOR, audioUrl: `${BASE}/audio/${AUTHOR}/s.m4a`, author: { allowMuseDownloads: true } }];
+    expect(await prepareMuseDownload(MUSE)).toEqual({ status: "unavailable", reason: "audio" });
+    // Not for its creator, and not for the video's uploader either.
+    muse = { ...muse!, authorId: ME };
+    expect(await prepareMuseDownload(MUSE)).toEqual({ status: "unavailable", reason: "audio" });
+    expect(getOrAdvance).not.toHaveBeenCalled();
+    // One read of the file's sources, by file.
+    expect(museFindMany.mock.calls[0][0]).toMatchObject({ where: { videoUrl: { in: [VIDEO] } } });
+  });
+
+  it("B1 (Story route): the sound-track Story an audio Muse became binds later copies even once the Muse is gone", async () => {
+    audioStories = [{ createdAt: T(3), authorId: AUTHOR }];
+    expect(await prepareMuseDownload(MUSE)).toEqual({ status: "unavailable", reason: "audio" });
+  });
+
+  it("a creator's \"off\" follows the file to later copies, but never binds anything older", async () => {
+    otherMuses = [{ createdAt: T(1), authorId: AUTHOR, audioUrl: null, author: { allowMuseDownloads: false } }];
     expect(await prepareMuseDownload(MUSE)).toEqual({ status: "unavailable", reason: "not_allowed" });
-    expect(museFindFirst.mock.calls[0][0]).toEqual({
-      where: {
-        videoUrl: VIDEO,
-        authorId: { not: ME },
-        createdAt: { lte: new Date("2026-11-01T10:00:00Z") },
-        author: { allowMuseDownloads: false },
-      },
-      select: { id: true },
-    });
+    // A Muse made later from this one (day 20) with downloads off doesn't change this one.
+    otherMuses = [{ createdAt: T(20), authorId: AUTHOR, audioUrl: null, author: { allowMuseDownloads: false } }];
+    expect(await prepareMuseDownload(MUSE)).toEqual({ status: "pending" });
+  });
+
+  it("someone else's \"off\" never stops the video's own uploader, who can't use that to get past audio", async () => {
+    otherMuses = [{ createdAt: T(1), authorId: AUTHOR, audioUrl: null, author: { allowMuseDownloads: false } }];
+    muse = { ...muse!, authorId: "cother00000001", author: { allowMuseDownloads: false } };
+    // The uploader: their own video, whoever turned downloads off on copies of it.
+    const { prepareMuseDownload: asUploader } = await importAs(UPLOADER);
+    expect(await asUploader(MUSE)).toEqual({ status: "pending" });
+    // Anyone else: refused.
+    expect(await prepareMuseDownload(MUSE)).toEqual({ status: "unavailable", reason: "not_allowed" });
+    // Replacement audio binds the uploader too.
+    otherMuses = [{ createdAt: T(1), authorId: AUTHOR, audioUrl: `${BASE}/audio/${AUTHOR}/s.m4a`, author: { allowMuseDownloads: true } }];
+    expect(await asUploader(MUSE)).toEqual({ status: "unavailable", reason: "audio" });
+  });
+
+  it("fails closed when the file's sources can't be read", async () => {
+    sourcesFail = true;
+    expect(await prepareMuseDownload(MUSE)).toEqual({ status: "unavailable", reason: "failed" });
     expect(getOrAdvance).not.toHaveBeenCalled();
   });
 

@@ -7,26 +7,32 @@
 //   sound. Link share only, for everyone, its creator included.
 // - Its creator's "Allow others to download my Muses" (User.allowMuseDownloads, on by default) decides for everyone
 //   else; the creator can always download their own.
+// - Both follow the FILE to every later copy (video-file-rules.ts inheritedFileRefusal): a copy of a Muse with
+//   replacement audio is never downloadable, by anyone; a copy of a Muse whose creator turned downloads off isn't,
+//   except for the video's original uploader.
 // - Only ever the yukon3t-branded copy (branded-video.ts), never the original file.
 
 export type MuseFileRefusal = "not_found" | "embed" | "audio" | "not_allowed";
 
 export type MuseFileFacts = {
-  authorId: string;
   mediaType: string;
   videoUrl: string | null;
   audioUrl: string | null;
   moderationStatus: string;
-  authorAllowsDownloads: boolean;
 };
 
-/** Why `viewerId` may not take this Muse's file away, or null when they may. Visibility (blocks) is checked first. */
-export function museFileRefusal(muse: MuseFileFacts, viewerId: string): MuseFileRefusal | null {
+/**
+ * Why this Muse's file may not be taken away, or null when it may. `inherited` is inheritedFileRefusal for its file
+ * (the Muse itself is one of its file's sources, so its own creator's setting is in there). Blocks are checked first.
+ */
+export function museFileRefusal(
+  muse: MuseFileFacts,
+  inherited: "audio" | "not_allowed" | null,
+): MuseFileRefusal | null {
   if (muse.moderationStatus !== "PUBLISHED") return "not_found";
   if (muse.mediaType !== "VIDEO" || !muse.videoUrl) return "embed";
   if (muse.audioUrl) return "audio";
-  if (muse.authorId !== viewerId && !muse.authorAllowsDownloads) return "not_allowed";
-  return null;
+  return inherited;
 }
 
 /** How often the client asks again while a branded copy is being made, and how long it keeps asking. */

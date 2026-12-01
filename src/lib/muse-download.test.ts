@@ -8,34 +8,27 @@ import {
   type MuseFileFacts,
 } from "./muse-download";
 
-const ME = "cme00000000001";
 const base: MuseFileFacts = {
-  authorId: "cauthor0000001",
   mediaType: "VIDEO",
   videoUrl: "https://media.example.com/video/a.mp4",
   audioUrl: null,
   moderationStatus: "PUBLISHED",
-  authorAllowsDownloads: true,
 };
 
 describe("museFileRefusal", () => {
-  it("allows a published uploaded video whose creator allows downloads", () => {
-    expect(museFileRefusal(base, ME)).toBeNull();
+  it("allows a published uploaded video when its file inherits no refusal", () => {
+    expect(museFileRefusal(base, null)).toBeNull();
   });
 
   it("never an embed, an unpublished Muse or one whose sound was replaced", () => {
-    expect(museFileRefusal({ ...base, mediaType: "EMBED", videoUrl: null }, ME)).toBe("embed");
-    expect(museFileRefusal({ ...base, moderationStatus: "FLAGGED" }, ME)).toBe("not_found");
-    expect(museFileRefusal({ ...base, audioUrl: "https://media.example.com/audio/s.m4a" }, ME)).toBe("audio");
-    // Not even for its creator: the file still has the original sound.
-    expect(museFileRefusal({ ...base, authorId: ME, audioUrl: "https://media.example.com/audio/s.m4a" }, ME)).toBe(
-      "audio",
-    );
+    expect(museFileRefusal({ ...base, mediaType: "EMBED", videoUrl: null }, null)).toBe("embed");
+    expect(museFileRefusal({ ...base, moderationStatus: "FLAGGED" }, null)).toBe("not_found");
+    expect(museFileRefusal({ ...base, audioUrl: "https://media.example.com/audio/s.m4a" }, null)).toBe("audio");
   });
 
-  it("follows the creator's setting for everyone but the creator", () => {
-    expect(museFileRefusal({ ...base, authorAllowsDownloads: false }, ME)).toBe("not_allowed");
-    expect(museFileRefusal({ ...base, authorId: ME, authorAllowsDownloads: false }, ME)).toBeNull();
+  it("passes on what its file inherits (video-file-rules.ts)", () => {
+    expect(museFileRefusal(base, "audio")).toBe("audio");
+    expect(museFileRefusal(base, "not_allowed")).toBe("not_allowed");
   });
 });
 

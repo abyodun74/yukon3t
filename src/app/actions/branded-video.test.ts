@@ -9,7 +9,9 @@ const AUTHOR = "cauthor0000001";
 const RESHARER = "creshare000001";
 const POST = "cpost000000001";
 const MUSE = "cmuse000000001";
-const VIDEO = "https://media.example.com/video/u1/a.mp4";
+const BASE = "https://media.example.com";
+const VIDEO = `${BASE}/video/cuploader00001/a.mp4`;
+const DAY1 = new Date("2026-11-01T10:00:00Z");
 
 let visiblePost: {
   authorId: string;
@@ -18,11 +20,12 @@ let visiblePost: {
   videoUrl: string | null;
   musicTrack: string | null;
 } | null;
-let offMuse: { id: string } | null = null;
-// A Muse (as old as the post or older) with the post's file: the post is a copy of a Muse's video.
-let copyOf: { id: string } | null = null;
-let copyCheckFails = false;
-const museFindFirst = vi.fn();
+// Other Muses holding the post's file (day 1, older than the post), sound-track Stories, and a failing read.
+type SourceRow = { createdAt: Date; authorId: string; audioUrl: string | null; author: { allowMuseDownloads: boolean } };
+let sourceMuses: SourceRow[] = [];
+let audioStories: { createdAt: Date; authorId: string }[] = [];
+let sourcesFail = false;
+const museFindMany = vi.fn();
 let reshare: { museId: string } | null;
 let muse: {
   authorId: string;
@@ -48,6 +51,9 @@ vi.mock("@/lib/branded-video-service", () => ({
 }));
 vi.mock("@/lib/post-visibility", () => ({ getVisiblePostsWhere: async () => ({ moderationStatus: "PUBLISHED" }) }));
 vi.mock("@/lib/blocks", () => ({ isBlockedEitherWay: async () => blocked }));
+vi.mock("@/lib/storage", () => ({
+  keyFromPublicUrl: (url: string) => (url.startsWith(`${BASE}/`) ? url.slice(BASE.length + 1) : null),
+}));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     post: {
@@ -63,17 +69,16 @@ vi.mock("@/lib/prisma", () => ({
       },
     },
     muse: {
-      findUnique: async () => (muse ? { ...muse, createdAt: new Date("2026-11-01T10:00:00Z") } : null),
-      findFirst: async (a: { where: { author?: unknown } }) => {
-        // museDownloadsOffForFile asks about the creator's setting; isMuseCopyVideo only whether a Muse has the file.
-        if (!a.where.author) {
-          if (copyCheckFails) throw new Error("db down");
-          return copyOf;
-        }
-        museFindFirst(a);
-        return offMuse;
+      findUnique: async () => (muse ? { ...muse, createdAt: DAY1 } : null),
+      findMany: async (a: unknown) => {
+        museFindMany(a);
+        if (sourcesFail) throw new Error("db down");
+        // A reshared Muse is itself one of its file's sources.
+        const self = reshare && muse ? [{ createdAt: DAY1, authorId: muse.authorId, audioUrl: muse.audioUrl, author: muse.author }] : [];
+        return [...self, ...sourceMuses].map((m) => ({ ...m, videoUrl: VIDEO }));
       },
     },
+    story: { findMany: async () => audioStories.map((st) => ({ ...st, mediaUrl: VIDEO })) },
   },
 }));
 
@@ -89,9 +94,9 @@ beforeEach(() => {
     musicTrack: null,
   };
   reshare = null;
-  offMuse = null;
-  copyOf = null;
-  copyCheckFails = false;
+  sourceMuses = [];
+  audioStories = [];
+  sourcesFail = false;
   muse = {
     authorId: AUTHOR,
     moderationStatus: "PUBLISHED",
@@ -148,12 +153,22 @@ describe("getBrandedVideoStatus", () => {
   });
 
   it("any later copy of a Muse whose creator turned downloads off (a Story repost, say) is link only", async () => {
-    offMuse = { id: MUSE };
+    sourceMuses = [{ createdAt: DAY1, authorId: AUTHOR, audioUrl: null, author: { allowMuseDownloads: false } }];
     expect(await getBrandedVideoStatus(POST)).toEqual({ status: "link_only", fallback: false });
+    expect(museFindMany.mock.calls[0][0]).toMatchObject({ where: { videoUrl: { in: [VIDEO] } } });
     // Only Muses as old as the post or older: a Muse made FROM this post later doesn't change the post's rules.
-    expect(museFindFirst.mock.calls[0][0]).toMatchObject({
-      where: { videoUrl: VIDEO, authorId: { not: ME }, createdAt: { lte: new Date("2026-11-02T10:00:00Z") } },
-    });
+    sourceMuses = [{ createdAt: new Date("2026-11-20T10:00:00Z"), authorId: AUTHOR, audioUrl: null, author: { allowMuseDownloads: false } }];
+    expect(await getBrandedVideoStatus(POST)).toEqual({ status: "pending", fallback: true });
+    expect(getOrAdvance).toHaveBeenCalledTimes(1);
+  });
+
+  it("B1 Story route: an audio Muse's Story reposted to the feed is link only, Muse deleted or not", async () => {
+    // Day 1: AUTHOR's Muse with its own sound track; it became a Story; that Story was reposted to the feed (this post).
+    sourceMuses = [{ createdAt: DAY1, authorId: AUTHOR, audioUrl: `${BASE}/audio/a.m4a`, author: { allowMuseDownloads: true } }];
+    audioStories = [{ createdAt: DAY1, authorId: AUTHOR }];
+    expect(await getBrandedVideoStatus(POST)).toEqual({ status: "link_only", fallback: false });
+    sourceMuses = [];
+    expect(await getBrandedVideoStatus(POST)).toEqual({ status: "link_only", fallback: false });
     expect(getOrAdvance).not.toHaveBeenCalled();
   });
 
@@ -168,7 +183,7 @@ describe("getBrandedVideoStatus", () => {
   });
 
   it("never lets the share sheet fall back to the original file of a Muse copy, even while branding is pending", async () => {
-    copyOf = { id: MUSE };
+    sourceMuses = [{ createdAt: DAY1, authorId: AUTHOR, audioUrl: null, author: { allowMuseDownloads: true } }];
     expect(await getBrandedVideoStatus(POST)).toEqual({ status: "pending", fallback: false });
     configured = false;
     expect(await getBrandedVideoStatus(POST)).toEqual({ status: "unavailable", fallback: false });
@@ -176,12 +191,12 @@ describe("getBrandedVideoStatus", () => {
     getOrAdvance.mockResolvedValue({ status: "failed" });
     expect(await getBrandedVideoStatus(POST)).toEqual({ status: "failed", fallback: false });
     // Not a copy: today's fallback stays.
-    copyOf = null;
+    sourceMuses = [];
     expect(await getBrandedVideoStatus(POST)).toEqual({ status: "failed", fallback: true });
   });
 
   it("fails closed when the copy check itself fails", async () => {
-    copyCheckFails = true;
+    sourcesFail = true;
     expect(await getBrandedVideoStatus(POST)).toEqual({ status: "unavailable", fallback: false });
     expect(getOrAdvance).not.toHaveBeenCalled();
   });
