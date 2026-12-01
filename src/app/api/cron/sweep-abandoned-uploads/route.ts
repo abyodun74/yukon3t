@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
-import { isStorageConfigured, deleteObject, publicObjectStatus } from "@/lib/storage";
+import { isStorageConfigured, deleteObject, publicObjectStatus, publicUrlForKey } from "@/lib/storage";
 import { sweepAbandonedUploads } from "@/lib/upload-records";
+import { deleteBrandedCopies } from "@/lib/branded-video-cleanup";
 
 export const maxDuration = 120;
 
@@ -31,7 +32,12 @@ export async function GET(request: Request) {
     minAgeMs: Math.max(24, Number.isFinite(hours) ? hours : DEFAULT_MIN_AGE_HOURS) * 60 * 60 * 1000,
     limit: LIMIT_PER_RUN,
     publicBaseUrl: process.env.R2_PUBLIC_URL,
-    deleteObject,
+    // A swept file takes its branded copy (if one was ever made) with it.
+    deleteObject: async (key) => {
+      const deleted = await deleteObject(key);
+      if (deleted) await deleteBrandedCopies([publicUrlForKey(key)]);
+      return deleted;
+    },
     objectStatus: publicObjectStatus,
   });
   if (result.unreferenced > 0 || result.aborted) console.log("[upload-sweep]", JSON.stringify(result));

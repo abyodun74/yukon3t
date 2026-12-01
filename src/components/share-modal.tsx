@@ -196,7 +196,9 @@ export function ShareModal({
     // Cloudflare Stream can't produce a branded copy within a short wait, so
     // a share is never blocked or degraded over this.
     const sources = await Promise.all(
-      rawSources.map((src) => (mediaType === "VIDEO" ? resolveBrandedVideoUrl(src) : Promise.resolve(src))),
+      rawSources.map((src) =>
+        mediaType === "VIDEO" ? resolveBrandedVideoUrl({ kind: "post", id: postId }, src) : Promise.resolve(src),
+      ),
     );
 
     if (canShareNatively()) {

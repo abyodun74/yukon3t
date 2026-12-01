@@ -30,7 +30,7 @@ async function driveBranding(sourceUrl: string, deadline: number): Promise<"done
   const timer = setTimeout(() => controller.abort(), Math.max(1_000, deadline - Date.now()));
   try {
     while (Date.now() < deadline) {
-      const result = await getOrAdvanceBrandedVideo(sourceUrl, controller.signal);
+      const result = await getOrAdvanceBrandedVideo(sourceUrl, controller.signal, { create: false });
       if (result.status === "ready") return "done";
       if (result.status === "failed" || result.status === "unavailable") return "failed";
       await sleep(POLL_INTERVAL_MS);

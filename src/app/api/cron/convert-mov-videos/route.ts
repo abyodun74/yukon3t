@@ -6,6 +6,7 @@ import { isStorageConfigured } from "@/lib/storage";
 import { advanceConversion } from "@/lib/video-convert";
 import { findMovSources, findMuseVideoSources, productionConversionDeps } from "@/lib/video-convert-db";
 import { captureError } from "@/lib/error-tracking";
+import { deleteBrandedCopies } from "@/lib/branded-video-cleanup";
 
 // Same platform ceiling and shape as moderate-long-videos: one tick can hold a
 // few conversions open, polling Cloudflare, and anything still unfinished at
@@ -39,6 +40,8 @@ async function driveConversion(id: string, sourceUrl: string, deadline: number):
           where: { id },
           data: { status: "DONE", outputUrl: step.outputUrl, streamUid: null, claimedAt: null, lastError: null },
         });
+        // advanceConversion deleted the original file, so a branded copy made from it goes too.
+        await deleteBrandedCopies([sourceUrl]);
         return "done";
       }
       if (step.kind === "failed") {

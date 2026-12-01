@@ -120,7 +120,7 @@ export function MuseShareModal({
       // to the original, unwatermarked URL if Cloudflare Stream can't
       // produce a branded copy within a short wait, so a share is never
       // blocked or degraded over this.
-      const brandedVideoUrl = await resolveBrandedVideoUrl(videoUrl);
+      const brandedVideoUrl = await resolveBrandedVideoUrl({ kind: "muse", id: museId }, videoUrl);
 
       if (canShareNatively()) {
         const result = await shareNative({
