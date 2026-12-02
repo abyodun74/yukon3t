@@ -497,12 +497,13 @@ const sections: Section[] = [
             <strong>Games</strong> is a page of puzzles you play on your own,
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
-            from the list at the top (for now there is one, Sudoku), then a
-            level: Beginner, Intermediate or Expert.
+            from the list at the top (Sudoku, Memory Pairs or Merge), then a
+            level: Beginner, Intermediate or Expert. Each game has its own
+            levels.
             <br />
             <br />
-            Your progress is yours alone: nobody else sees which puzzles
-            you&apos;ve cleared, and there are no scores, rankings, timers or
+            Your progress is yours alone: nobody else sees which puzzles or
+            games you&apos;ve cleared, and there are no scores, rankings, timers or
             prizes. Games are for members: a guest preview can&apos;t play,
             and your account needs to be verified (by email or phone).
           </>
@@ -542,6 +543,87 @@ const sections: Section[] = [
             which puzzles you&apos;ve cleared: it is included when you
             download your data and deleted with your account. The puzzles are
             YuKon3t&apos;s own, made and checked by our own code.
+          </>
+        ),
+      },
+      {
+        id: "play-memory-pairs",
+        q: "How does Memory Pairs work?",
+        a: (
+          <>
+            <strong>Memory Pairs</strong> is a game of face-down picture
+            cards. Tap a card to turn it over, then another: if the two
+            pictures match, the pair stays face up; if they don&apos;t, both
+            turn back over after a moment (you can&apos;t turn a third card
+            in the meantime). Find every pair to finish. Beginner has 12 cards
+            (6 pairs), Intermediate 24 (12 pairs) and Expert 48 (24 pairs); on
+            a phone the grid is narrower and taller. The cards show pictures
+            only, no words, and each picture has its own shape as well as its
+            own colour. On a keyboard, arrow keys move between cards and Enter
+            or Space turns one over; a screen reader announces each card and
+            each pair.
+            <br />
+            <br />
+            Your turns are counted on screen for you only; there is no time
+            limit. When every pair is matched, the cards you turned are sent
+            to our server, which replays them to check the game is finished,
+            and it counts as cleared. Clear 3 different Beginner games to
+            open Intermediate, and 3 different Intermediate games to open
+            Expert; the app celebrates each new level as it does in Sudoku. A
+            game you&apos;ve already cleared counts once.
+            <br />
+            <br />
+            An unfinished game is kept on that device (one per level) until
+            you finish it, deal new cards or sign out; it isn&apos;t copied to
+            your other devices. On our side we store only which games
+            you&apos;ve cleared.
+            <br />
+            <br />
+            A game can be checked for about a week after it was dealt: a saved
+            game older than that is removed, and you start a new one. If you
+            finish very soon after a game was dealt, checking it can take a few
+            extra seconds.
+          </>
+        ),
+      },
+      {
+        id: "play-merge",
+        q: "How does Merge work?",
+        a: (
+          <>
+            In <strong>Merge</strong>, swipe on the board (or use the arrow
+            buttons under it, or the arrow keys or W, A, S, D on a keyboard) to
+            slide every tile one way. Two tiles with the same number join into
+            one tile of their sum, and after every move a new 2 (sometimes a 4)
+            appears in an empty cell. Every tile shows its number as well as
+            its own colour. Make the level&apos;s goal tile to clear it: a 512
+            on Beginner&apos;s 5 × 5 board, a 1024 on Intermediate&apos;s 4 × 4
+            board, and a 2048 on Expert&apos;s 5 × 5 board, which has 3 grey
+            blocks marked with an X that never move and stop tiles. If no tile
+            can move, the game is over: start over or try a new game.{" "}
+            <strong>Undo last move</strong> takes back your most recent move.
+            <br />
+            <br />
+            Your moves and your biggest tile are shown on screen for you only;
+            there is no score and no time limit. When you make the goal tile,
+            your moves (just their directions) are sent to our server, which
+            replays them from the start of that game to check it, and the
+            level counts as cleared; you can keep playing on that board, but
+            it counts once. Clear 3 different Beginner games to open
+            Intermediate, and 3 different Intermediate games to open Expert;
+            the app celebrates each new level as it does in Sudoku.
+            <br />
+            <br />
+            An unfinished game is kept on that device (one per level) until
+            you clear it, start a new one or sign out; it isn&apos;t copied to
+            your other devices. On our side we store only which games
+            you&apos;ve cleared.
+            <br />
+            <br />
+            A game can be checked for about a week after it was dealt: a saved
+            game older than that is removed, and you start a new one. If you
+            finish very soon after a game was dealt, checking it can take a few
+            extra seconds.
           </>
         ),
       },

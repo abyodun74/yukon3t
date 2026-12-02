@@ -7,17 +7,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const createMany = vi.fn();
 const update = vi.fn();
 const findUnique = vi.fn();
+const findMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { gameProgress: { createMany: (a: unknown) => createMany(a), update: (a: unknown) => update(a), findUnique: (a: unknown) => findUnique(a) } },
+  prisma: { gameProgress: { createMany: (a: unknown) => createMany(a), update: (a: unknown) => update(a), findUnique: (a: unknown) => findUnique(a), findMany: (a: unknown) => findMany(a) } },
 }));
 
-const { loadClearedPuzzleIds, recordPuzzleCleared } = await import("@/lib/games/games-data");
+const { loadAllClearedPuzzleIds, loadClearedPuzzleIds, recordPuzzleCleared } = await import("@/lib/games/games-data");
 
 beforeEach(() => {
   createMany.mockReset().mockResolvedValue({ count: 0 });
   update.mockReset();
   findUnique.mockReset();
+  findMany.mockReset();
 });
 
 describe("game progress in the database", () => {
@@ -53,6 +55,25 @@ describe("game progress in the database", () => {
     expect(findUnique).toHaveBeenCalledWith({
       where: { userId_gameKey: { userId: "u1", gameKey: "sudoku" } },
       select: { clearedPuzzleIds: true },
+    });
+  });
+
+  it("reads every game's cleared ids in one query, [] for a game never played, unknown games ignored", async () => {
+    findMany.mockResolvedValue([
+      { gameKey: "memory", clearedPuzzleIds: ["b01", "b02"] },
+      { gameKey: "retired-game", clearedPuzzleIds: ["b01"] },
+    ]);
+    expect(await loadAllClearedPuzzleIds("u1")).toEqual({ sudoku: [], memory: ["b01", "b02"], merge: [] });
+    expect(findMany).toHaveBeenCalledWith({ where: { userId: "u1" }, select: { gameKey: true, clearedPuzzleIds: true } });
+  });
+
+  it("records each game's clears in its own row (the same id in another game is another clear)", async () => {
+    update.mockResolvedValue({ clearedPuzzleIds: ["b01"] });
+    await recordPuzzleCleared("u1", "merge", "b01");
+    expect(createMany).toHaveBeenCalledWith({ data: [{ userId: "u1", gameKey: "merge" }], skipDuplicates: true });
+    expect(update.mock.calls[0][0].where).toEqual({
+      userId_gameKey: { userId: "u1", gameKey: "merge" },
+      NOT: { clearedPuzzleIds: { has: "b01" } },
     });
   });
 });

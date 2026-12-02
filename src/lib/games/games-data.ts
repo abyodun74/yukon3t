@@ -2,7 +2,7 @@
 // /games page and app/actions/games.ts. Rules (what opens which level) are the pure src/lib/games/progress.ts.
 
 import { prisma } from "@/lib/prisma";
-import type { GameKey } from "@/lib/games/registry";
+import { GAME_KEYS, isGameKey, type GameKey } from "@/lib/games/registry";
 
 /** The puzzles this person has cleared in this game ([] before their first clear). */
 export async function loadClearedPuzzleIds(userId: string, gameKey: GameKey): Promise<string[]> {
@@ -11,6 +11,17 @@ export async function loadClearedPuzzleIds(userId: string, gameKey: GameKey): Pr
     select: { clearedPuzzleIds: true },
   });
   return row?.clearedPuzzleIds ?? [];
+}
+
+/** Every game's cleared puzzles for this person, in one query (the /games page shows each game's levels). */
+export async function loadAllClearedPuzzleIds(userId: string): Promise<Record<GameKey, string[]>> {
+  const rows = await prisma.gameProgress.findMany({
+    where: { userId },
+    select: { gameKey: true, clearedPuzzleIds: true },
+  });
+  const out = Object.fromEntries(GAME_KEYS.map((key) => [key, [] as string[]])) as Record<GameKey, string[]>;
+  for (const row of rows) if (isGameKey(row.gameKey)) out[row.gameKey] = row.clearedPuzzleIds;
+  return out;
 }
 
 /**

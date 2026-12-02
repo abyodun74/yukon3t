@@ -4,13 +4,16 @@ import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useGamesText } from "@/components/games/games-text";
 import { SudokuGame, type SudokuInitial } from "@/components/games/sudoku-game";
+import { MemoryGame, type DealInitial } from "@/components/games/memory-game";
+import { MergeGame } from "@/components/games/merge-game";
 import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 
 // The Games hub: a game picker (a native <select>, so it stays usable with any number of games) and the chosen
-// game's board. Phase 1 has one game, solo Sudoku. A new game is one entry in src/lib/games/registry.ts plus its
-// board here (BOARDS is typed by GameKey, so a registered game without a board doesn't compile).
+// game's board. Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge. A new game is one entry in
+// src/lib/games/registry.ts plus its board here (BOARDS is typed by GameKey, so a registered game without a board
+// doesn't compile). Switching games unmounts the old board (its unfinished game is already saved on this device).
 
-export type GamesHubProps = { viewerId: string; sudoku: SudokuInitial };
+export type GamesHubProps = { viewerId: string; sudoku: SudokuInitial; memory: DealInitial; merge: DealInitial };
 
 const noSubscription = () => () => {};
 
@@ -25,6 +28,8 @@ function useHydrated(): boolean {
 
 const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
   sudoku: ({ viewerId, sudoku }) => <SudokuGame viewerId={viewerId} initial={sudoku} />,
+  memory: ({ viewerId, memory }) => <MemoryGame viewerId={viewerId} initial={memory} />,
+  merge: ({ viewerId, merge }) => <MergeGame viewerId={viewerId} initial={merge} />,
 };
 
 export function GamesHub(props: GamesHubProps) {

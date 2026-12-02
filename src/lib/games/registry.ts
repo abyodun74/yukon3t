@@ -1,11 +1,13 @@
-// The Games hub's games, pure and client-safe. Phase 1 has one: solo Sudoku. Adding a game later means one entry
-// here, its board in the hub's BOARDS map (src/components/games/games-hub.tsx, typed by GameKey so it can't be
-// forgotten), its name in the `games` dictionary area in all nine languages, and its own server half and actions;
-// progress (GameProgress, src/lib/games/progress.ts) is already per game. Tests: registry.test.ts.
+// The Games hub's games, pure and client-safe. Phase 1 added solo Sudoku; Phase 2 adds two more solo games, Memory
+// Pairs and Merge. Adding a game means one entry here, its board in the hub's BOARDS map
+// (src/components/games/games-hub.tsx, typed by GameKey so it can't be forgotten), its N in
+// UNLOCK_AFTER_CLEARED_BY_GAME (src/lib/games/progress.ts, also typed by GameKey), its name in the `games` dictionary
+// area in all nine languages, and its own actions; progress (GameProgress) is already per game.
+// Tests: progress.test.ts.
 
 import { GAME_DIFFICULTIES, type GameDifficulty } from "@/lib/games/progress";
 
-export const GAME_KEYS = ["sudoku"] as const;
+export const GAME_KEYS = ["sudoku", "memory", "merge"] as const;
 export type GameKey = (typeof GAME_KEYS)[number];
 
 export type GameEntry = {
@@ -14,7 +16,11 @@ export type GameEntry = {
   difficulties: readonly GameDifficulty[];
 };
 
-export const GAMES: readonly GameEntry[] = [{ key: "sudoku", difficulties: GAME_DIFFICULTIES }];
+export const GAMES: readonly GameEntry[] = [
+  { key: "sudoku", difficulties: GAME_DIFFICULTIES },
+  { key: "memory", difficulties: GAME_DIFFICULTIES },
+  { key: "merge", difficulties: GAME_DIFFICULTIES },
+];
 
 export function isGameKey(value: unknown): value is GameKey {
   return typeof value === "string" && (GAME_KEYS as readonly string[]).includes(value);

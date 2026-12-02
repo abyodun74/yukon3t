@@ -400,6 +400,14 @@ const limiterDefinitions = {
   // is a cost bound more than a guessing one). gamePuzzle: loading the next puzzle, fails open like any read.
   gameSolveCheck: makeLimiter(60, "1 h"),
   gamePuzzle: makeLimiter(120, "10 m"),
+  // Games hub Phase 2 (app/actions/games.ts). gameMemoryCheck / gameMergeCheck: a finished Memory Pairs game or a
+  // Merge "level cleared" claim replayed on the server, per person, on the database fallback like gameSolveCheck (a
+  // replay is bounded CPU, so this caps its cost and never goes unlimited). gameMemoryDeal / gameMergeDeal: loading
+  // the next deal, fail open like any read.
+  gameMemoryCheck: makeLimiter(60, "1 h"),
+  gameMemoryDeal: makeLimiter(120, "10 m"),
+  gameMergeCheck: makeLimiter(60, "1 h"),
+  gameMergeDeal: makeLimiter(120, "10 m"),
 } satisfies Record<string, ReturnType<typeof makeLimiter>>;
 
 export const rateLimiters = Object.fromEntries(
@@ -437,6 +445,8 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "lostInTranslationAttempt", // Lost in Translation answers per person per round: guessing must never be unlimited
   "lostInTranslationAttemptPair", // Lost in Translation answers per pair
   "gameSolveCheck", // Games hub: a finished puzzle checked against its stored solution, never unlimited
+  "gameMemoryCheck", // Games hub: a finished Memory Pairs game replayed on the server, never unlimited
+  "gameMergeCheck", // Games hub: a Merge "level cleared" claim replayed on the server, never unlimited
 ]);
 
 /**

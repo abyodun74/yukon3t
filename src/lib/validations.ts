@@ -10,6 +10,9 @@ import { CIRCLE_INVITE_MAX } from "@/lib/circle-invite";
 import { CIRCLE_QUEST_ANSWER_MAX } from "@/lib/circle-quest";
 import { LIT_ANSWER_MAX, LIT_ROUNDS } from "@/lib/lost-in-translation";
 import { GAME_DIFFICULTIES, PUZZLE_ID_PATTERN } from "@/lib/games/progress";
+import { MEMORY_LEVELS, MEMORY_MAX_FLIPS } from "@/lib/games/memory/rules";
+import { MERGE_MAX_MOVES } from "@/lib/games/merge/rules";
+import { DEAL_TICKET_MAX_LENGTH } from "@/lib/games/deals";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -354,6 +357,25 @@ export const sudokuPuzzleRequestSchema = z.object({
 export const sudokuSubmitSchema = z.object({
   puzzleId: gamePuzzleIdSchema,
   grid: z.string().regex(/^[1-9]{81}$/),
+});
+// Memory Pairs and Merge (Phase 2) are dealt from numbered seeds (src/lib/games/deals.ts), named like Sudoku's puzzles.
+// A finished Memory Pairs game is the list of cards flipped (card numbers 0-47, at most MEMORY_MAX_FLIPS); a Merge
+// claim is the list of moves as letters L R U D (at most MERGE_MAX_MOVES). Both are replayed on the server.
+export const gameDealRequestSchema = z.object({
+  difficulty: gameDifficultySchema,
+  afterId: gamePuzzleIdSchema.nullish(),
+});
+/** A deal's ticket (src/lib/games/deal-ticket.ts): opaque here, checked by the action. */
+const gameDealTicketSchema = z.string().min(1).max(DEAL_TICKET_MAX_LENGTH);
+export const memorySubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  flips: z.array(z.number().int().min(0).max(MEMORY_LEVELS.expert.pairs * 2 - 1)).min(2).max(MEMORY_MAX_FLIPS),
+  ticket: gameDealTicketSchema,
+});
+export const mergeSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  moves: z.string().min(1).max(MERGE_MAX_MOVES).regex(/^[LRUD]+$/),
+  ticket: gameDealTicketSchema,
 });
 
 export const autoTranslateSchema = z.object({

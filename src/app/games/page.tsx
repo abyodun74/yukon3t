@@ -5,13 +5,16 @@ import { getOnboardedUserOrRedirect } from "@/lib/page-guards";
 import { getDictionary } from "@/lib/i18n/server";
 import { isAccountVerified } from "@/lib/account-verification";
 import { progressView, unlockedDifficulties } from "@/lib/games/progress";
-import { loadClearedPuzzleIds } from "@/lib/games/games-data";
+import { loadAllClearedPuzzleIds } from "@/lib/games/games-data";
 import { nextSudokuPuzzle } from "@/lib/games/sudoku-data";
+import { nextDeal, type DealtGame } from "@/lib/games/deals";
+import { dealTicketSecret, issueDealTicket } from "@/lib/games/deal-ticket";
 
 /**
- * The Games hub (Phase 1: solo Sudoku). Members only; a guest preview session sees why. The browser gets the
- * member's own id (the device-only saved board and the once-only celebration key), their own progress counts and one
- * puzzle's id and givens: never a solution, never a User row.
+ * The Games hub (Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge). Members only; a guest preview session
+ * sees why. The browser gets the member's own id (the device-only saved games and the once-only celebration key),
+ * their own progress counts per game, one Sudoku puzzle's id and givens and one deal's id, seed and opaque ticket
+ * (src/lib/games/deal-ticket.ts) per seeded game: never a Sudoku solution, never a User row.
  */
 export default async function GamesPage() {
   const me = await getOnboardedUserOrRedirect();
@@ -30,11 +33,18 @@ export default async function GamesPage() {
     );
   }
 
-  const clearedIds = await loadClearedPuzzleIds(me.id, "sudoku");
-  const progress = progressView(clearedIds);
+  const cleared = await loadAllClearedPuzzleIds(me.id);
+  const progress = progressView(cleared.sudoku, "sudoku");
   // Start on the hardest level open to this person; the board on this device may take over (a saved game).
-  const difficulty = unlockedDifficulties(progress.cleared).at(-1) ?? "beginner";
-  const puzzle = nextSudokuPuzzle(difficulty, clearedIds);
+  const difficulty = unlockedDifficulties(progress.cleared, "sudoku").at(-1) ?? "beginner";
+  const puzzle = nextSudokuPuzzle(difficulty, cleared.sudoku);
+  const dealt = async (game: DealtGame) => {
+    const view = progressView(cleared[game], game);
+    const deal = nextDeal(game, unlockedDifficulties(view.cleared, game).at(-1) ?? "beginner", cleared[game]);
+    const ticket = await issueDealTicket(dealTicketSecret(), { userId: me.id, game, dealId: deal.id });
+    return { progress: view, deal: { ...deal, ticket }, cleared: cleared[game].includes(deal.id) };
+  };
+  const [memory, merge] = await Promise.all([dealt("memory"), dealt("merge")]);
 
   return (
     <div className="mx-auto max-w-xl px-4 py-10">
@@ -43,7 +53,9 @@ export default async function GamesPage() {
       <p className="mt-1 text-sm text-foreground-soft">{t.intro}</p>
       <GamesHub
         viewerId={me.id}
-        sudoku={{ progress, puzzle, cleared: clearedIds.includes(puzzle.id) }}
+        sudoku={{ progress, puzzle, cleared: cleared.sudoku.includes(puzzle.id) }}
+        memory={memory}
+        merge={merge}
       />
     </div>
   );

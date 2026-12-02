@@ -1,16 +1,32 @@
 // Games hub progress rules, pure and client-safe (the hub shows the lock reasons from them; the server decides with
 // them). Puzzles are personal progress: what one person has cleared opens the next difficulty for them, nothing is
 // ranked or shown to anyone else. Stored as GameProgress.clearedPuzzleIds (one row per person and game); a puzzle id
-// starts with its difficulty's letter (b01, i07, e30), so the counts need no lookup. Tests: progress.test.ts.
+// starts with its difficulty's letter (b01, i07, e30), so the counts need no lookup. Every game uses the same id
+// grammar: Sudoku's ids name a banked puzzle, Memory Pairs' and Merge's a numbered seeded deal (src/lib/games/deals.ts).
+// Tests: progress.test.ts.
 //
-// Unlock rule: Beginner is always open; Intermediate opens after UNLOCK_AFTER_CLEARED different Beginner puzzles are
-// cleared; Expert after UNLOCK_AFTER_CLEARED different Intermediate puzzles. Replaying a cleared puzzle counts nothing.
+// Unlock rule, the same for every game: Beginner is always open; Intermediate opens after N different Beginner
+// puzzles are cleared; Expert after N different Intermediate puzzles. N is one constant per game
+// (UNLOCK_AFTER_CLEARED_BY_GAME). Replaying a cleared puzzle counts nothing.
+
+import type { GameKey } from "@/lib/games/registry";
 
 export const GAME_DIFFICULTIES = ["beginner", "intermediate", "expert"] as const;
 export type GameDifficulty = (typeof GAME_DIFFICULTIES)[number];
 
-/** Different puzzles of one level to clear before the next level opens. */
+/** Sudoku: different puzzles of one level to clear before the next level opens. */
 export const UNLOCK_AFTER_CLEARED = 3;
+/** Memory Pairs: different deals of one level to clear before the next level opens. */
+export const MEMORY_UNLOCK_AFTER_CLEARED = 3;
+/** Merge: different deals of one level to clear (reach the level's target tile) before the next level opens. */
+export const MERGE_UNLOCK_AFTER_CLEARED = 3;
+
+/** N per game: the only place each game's number lives. */
+export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
+  sudoku: UNLOCK_AFTER_CLEARED,
+  memory: MEMORY_UNLOCK_AFTER_CLEARED,
+  merge: MERGE_UNLOCK_AFTER_CLEARED,
+};
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };
 
@@ -54,41 +70,46 @@ export function previousDifficulty(difficulty: GameDifficulty): GameDifficulty |
   return index > 0 ? GAME_DIFFICULTIES[index - 1] : null;
 }
 
-/** Whether a level is open: Beginner always; each later level once the level before has enough clears. */
-export function isDifficultyUnlocked(difficulty: GameDifficulty, counts: ClearedCounts): boolean {
+/** Whether a level of `game` is open: Beginner always; each later level once the level before has enough clears. */
+export function isDifficultyUnlocked(difficulty: GameDifficulty, counts: ClearedCounts, game: GameKey): boolean {
   const previous = previousDifficulty(difficulty);
   if (!previous) return true;
-  return isDifficultyUnlocked(previous, counts) && counts[previous] >= UNLOCK_AFTER_CLEARED;
+  return isDifficultyUnlocked(previous, counts, game) && counts[previous] >= UNLOCK_AFTER_CLEARED_BY_GAME[game];
 }
 
-export function unlockedDifficulties(counts: ClearedCounts): GameDifficulty[] {
-  return GAME_DIFFICULTIES.filter((d) => isDifficultyUnlocked(d, counts));
+export function unlockedDifficulties(counts: ClearedCounts, game: GameKey): GameDifficulty[] {
+  return GAME_DIFFICULTIES.filter((d) => isDifficultyUnlocked(d, counts, game));
 }
 
 /** Why a level is locked: which level to clear puzzles in, and how many more. Null when it is open. */
 export function lockReason(
   difficulty: GameDifficulty,
   counts: ClearedCounts,
+  game: GameKey,
 ): { clearIn: GameDifficulty; remaining: number } | null {
-  if (isDifficultyUnlocked(difficulty, counts)) return null;
+  if (isDifficultyUnlocked(difficulty, counts, game)) return null;
   const previous = previousDifficulty(difficulty)!;
-  if (!isDifficultyUnlocked(previous, counts)) return lockReason(previous, counts);
-  return { clearIn: previous, remaining: Math.max(0, UNLOCK_AFTER_CLEARED - counts[previous]) };
+  if (!isDifficultyUnlocked(previous, counts, game)) return lockReason(previous, counts, game);
+  return { clearIn: previous, remaining: Math.max(0, UNLOCK_AFTER_CLEARED_BY_GAME[game] - counts[previous]) };
 }
 
 /** The level a clear opened: open after, not before. Null when nothing new opened. */
-export function newlyUnlockedDifficulty(before: readonly string[], after: readonly string[]): GameDifficulty | null {
+export function newlyUnlockedDifficulty(
+  before: readonly string[],
+  after: readonly string[],
+  game: GameKey,
+): GameDifficulty | null {
   const was = clearedCounts(before);
   const now = clearedCounts(after);
-  return GAME_DIFFICULTIES.find((d) => !isDifficultyUnlocked(d, was) && isDifficultyUnlocked(d, now)) ?? null;
+  return GAME_DIFFICULTIES.find((d) => !isDifficultyUnlocked(d, was, game) && isDifficultyUnlocked(d, now, game)) ?? null;
 }
 
 /** The progress the hub shows (sent to the person's own browser only): counts and open levels, never puzzle data. */
 export type GameProgressView = { cleared: ClearedCounts; unlocked: GameDifficulty[] };
 
-export function progressView(clearedIds: readonly string[]): GameProgressView {
+export function progressView(clearedIds: readonly string[], game: GameKey): GameProgressView {
   const cleared = clearedCounts(clearedIds);
-  return { cleared, unlocked: unlockedDifficulties(cleared) };
+  return { cleared, unlocked: unlockedDifficulties(cleared, game) };
 }
 
 /** A puzzle as a browser gets it: its id, level and givens (81 digits, 0 = a cell to fill). Never its solution. */

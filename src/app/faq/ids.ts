@@ -52,6 +52,8 @@ export const FAQ_IDS = [
   "slow-connection-data-saver",
   "games-hub",
   "play-sudoku",
+  "play-memory-pairs",
+  "play-merge",
   // The Android app
   "app-opens-chrome-instead-full",
   "still-get-calls-phone-asleep",

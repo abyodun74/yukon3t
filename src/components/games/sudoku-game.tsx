@@ -1,18 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { CheckCircle2, Eraser, Lock, Pencil, RotateCcw, SearchCheck, SkipForward, Undo2 } from "lucide-react";
+import { CheckCircle2, Eraser, Pencil, RotateCcw, SearchCheck, SkipForward, Undo2 } from "lucide-react";
 import { loadSudokuPuzzle, submitSudokuSolution, type GamesError } from "@/app/actions/games";
 import { useGamesText } from "@/components/games/games-text";
+import { GameLevelPicker } from "@/components/games/game-level-picker";
+import { celebrateGameUnlock } from "@/components/games/celebrate-unlock";
 import { unlockCelebrationSound } from "@/lib/celebration-sound";
-import { celebrationSeenKey } from "@/lib/level-celebration";
-import { celebrateLevel } from "@/lib/level-celebration-store";
 import { capturePostHogEvent } from "@/lib/posthog-client";
 import { format, plural } from "@/lib/i18n/locales";
 import {
-  GAME_DIFFICULTIES,
-  difficultyLevelNumber,
-  lockReason,
   type GameDifficulty,
   type GameProgressView,
   type PuzzleView,
@@ -139,8 +136,6 @@ export function SudokuGame({ viewerId, initial }: { viewerId: string; initial: S
   const selectedValue = values[selected];
   const playing = status === "playing" && !loading;
 
-  const levelName = useCallback((d: GameDifficulty) => words.difficulties[d], [words.difficulties]);
-
   const showPuzzle = useCallback(
     (next: PuzzleView, cleared: boolean) => {
       setPuzzle(next);
@@ -222,21 +217,7 @@ export function SudokuGame({ viewerId, initial }: { viewerId: string; initial: S
       setPuzzleCleared(true);
       announce(`${t.solvedTitle} ${res.newlyCleared ? t.solvedBody : t.solvedAgainBody}`);
       capturePostHogEvent("game_completed", { game: "sudoku", difficulty: puzzle.difficulty });
-      if (res.unlocked) {
-        celebrateLevel({
-          key: celebrationSeenKey("games", viewerId, "sudoku", {
-            kind: "unlocked",
-            level: difficultyLevelNumber(res.unlocked),
-          }),
-          locale,
-          dir,
-          title: words.celebration.title,
-          message: format(words.celebration.unlocked, { level: levelName(res.unlocked) }),
-          closeLabel: words.celebration.close,
-          muteLabel: words.celebration.mute,
-          unmuteLabel: words.celebration.unmute,
-        });
-      }
+      if (res.unlocked) celebrateGameUnlock({ viewerId, game: "sudoku", level: res.unlocked, words, locale, dir });
     } catch {
       if (id !== requestId.current) return;
       setStatus("playing");
@@ -380,9 +361,6 @@ export function SudokuGame({ viewerId, initial }: { viewerId: string; initial: S
     return shownConflicts.has(i) ? format(t.cellConflict, { label }) : label;
   };
 
-  const counts = progress.cleared;
-  const firstLocked = GAME_DIFFICULTIES.find((d) => !progress.unlocked.includes(d));
-  const reason = firstLocked ? lockReason(firstLocked, counts) : null;
   const hintId = "sudoku-keyboard-hint";
 
   const boardStyle = {
@@ -392,54 +370,15 @@ export function SudokuGame({ viewerId, initial }: { viewerId: string; initial: S
 
   return (
     <div className="space-y-5">
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">{words.levelLabel}</legend>
-        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-surface p-1">
-          {GAME_DIFFICULTIES.map((level) => {
-            const open = progress.unlocked.includes(level);
-            return (
-              <label
-                key={level}
-                className={`relative flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-center text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
-                  difficulty === level
-                    ? "cursor-pointer bg-accent text-accent-ink shadow-[var(--shadow-sm)]"
-                    : open
-                      ? "cursor-pointer text-foreground hover:bg-accent-soft"
-                      : "cursor-not-allowed text-foreground-soft"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="sudoku-level"
-                  value={level}
-                  className="sr-only"
-                  checked={difficulty === level}
-                  // Not while a finished board is being checked: its answer (and any level it opens) must land.
-                  disabled={!open || status === "submitting"}
-                  aria-label={open ? undefined : format(words.lockedLevel, { level: levelName(level) })}
-                  onChange={() => chooseDifficulty(level)}
-                />
-                {!open && <Lock size={14} aria-hidden="true" />}
-                <span>{levelName(level)}</span>
-              </label>
-            );
-          })}
-        </div>
-        {reason && firstLocked && (
-          <p className="flex items-start gap-1.5 text-xs text-foreground-soft">
-            <Lock size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              {format(plural(locale, words.lockReason, reason.remaining), {
-                level: levelName(reason.clearIn),
-                next: levelName(firstLocked),
-              })}
-            </span>
-          </p>
-        )}
-        <p className="text-xs text-foreground-soft">
-          {format(plural(locale, words.clearedCount, counts[difficulty]), { level: levelName(difficulty) })}
-        </p>
-      </fieldset>
+      <GameLevelPicker
+        game="sudoku"
+        difficulty={difficulty}
+        progress={progress}
+        disabled={status === "submitting"}
+        onChoose={chooseDifficulty}
+        lockReasonText={words.lockReason}
+        clearedCountText={words.clearedCount}
+      />
 
       <div className="space-y-1">
         <p className="text-sm">{t.howTo}</p>

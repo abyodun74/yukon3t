@@ -3,20 +3,20 @@
 // mode, a blocked WebView, quota) it lives in memory until the page reloads. Cleared on a verified solve. Holds only
 // what the player can already see (the puzzle id, its givens, their digits and notes), never a solution. Removed on
 // sign-out (clearSavedGamesForUser, from sign-out-client.ts), like unsent chat drafts. Pure parsing plus a small store;
-// tests: saved-board.test.ts.
+// the key, the store and the sign-out clean-up are the shared src/lib/games/device-save.ts. Tests: saved-board.test.ts.
 
 import { GAME_DIFFICULTIES, isGameDifficulty, isPuzzleId, type GameDifficulty } from "@/lib/games/progress";
-import { GAME_KEYS } from "@/lib/games/registry";
+import { clearSavedGamesForUser, createDeviceStore, savedGameKey, type StorageLike } from "@/lib/games/device-save";
+
+export { clearSavedGamesForUser, type StorageLike };
 
 export const SAVED_BOARD_VERSION = 1;
 
 export type SavedBoard = { puzzleId: string; givens: number[]; entries: number[]; notes: number[] };
 export type SavedGames = { v: typeof SAVED_BOARD_VERSION; difficulty: GameDifficulty; boards: Partial<Record<GameDifficulty, SavedBoard>> };
 
-/** The storage key: versioned, per game and per signed-in person. */
-export function savedBoardKey(gameKey: string, userId: string): string {
-  return `yukon3t.games.${gameKey}.v${SAVED_BOARD_VERSION}:${userId}`;
-}
+/** The storage key: versioned, per game and per signed-in person (device-save.ts). */
+export const savedBoardKey = savedGameKey;
 
 function digits81(value: unknown, max: number): number[] | null {
   if (!Array.isArray(value) || value.length !== 81) return null;
@@ -59,43 +59,9 @@ export function parseSavedGames(raw: string | null): SavedGames | null {
   return { v: SAVED_BOARD_VERSION, difficulty: v.difficulty, boards };
 }
 
-export type StorageLike = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
-
 /** The store: storage when it works, else memory. Never throws. */
 export function createSavedGamesStore(storage: () => StorageLike | null) {
-  const memory = new Map<string, string>();
-  const store = (): StorageLike | null => {
-    try {
-      return storage();
-    } catch {
-      return null;
-    }
-  };
-  return {
-    read(key: string): SavedGames | null {
-      let raw: string | null = memory.get(key) ?? null;
-      const s = store();
-      if (s) {
-        try {
-          raw = s.getItem(key) ?? raw;
-        } catch {
-          // Memory only.
-        }
-      }
-      return parseSavedGames(raw);
-    },
-    write(key: string, value: SavedGames): void {
-      const raw = JSON.stringify(value);
-      memory.set(key, raw);
-      const s = store();
-      if (!s) return;
-      try {
-        s.setItem(key, raw);
-      } catch {
-        // Kept in memory until the page reloads.
-      }
-    },
-  };
+  return createDeviceStore(storage, parseSavedGames);
 }
 
 /** `saved` with `difficulty`'s board replaced (or removed, for null), and `difficulty` as the one shown. */
@@ -104,22 +70,4 @@ export function withBoard(saved: SavedGames | null, difficulty: GameDifficulty, 
   if (board) boards[difficulty] = board;
   else delete boards[difficulty];
   return { v: SAVED_BOARD_VERSION, difficulty, boards };
-}
-
-/** Sign-out on this device: forgets every game's unfinished boards of that person. Never throws. */
-export function clearSavedGamesForUser(userId: string, storage: () => StorageLike | null): void {
-  let s: StorageLike | null = null;
-  try {
-    s = storage();
-  } catch {
-    return;
-  }
-  if (!s) return;
-  for (const game of GAME_KEYS) {
-    try {
-      s.removeItem(savedBoardKey(game, userId));
-    } catch {
-      // Nothing more to do.
-    }
-  }
 }

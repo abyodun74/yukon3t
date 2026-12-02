@@ -11,7 +11,9 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 // - the progress model stores only cleared puzzle ids per person and game, cascades with the account, and its
 //   migration drops nothing;
 // - the wording in all nine languages has no scores, ranks, leaderboards, winners, prizes, streaks or races;
-// - the board keeps its accessibility and touch contract (grid role, ltr, no tab swipe, manipulation).
+// - the boards keep their accessibility and touch contract (Sudoku and Memory Pairs: grid role, ltr, no tab swipe,
+//   manipulation; Merge: a focusable ltr board, touch-action none on the board only, buttons, a live region);
+// - Phase 2 (Memory Pairs, Merge) is solo only: only the three registered games are named anywhere in the wording.
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -51,6 +53,19 @@ describe("puzzle solutions stay on the server", () => {
     // games-data (Prisma) likewise.
     const dataImporters = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/games-data$/)).map((f) => f.path);
     expect(dataImporters.sort()).toEqual(["src/app/actions/games.ts", "src/app/games/page.tsx"]);
+    // The deal tickets (signed with the server secret) likewise.
+    const ticketImporters = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/deal-ticket$/)).map((f) => f.path);
+    expect(ticketImporters.sort()).toEqual(["src/app/actions/games.ts", "src/app/games/page.tsx"]);
+  });
+
+  it("checks every Memory Pairs and Merge game with its deal's ticket before replaying it", () => {
+    const source = read("src/app/actions/games.ts");
+    for (const name of ["submitMemoryGame", "submitMergeGame"]) {
+      const fn = source.slice(source.indexOf(`export async function ${name}(`));
+      const body = fn.slice(0, fn.indexOf("\n}\n"));
+      expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
+      expect(body.indexOf("checkDealTicket"), name).toBeLessThan(body.search(/isCompletedMemoryGame|isClearedMergeGame/));
+    }
   });
 
   it("keeps solver, generator, techniques and bank out of every client file", () => {
@@ -71,7 +86,14 @@ describe("games actions", () => {
   const actions = [...source.matchAll(/export async function (\w+)\(/g)].map((m) => m[1]);
 
   it("re-derives a verified member first and validates with Zod, in every exported action", () => {
-    expect(actions.sort()).toEqual(["loadSudokuPuzzle", "submitSudokuSolution"]);
+    expect(actions.sort()).toEqual([
+      "loadMemoryDeal",
+      "loadMergeDeal",
+      "loadSudokuPuzzle",
+      "submitMemoryGame",
+      "submitMergeGame",
+      "submitSudokuSolution",
+    ]);
     for (const name of actions) {
       const body = source.slice(source.indexOf(`export async function ${name}(`));
       const end = body.indexOf("\n}\n");
@@ -79,7 +101,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck)", user\.id\)/);
     }
   });
 
@@ -88,6 +110,9 @@ describe("games actions", () => {
       "src/app/actions/games.ts",
       "src/lib/games/games-data.ts",
       "src/lib/games/sudoku-data.ts",
+      "src/lib/games/deals.ts",
+      "src/lib/games/memory/rules.ts",
+      "src/lib/games/merge/rules.ts",
       "src/app/games/page.tsx",
     ]) {
       const src = read(file);
@@ -182,12 +207,22 @@ describe("no scores, ranks, prizes or races", () => {
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
   });
 
-  it("names only Sudoku: no later-phase game is claimed anywhere in the wording", () => {
+  it("names only Sudoku, Memory Pairs and Merge: no later-phase game is claimed anywhere in the wording", () => {
+    // Later phases (not built): Four in a Row, Chess, Kakuro, crosswords, and any shared Circle/Collab play.
+    const LATER = new RegExp(
+      [
+        "chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|chess|sataranji|شطرنج",
+        "kakuro|كاكورو|काकुरो",
+        "four in a row|connect four|cuatro en (línea|raya)|puissance (4|quatre)|quatre en ligne|quatro em linha|lig 4|vier gewinnt|forza (4|quattro)|أربعة في صف|चार एक पंक्ति|nne mfululizo",
+        "crossword|crucigrama|mots[- ]croisés|palavras[- ]cruzadas|kreuzworträtsel|cruciverba|الكلمات المتقاطعة|वर्ग पहेली|chemshabongo",
+      ].join("|"),
+      "i",
+    );
     for (const locale of SUPPORTED_LOCALES) {
       const text = strings(DICTIONARIES[locale].games).join(" ");
-      expect(text, locale).not.toMatch(/chess|kakuro|merge|four in a row|memory|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji/i);
+      expect(text, locale).not.toMatch(LATER);
     }
-    expect(Object.keys(DICTIONARIES.en.games.names)).toEqual(["sudoku"]);
+    for (const locale of SUPPORTED_LOCALES) expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge"]);
   });
 });
 
@@ -211,5 +246,77 @@ describe("the Sudoku board's contract", () => {
     const buttons = [...pad.matchAll(/className="([^"]*)"/g)].map((m) => m[1]).filter((c) => /rounded-xl/.test(c));
     expect(buttons.length).toBeGreaterThanOrEqual(3);
     for (const c of buttons) expect(c).toMatch(/min-h-(11|12)\b/);
+  });
+});
+
+describe("the Memory Pairs board's contract", () => {
+  const board = read("src/components/games/memory-game.tsx");
+  const css = read("src/app/globals.css");
+
+  it("is an ltr grid with one roving tab stop, labelled cards, Enter/Space, a live region and no tab swipe", () => {
+    expect(board).toMatch(/role="grid"/);
+    expect(board).toMatch(/role="row"/);
+    expect(board).toMatch(/role="gridcell"/);
+    expect(board).toMatch(/dir="ltr"/);
+    expect(board).toMatch(/tabIndex=\{i === focused \? 0 : -1\}/);
+    expect(board).toMatch(/aria-label=\{cardLabel\(i\)\}/);
+    expect(board).toMatch(/e\.key === "Enter" \|\| e\.key === " "/);
+    expect(board).toMatch(/role="status" aria-live="polite"/);
+    expect(board.match(/data-no-tab-swipe=""/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(css).toMatch(/\.memory-board \{[^}]*touch-action: manipulation;/);
+    // Cards are at least 44px (min-h-11) and the mismatch delay comes from the rules, never a number here.
+    expect(board).toMatch(/className="memory-card [^"]*min-h-11/);
+    expect(board).toMatch(/MEMORY_MISMATCH_DELAY_MS\)/);
+    expect(board).not.toMatch(/setTimeout\([^)]*,\s*\d{3,}\)/);
+  });
+
+  it("names cards from the dictionary, never with words on the cards", () => {
+    expect(board).toMatch(/t\.icons\[deck\[i\]\]/);
+    expect(read("src/components/games/memory-icons.tsx")).not.toMatch(/<text[\s>]/);
+  });
+
+  it("turns cards in the time the rules say", async () => {
+    const { MEMORY_FLIP_MS } = await import("@/lib/games/memory/rules");
+    const inner = css.slice(css.indexOf(".memory-card-inner {"), css.indexOf("}", css.indexOf(".memory-card-inner {")));
+    expect(inner).toContain(`transition: transform ${MEMORY_FLIP_MS}ms`);
+  });
+});
+
+describe("the Merge board's contract", () => {
+  const board = read("src/components/games/merge-game.tsx");
+  const css = read("src/app/globals.css");
+  const mergeCss = css.slice(css.indexOf("/* Games hub: Merge"), css.indexOf("/* ---------- Gift universes"));
+
+  it("is a focusable ltr board with keys, swipes, four direction buttons, a live region and a table for screen readers", () => {
+    expect(board).toMatch(/role="application"/);
+    expect(board).toMatch(/tabIndex=\{0\}/);
+    expect(board).toMatch(/dir="ltr"/);
+    expect(board).toMatch(/onKeyDown=\{onBoardKey\}/);
+    expect(board).toMatch(/onPointerUp=\{onPointerUp\}/);
+    expect(board).toMatch(/role="status" aria-live="polite"/);
+    expect(board).toMatch(/<table className="sr-only">/);
+    expect(board.match(/data-no-tab-swipe=""/g)?.length).toBeGreaterThanOrEqual(2);
+    // The four direction buttons: 48px targets, one per direction.
+    expect(board).toMatch(/MERGE_DIRECTIONS\.map\(\(direction\) =>/);
+    expect(board).toMatch(/className=\{`merge-pad-key [^`]*min-h-12/);
+  });
+
+  it("stops page scrolling on the board only", () => {
+    expect(mergeCss).toMatch(/\.merge-board \{[^}]*touch-action: none;/);
+    expect(mergeCss.match(/touch-action: none/g)).toHaveLength(1);
+    expect(board).not.toMatch(/touchAction: "none"/);
+  });
+
+  it("slides in the time the board says, and keeps undo local (no action for it)", async () => {
+    const { MERGE_SLIDE_MS } = await import("@/lib/games/merge/palette");
+    const tile = mergeCss.slice(mergeCss.indexOf(".merge-tile {"), mergeCss.indexOf("}", mergeCss.indexOf(".merge-tile {")));
+    expect(tile).toContain(`transition: transform ${MERGE_SLIDE_MS}ms`);
+    // A combined or new tile appears once the slide has finished.
+    expect(mergeCss).toMatch(/animation: merge-combine \d+ms cubic-bezier\([^)]*\) (\d+)ms backwards/);
+    expect(mergeCss.match(/animation: merge-(combine|new) \d+ms cubic-bezier\([^)]*\) (\d+)ms backwards/g)).toEqual([
+      `animation: merge-combine 140ms cubic-bezier(0.22, 1, 0.36, 1) ${MERGE_SLIDE_MS}ms backwards`,
+      `animation: merge-new 160ms cubic-bezier(0.22, 1, 0.36, 1) ${MERGE_SLIDE_MS}ms backwards`,
+    ]);
+    expect(read("src/app/actions/games.ts")).not.toMatch(/undo/i);
   });
 });

@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sudokuPuzzleRequestSchema, sudokuSubmitSchema } from "@/lib/validations";
+import {
+  gameDealRequestSchema,
+  memorySubmitSchema,
+  mergeSubmitSchema,
+  sudokuPuzzleRequestSchema,
+  sudokuSubmitSchema,
+} from "@/lib/validations";
 import {
   clearedCounts,
   difficultyOfPuzzleId,
@@ -13,20 +19,55 @@ import {
   type GameDifficulty,
   type GameProgressView,
 } from "@/lib/games/progress";
+import type { GameKey } from "@/lib/games/registry";
 import { loadClearedPuzzleIds, recordPuzzleCleared } from "@/lib/games/games-data";
 import { isSudokuSolution, nextSudokuPuzzle, sudokuPuzzleView, type SudokuPuzzleView } from "@/lib/games/sudoku-data";
+import { dealView, nextDeal, type DealtGame, type IssuedDeal } from "@/lib/games/deals";
+import { checkDealTicket, dealTicketSecret, issueDealTicket } from "@/lib/games/deal-ticket";
+import { isCompletedMemoryGame } from "@/lib/games/memory/rules";
+import { isClearedMergeGame, parseMoves } from "@/lib/games/merge/rules";
 
-// Games hub (/games): solo Sudoku, Phase 1. Every action re-derives the player from the session (requireVerifiedUser:
-// never a guest, never an unverified or inactive account), validates with Zod, and decides everything on the server:
-// which levels are open (from this person's own cleared puzzles, src/lib/games/progress.ts) and whether a board is
-// solved (compared with the stored solution, src/lib/games/sudoku-data.ts). A browser only ever gets a puzzle's id
-// and givens, and its own progress counts; never a solution, never a User row, never anyone else's progress.
+// Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2). Every action re-derives the player
+// from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
+// and decides everything on the server: which levels are open (from this person's own cleared puzzles,
+// src/lib/games/progress.ts) and whether a game is finished. A browser only ever gets a puzzle's id and givens or a
+// deal's id, seed and opaque ticket, and its own progress counts; never a Sudoku solution, never a User row, never anyone else's
+// progress. A clear counts once per puzzle or deal (recordPuzzleCleared), and a level still locked for this person is
+// refused even with a valid proof.
+//
+// How Memory Pairs and Merge are checked, and its honest limit: the server hands out a numbered deal (its seed comes
+// from its id, src/lib/games/deals.ts), the browser plays it locally, and a finished game is the list of cards flipped
+// (Memory) or of moves made (Merge). The server replays that list from the seed with the same pure rules the board
+// uses and accepts only a legal list that ends with every pair matched (Memory) or in which the level's target tile
+// appears (Merge). Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
+// server's AUTH_SECRET, stateless, so no schema change) saying who it was issued to, for which game and deal, and when.
+// A finished game is checked only with its own untampered, unexpired (DEAL_TICKET_MAX_AGE_MS, a week) ticket for this
+// same person, game and deal, and only once at least minPlayMs(game, steps) has passed since the ticket was issued (a
+// constant minimum plus DEAL_MS_PER_STEP per flip or move, deals.ts); anything else is "check_failed". An honest board
+// waits out that floor itself before sending (waitBeforeCheckMs), so it is never refused as too quick.
+// The honest limit that remains: the seed still has to reach the browser for local play, so a modified client can
+// still work out a valid list without really playing; it now has to fetch a real deal for its own account and wait out
+// the floor before the server will take it. That is raised, not eliminated, and accepted on purpose: these are
+// personal progress only, nothing is ranked, compared or shown to anyone else, so a fabricated clear only changes what
+// that person sees.
 
-export type GamesError = "invalid" | "locked" | "rate_limited" | "not_solved";
+export type GamesError = "invalid" | "locked" | "rate_limited" | "not_solved" | "check_failed";
 
 type Result<T> = ({ error: null } & T) | { error: GamesError };
 
-const GAME = "sudoku" as const;
+type ClearResult = Result<{ newlyCleared: boolean; unlocked: GameDifficulty | null; progress: GameProgressView }>;
+
+/** A verified clear: recorded once, with the level it opened (if any) and the new counts. */
+async function recordClear(userId: string, game: GameKey, id: string): Promise<ClearResult> {
+  const { newlyCleared, before, after } = await recordPuzzleCleared(userId, game, id);
+  if (newlyCleared) revalidatePath("/games");
+  return {
+    error: null,
+    newlyCleared,
+    unlocked: newlyCleared ? newlyUnlockedDifficulty(before, after, game) : null,
+    progress: progressView(after, game),
+  };
+}
 
 /** The next Sudoku at `difficulty` (after `afterId` when given), if that level is open for this person. */
 export async function loadSudokuPuzzle(input: {
@@ -37,10 +78,10 @@ export async function loadSudokuPuzzle(input: {
   const parsed = sudokuPuzzleRequestSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   if (!(await checkRateLimit("gamePuzzle", user.id))) return { error: "rate_limited" };
-  const clearedIds = await loadClearedPuzzleIds(user.id, GAME);
-  if (!isDifficultyUnlocked(parsed.data.difficulty, clearedCounts(clearedIds))) return { error: "locked" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "sudoku");
+  if (!isDifficultyUnlocked(parsed.data.difficulty, clearedCounts(clearedIds), "sudoku")) return { error: "locked" };
   const puzzle = nextSudokuPuzzle(parsed.data.difficulty, clearedIds, parsed.data.afterId);
-  return { error: null, puzzle, cleared: clearedIds.includes(puzzle.id), progress: progressView(clearedIds) };
+  return { error: null, puzzle, cleared: clearedIds.includes(puzzle.id), progress: progressView(clearedIds, "sudoku") };
 }
 
 /**
@@ -48,10 +89,7 @@ export async function loadSudokuPuzzle(input: {
  * the givens is that solution, since every puzzle has exactly one). A first clear is recorded once (replays and
  * repeated submits count nothing) and answers which level, if any, it just opened.
  */
-export async function submitSudokuSolution(input: {
-  puzzleId: string;
-  grid: string;
-}): Promise<Result<{ newlyCleared: boolean; unlocked: GameDifficulty | null; progress: GameProgressView }>> {
+export async function submitSudokuSolution(input: { puzzleId: string; grid: string }): Promise<ClearResult> {
   const user = await requireVerifiedUser();
   const parsed = sudokuSubmitSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
@@ -59,18 +97,88 @@ export async function submitSudokuSolution(input: {
   const difficulty = difficultyOfPuzzleId(puzzleId);
   if (!difficulty || !sudokuPuzzleView(puzzleId)) return { error: "invalid" };
   if (!(await checkRateLimit("gameSolveCheck", user.id))) return { error: "rate_limited" };
-  const clearedIds = await loadClearedPuzzleIds(user.id, GAME);
+  const clearedIds = await loadClearedPuzzleIds(user.id, "sudoku");
   // A level still locked for this person can't be cleared (its puzzles are never handed out to them either).
-  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds))) return { error: "locked" };
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "sudoku")) return { error: "locked" };
   const grid = [...parsed.data.grid].map(Number);
   if (!isSudokuSolution(puzzleId, grid)) return { error: "not_solved" };
+  return recordClear(user.id, "sudoku", puzzleId);
+}
 
-  const { newlyCleared, before, after } = await recordPuzzleCleared(user.id, GAME, puzzleId);
-  if (newlyCleared) revalidatePath("/games");
-  return {
-    error: null,
-    newlyCleared,
-    unlocked: newlyCleared ? newlyUnlockedDifficulty(before, after) : null,
-    progress: progressView(after),
-  };
+type DealResult = Result<{ deal: IssuedDeal; cleared: boolean; progress: GameProgressView }>;
+
+/** The next deal of a seeded game at `difficulty`, if that level is open (shared by the two loaders below). */
+async function nextDealFor(userId: string, game: DealtGame, difficulty: GameDifficulty, afterId?: string | null): Promise<DealResult> {
+  const clearedIds = await loadClearedPuzzleIds(userId, game);
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), game)) return { error: "locked" };
+  const view = nextDeal(game, difficulty, clearedIds, afterId);
+  const ticket = await issueDealTicket(dealTicketSecret(), { userId, game, dealId: view.id });
+  return { error: null, deal: { ...view, ticket }, cleared: clearedIds.includes(view.id), progress: progressView(clearedIds, game) };
+}
+
+/** The next Memory Pairs deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadMemoryDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameMemoryDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "memory", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a finished Memory Pairs game: its deal's ticket must be this person's, unexpired and old enough for this many
+ * flips (else "check_failed"); then the flips are replayed from the deal's seed with the board's own rules and
+ * accepted only if every flip is legal and the last one matches the last pair. A first clear is recorded once.
+ */
+export async function submitMemoryGame(input: { dealId: string; flips: number[]; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = memorySubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, flips, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("memory", difficulty, dealId) : null;
+  if (!difficulty || !deal) return { error: "invalid" };
+  if (!(await checkRateLimit("gameMemoryCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "memory");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "memory")) return { error: "locked" };
+  const expected = { userId: user.id, game: "memory" as const, dealId, steps: flips.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isCompletedMemoryGame(difficulty, deal.seed, flips)) return { error: "not_solved" };
+  return recordClear(user.id, "memory", dealId);
+}
+
+/** The next Merge deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadMergeDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameMergeDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "merge", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a Merge "level cleared" claim: its deal's ticket must be this person's, unexpired and old enough for this many
+ * moves (else "check_failed"); then the moves (directions only) are replayed from the deal's seed with the board's
+ * own rules and accepted only if every move is legal and the level's target tile appears. Bounded CPU: the list is at
+ * most MERGE_MAX_MOVES letters (Zod) and each move is a few array passes over at most 25 cells. A first clear is
+ * recorded once (playing on after the target counts nothing more).
+ */
+export async function submitMergeGame(input: { dealId: string; moves: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = mergeSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("merge", difficulty, dealId) : null;
+  const moves = parseMoves(parsed.data.moves);
+  if (!difficulty || !deal || !moves) return { error: "invalid" };
+  if (!(await checkRateLimit("gameMergeCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "merge");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "merge")) return { error: "locked" };
+  const expected = { userId: user.id, game: "merge" as const, dealId, steps: moves.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedMergeGame(difficulty, deal.seed, moves)) return { error: "not_solved" };
+  return recordClear(user.id, "merge", dealId);
 }

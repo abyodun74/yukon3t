@@ -7,27 +7,11 @@
 
 import { CELLS } from "@/lib/games/sudoku/grid";
 import { countSolutions, fillGrid, maskDigits } from "@/lib/games/sudoku/solver";
+import { seededRandom, shuffled } from "@/lib/games/seeded";
 
-/** mulberry32: a small, fast, seeded pseudo-random generator; returns numbers in [0, 1). */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function shuffled<T>(items: readonly T[], random: () => number): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
+// mulberry32 and the shuffle live in src/lib/games/seeded.ts (shared with Memory Pairs and Merge); re-exported here
+// unchanged, so every banked puzzle is still re-made from its seed exactly (bank.test.ts).
+export { seededRandom, shuffled };
 
 export type GeneratedPuzzle = { seed: number; puzzle: number[]; solution: number[] };
 
