@@ -37,6 +37,14 @@ export const circleQuestEn = {
   complete: "Quest complete: every level solved together.",
   solvedHeading: "Solved together so far",
   solvedAnswer: "Answer: {answer}",
+  celebration: {
+    title: "Congratulations!",
+    unlocked: "You've unlocked level {level} of {count} together.",
+    complete: "Your Circle has completed the quest together!",
+    mute: "Mute the applause",
+    unmute: "Turn the applause on",
+    close: "Close",
+  },
   errors: {
     invalid: "Type an answer first (letters and digits).",
     unavailable: "Only members of this Circle can play its quest.",

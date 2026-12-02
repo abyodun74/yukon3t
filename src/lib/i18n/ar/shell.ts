@@ -25,6 +25,7 @@ export const shell: typeof shellEn = {
     tabs: "علامات التبويب",
     home: "الرئيسية",
     discover: "استكشاف",
+    games: "الألعاب",
     circles: "Circles",
     collabBoards: "Collab Boards",
     collab: "Collab",
@@ -195,6 +196,7 @@ export const shell: typeof shellEn = {
       settings: "ليست للضيوف إعدادات. أنشئ حسابًا مجانيًا لإعداد ملفك الشخصي وخصوصيتك.",
       profile: "ليس للضيوف ملف شخصي. أنشئ حسابًا مجانيًا لإعداد ملفك.",
       create: "الإنشاء متاح للأعضاء. أنشئ حسابًا مجانيًا لتبدأ ما يخصك.",
+      games: "الألعاب متاحة للأعضاء. أنشئ حسابًا مجانيًا لتلعب.",
     },
     try: {
       title: "تصفّح YuKon3t كضيف",

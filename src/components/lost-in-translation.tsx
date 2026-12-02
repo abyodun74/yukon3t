@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Languages } from "lucide-react";
 import { Sheet } from "@/components/sheet";
 import { useLostInTranslationText } from "@/components/lost-in-translation-text";
@@ -14,6 +14,14 @@ import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { byCode, format } from "@/lib/i18n/locales";
 import { LIT_ANSWER_MAX, LIT_LEVELS, LIT_ROUNDS, type LitCardData, type LitGameView } from "@/lib/lost-in-translation";
+import { unlockCelebrationSound } from "@/lib/celebration-sound";
+import {
+  celebrationSeenKey,
+  litLevelCelebration,
+  type LevelCelebrationEvent,
+  type LitGameSnapshot,
+} from "@/lib/level-celebration";
+import { celebrateLevel } from "@/lib/level-celebration-store";
 import { cn } from "@/lib/utils";
 
 // Lost in Translation in a 1:1 chat (src/lib/lost-in-translation.ts): the card a game's message shows, and the game
@@ -21,6 +29,40 @@ import { cn } from "@/lib/utils";
 // viewer's own three clues in their own language. Progress is the pair's, so nothing here is per person.
 
 type Feedback = { tone: "good" | "neutral" | "bad"; text: string };
+
+type LitText = ReturnType<typeof useLostInTranslationText>;
+
+/**
+ * "You unlocked level N together" (src/lib/level-celebration.ts), once per player, chat and level. Both the card and
+ * the sheet can see the same game finish; the seen marker makes it one celebration.
+ */
+function celebrateLit(text: LitText, viewerId: string, conversationId: string, event: LevelCelebrationEvent) {
+  const { t, locale, dir } = text;
+  const c = t.celebration;
+  const message =
+    event.kind === "complete"
+      ? c.complete
+      : format(c.unlocked, {
+          level: event.level,
+          levelName: t.levels[`l${Math.min(Math.max(event.level, 1), LIT_LEVELS)}` as keyof typeof t.levels],
+        });
+  celebrateLevel({
+    key: celebrationSeenKey("lit", viewerId, conversationId, event),
+    locale,
+    dir,
+    title: c.title,
+    message,
+    closeLabel: c.close,
+    muteLabel: c.mute,
+    unmuteLabel: c.unmute,
+  });
+}
+
+function viewSnapshot(view: LitGameView): LitGameSnapshot;
+function viewSnapshot(view: LitGameView | null): LitGameSnapshot | null;
+function viewSnapshot(view: LitGameView | null): LitGameSnapshot | null {
+  return view && { id: view.gameId, status: view.status, level: view.level };
+}
 
 /** Rounds of this game already found, for the decorative progress segments. */
 function roundsDone(status: LitCardData["status"], round: number): number {
@@ -41,13 +83,37 @@ function RoundSegments({ done, className }: { done: number; className?: string }
 export function LostInTranslationCard({
   card,
   mine,
+  viewerId,
+  conversationId,
   onOpen,
 }: {
   card: LitCardData;
   mine: boolean;
+  /** The signed-in person and their chat: the celebration's once-only marker. */
+  viewerId: string;
+  conversationId: string;
   onOpen: (gameId: string) => void;
 }) {
-  const { locale, dir, t } = useLostInTranslationText();
+  const text = useLostInTranslationText();
+  const { locale, dir, t } = text;
+
+  // The game finishing while this card is on screen (the chat's realtime refresh) celebrates the level it opened. The
+  // first state this card shows never does: that is a game already finished before it was seen.
+  const seen = useRef<LitGameSnapshot | null>(null);
+  const celebrateRef = useRef({ text, viewerId, conversationId });
+  useEffect(() => {
+    celebrateRef.current = { text, viewerId, conversationId };
+  });
+  useEffect(() => {
+    const next: LitGameSnapshot = { id: card.id, status: card.status, level: card.level };
+    const event = litLevelCelebration(seen.current, next);
+    seen.current = next;
+    if (event) {
+      const { text: words, viewerId: viewer, conversationId: chat } = celebrateRef.current;
+      celebrateLit(words, viewer, chat, event);
+    }
+  }, [card.id, card.status, card.level]);
+
   return (
     <div lang={locale} dir={dir} className="w-60 max-w-full space-y-2">
       <p className="flex items-center gap-1.5 text-sm font-semibold">
@@ -58,7 +124,11 @@ export function LostInTranslationCard({
       <RoundSegments done={roundsDone(card.status, card.round)} />
       <button
         type="button"
-        onClick={() => onOpen(card.id)}
+        onClick={() => {
+          // A tap in the game: a celebration later in it may be heard (celebration-sound.ts).
+          unlockCelebrationSound();
+          onOpen(card.id);
+        }}
         className={cn(
           "min-h-11 w-full rounded-full px-4 text-sm font-semibold",
           mine ? "border border-current" : "bg-accent text-accent-ink",
@@ -77,6 +147,7 @@ export function LostInTranslationCard({
  */
 export function LostInTranslationSheet({
   conversationId,
+  viewerId,
   gameId,
   open,
   onClose,
@@ -84,14 +155,36 @@ export function LostInTranslationSheet({
   onHiddenLocked,
 }: {
   conversationId: string;
+  /** The signed-in person: the celebration's once-only marker. */
+  viewerId: string;
   gameId: string | null;
   open: boolean;
   onClose: () => void;
   onGameChange: (gameId: string) => void;
   onHiddenLocked: () => void;
 }) {
-  const { locale, dir, t } = useLostInTranslationText();
+  const text = useLostInTranslationText();
+  const { locale, dir, t } = text;
   const [view, setView] = useState<LitGameView | null>(null);
+
+  // Every view the sheet shows goes through here: the game it was showing finishing (this player's answer, or the
+  // partner's seen through the realtime refresh) celebrates the level it opened (src/lib/level-celebration.ts).
+  // `shownRef` is the last view shown since the sheet opened, so a game that finished while the sheet was closed, or a
+  // different game, never counts as seen live.
+  const shownRef = useRef<LitGameView | null>(null);
+  const celebrateRef = useRef({ text, viewerId, conversationId });
+  useEffect(() => {
+    celebrateRef.current = { text, viewerId, conversationId };
+  });
+  const applyView = useCallback((next: LitGameView) => {
+    const event = litLevelCelebration(viewSnapshot(shownRef.current), viewSnapshot(next));
+    shownRef.current = next;
+    setView(next);
+    if (event) {
+      const { text: words, viewerId: viewer, conversationId: chat } = celebrateRef.current;
+      celebrateLit(words, viewer, chat, event);
+    }
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Kept here, above the per-round form, so "Found it together" stays after the next round replaces the form.
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -108,11 +201,11 @@ export function LostInTranslationSheet({
           return;
         }
         setLoadError(null);
-        setView(result.view);
+        applyView(result.view);
       },
       () => setLoadError(t.errors.other),
     );
-  }, [gameId, onHiddenLocked, t.errors]);
+  }, [gameId, onHiddenLocked, t.errors, applyView]);
 
   // A newly shown game starts from a clean slate, then loads.
   const [shownGameId, setShownGameId] = useState<string | null>(null);
@@ -122,6 +215,10 @@ export function LostInTranslationSheet({
     setLoadError(null);
     setFeedback(null);
   }
+  // Opening the sheet starts from nothing seen: only what changes while it is open is "live".
+  useEffect(() => {
+    if (open) shownRef.current = null;
+  }, [open]);
   useEffect(() => {
     if (open) void load();
   }, [open, load]);
@@ -149,7 +246,7 @@ export function LostInTranslationSheet({
           <GameBody
             view={view}
             conversationId={conversationId}
-            onView={setView}
+            onView={applyView}
             onFeedback={setFeedback}
             onGameChange={onGameChange}
             onHiddenLocked={onHiddenLocked}
@@ -280,6 +377,8 @@ function AnswerForm({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    // A tap in the game: if this answer finishes the level, its applause may play (celebration-sound.ts).
+    unlockCelebrationSound();
     onFeedback(null);
     startTransition(async () => {
       try {

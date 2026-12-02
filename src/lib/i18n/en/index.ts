@@ -10,6 +10,7 @@ import { callsEn } from "@/lib/i18n/en/calls";
 import { challengesEn } from "@/lib/i18n/en/challenges";
 import { circleQuestEn } from "@/lib/i18n/en/circleQuest";
 import { lostInTranslationEn } from "@/lib/i18n/en/lostInTranslation";
+import { gamesEn } from "@/lib/i18n/en/games";
 import { circleShareEn } from "@/lib/i18n/en/circleShare";
 import { circlesEn } from "@/lib/i18n/en/circles";
 import { collabShareEn } from "@/lib/i18n/en/collabShare";
@@ -42,6 +43,7 @@ export {
   challengesEn,
   circleQuestEn,
   lostInTranslationEn,
+  gamesEn,
   circleShareEn,
   circlesEn,
   collabEn,
@@ -91,6 +93,7 @@ export const en = {
   challenges: challengesEn,
   circleQuest: circleQuestEn,
   lostInTranslation: lostInTranslationEn,
+  games: gamesEn,
   circleShare: circleShareEn,
   collabShare: collabShareEn,
   commentTools: commentToolsEn,

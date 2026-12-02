@@ -6,6 +6,7 @@ import { calls } from "@/lib/i18n/ar/calls";
 import { challenges } from "@/lib/i18n/ar/challenges";
 import { circleQuest } from "@/lib/i18n/ar/circleQuest";
 import { lostInTranslation } from "@/lib/i18n/ar/lostInTranslation";
+import { games } from "@/lib/i18n/ar/games";
 import { circleShare } from "@/lib/i18n/ar/circleShare";
 import { collabShare } from "@/lib/i18n/ar/collabShare";
 import { circles } from "@/lib/i18n/ar/circles";
@@ -55,6 +56,7 @@ export const ar: Dictionary = {
   challenges,
   circleQuest,
   lostInTranslation,
+  games,
   circleShare,
   collabShare,
   commentTools,

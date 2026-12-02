@@ -49,6 +49,14 @@ export const lostInTranslationEn = {
     endYes: "End the game",
     endNo: "Keep playing",
   },
+  celebration: {
+    title: "Congratulations!",
+    unlocked: "You've unlocked level {level} together: {levelName}.",
+    complete: "You've finished the last level together! New games keep playing it.",
+    mute: "Mute the applause",
+    unmute: "Turn the applause on",
+    close: "Close",
+  },
   howTo: {
     heading: "How to play",
     clues: "Each round hides one word or idea. You get three clues in your language, and your partner gets three different ones in theirs.",

@@ -395,6 +395,11 @@ const limiterDefinitions = {
   lostInTranslationAttempt: makeLimiter(10, "1 h"),
   lostInTranslationAttemptPair: makeLimiter(30, "1 h"),
   lostInTranslationManage: makeLimiter(20, "1 h"),
+  // Games hub (app/actions/games.ts). gameSolveCheck: a finished board checked against the stored solution, per person,
+  // on the database fallback so an Upstash outage never makes checking unlimited (a full board is 81 digits, so this
+  // is a cost bound more than a guessing one). gamePuzzle: loading the next puzzle, fails open like any read.
+  gameSolveCheck: makeLimiter(60, "1 h"),
+  gamePuzzle: makeLimiter(120, "10 m"),
 } satisfies Record<string, ReturnType<typeof makeLimiter>>;
 
 export const rateLimiters = Object.fromEntries(
@@ -408,7 +413,7 @@ export type LimiterName = keyof typeof limiterDefinitions;
  * (src/lib/rate-limit-db-fallback.ts) instead of letting the request through unlimited: each of these sends an email
  * or a text message (real money, and a way to flood someone's inbox or phone), guards re-entering a password, or
  * caps digital gifts (one is a payment from Phase 2 on, and the per-recipient cap is an anti-harassment rule), or
- * bounds guessing a Cipher Quest or Lost in Translation answer. If the fallback isn't available either (not registered in this runtime, or
+ * bounds guessing a Cipher Quest or Lost in Translation answer, or checks a finished Games hub puzzle. If the fallback isn't available either (not registered in this runtime, or
  * the database errors), the request is refused like any rate-limited one. The fallback is a fixed window of the same length and size, so it is about as
  * strict as the Upstash sliding window.
  */
@@ -431,6 +436,7 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "circleQuestAttemptCircle", // Cipher Quest answers per Circle
   "lostInTranslationAttempt", // Lost in Translation answers per person per round: guessing must never be unlimited
   "lostInTranslationAttemptPair", // Lost in Translation answers per pair
+  "gameSolveCheck", // Games hub: a finished puzzle checked against its stored solution, never unlimited
 ]);
 
 /**

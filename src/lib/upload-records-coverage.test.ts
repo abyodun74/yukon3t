@@ -16,6 +16,7 @@ const EXCLUDED: Record<string, string> = {
   "RateLimitFallback.key": "rate-limit bucket name, not storage",
   "HolidayReminder.holidayKey": "holiday catalogue id",
   "CircleQuestProgress.questKey": "Cipher Quest id (lighthouse-ledger), not storage",
+  "GameProgress.gameKey": "Games hub game id (src/lib/games/registry.ts), not storage",
   "User.avatarUrl": "same-origin /api/avatar/... route form in the private avatar bucket, never a public upload URL",
   "Channel.voiceRoomUrl": "Daily.co room URL",
   "CollabBoardPost.roomUrl": "Daily.co room URL",

@@ -4,6 +4,7 @@ import { unregisterVoipToken } from "@/app/actions/voip";
 import { FCM_TOKEN_STORAGE_KEY } from "@/lib/fcm-token-storage";
 import { VOIP_TOKEN_STORAGE_KEY } from "@/lib/voip-token-storage";
 import { clearDraftsForUser } from "@/lib/message-draft-storage";
+import { clearSavedGamesForUser } from "@/lib/games/sudoku/saved-board";
 import { clearReloadDrafts } from "@/lib/reload-draft-stash";
 import { clearCallAcceptIntent } from "@/lib/stale-call-accept";
 import { resetPostHog } from "@/lib/posthog-client";
@@ -40,6 +41,8 @@ export async function signOutThisDevice(userId: string | null | undefined) {
   // So a shared/public device doesn't keep this account's unsent draft
   // text around after they've signed out — see message-draft-storage.ts.
   if (userId) clearDraftsForUser(userId);
+  // And an unfinished Games hub puzzle kept on this device (src/lib/games/sudoku/saved-board.ts).
+  if (userId) clearSavedGamesForUser(userId, () => localStorage);
   // And the text a "New version available" reload carried over (reload-draft-stash.ts), plus any Accept carried across
   // one (stale-call-accept.ts): both are this tab's sessionStorage only, and both belong to the account signing out.
   clearReloadDrafts();

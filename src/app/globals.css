@@ -2073,6 +2073,166 @@ img[data-press-highlight] {
   }
 }
 
+/* Level-unlock celebration (src/components/level-celebration.tsx): confetti falling over the screen and the message's
+   entrance. Transform and opacity only; nothing moves with reduced motion (the component also leaves the confetti out
+   then). Every piece ends invisible, so nothing lingers after its fall. */
+.level-celebration-piece {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--size);
+  height: calc(var(--size) * 0.45);
+  border-radius: 1px;
+  background: var(--color);
+  opacity: 0;
+}
+.level-celebration-piece[data-shape="dot"] {
+  height: var(--size);
+  border-radius: 9999px;
+}
+.level-celebration-piece[data-shape="spark"] {
+  height: var(--size);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .level-celebration-piece {
+    animation: level-celebration-fall var(--dur) cubic-bezier(0.25, 0.6, 0.45, 1) var(--delay) backwards;
+  }
+  .level-celebration-card {
+    animation: level-celebration-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+@keyframes level-celebration-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -5vh, 0) rotate(0deg);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), 100vh, 0) rotate(var(--rot));
+  }
+}
+@keyframes level-celebration-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Games hub: the Sudoku board (src/components/games/sudoku-game.tsx). A real DOM grid made to look like a lit,
+   three-dimensional tray with CSS 3D only: the stage gives perspective, the tray tilts back a little and is thick
+   (stacked edge shadows), each cell is a raised tile (translateZ, top highlight, soft shadow) and the selected cell
+   lifts further. Colours come from src/lib/games/sudoku/palette.ts as inline custom properties (contrast-tested there);
+   the highlight gradient only ever lightens a tile, which can only raise the contrast of its dark digits. Motion is
+   tween-only (no overshoot: motion-defaults.test.ts) and switched off under prefers-reduced-motion, tilt included. */
+.sudoku-stage {
+  perspective: 1100px;
+  perspective-origin: 50% 0%;
+}
+.sudoku-board {
+  transform-style: preserve-3d;
+  transform: rotateX(7deg);
+  transform-origin: 50% 100%;
+  background: linear-gradient(145deg, #4338ca 0%, #7c3aed 45%, #db2777 100%);
+  box-shadow:
+    0 2px 0 #3730a3,
+    0 5px 0 #312e81,
+    0 9px 0 #1e1b4b,
+    0 18px 34px rgb(15 23 42 / 0.35);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.sudoku-cell {
+  transform: translateZ(2px);
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 58%),
+    var(--cell-bg);
+  color: var(--cell-fg);
+  box-shadow:
+    inset 0 -2px 0 rgb(15 23 42 / 0.1),
+    0 1px 2px rgb(15 23 42 / 0.22);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease-out;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sudoku-cell[aria-selected="true"] {
+  transform: translateZ(9px);
+  box-shadow:
+    0 0 0 3px var(--sudoku-ring),
+    0 6px 12px rgb(15 23 42 / 0.35);
+  z-index: 1;
+}
+/* A conflict (after Check) is never colour alone: a dotted outline inside the tile and a "!" mark. */
+.sudoku-cell[data-conflict="true"] {
+  outline: 2px dotted var(--sudoku-conflict-mark);
+  outline-offset: -4px;
+}
+.sudoku-digit-in {
+  animation: sudoku-digit-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes sudoku-digit-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.sudoku-pad-key {
+  background: linear-gradient(to bottom, var(--pad-top), var(--pad-bottom));
+  box-shadow:
+    0 3px 0 #1e1b4b,
+    0 6px 12px rgb(15 23 42 / 0.25);
+  transition:
+    transform 100ms ease-out,
+    box-shadow 100ms ease-out;
+}
+.sudoku-pad-key:not(:disabled):active {
+  scale: 1;
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #1e1b4b,
+    0 3px 6px rgb(15 23 42 / 0.25);
+}
+.sudoku-solved {
+  animation: sudoku-solved-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes sudoku-solved-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sudoku-board {
+    transform: none;
+  }
+  .sudoku-cell,
+  .sudoku-pad-key {
+    transition: none;
+  }
+  .sudoku-digit-in,
+  .sudoku-solved {
+    animation: none;
+  }
+}
+
 /* ---------- Gift universes (Phase A, src/lib/gift-universes.ts) ----------
    The gift picker's five sections, each with its own look: a tinted header (mixed with the theme's own background
    and text colours, so it works in light and dark alike), a static header ornament and an accent for the selected

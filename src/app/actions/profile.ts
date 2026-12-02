@@ -556,6 +556,8 @@ export async function exportMyData(proof?: unknown) {
         select: { celebrantId: true, year: true, createdAt: true },
       },
       reportsFiled: true,
+      // Games hub (/games): which puzzles of each game you have cleared (your own progress; nothing else is stored).
+      gameProgress: { select: { gameKey: true, clearedPuzzleIds: true, createdAt: true, updatedAt: true } },
     },
   });
   // A private profile picture is stored as a same-origin path (/api/avatar/…); the file the user keeps gets the full

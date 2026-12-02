@@ -34,6 +34,14 @@ export const circleQuest: typeof circleQuestEn = {
   complete: "Safari imekamilika: kila kiwango kimetatuliwa pamoja.",
   solvedHeading: "Vilivyotatuliwa pamoja hadi sasa",
   solvedAnswer: "Jibu: {answer}",
+  celebration: {
+    title: "Hongera!",
+    unlocked: "Mmefungua kiwango {level} kati ya {count} pamoja.",
+    complete: "Circle yako imekamilisha safari pamoja!",
+    mute: "Zima sauti ya makofi",
+    unmute: "Washa sauti ya makofi",
+    close: "Funga",
+  },
   errors: {
     invalid: "Andika jibu kwanza (herufi na tarakimu).",
     unavailable: "Wanachama wa Circle hii pekee ndio wanaweza kucheza safari yake.",

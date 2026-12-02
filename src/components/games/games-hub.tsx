@@ -1,0 +1,74 @@
+"use client";
+
+import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { useGamesText } from "@/components/games/games-text";
+import { SudokuGame, type SudokuInitial } from "@/components/games/sudoku-game";
+import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
+
+// The Games hub: a game picker (a native <select>, so it stays usable with any number of games) and the chosen
+// game's board. Phase 1 has one game, solo Sudoku. A new game is one entry in src/lib/games/registry.ts plus its
+// board here (BOARDS is typed by GameKey, so a registered game without a board doesn't compile).
+
+export type GamesHubProps = { viewerId: string; sudoku: SudokuInitial };
+
+const noSubscription = () => () => {};
+
+/** False on the server and during hydration, true after: a board reads this device's saved game when it mounts. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+
+const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
+  sudoku: ({ viewerId, sudoku }) => <SudokuGame viewerId={viewerId} initial={sudoku} />,
+};
+
+export function GamesHub(props: GamesHubProps) {
+  const { t, locale, dir } = useGamesText();
+  const [game, setGame] = useState<GameKey>(GAMES[0].key);
+  const selectId = useId();
+  const hydrated = useHydrated();
+
+  return (
+    <section lang={locale} dir={dir} className="mt-6 space-y-5">
+      <div className="space-y-1.5">
+        <label htmlFor={selectId} className="block text-sm font-medium">
+          {t.gameLabel}
+        </label>
+        <div className="relative">
+          <select
+            id={selectId}
+            value={game}
+            onChange={(e) => {
+              if (isGameKey(e.target.value)) setGame(e.target.value);
+            }}
+            className="min-h-11 w-full appearance-none rounded-xl border border-line bg-surface py-2.5 pe-10 ps-3 text-base font-medium shadow-[var(--shadow-sm)] outline-none focus:border-accent"
+          >
+            {GAMES.map((entry) => (
+              <option key={entry.key} value={entry.key}>
+                {t.names[entry.key]}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={18}
+            aria-hidden="true"
+            className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-foreground-soft"
+          />
+        </div>
+      </div>
+      {hydrated ? (
+        <div key={game}>{BOARDS[game](props)}</div>
+      ) : (
+        <div aria-busy="true" className="space-y-3">
+          <p className="text-sm text-foreground-soft">{t.loading}</p>
+          <div className="mx-auto aspect-square w-full max-w-[30rem] rounded-[1.1rem] bg-line" />
+        </div>
+      )}
+    </section>
+  );
+}

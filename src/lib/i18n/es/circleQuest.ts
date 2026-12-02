@@ -34,6 +34,14 @@ export const circleQuest: typeof circleQuestEn = {
   complete: "Misión completada: todos los niveles resueltos en equipo.",
   solvedHeading: "Resuelto en equipo hasta ahora",
   solvedAnswer: "Respuesta: {answer}",
+  celebration: {
+    title: "¡Felicidades!",
+    unlocked: "Desbloquearon en equipo el nivel {level} de {count}.",
+    complete: "¡Tu Circle completó la misión en equipo!",
+    mute: "Silenciar los aplausos",
+    unmute: "Activar los aplausos",
+    close: "Cerrar",
+  },
   errors: {
     invalid: "Escribe primero una respuesta (letras y números).",
     unavailable: "Solo los miembros de este Circle pueden jugar su misión.",

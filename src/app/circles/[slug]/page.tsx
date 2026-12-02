@@ -424,7 +424,7 @@ export default async function CirclePage({
               (listCircleChallenges and every challenge action re-check both on the server). */}
           {isMember && challengesEnabledFor(me) && <CircleChallengesSection circleId={circle.id} />}
 
-          {questView && <CircleQuestSection circleId={circle.id} view={questView} />}
+          {questView && <CircleQuestSection circleId={circle.id} viewerId={me.id} view={questView} />}
 
           {pollAccess && (
             <PollSection

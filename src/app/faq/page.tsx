@@ -489,6 +489,62 @@ const sections: Section[] = [
           </>
         ),
       },
+      {
+        id: "games-hub",
+        q: "What is the Games page?",
+        a: (
+          <>
+            <strong>Games</strong> is a page of puzzles you play on your own,
+            at your own pace. On a phone, open it from the menu (☰) at the
+            top; on a computer, from the links in the top bar. Pick a game
+            from the list at the top (for now there is one, Sudoku), then a
+            level: Beginner, Intermediate or Expert.
+            <br />
+            <br />
+            Your progress is yours alone: nobody else sees which puzzles
+            you&apos;ve cleared, and there are no scores, rankings, timers or
+            prizes. Games are for members: a guest preview can&apos;t play,
+            and your account needs to be verified (by email or phone).
+          </>
+        ),
+      },
+      {
+        id: "play-sudoku",
+        q: "How does Sudoku work, and how do new levels open?",
+        a: (
+          <>
+            Fill every row, every column and every 3 × 3 box with the digits
+            1 to 9, each digit once. Tap a cell, then a number on the number
+            pad (on a keyboard: arrow keys to move, 1 to 9 to fill a cell,
+            Backspace to clear it). <strong>Notes</strong> lets you pencil in
+            small candidate digits, <strong>Erase</strong> clears a cell,{" "}
+            <strong>Undo</strong> takes back your last move, and{" "}
+            <strong>Check</strong> marks any cell that breaks a rule (the same
+            digit twice in a row, column or box) with a dotted red outline and
+            a !; it never tells you whether a digit is the right one. Every
+            puzzle has exactly one solution.
+            <br />
+            <br />
+            When every cell is filled, your board is checked on our server,
+            and if it&apos;s solved the puzzle counts as cleared. Beginner is
+            always open. Clear 3 different Beginner puzzles to open
+            Intermediate, and 3 different Intermediate puzzles to open Expert.
+            When a level opens, the app celebrates with a short message,
+            confetti and applause (the applause can be muted, and there is no
+            confetti if your device is set to reduce motion). You can play a
+            cleared puzzle again, but it only counts once.
+            <br />
+            <br />
+            An unfinished puzzle is kept on that device (one per level), so you
+            can leave and carry on later on the same phone or computer
+            (signing out removes it); it isn&apos;t copied to your other
+            devices. On our side we store only
+            which puzzles you&apos;ve cleared: it is included when you
+            download your data and deleted with your account. The puzzles are
+            YuKon3t&apos;s own, made and checked by our own code.
+          </>
+        ),
+      },
     ],
   },
   {
@@ -2036,6 +2092,22 @@ const sections: Section[] = [
             you have one game going at a time.
             <br />
             <br />
+            When you finish a level together, the app celebrates it: a short
+            message at the top of the screen, &ldquo;Congratulations!
+            You&apos;ve unlocked level 3 together: Idioms.&rdquo;, with
+            confetti and a few seconds of applause. Each of you sees it once
+            per level, on your own device, if you have the game or the chat
+            open when the level is finished.
+            The applause is made by the app itself (no recording), never plays
+            when a page opens, and stays quiet during a call or live stream and
+            on an iPhone set to silent. Tap the speaker button on the message
+            to mute it (your device remembers that; tap it again to turn the
+            applause back on), or the X to close the message; it also goes
+            away by itself after a few seconds. With reduced motion turned on
+            in your device&apos;s settings, you get the message without
+            confetti.
+            <br />
+            <br />
             There are no scores, points, rankings, timers or prizes, and
             nothing records who answered. We keep only your shared progress as
             a pair: which level you&apos;re on, which words you&apos;ve found
@@ -3228,6 +3300,24 @@ const sections: Section[] = [
             listed with their answers. If the Circle drops below 3 members, the
             quest pauses with its progress kept and carries on when there are 3
             again.
+            <br />
+            <br />
+            When your Circle solves a level, the app celebrates it: a short
+            message at the top of the screen, &ldquo;Congratulations!
+            You&apos;ve unlocked level 2 of 5 together.&rdquo; (or &ldquo;Your
+            Circle has completed the quest together!&rdquo; after the final
+            level), with confetti and a few seconds of applause. The member
+            whose answer opens the level sees it right away; other members see
+            it once the Circle page they have open shows the new level. Each
+            member sees it once per level, on their own device.
+            The applause is made by the app itself (no recording), never plays
+            when a page opens, and stays quiet during a call or live stream and
+            on an iPhone set to silent. Tap the speaker button on the message
+            to mute it (your device remembers that; tap it again to turn the
+            applause back on), or the X to close the message; it also goes
+            away by itself after a few seconds. With reduced motion turned on
+            in your device&apos;s settings, you get the message without
+            confetti.
             <br />
             <br />
             There are no scores, points, rankings, timers or prizes, and nobody

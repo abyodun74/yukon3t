@@ -34,6 +34,7 @@ function navLinks(userId: string, t: NavText) {
     { href: "/muse", label: t.muse },
     { href: "/connections", label: t.connections },
     { href: "/messages", label: t.messages },
+    { href: "/games", label: t.games },
     { href: `/u/${userId}`, label: t.profile },
   ];
 }
@@ -483,6 +484,17 @@ export function Nav({ session, theme }: { session: Session | null; theme: Theme 
                 )}
               >
                 {t.discover}
+              </Link>
+              <Link
+                href="/games"
+                onClick={() => setOpen(false)}
+                aria-current={pathname === "/games" ? "page" : undefined}
+                className={cn(
+                  "rounded-lg px-3 py-2 hover:bg-line",
+                  pathname === "/games" ? "text-accent" : "text-foreground-soft",
+                )}
+              >
+                {t.games}
               </Link>
               <Link
                 href="/invite"

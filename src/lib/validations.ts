@@ -9,6 +9,7 @@ import { COLLAB_CIRCLE_IDS_MAX } from "@/lib/collab-circle-invite";
 import { CIRCLE_INVITE_MAX } from "@/lib/circle-invite";
 import { CIRCLE_QUEST_ANSWER_MAX } from "@/lib/circle-quest";
 import { LIT_ANSWER_MAX, LIT_ROUNDS } from "@/lib/lost-in-translation";
+import { GAME_DIFFICULTIES, PUZZLE_ID_PATTERN } from "@/lib/games/progress";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -340,6 +341,19 @@ export const litAnswerSchema = z.object({
   gameId: z.string().cuid(),
   round: z.number().int().min(1).max(LIT_ROUNDS),
   answer: z.string().trim().min(1).max(LIT_ANSWER_MAX),
+});
+
+// Games hub (app/actions/games.ts; rules in src/lib/games/progress.ts). A puzzle is named by its id only ("b01"); a
+// submitted Sudoku is the whole board as 81 digits 1-9 (only a full board is ever checked against the solution).
+export const gameDifficultySchema = z.enum(GAME_DIFFICULTIES);
+export const gamePuzzleIdSchema = z.string().regex(PUZZLE_ID_PATTERN);
+export const sudokuPuzzleRequestSchema = z.object({
+  difficulty: gameDifficultySchema,
+  afterId: gamePuzzleIdSchema.nullish(),
+});
+export const sudokuSubmitSchema = z.object({
+  puzzleId: gamePuzzleIdSchema,
+  grid: z.string().regex(/^[1-9]{81}$/),
 });
 
 export const autoTranslateSchema = z.object({

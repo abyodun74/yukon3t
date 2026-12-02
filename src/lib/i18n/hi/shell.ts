@@ -25,6 +25,7 @@ export const shell: typeof shellEn = {
     tabs: "टैब",
     home: "होम",
     discover: "डिस्कवर",
+    games: "गेम्स",
     circles: "Circles",
     collabBoards: "Collab Boards",
     collab: "Collab",
@@ -198,6 +199,7 @@ export const shell: typeof shellEn = {
       settings: "गेस्ट के पास सेटिंग्स नहीं होतीं। अपनी प्रोफ़ाइल और प्राइवेसी सेट करने के लिए मुफ़्त अकाउंट बनाएँ।",
       profile: "गेस्ट की प्रोफ़ाइल नहीं होती। अपनी प्रोफ़ाइल बनाने के लिए मुफ़्त अकाउंट बनाएँ।",
       create: "कुछ बनाना सदस्यों के लिए है। अपना कुछ शुरू करने के लिए मुफ़्त अकाउंट बनाएँ।",
+      games: "गेम्स सदस्यों के लिए हैं। खेलने के लिए मुफ़्त अकाउंट बनाएँ।",
     },
     try: {
       title: "YuKon3t को गेस्ट के रूप में देखें",

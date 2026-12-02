@@ -34,6 +34,14 @@ export const circleQuest: typeof circleQuestEn = {
   complete: "क्वेस्ट पूरा: हर लेवल मिलकर सुलझाया गया।",
   solvedHeading: "अब तक मिलकर सुलझाए गए",
   solvedAnswer: "जवाब: {answer}",
+  celebration: {
+    title: "बधाई हो!",
+    unlocked: "आप सबने मिलकर {count} में से लेवल {level} खोल लिया।",
+    complete: "आपके Circle ने मिलकर क्वेस्ट पूरा कर लिया!",
+    mute: "तालियों की आवाज़ बंद करें",
+    unmute: "तालियों की आवाज़ चालू करें",
+    close: "बंद करें",
+  },
   errors: {
     invalid: "पहले कोई जवाब लिखें (अक्षर और अंक)।",
     unavailable: "इस Circle का क्वेस्ट सिर्फ़ इसके सदस्य खेल सकते हैं।",

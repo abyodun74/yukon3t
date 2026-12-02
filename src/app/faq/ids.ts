@@ -50,6 +50,8 @@ export const FAQ_IDS = [
   "links-open-in-app",
   "app-opens-where-left-off",
   "slow-connection-data-saver",
+  "games-hub",
+  "play-sudoku",
   // The Android app
   "app-opens-chrome-instead-full",
   "still-get-calls-phone-asleep",

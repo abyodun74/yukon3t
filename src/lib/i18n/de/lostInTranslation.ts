@@ -44,6 +44,14 @@ export const lostInTranslation: typeof lostInTranslationEn = {
     endYes: "Spiel beenden",
     endNo: "Weiterspielen",
   },
+  celebration: {
+    title: "Glückwunsch!",
+    unlocked: "Ihr habt gemeinsam Stufe {level} freigeschaltet: {levelName}.",
+    complete: "Ihr habt gemeinsam die letzte Stufe geschafft! Neue Spiele werden weiter auf dieser Stufe gespielt.",
+    mute: "Applaus stummschalten",
+    unmute: "Applaus einschalten",
+    close: "Schließen",
+  },
   howTo: {
     heading: "So wird gespielt",
     clues: "Jede Runde versteckt ein Wort oder eine Idee. Du bekommst drei Hinweise in deiner Sprache, dein Gegenüber drei andere in seiner.",

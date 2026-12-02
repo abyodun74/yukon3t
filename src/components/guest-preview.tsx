@@ -140,7 +140,7 @@ function GuestSignUpSheet({ open, onClose }: { open: boolean; onClose: () => voi
 }
 
 /** A members-only screen, as a guest sees it (server-rendered pages: messages, connections, settings, …). */
-export function GuestGatedScreen({ kind }: { kind: "messages" | "connections" | "notifications" | "settings" | "profile" | "create" }) {
+export function GuestGatedScreen({ kind }: { kind: "messages" | "connections" | "notifications" | "settings" | "profile" | "create" | "games" }) {
   const { t } = useShellText();
   return (
     <div className="mx-auto max-w-md px-4 py-16 text-center">

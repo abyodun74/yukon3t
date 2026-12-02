@@ -34,6 +34,14 @@ export const circleQuest: typeof circleQuestEn = {
   complete: "Quête terminée : tous les niveaux résolus ensemble.",
   solvedHeading: "Résolu ensemble jusqu'ici",
   solvedAnswer: "Réponse : {answer}",
+  celebration: {
+    title: "Félicitations !",
+    unlocked: "Vous avez débloqué ensemble le niveau {level} sur {count}.",
+    complete: "Votre Circle a terminé la quête ensemble !",
+    mute: "Couper les applaudissements",
+    unmute: "Activer les applaudissements",
+    close: "Fermer",
+  },
   errors: {
     invalid: "Saisissez d'abord une réponse (lettres et chiffres).",
     unavailable: "Seuls les membres de ce Circle peuvent jouer à sa quête.",

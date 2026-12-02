@@ -6,6 +6,7 @@ import { calls } from "@/lib/i18n/es/calls";
 import { challenges } from "@/lib/i18n/es/challenges";
 import { circleQuest } from "@/lib/i18n/es/circleQuest";
 import { lostInTranslation } from "@/lib/i18n/es/lostInTranslation";
+import { games } from "@/lib/i18n/es/games";
 import { circleShare } from "@/lib/i18n/es/circleShare";
 import { collabShare } from "@/lib/i18n/es/collabShare";
 import { circles } from "@/lib/i18n/es/circles";
@@ -55,6 +56,7 @@ export const es: Dictionary = {
   challenges,
   circleQuest,
   lostInTranslation,
+  games,
   circleShare,
   collabShare,
   commentTools,

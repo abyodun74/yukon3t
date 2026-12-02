@@ -412,6 +412,7 @@ const MessageBubble = memo(function MessageBubble({
   encryptForEdit,
   giftsEnabled = false,
   onOpenGame,
+  conversationId,
 }: {
   message: MessageData;
   mine: boolean;
@@ -438,6 +439,8 @@ const MessageBubble = memo(function MessageBubble({
   giftsEnabled?: boolean;
   /** Opens the thread's Lost in Translation sheet on this card's game. */
   onOpenGame: (gameId: string) => void;
+  /** This chat (a game card's level celebration is remembered per chat). */
+  conversationId: string;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -966,7 +969,13 @@ const MessageBubble = memo(function MessageBubble({
                 />
               )}
               {message.lostInTranslationGame && (
-                <LostInTranslationCard card={message.lostInTranslationGame} mine={mine} onOpen={onOpenGame} />
+                <LostInTranslationCard
+                  card={message.lostInTranslationGame}
+                  mine={mine}
+                  viewerId={currentUserId}
+                  conversationId={conversationId}
+                  onOpen={onOpenGame}
+                />
               )}
               {message.content && !message.checklist && !message.lostInTranslationGame && (
                 <p
@@ -2410,6 +2419,7 @@ export function ChatThread({
                   onHiddenLocked={promptHiddenUnlock}
                   giftsEnabled={gifts?.enabled ?? false}
                   onOpenGame={openGame}
+                  conversationId={conversationId}
                 />
               </div>
             </div>
@@ -2747,6 +2757,7 @@ export function ChatThread({
       {lostInTranslation || litGameId ? (
         <LostInTranslationSheet
           conversationId={conversationId}
+          viewerId={currentUserId}
           gameId={litGameId}
           open={litOpen}
           onClose={() => setLitOpen(false)}

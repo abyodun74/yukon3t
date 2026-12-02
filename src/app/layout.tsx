@@ -13,6 +13,7 @@ import { StaleUpdateBanner } from "@/components/stale-update-banner";
 import { IncomingCallListener } from "@/components/incoming-call-listener";
 import { GlobalCallFrame } from "@/components/global-call-frame";
 import { SessionSwitchPrompt } from "@/components/session-switch-prompt";
+import { LevelCelebrationLayer } from "@/components/level-celebration";
 import { CallSessionProvider } from "@/lib/call-session";
 import { FcmTokenBridge } from "@/components/fcm-token-bridge";
 import { PresenceHeartbeat } from "@/components/presence-heartbeat";
@@ -292,6 +293,8 @@ export default async function RootLayout({
             {member && <GlobalCallFrame mediaBaseUrl={process.env.R2_PUBLIC_URL || null} />}
             {/* "Do you want to end current session and answer?" (src/lib/session-switch.ts), above the ring and the call. */}
             {member && <SessionSwitchPrompt />}
+            {/* "You unlocked level N together": the two cooperative games' level celebration (src/lib/level-celebration.ts). */}
+            {member && <LevelCelebrationLayer />}
             {member && <FcmTokenBridge />}
             {member && <PresenceHeartbeat />}
             {member && <SessionKeepAlive />}

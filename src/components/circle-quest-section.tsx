@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import { startCircleQuest, submitCircleQuestAnswer } from "@/app/actions/circle-quest";
 import { useCircleQuestText } from "@/components/circle-quest-text";
 import { CIRCLE_QUEST_ANSWER_MAX, type CircleQuestSolvedLevel, type CircleQuestView } from "@/lib/circle-quest";
 import { aroundPlaceholder, byCode, format, plural } from "@/lib/i18n/locales";
+import { unlockCelebrationSound } from "@/lib/celebration-sound";
+import { celebrationSeenKey, questLevelCelebration } from "@/lib/level-celebration";
+import { celebrateLevel } from "@/lib/level-celebration-store";
 
 type Feedback = { tone: "good" | "neutral" | "bad"; text: string };
 
@@ -15,10 +18,49 @@ type Feedback = { tone: "good" | "neutral" | "bad"; text: string };
  * server-built view: the current level's story and the viewer's own shard, never another shard or an unsolved answer.
  * Progress is the Circle's, so there is nothing per person here; every action re-checks membership on the server.
  */
-export function CircleQuestSection({ circleId, view }: { circleId: string; view: CircleQuestView }) {
+export function CircleQuestSection({
+  circleId,
+  viewerId,
+  view,
+}: {
+  circleId: string;
+  /** The signed-in member: the level celebration's once-only marker. */
+  viewerId: string;
+  view: CircleQuestView;
+}) {
   const { locale, dir, t } = useCircleQuestText();
   // Kept here, above the per-level form, so "Solved together!" stays after the next level replaces the form.
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+  // "You unlocked level N together" (src/lib/level-celebration.ts): the quest this section was showing moving on while
+  // it is on screen (this member's answer, or someone else's seen through a refresh). The first view this section
+  // shows never celebrates (that level was unlocked before it was seen), nor does another Circle's quest.
+  const seen = useRef<{ circleId: string; view: CircleQuestView } | null>(null);
+  const celebrateRef = useRef({ t, locale, dir, viewerId });
+  useEffect(() => {
+    celebrateRef.current = { t, locale, dir, viewerId };
+  });
+  useEffect(() => {
+    const prev = seen.current?.circleId === circleId ? seen.current.view : null;
+    seen.current = { circleId, view };
+    const event = questLevelCelebration(prev, view);
+    if (!event) return;
+    const { t: words, locale: lang, dir: direction, viewerId: viewer } = celebrateRef.current;
+    const c = words.celebration;
+    celebrateLevel({
+      key: celebrationSeenKey("quest", viewer, circleId, event),
+      locale: lang,
+      dir: direction,
+      title: c.title,
+      message:
+        event.kind === "complete"
+          ? c.complete
+          : format(c.unlocked, { level: event.level, count: view.levelCount }),
+      closeLabel: c.close,
+      muteLabel: c.mute,
+      unmuteLabel: c.unmute,
+    });
+  }, [circleId, view]);
 
   return (
     <section id="quest" lang={locale} dir={dir} aria-labelledby="quest-heading" className="mt-6 space-y-3">
@@ -219,6 +261,8 @@ function AnswerForm({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    // A tap in the quest: if this answer opens the next level, its applause may play (celebration-sound.ts).
+    unlockCelebrationSound();
     setFeedback(null);
     startTransition(async () => {
       try {

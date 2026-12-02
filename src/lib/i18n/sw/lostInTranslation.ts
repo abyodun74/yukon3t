@@ -44,6 +44,14 @@ export const lostInTranslation: typeof lostInTranslationEn = {
     endYes: "Maliza mchezo",
     endNo: "Endelea kucheza",
   },
+  celebration: {
+    title: "Hongera!",
+    unlocked: "Mmefungua ngazi {level} pamoja: {levelName}.",
+    complete: "Mmekamilisha ngazi ya mwisho pamoja! Michezo mipya itaendelea kuchezwa kwenye ngazi hiyo.",
+    mute: "Zima sauti ya makofi",
+    unmute: "Washa sauti ya makofi",
+    close: "Funga",
+  },
   howTo: {
     heading: "Jinsi ya kucheza",
     clues: "Kila raundi inaficha neno au wazo moja. Unapata vidokezo vitatu kwa lugha yako, na mwenzako anapata vitatu tofauti kwa lugha yake.",

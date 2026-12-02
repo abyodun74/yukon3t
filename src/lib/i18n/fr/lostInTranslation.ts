@@ -44,6 +44,14 @@ export const lostInTranslation: typeof lostInTranslationEn = {
     endYes: "Arrêter la partie",
     endNo: "Continuer à jouer",
   },
+  celebration: {
+    title: "Félicitations !",
+    unlocked: "Vous avez débloqué ensemble le niveau {level} : {levelName}.",
+    complete: "Vous avez terminé ensemble le dernier niveau ! Les nouvelles parties se jouent désormais à ce niveau.",
+    mute: "Couper les applaudissements",
+    unmute: "Activer les applaudissements",
+    close: "Fermer",
+  },
   howTo: {
     heading: "Comment jouer",
     clues: "Chaque manche cache un mot ou une idée. Vous recevez trois indices dans votre langue, et votre partenaire de jeu trois autres dans la sienne.",

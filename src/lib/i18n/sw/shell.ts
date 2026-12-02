@@ -25,6 +25,7 @@ export const shell: typeof shellEn = {
     tabs: "Vichupo",
     home: "Mwanzo",
     discover: "Gundua",
+    games: "Michezo",
     circles: "Circles",
     collabBoards: "Collab Boards",
     collab: "Collab",
@@ -198,6 +199,7 @@ export const shell: typeof shellEn = {
       settings: "Wageni hawana mipangilio. Fungua akaunti bure ili uweke wasifu na faragha yako.",
       profile: "Wageni hawana wasifu. Fungua akaunti bure ili uweke wako.",
       create: "Kuunda vitu ni kwa wanachama. Fungua akaunti bure ili uanze vyako.",
+      games: "Michezo ni kwa wanachama. Fungua akaunti bure ili ucheze.",
     },
     try: {
       title: "Chunguza YuKon3t kama mgeni",

@@ -45,6 +45,14 @@ export const lostInTranslation: typeof lostInTranslationEn = {
     endYes: "أنهِ اللعبة",
     endNo: "تابِع اللعب",
   },
+  celebration: {
+    title: "تهانينا!",
+    unlocked: "فتحتما المستوى {level} معًا: {levelName}.",
+    complete: "أنهيتما المستوى الأخير معًا! وستُلعب الألعاب الجديدة فيه.",
+    mute: "كتم صوت التصفيق",
+    unmute: "تشغيل صوت التصفيق",
+    close: "إغلاق",
+  },
   howTo: {
     heading: "طريقة اللعب",
     clues: "تخفي كل جولة كلمة أو فكرة. تحصل على ثلاثة تلميحات بلغتك، ويحصل شريكك على ثلاثة أخرى مختلفة بلغته.",

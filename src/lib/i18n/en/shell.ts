@@ -31,6 +31,7 @@ export const shellEn = {
     tabs: "Tabs",
     home: "Home",
     discover: "Discover",
+    games: "Games",
     circles: "Circles",
     collabBoards: "Collab Boards",
     collab: "Collab",
@@ -209,6 +210,7 @@ export const shellEn = {
       settings: "Guests don't have settings. Create a free account to set up your profile and privacy.",
       profile: "Guests don't have a profile. Create a free account to set up yours.",
       create: "Creating things is for members. Create a free account to start your own.",
+      games: "Games are for members. Create a free account to play.",
     },
     try: {
       title: "Explore YuKon3t as a guest",

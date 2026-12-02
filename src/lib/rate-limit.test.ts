@@ -211,6 +211,8 @@ describe("when Upstash is unavailable", () => {
     // Lost in Translation answers: short words, so guessing must never be unlimited either.
     "lostInTranslationAttempt",
     "lostInTranslationAttemptPair",
+    // Games hub: a finished board checked against the stored solution.
+    "gameSolveCheck",
   ] as const;
 
   it("puts every email/SMS-sending limiter on the database fallback, and only paid ones on plain fail-closed", () => {
@@ -218,7 +220,7 @@ describe("when Upstash is unavailable", () => {
     expect([...FAIL_CLOSED_WITH_DB_FALLBACK].sort()).toEqual([...SENDERS].sort());
     for (const name of FAIL_CLOSED_NO_FALLBACK) expect(unavailableBehaviour(name)).toBe("closed");
     // Reads, feeds and the page limit keep failing open.
-    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage"] as const) {
+    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle"] as const) {
       expect(unavailableBehaviour(name)).toBe("open");
     }
   });

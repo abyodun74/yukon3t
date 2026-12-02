@@ -35,6 +35,14 @@ export const circleQuest: typeof circleQuestEn = {
   complete: "اكتملت المهمة: حُلّت كل المستويات معًا.",
   solvedHeading: "ما حُلّ معًا حتى الآن",
   solvedAnswer: "الإجابة: {answer}",
+  celebration: {
+    title: "تهانينا!",
+    unlocked: "فتحتم المستوى {level} من {count} معًا.",
+    complete: "أكملت الـ Circle المهمة معًا!",
+    mute: "كتم صوت التصفيق",
+    unmute: "تشغيل صوت التصفيق",
+    close: "إغلاق",
+  },
   errors: {
     invalid: "اكتب إجابة أولًا (حروفًا لاتينية وأرقامًا).",
     unavailable: "لا يلعب مهمة هذه الـ Circle إلا أعضاؤها.",

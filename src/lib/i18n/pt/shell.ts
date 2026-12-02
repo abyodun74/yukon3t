@@ -25,6 +25,7 @@ export const shell: typeof shellEn = {
     tabs: "Abas",
     home: "Início",
     discover: "Descobrir",
+    games: "Jogos",
     circles: "Circles",
     collabBoards: "Collab Boards",
     collab: "Collab",
@@ -198,6 +199,7 @@ export const shell: typeof shellEn = {
       settings: "Convidados não têm configurações. Crie uma conta grátis para configurar seu perfil e sua privacidade.",
       profile: "Convidados não têm perfil. Crie uma conta grátis para configurar o seu.",
       create: "Criar coisas é para membros. Crie uma conta grátis para começar o seu.",
+      games: "Os jogos são para membros. Crie uma conta grátis para jogar.",
     },
     try: {
       title: "Explore o YuKon3t como convidado",

@@ -525,6 +525,9 @@ model User {
   lostInTranslationPairsA LostInTranslationPair[] @relation("LostInTranslationUserA")
   lostInTranslationPairsB LostInTranslationPair[] @relation("LostInTranslationUserB")
 
+  // Games hub (/games, src/lib/games/): this person's own puzzle progress, one row per game.
+  gameProgress GameProgress[]
+
   @@index([country])
   // Matches the discover page's actual query shape (status + discoverable
   // equality filters, ordered by trustScore) — without this, that query
@@ -4381,4 +4384,24 @@ model LostInTranslationGame {
   message Message               @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([pairId])
+}
+
+/**
+ * Games hub (/games; rules src/lib/games/progress.ts, actions src/app/actions/games.ts): one person's progress in one
+ * solo puzzle game (`gameKey`, e.g. "sudoku"). `clearedPuzzleIds` lists the puzzles of that game's server-only bank
+ * (e.g. src/lib/games/sudoku/bank.ts) the server has verified this person solved, each at most once; which difficulty
+ * levels are open is worked out from it. Personal progress only: never shown to anyone else, no scores, times or
+ * attempts. Deleted with the account.
+ */
+model GameProgress {
+  id               String   @id @default(cuid())
+  userId           String
+  gameKey          String
+  clearedPuzzleIds String[] @default([])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameKey])
 }
