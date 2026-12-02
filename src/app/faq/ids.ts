@@ -54,6 +54,7 @@ export const FAQ_IDS = [
   "play-sudoku",
   "play-memory-pairs",
   "play-merge",
+  "play-four-in-a-row",
   // The Android app
   "app-opens-chrome-instead-full",
   "still-get-calls-phone-asleep",

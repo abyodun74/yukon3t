@@ -128,6 +128,8 @@ export const pagesEn = {
       BIRTHDAY_TODAY: "{name} has a birthday today",
       BIRTHDAY_WISHES: "{name} wished you a happy birthday",
       GIFT_RECEIVED: "{name} sent you a gift",
+      GAME_MATCH_INVITE: "{name} invited you to play Four in a Row",
+      GAME_MATCH_TURN: "{name} played their move in your Four in a Row game",
       CHALLENGE_RESULT: "{name} declared you a winner of a challenge",
       BIRTHDAY_SHARING_ON:
         "Your birthday (day and month only, never the year) is now shared with your connections and members of your Circles. You can turn this off in Settings.",

@@ -2310,6 +2310,125 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Four in a Row (src/components/games/four-board.tsx). An upright frame tilted back a little in a
+   perspective stage, with a thick lower edge and a soft shadow; each hole is a dark inset circle, each disc a lit,
+   slightly domed circle carrying its player's mark (a ring or a cross, never colour alone; colours from
+   src/lib/games/four/palette.ts, contrast-tested). A new disc falls from above its column: a transform tween over
+   --four-fall rows (row + 1) in --four-drop-ms (fourDropMs, palette.ts), an ease-in with no bounce. The discs of the line
+   that ended the game get a white outline (and a label). Under prefers-reduced-motion nothing tilts or falls. Taps
+   use touch-action manipulation and the page keeps scrolling; no container query units, no CSS filter. */
+.four-stage {
+  perspective: 1200px;
+  perspective-origin: 50% 0%;
+}
+.four-board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transform: rotateX(6deg);
+  transform-origin: 50% 100%;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--four-frame) 85%, #ffffff) 0%, var(--four-frame) 45%, #172554 100%);
+  box-shadow:
+    0 3px 0 #1e40af,
+    0 7px 0 #172554,
+    0 16px 32px rgb(15 23 42 / 0.4);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.four-row {
+  gap: 6px;
+}
+.four-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: var(--four-hole);
+  box-shadow:
+    inset 0 3px 6px rgb(0 0 0 / 0.65),
+    0 1px 0 rgb(255 255 255 / 0.18);
+  overflow: hidden;
+  cursor: pointer;
+}
+.four-disc,
+.four-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 55%),
+    var(--four-fill);
+  box-shadow:
+    inset 0 -3px 0 color-mix(in srgb, var(--four-fill) 70%, #000000),
+    inset 0 2px 0 rgb(255 255 255 / 0.45);
+}
+.four-disc {
+  position: absolute;
+  inset: 6%;
+}
+.four-swatch {
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: -0.25rem;
+}
+.four-mark {
+  width: 62%;
+  height: 62%;
+}
+.four-disc-drop {
+  animation: four-drop var(--four-drop-ms, 300ms) cubic-bezier(0.55, 0, 1, 0.45) backwards;
+}
+@keyframes four-drop {
+  from {
+    transform: translateY(calc(var(--four-fall) * -116%));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.four-disc-line {
+  outline: 3px solid var(--four-line);
+  outline-offset: -3px;
+}
+.four-column-key {
+  box-shadow:
+    0 3px 0 #93c5fd,
+    0 6px 12px rgb(15 23 42 / 0.2);
+  transition:
+    transform 100ms ease-out,
+    box-shadow 100ms ease-out;
+  touch-action: manipulation;
+}
+.four-column-key:not([aria-disabled="true"]):active {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #93c5fd,
+    0 3px 6px rgb(15 23 42 / 0.2);
+}
+.four-column-key:focus-visible {
+  outline: 3px solid #fde047;
+  outline-offset: 2px;
+}
+.four-overlay {
+  animation: sudoku-solved-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .four-board {
+    transform: none;
+  }
+  .four-disc-drop {
+    animation: none;
+  }
+  .four-overlay {
+    animation: none;
+  }
+  .four-column-key {
+    transition: none;
+  }
+}
+
 /* Games hub: Merge (src/components/games/merge-game.tsx). A tray of recessed cells; tiles are raised cubes (a top face
    with a highlight, a darker side below mixed from the tile's colour, a soft shadow) absolutely placed over the cells
    from --x / --y, so a move is a transform tween. A combined tile grows from 0.88 to 1 after the slide (never past 1:

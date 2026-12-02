@@ -124,6 +124,9 @@ export const settings: typeof settingsEn = {
     holidays: "Días festivos",
     holidaysHint:
       "Recordarme en la mañana de los días festivos y fechas importantes de mi país (el de mi perfil), como el Día de la Independencia o el Día del Trabajo. Una sola notificación silenciosa, sin sonido.",
+    games: "Notificaciones de juegos",
+    gamesHint:
+      "Avísame cuando alguien me invite a jugar a Cuatro en raya y cuando sea mi turno. Si lo desactivas, los juegos no te envían notificaciones ni avisos al teléfono; tus partidas siguen funcionando y la página Juegos sigue mostrando de quién es el turno.",
     save: "Guardar",
   },
   language: {

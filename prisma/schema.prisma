@@ -358,6 +358,10 @@ model User {
   // Nigeria" on the morning of each public holiday of the account's `country`. The recipient's own switch in
   // Settings -> Notifications, on by default with an explicit opt-out; under-18s get them too (nothing personal).
   holidayReminders             Boolean          @default(true)
+  // Games hub notices (src/lib/games/matches-data.ts): the recipient's own "Game notifications" switch in Settings ->
+  // Notifications, on by default. Off = no bell row and no push for a Four in a Row invite (GAME_MATCH_INVITE) or a
+  // "your turn" move (GAME_MATCH_TURN); the games themselves and the match list are unaffected.
+  gameNotifications            Boolean          @default(true)
   // Digital gifts (src/lib/gifts.ts). giftsFrom is who may send this person a gift (Settings -> Gifts; CONNECTIONS by
   // default). equippedFrameItemId / equippedBadgeItemId are a FRAME / BADGE item this person owns (an OwnedGift not
   // revoked), shown around the avatar / next to the name on the profile; equipGift checks ownership, and revoking a
@@ -527,6 +531,9 @@ model User {
 
   // Games hub (/games, src/lib/games/): this person's own puzzle progress, one row per game.
   gameProgress GameProgress[]
+  // Games hub Phase 3: shared Four in a Row matches this person invited someone to, or was invited to.
+  gameMatchesInvited  GameMatch[] @relation("GameMatchInviter")
+  gameMatchesReceived GameMatch[] @relation("GameMatchInvitee")
 
   @@index([country])
   // Matches the discover page's actual query shape (status + discoverable
@@ -667,6 +674,7 @@ model Circle {
   polls         Poll[]
   eventSeries   EventSeries[]
   challenges    Challenge[]
+  gameMatches   GameMatch[]
 
   @@index([category], type: Gin)
   @@index([parentId])
@@ -1653,6 +1661,12 @@ enum NotificationType {
   // never storyId, so the row outlives the 24h Story. Never for the author's own repost or across a block; one row per
   // copy (a retried repost resolves to the same copy and writes none). Bell + push in the author's language.
   STORY_REPOST
+  // Games hub Phase 3 (src/lib/games/matches-data.ts): "<name> invited you to play Four in a Row" (to the invitee,
+  // gameMatchId set; deleted if the invite is cancelled or expires unanswered) and "<name> played their move" (to the
+  // player whose turn it now is; one unread row per match, bumped rather than repeated; pushed only when they are not
+  // looking at the match). Never across a block; to someone hiding a 1:1 chat with the actor, no row and a neutral push.
+  GAME_MATCH_INVITE
+  GAME_MATCH_TURN
 }
 
 model Notification {
@@ -1676,6 +1690,9 @@ model Notification {
   // MUSE_COMMENT / COMMENT_REPLY about a Muse comment: the comment or reply it is about, so the link opens the
   // Muse's comments on that thread (museCommentHref). Deleted with the comment.
   museCommentId  String?
+  // A shared Games hub match (GAME_MATCH_INVITE / GAME_MATCH_TURN): its link opens /games?match=<id>. Deleted with the
+  // match.
+  gameMatchId    String?
   // Dynamic system-generated text for notification types that can't be
   // expressed by NOTIFICATION_VERB's single static-per-type string alone —
   // currently VIDEO_MODERATION_FAILED/VIDEO_FLAGGED_FOR_REVIEW (the
@@ -1704,6 +1721,7 @@ model Notification {
   channel      Channel?         @relation(fields: [channelId], references: [id], onDelete: Cascade)
   challenge    Challenge?       @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   museComment  MuseComment?     @relation(fields: [museCommentId], references: [id], onDelete: Cascade)
+  gameMatch    GameMatch?       @relation(fields: [gameMatchId], references: [id], onDelete: Cascade)
   birthdayWishDigest BirthdayWishDigest?
 
   @@index([recipientId, readAt])
@@ -1717,6 +1735,7 @@ model Notification {
   @@index([actorId])
   @@index([museId])
   @@index([museCommentId])
+  @@index([gameMatchId])
 }
 
 enum CollabStatus {
@@ -1798,6 +1817,7 @@ model CollabBoardPost {
   notifications       Notification[]
   polls               Poll[]
   oneOffSessions      CollabOneOffSession[]
+  gameMatches         GameMatch[]
 
   @@index([type])
   @@index([status])
@@ -4404,4 +4424,80 @@ model GameProgress {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, gameKey])
+}
+
+/**
+ * Games hub Phase 3 (rules src/lib/games/matches.ts + src/lib/games/four/rules.ts, server half
+ * src/lib/games/matches-data.ts, actions src/app/actions/game-matches.ts): one head-to-head game between two people who
+ * both belong to the same Circle or Collab (`spaceKind` says which, exactly one of `circleId` / `collabId` is set: a
+ * CHECK constraint in the migration). The server owns the game: `moves` is every column played, one digit each, and
+ * `moveCount` its length, which is also the optimistic-concurrency guard every move is written under (a double tap or a
+ * stale client loses the guarded update and is told "stale"). The invitee has the first disc and moves first.
+ * `openPairKey` is "<game>:<lower id>:<higher id>" while the match is INVITED or ACTIVE and null after: its unique index
+ * (NULLs never collide) keeps a pair to one open match per game. `winnerId` is who made four in a row this game (or
+ * the other player after a resign); null for a draw or a match that ended without a result. No scores, ratings or
+ * totals are kept anywhere: a match only knows its own result. `inviterSeenAt` / `inviteeSeenAt`: when each player last
+ * looked at the match (throttled), so "your turn" is pushed only to someone who isn't looking at it. Deleted with
+ * either player's account and with its Circle or Collab.
+ */
+model GameMatch {
+  id              String          @id @default(cuid())
+  gameKey         String
+  spaceKind       GameMatchSpace
+  circleId        String?
+  collabId        String?
+  inviterId       String
+  inviteeId       String
+  status          GameMatchStatus @default(INVITED)
+  moves           String          @default("")
+  moveCount       Int             @default(0)
+  openPairKey     String?         @unique
+  winnerId        String?
+  endReason       GameMatchEnd?
+  inviteExpiresAt DateTime
+  lastMoveAt      DateTime?
+  inviterSeenAt   DateTime?
+  inviteeSeenAt   DateTime?
+  respondedAt     DateTime?
+  finishedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  inviter       User             @relation("GameMatchInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee       User             @relation("GameMatchInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  circle        Circle?          @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  collab        CollabBoardPost? @relation(fields: [collabId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@index([inviterId, status])
+  @@index([inviteeId, status])
+  @@index([circleId])
+  @@index([collabId])
+}
+
+enum GameMatchSpace {
+  CIRCLE
+  COLLAB
+}
+
+enum GameMatchStatus {
+  INVITED
+  ACTIVE
+  FINISHED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+/**
+ * How a FINISHED match ended: FOUR_IN_A_ROW (winnerId made a line), DRAW (full board), RESIGNED (the other player
+ * resigned; winnerId is the one who stayed), ABANDONED (no move for MATCH_IDLE_TTL_MS; no result), ENDED (it could no
+ * longer go on: a block, someone left the space or their account is no longer active; no result).
+ */
+enum GameMatchEnd {
+  FOUR_IN_A_ROW
+  DRAW
+  RESIGNED
+  ABANDONED
+  ENDED
 }

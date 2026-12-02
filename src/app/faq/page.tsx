@@ -497,15 +497,22 @@ const sections: Section[] = [
             <strong>Games</strong> is a page of puzzles you play on your own,
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
-            from the list at the top (Sudoku, Memory Pairs or Merge), then a
-            level: Beginner, Intermediate or Expert. Each game has its own
-            levels.
+            from the list at the top (Sudoku, Memory Pairs, Merge or Four in a
+            Row), then a level: Beginner, Intermediate or Expert. Each game has
+            its own levels.
             <br />
             <br />
             Your progress is yours alone: nobody else sees which puzzles or
             games you&apos;ve cleared, and there are no scores, rankings, timers or
             prizes. Games are for members: a guest preview can&apos;t play,
             and your account needs to be verified (by email or phone).
+            <br />
+            <br />
+            Four in a Row can also be played with another member of one of
+            your Circles or Collabs (see{" "}
+            <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Those
+            games show only who made four in a row in each game, and they never
+            open levels.
           </>
         ),
       },
@@ -624,6 +631,58 @@ const sections: Section[] = [
             game older than that is removed, and you start a new one. If you
             finish very soon after a game was dealt, checking it can take a few
             extra seconds.
+          </>
+        ),
+      },
+      {
+        id: "play-four-in-a-row",
+        q: "How does Four in a Row work, and can I play it with someone?",
+        a: (
+          <>
+            Take turns dropping a disc into one of 7 columns; it falls to the
+            lowest empty space. Line up four of your discs across, up and down,
+            or diagonally to take the game; a full board with no line is a
+            draw. Tap a column (or the numbered button above it). On a
+            keyboard, Left and Right choose a column and Enter or Space drops a
+            disc (keys 1 to 7 drop straight into that column); a screen reader
+            announces every disc. The two players&apos; discs differ by a mark
+            as well as a colour: one has a ring, the other a cross.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you have the first move. The
+            computer plays a little at random on Beginner, looks a move or two
+            ahead on Intermediate, and searches several moves ahead on Expert.
+            Make four in a row before it does to clear the game; your discs
+            are then sent to our server, which replays the game against the
+            same computer to check it. Clear 3 different Beginner games to open
+            Intermediate, and 3 different Intermediate games to open Expert;
+            the app celebrates each new level as it does in Sudoku. A game you
+            leave isn&apos;t saved.
+            <br />
+            <br />
+            <strong>With someone:</strong> choose <strong>With someone</strong>,
+            then <strong>Invite someone to play</strong>, pick one of your
+            Circles or Collabs and a member of it. You can only play someone
+            who is in the same Circle or Collab as you, never someone you have
+            blocked or who has blocked you. They get a notification and have a
+            day to answer; the person invited moves first. Each move is checked
+            on our server, and the other player gets a notification when it is
+            their turn (not while they are looking at the game). Only who made
+            four in a row in that game is shown: there are no scores, totals or
+            rankings, and these games never open levels. Either player can
+            resign (the game then goes to the other player), and a game nobody
+            moves in for a week ends without a result. A game with someone
+            whose chat you have hidden stays behind your hidden-chats PIN.
+            To stop these notifications, turn off{" "}
+            <strong>Game notifications</strong> in Settings → Notifications:
+            your games still work and the Games page still shows whose turn it
+            is.
+            <br />
+            <br />
+            For games with someone, we store who invited whom, in which Circle
+            or Collab, the moves and how the game ended; both players can see
+            that game. It is included when you download your data and deleted
+            with your account (or with the Circle or Collab).
           </>
         ),
       },

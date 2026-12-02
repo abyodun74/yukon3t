@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  FOUR_UNLOCK_AFTER_CLEARED,
   GAME_DIFFICULTIES,
   MEMORY_UNLOCK_AFTER_CLEARED,
   MERGE_UNLOCK_AFTER_CLEARED,
@@ -41,7 +42,8 @@ describe("unlock rule", () => {
     expect(UNLOCK_AFTER_CLEARED).toBe(3);
     expect(MEMORY_UNLOCK_AFTER_CLEARED).toBe(3);
     expect(MERGE_UNLOCK_AFTER_CLEARED).toBe(3);
-    expect(UNLOCK_AFTER_CLEARED_BY_GAME).toEqual({ sudoku: 3, memory: 3, merge: 3 });
+    expect(FOUR_UNLOCK_AFTER_CLEARED).toBe(3);
+    expect(UNLOCK_AFTER_CLEARED_BY_GAME).toEqual({ sudoku: 3, memory: 3, merge: 3, fourInARow: 3 });
     expect(Object.keys(UNLOCK_AFTER_CLEARED_BY_GAME).sort()).toEqual([...GAME_KEYS].sort());
     expect(GAME_DIFFICULTIES).toEqual(["beginner", "intermediate", "expert"]);
     expect(previousDifficulty("beginner")).toBeNull();
@@ -97,9 +99,9 @@ describe.each(GAME_KEYS)("unlock rule for %s", (game) => {
 });
 
 describe("games registry and celebration key", () => {
-  it("registers Phase 1 and Phase 2 only: Sudoku, Memory Pairs and Merge, all solo", () => {
-    expect(GAME_KEYS).toEqual(["sudoku", "memory", "merge"]);
-    expect(GAMES.map((g) => g.key)).toEqual(["sudoku", "memory", "merge"]);
+  it("registers Phases 1-3: Sudoku, Memory Pairs, Merge and Four in a Row, each with three solo levels", () => {
+    expect(GAME_KEYS).toEqual(["sudoku", "memory", "merge", "fourInARow"]);
+    expect(GAMES.map((g) => g.key)).toEqual(["sudoku", "memory", "merge", "fourInARow"]);
     for (const g of GAMES) expect(g.difficulties).toEqual(GAME_DIFFICULTIES);
     for (const key of GAME_KEYS) expect(isGameKey(key)).toBe(true);
     expect(isGameKey("chess")).toBe(false);

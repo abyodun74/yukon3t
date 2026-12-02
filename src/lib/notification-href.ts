@@ -78,7 +78,9 @@ export type NotificationData = {
     | "BIRTHDAY_SHARING_ON"
     | "HOLIDAY_TODAY"
     | "GIFT_RECEIVED"
-    | "CHALLENGE_RESULT";
+    | "CHALLENGE_RESULT"
+    | "GAME_MATCH_INVITE"
+    | "GAME_MATCH_TURN";
   // Who the notification is for: the owner of the story a STORY_COMMENT / story SCREENSHOT_TAKEN is about.
   recipientId: string;
   readAt: Date | null;
@@ -100,9 +102,15 @@ export type NotificationData = {
   // Optional: rows from before it existed, and every other type, have none.
   museCommentId?: string | null;
   storyId: string | null;
+  // A shared Games hub match (GAME_MATCH_INVITE / GAME_MATCH_TURN). Optional: every other type has none.
+  gameMatchId?: string | null;
 };
 
 export function notificationHref(notification: NotificationData) {
+  // A Games hub match invite or move: the hub, opened on that match (the push carries the same URL, gameMatchHref).
+  if (notification.type === "GAME_MATCH_INVITE" || notification.type === "GAME_MATCH_TURN") {
+    return notification.gameMatchId ? gameMatchHref(notification.gameMatchId) : "/games";
+  }
   // Polls: the polls section of the Circle / collab page (PollSection is the #polls anchor and scrolls to it on
   // mount). Before the postId check: a POLL_SCHEDULED in a Circle carries the event post's id, and the poll card there
   // links to it. The push for POLL_SCHEDULED uses this same URL (notifyPollScheduled in actions/polls.ts).
@@ -213,6 +221,11 @@ export function notificationHref(notification: NotificationData) {
   // actions/review-prompt.ts.
   if (notification.type === "APP_FEEDBACK_SUBMITTED") return "/admin/feedback";
   return `/u/${notification.actor.id}`;
+}
+
+/** Where a shared Games hub match opens: the hub with that match on the board (app/games/page.tsx reads `match`). */
+export function gameMatchHref(matchId: string) {
+  return `/games?match=${matchId}`;
 }
 
 /** A story's place in the app: its owner's profile, with the story viewer opened at it (see notificationHref). */

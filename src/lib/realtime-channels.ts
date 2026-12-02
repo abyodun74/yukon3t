@@ -33,4 +33,8 @@ export const REALTIME_CHANNELS = {
   // POLL_SIGNAL_* in lib/polls.ts). Empty payload: which poll, or what changed, is never in the signal.
   circlePolls: (circleId: string) => `polls:circle:${circleId}`,
   collabPolls: (collabId: string) => `polls:collab:${collabId}`,
+  // One person's shared Games hub matches changed (an invite, an answer, a move, a resign, an end): their open hub
+  // refetches its list and the open match through actions/game-matches.ts. Sent to both players. Empty payload: which
+  // match, or what changed, is never in the signal.
+  gameMatches: (userId: string) => `game-matches:${userId}`,
 } as const;

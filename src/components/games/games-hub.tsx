@@ -6,14 +6,24 @@ import { useGamesText } from "@/components/games/games-text";
 import { SudokuGame, type SudokuInitial } from "@/components/games/sudoku-game";
 import { MemoryGame, type DealInitial } from "@/components/games/memory-game";
 import { MergeGame } from "@/components/games/merge-game";
+import { FourGame } from "@/components/games/four-game";
 import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 
 // The Games hub: a game picker (a native <select>, so it stays usable with any number of games) and the chosen
-// game's board. Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge. A new game is one entry in
+// game's board. Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge; Phase 3: Four in a Row (solo, and shared
+// matches with someone from a Circle or Collab; a match link, `/games?match=<id>`, opens it straight away). A new game is one entry in
 // src/lib/games/registry.ts plus its board here (BOARDS is typed by GameKey, so a registered game without a board
 // doesn't compile). Switching games unmounts the old board (its unfinished game is already saved on this device).
 
-export type GamesHubProps = { viewerId: string; sudoku: SudokuInitial; memory: DealInitial; merge: DealInitial };
+export type GamesHubProps = {
+  viewerId: string;
+  sudoku: SudokuInitial;
+  memory: DealInitial;
+  merge: DealInitial;
+  fourInARow: DealInitial;
+  /** A match to open (from a notification's link): starts on Four in a Row, "With someone". */
+  openMatchId: string | null;
+};
 
 const noSubscription = () => () => {};
 
@@ -30,11 +40,14 @@ const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
   sudoku: ({ viewerId, sudoku }) => <SudokuGame viewerId={viewerId} initial={sudoku} />,
   memory: ({ viewerId, memory }) => <MemoryGame viewerId={viewerId} initial={memory} />,
   merge: ({ viewerId, merge }) => <MergeGame viewerId={viewerId} initial={merge} />,
+  fourInARow: ({ viewerId, fourInARow, openMatchId }) => (
+    <FourGame viewerId={viewerId} initial={fourInARow} openMatchId={openMatchId} />
+  ),
 };
 
 export function GamesHub(props: GamesHubProps) {
   const { t, locale, dir } = useGamesText();
-  const [game, setGame] = useState<GameKey>(GAMES[0].key);
+  const [game, setGame] = useState<GameKey>(props.openMatchId ? "fourInARow" : GAMES[0].key);
   const selectId = useId();
   const hydrated = useHydrated();
 

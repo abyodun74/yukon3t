@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { innerCircleRowsBetween } from "@/lib/ambient-access";
 import { endLitGamesBetween } from "@/lib/lost-in-translation-data";
+import { endGameMatchesBetween, signalPlayers } from "@/lib/games/matches-data";
 
 /** Blocking is a one-click safety action — no separate connection-request step, unlike everything else that touches another account. */
 export async function blockUser(targetId: string) {
@@ -38,7 +39,11 @@ export async function blockUser(targetId: string) {
     prisma.innerCircleMember.deleteMany({ where: innerCircleRowsBetween(user.id, targetId) }),
     // ...and ends any Lost in Translation game the two have open (their chat card then reads "ended").
     endLitGamesBetween(user.id, targetId),
+    // ...and ends their open Games hub matches (an invite is cancelled, a game in progress ends with no result).
+    ...endGameMatchesBetween(user.id, targetId),
   ]);
+  // Both players' open hubs refetch (a thin signal; nothing about who blocked whom).
+  await signalPlayers([user.id, targetId]);
 
   revalidatePath(`/u/${targetId}`);
   revalidatePath("/settings");

@@ -13,7 +13,9 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 // - the wording in all nine languages has no scores, ranks, leaderboards, winners, prizes, streaks or races;
 // - the boards keep their accessibility and touch contract (Sudoku and Memory Pairs: grid role, ltr, no tab swipe,
 //   manipulation; Merge: a focusable ltr board, touch-action none on the board only, buttons, a live region);
-// - Phase 2 (Memory Pairs, Merge) is solo only: only the three registered games are named anywhere in the wording.
+// - Phase 2 (Memory Pairs, Merge) is solo only; Phase 3 adds Four in a Row (solo, and head-to-head matches in a shared
+//   Circle or Collab, whose own guards are in matches-guards.test.ts): only the four registered games are named anywhere
+//   in the wording (Chess, Kakuro and crosswords stay unbuilt and unnamed).
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -58,13 +60,13 @@ describe("puzzle solutions stay on the server", () => {
     expect(ticketImporters.sort()).toEqual(["src/app/actions/games.ts", "src/app/games/page.tsx"]);
   });
 
-  it("checks every Memory Pairs and Merge game with its deal's ticket before replaying it", () => {
+  it("checks every Memory Pairs, Merge and solo Four in a Row game with its deal's ticket before replaying it", () => {
     const source = read("src/app/actions/games.ts");
-    for (const name of ["submitMemoryGame", "submitMergeGame"]) {
+    for (const name of ["submitMemoryGame", "submitMergeGame", "submitFourGame"]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
-      expect(body.indexOf("checkDealTicket"), name).toBeLessThan(body.search(/isCompletedMemoryGame|isClearedMergeGame/));
+      expect(body.indexOf("checkDealTicket"), name).toBeLessThan(body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame/));
     }
   });
 
@@ -87,9 +89,11 @@ describe("games actions", () => {
 
   it("re-derives a verified member first and validates with Zod, in every exported action", () => {
     expect(actions.sort()).toEqual([
+      "loadFourDeal",
       "loadMemoryDeal",
       "loadMergeDeal",
       "loadSudokuPuzzle",
+      "submitFourGame",
       "submitMemoryGame",
       "submitMergeGame",
       "submitSudokuSolution",
@@ -101,7 +105,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck)", user\.id\)/);
     }
   });
 
@@ -113,14 +117,18 @@ describe("games actions", () => {
       "src/lib/games/deals.ts",
       "src/lib/games/memory/rules.ts",
       "src/lib/games/merge/rules.ts",
-      "src/app/games/page.tsx",
+      "src/lib/games/four/rules.ts",
+      "src/lib/games/four/ai.ts",
+      "src/lib/games/four/solo.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
       expect(src, file).not.toMatch(/include:\s*\{/);
       expect(src, file).not.toMatch(/prisma\.user\./);
     }
-    // The page hands the client the viewer's id only, never the row.
+    // The page hands the client the viewer's id only, never the row (it reads matches only through matches-data's
+    // exact selects; matches-guards.test.ts).
+    expect(read("src/app/games/page.tsx")).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|publishEvent|prisma\.user\./);
     expect(read("src/app/games/page.tsx")).toMatch(/viewerId=\{me\.id\}/);
     expect(read("src/app/games/page.tsx")).not.toMatch(/=\{me\}/);
   });
@@ -207,13 +215,12 @@ describe("no scores, ranks, prizes or races", () => {
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
   });
 
-  it("names only Sudoku, Memory Pairs and Merge: no later-phase game is claimed anywhere in the wording", () => {
-    // Later phases (not built): Four in a Row, Chess, Kakuro, crosswords, and any shared Circle/Collab play.
+  it("names only Sudoku, Memory Pairs, Merge and Four in a Row: no unbuilt game is claimed anywhere in the wording", () => {
+    // Phase 3 built Four in a Row (now allowed, deliberately). Still not built: Chess, Kakuro, crosswords.
     const LATER = new RegExp(
       [
         "chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|chess|sataranji|شطرنج",
         "kakuro|كاكورو|काकुरो",
-        "four in a row|connect four|cuatro en (línea|raya)|puissance (4|quatre)|quatre en ligne|quatro em linha|lig 4|vier gewinnt|forza (4|quattro)|أربعة في صف|चार एक पंक्ति|nne mfululizo",
         "crossword|crucigrama|mots[- ]croisés|palavras[- ]cruzadas|kreuzworträtsel|cruciverba|الكلمات المتقاطعة|वर्ग पहेली|chemshabongo",
       ].join("|"),
       "i",
@@ -222,7 +229,12 @@ describe("no scores, ranks, prizes or races", () => {
       const text = strings(DICTIONARIES[locale].games).join(" ");
       expect(text, locale).not.toMatch(LATER);
     }
-    for (const locale of SUPPORTED_LOCALES) expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge"]);
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge", "fourInARow"]);
+    }
+    // The trademarked names of the commercial game are never used for ours.
+    const allText = SUPPORTED_LOCALES.map((locale) => strings(DICTIONARIES[locale].games).join(" ")).join(" ");
+    expect(allText).not.toMatch(/connect four|puissance (4|quatre)|vier gewinnt|forza (4|quattro)|lig 4/i);
   });
 });
 

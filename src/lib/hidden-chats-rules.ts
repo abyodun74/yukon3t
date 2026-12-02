@@ -71,6 +71,9 @@ export const HIDDEN_PEER_NOTIFICATION_TYPES = [
   "BIRTHDAY_WISHES",
   // A gift is a private exchange with its sender too (deliverGiftPurchase also skips the row and pushes neutrally).
   "GIFT_RECEIVED",
+  // A Games hub match invite or move from a hidden peer (matches-data.ts also skips the row and pushes neutrally).
+  "GAME_MATCH_INVITE",
+  "GAME_MATCH_TURN",
 ] as const;
 
 export function isHiddenNotification(

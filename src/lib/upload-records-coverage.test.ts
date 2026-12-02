@@ -17,6 +17,8 @@ const EXCLUDED: Record<string, string> = {
   "HolidayReminder.holidayKey": "holiday catalogue id",
   "CircleQuestProgress.questKey": "Cipher Quest id (lighthouse-ledger), not storage",
   "GameProgress.gameKey": "Games hub game id (src/lib/games/registry.ts), not storage",
+  "GameMatch.gameKey": "Games hub game id of a shared match (src/lib/games/matches.ts), not storage",
+  "GameMatch.openPairKey": "one-open-match-per-pair key (<game>:<user id>:<user id>), not storage",
   "User.avatarUrl": "same-origin /api/avatar/... route form in the private avatar bucket, never a public upload URL",
   "Channel.voiceRoomUrl": "Daily.co room URL",
   "CollabBoardPost.roomUrl": "Daily.co room URL",

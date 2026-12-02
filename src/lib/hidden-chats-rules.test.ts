@@ -182,7 +182,21 @@ describe("visibleNotificationWhere", () => {
       {
         OR: [
           { actorId: { notIn: ["p1"] } },
-          { type: { notIn: ["MESSAGE", "MISSED_CALL", "SCREENSHOT_TAKEN", "BIRTHDAY_TODAY", "BIRTHDAY_WISHES", "GIFT_RECEIVED"] } },
+          {
+            type: {
+              notIn: [
+                "MESSAGE",
+                "MISSED_CALL",
+                "SCREENSHOT_TAKEN",
+                "BIRTHDAY_TODAY",
+                "BIRTHDAY_WISHES",
+                "GIFT_RECEIVED",
+                // Games hub match invites and moves (src/lib/games/matches-data.ts).
+                "GAME_MATCH_INVITE",
+                "GAME_MATCH_TURN",
+              ],
+            },
+          },
         ],
       },
     ]);

@@ -1,0 +1,73 @@
+import { prisma } from "@/lib/prisma";
+import { getBlockedEitherWayIds } from "@/lib/blocks";
+import { capList, namedPerson } from "@/lib/gift-export";
+import type { HiddenState } from "@/lib/hidden-chats-rules";
+
+// The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
+// Row games this person invited someone to or was invited to (Games hub Phase 3, src/lib/games/matches.ts). Same
+// conventions as the gifts, live-invite and story-like parts: exact selects, never a User row; the other player is
+// named only by display name and username, and only while ACTIVE and not blocked either way / a hidden-chat peer
+// ("not_shown" otherwise); a match with a hidden peer is left out entirely unless the PIN unlock is live (the caller
+// passes an empty HiddenState then). The space is its kind and id only. Each match: who invited whom, your disc (the
+// invitee has the first), the moves (one column digit each), how it ended and, from your side, this game's result.
+// Nothing else exists to export: no totals, ratings or records are kept.
+
+/** Most recent matches; a longer history is cut with `truncated: true`. */
+export const GAME_MATCH_EXPORT_LIMIT = 500;
+
+const personSelect = { select: { id: true, name: true, username: true, status: true } } as const;
+
+export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
+  const blocked = await getBlockedEitherWayIds(userId);
+  const withheld = new Set<string>([...blocked, ...hidden.peerIds]);
+  const hiddenPeers = hidden.peerIds.length > 0 ? { notIn: hidden.peerIds } : undefined;
+  const rows = await prisma.gameMatch.findMany({
+    where: {
+      OR: [
+        { inviterId: userId, ...(hiddenPeers ? { inviteeId: hiddenPeers } : {}) },
+        { inviteeId: userId, ...(hiddenPeers ? { inviterId: hiddenPeers } : {}) },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    take: GAME_MATCH_EXPORT_LIMIT + 1,
+    select: {
+      id: true,
+      gameKey: true,
+      spaceKind: true,
+      circleId: true,
+      collabId: true,
+      inviterId: true,
+      status: true,
+      moves: true,
+      winnerId: true,
+      endReason: true,
+      createdAt: true,
+      respondedAt: true,
+      finishedAt: true,
+      inviter: personSelect,
+      invitee: personSelect,
+    },
+  });
+  return capList(
+    rows.map((row) => {
+      const youInvited = row.inviterId === userId;
+      const other = youInvited ? row.invitee : row.inviter;
+      return {
+        id: row.id,
+        game: row.gameKey,
+        space: { kind: row.spaceKind, id: row.spaceKind === "CIRCLE" ? row.circleId : row.collabId },
+        youInvited,
+        otherPlayer: namedPerson(other, withheld),
+        yourDisc: youInvited ? "second" : "first",
+        status: row.status,
+        moves: row.moves,
+        endReason: row.endReason,
+        thisGame: row.status !== "FINISHED" ? null : row.winnerId === null ? "no_result_or_draw" : row.winnerId === userId ? "yours" : "theirs",
+        invitedAt: row.createdAt,
+        answeredAt: row.respondedAt,
+        endedAt: row.finishedAt,
+      };
+    }),
+    GAME_MATCH_EXPORT_LIMIT,
+  );
+}

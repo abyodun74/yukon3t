@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  fourSubmitSchema,
   gameDealRequestSchema,
   memorySubmitSchema,
   mergeSubmitSchema,
@@ -26,8 +27,11 @@ import { dealView, nextDeal, type DealtGame, type IssuedDeal } from "@/lib/games
 import { checkDealTicket, dealTicketSecret, issueDealTicket } from "@/lib/games/deal-ticket";
 import { isCompletedMemoryGame } from "@/lib/games/memory/rules";
 import { isClearedMergeGame, parseMoves } from "@/lib/games/merge/rules";
+import { isClearedFourGame } from "@/lib/games/four/solo";
+import { parseColumns } from "@/lib/games/four/rules";
 
-// Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2). Every action re-derives the player
+// Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
+// built-in computer (Phase 3; the shared head-to-head matches are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
 // and decides everything on the server: which levels are open (from this person's own cleared puzzles,
 // src/lib/games/progress.ts) and whether a game is finished. A browser only ever gets a puzzle's id and givens or a
@@ -35,11 +39,12 @@ import { isClearedMergeGame, parseMoves } from "@/lib/games/merge/rules";
 // progress. A clear counts once per puzzle or deal (recordPuzzleCleared), and a level still locked for this person is
 // refused even with a valid proof.
 //
-// How Memory Pairs and Merge are checked, and its honest limit: the server hands out a numbered deal (its seed comes
+// How Memory Pairs, Merge and solo Four in a Row are checked, and its honest limit: the server hands out a numbered deal (its seed comes
 // from its id, src/lib/games/deals.ts), the browser plays it locally, and a finished game is the list of cards flipped
-// (Memory) or of moves made (Merge). The server replays that list from the seed with the same pure rules the board
+// (Memory), of moves made (Merge) or of the columns the player dropped a disc into (Four in a Row, whose computer
+// answers are a deterministic function of the deal's seed and the board, src/lib/games/four/ai.ts). The server replays that list from the seed with the same pure rules the board
 // uses and accepts only a legal list that ends with every pair matched (Memory) or in which the level's target tile
-// appears (Merge). Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
+// appears (Merge) or with the player's own four in a row on their last disc (Four in a Row). Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
 // server's AUTH_SECRET, stateless, so no schema change) saying who it was issued to, for which game and deal, and when.
 // A finished game is checked only with its own untampered, unexpired (DEAL_TICKET_MAX_AGE_MS, a week) ticket for this
 // same person, game and deal, and only once at least minPlayMs(game, steps) has passed since the ticket was issued (a
@@ -181,4 +186,39 @@ export async function submitMergeGame(input: { dealId: string; moves: string; ti
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isClearedMergeGame(difficulty, deal.seed, moves)) return { error: "not_solved" };
   return recordClear(user.id, "merge", dealId);
+}
+
+/** The next solo Four in a Row deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadFourDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameFourDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "fourInARow", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Four in a Row "cleared" claim: its deal's ticket must be this person's, unexpired and old enough for
+ * this many discs (else "check_failed"); then the player's columns are replayed against the level's computer from the
+ * deal's seed (the same deterministic opponent the board ran) and accepted only if every disc is legal and the last one
+ * makes the player's four in a row. Bounded CPU: at most 21 player discs, each answered by one computer move (the
+ * Expert search looks FOUR_EXPERT_DEPTH moves ahead on a 7 x 6 board). A first clear is recorded once.
+ */
+export async function submitFourGame(input: { dealId: string; moves: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = fourSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("fourInARow", difficulty, dealId) : null;
+  const columns = parseColumns(parsed.data.moves);
+  if (!difficulty || !deal || !columns) return { error: "invalid" };
+  if (!(await checkRateLimit("gameFourCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "fourInARow");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "fourInARow")) return { error: "locked" };
+  const expected = { userId: user.id, game: "fourInARow" as const, dealId, steps: columns.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedFourGame(difficulty, deal.seed, columns)) return { error: "not_solved" };
+  return recordClear(user.id, "fourInARow", dealId);
 }

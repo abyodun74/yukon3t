@@ -16,6 +16,9 @@ export const NOTIFICATION_VERB: Record<NotificationType, string> = {
   STORY_COMMENT: "commented on your story",
   STORY_LIKE: "liked your story",
   STORY_REPOST: "reposted your story",
+  // Games hub Phase 3 (src/lib/games/matches-data.ts): a match invite, and a move in a shared match.
+  GAME_MATCH_INVITE: "invited you to play Four in a Row",
+  GAME_MATCH_TURN: "played their move in your Four in a Row game",
   COMMENT_REPLY: "replied to your comment",
   POST_REPOST: "reposted your post",
   POST_SHARE: "shared your post",

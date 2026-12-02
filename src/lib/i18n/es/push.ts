@@ -49,6 +49,8 @@ export const push: typeof pushEn = {
     BIRTHDAY_TODAY: "Cumple años hoy",
     BIRTHDAY_WISHES: "Te deseó feliz cumpleaños",
     GIFT_RECEIVED: "Te envió un regalo",
+    GAME_MATCH_INVITE: "Te invitó a jugar a Cuatro en raya",
+    GAME_MATCH_TURN: "Hizo su jugada en tu partida de Cuatro en raya",
     CHALLENGE_RESULT: "Anunció tu victoria en un reto",
   },
   birthday: {

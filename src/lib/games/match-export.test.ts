@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The "gameMatches" part of Export my data: exact select, the other player named only while active and not blocked or
+// a locked hidden-chat peer, hidden-peer matches left out of the query, and this game's result from the reader's side.
+
+const ME = "cme000000001";
+const findMany = vi.fn();
+let blocked = new Set<string>();
+
+vi.mock("@/lib/prisma", () => ({ prisma: { gameMatch: { findMany: (args: unknown) => findMany(args) } } }));
+vi.mock("@/lib/blocks", () => ({ getBlockedEitherWayIds: async () => blocked }));
+
+const { loadGameMatchExport, GAME_MATCH_EXPORT_LIMIT } = await import("@/lib/games/match-export");
+
+const person = (id: string, status = "ACTIVE") => ({ id, name: `N ${id}`, username: `u${id}`, status });
+const row = (over: Record<string, unknown>) => ({
+  id: "cm1",
+  gameKey: "fourInARow",
+  spaceKind: "CIRCLE",
+  circleId: "ccircle1",
+  collabId: null,
+  inviterId: ME,
+  status: "FINISHED",
+  moves: "0616263",
+  winnerId: "cother1",
+  endReason: "FOUR_IN_A_ROW",
+  createdAt: new Date("2026-12-01"),
+  respondedAt: new Date("2026-12-01"),
+  finishedAt: new Date("2026-12-02"),
+  inviter: person(ME),
+  invitee: person("cother1"),
+  ...over,
+});
+
+beforeEach(() => {
+  findMany.mockReset();
+  blocked = new Set();
+});
+
+describe("game match export", () => {
+  it("lists the reader's matches with this game's result from their side", async () => {
+    findMany.mockResolvedValue([row({}), row({ id: "cm2", inviterId: "cother2", inviter: person("cother2"), invitee: person(ME), winnerId: ME })]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.truncated).toBe(false);
+    expect(out.items[0]).toMatchObject({ youInvited: true, yourDisc: "second", thisGame: "theirs", otherPlayer: { name: "N cother1" } });
+    expect(out.items[1]).toMatchObject({ youInvited: false, yourDisc: "first", thisGame: "yours", space: { kind: "CIRCLE", id: "ccircle1" } });
+    const args = findMany.mock.calls[0][0];
+    expect(args.take).toBe(GAME_MATCH_EXPORT_LIMIT + 1);
+    expect(JSON.stringify(args.select.inviter)).toBe(JSON.stringify({ select: { id: true, name: true, username: true, status: true } }));
+  });
+
+  it("names nobody blocked or inactive, and leaves hidden peers out of the query", async () => {
+    blocked = new Set(["cother1"]);
+    findMany.mockResolvedValue([row({}), row({ id: "cm3", invitee: person("cgone", "DEACTIVATED") })]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: ["chidden1"] });
+    expect(out.items.map((i) => i.otherPlayer)).toEqual(["not_shown", "not_shown"]);
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      OR: [
+        { inviterId: ME, inviteeId: { notIn: ["chidden1"] } },
+        { inviteeId: ME, inviterId: { notIn: ["chidden1"] } },
+      ],
+    });
+  });
+});

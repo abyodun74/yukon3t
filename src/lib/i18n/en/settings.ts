@@ -132,6 +132,9 @@ export const settingsEn = {
     holidays: "Public holidays",
     holidaysHint:
       "Remind me on the morning of public holidays and notable days in my country (the one on my profile), like Independence Day or Workers' Day. One quiet notification, with no sound.",
+    games: "Game notifications",
+    gamesHint:
+      "Tell me when someone invites me to play Four in a Row and when it's my turn. Turned off, games send no notifications and nothing to my phone; my games still work and the Games page still shows whose turn it is.",
     save: "Save",
   },
   language: {

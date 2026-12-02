@@ -124,6 +124,9 @@ export const settings: typeof settingsEn = {
     holidays: "Feiertage",
     holidaysHint:
       "Erinnere mich morgens an Feiertage und wichtige Daten meines Landes (das in meinem Profil), wie den Tag der Deutschen Einheit oder den Tag der Arbeit. Eine einzige stille Benachrichtigung, ohne Ton.",
+    games: "Spielbenachrichtigungen",
+    gamesHint:
+      "Sag mir Bescheid, wenn mich jemand zu Vier in einer Reihe einlädt und wenn ich am Zug bin. Ausgeschaltet senden Spiele keine Benachrichtigungen und nichts an dein Handy; deine Spiele funktionieren weiter und die Seite Spiele zeigt weiterhin, wer am Zug ist.",
     save: "Speichern",
   },
   language: {

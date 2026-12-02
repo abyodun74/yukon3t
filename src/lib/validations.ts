@@ -13,6 +13,8 @@ import { GAME_DIFFICULTIES, PUZZLE_ID_PATTERN } from "@/lib/games/progress";
 import { MEMORY_LEVELS, MEMORY_MAX_FLIPS } from "@/lib/games/memory/rules";
 import { MERGE_MAX_MOVES } from "@/lib/games/merge/rules";
 import { DEAL_TICKET_MAX_LENGTH } from "@/lib/games/deals";
+import { FOUR_SOLO_MAX_PLAYER_MOVES } from "@/lib/games/four/solo";
+import { MATCH_GAMES, MATCH_MAX_MOVES } from "@/lib/games/matches";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -225,10 +227,12 @@ export const ringtoneSchema = z.object({
   ringtone: z.enum(ringtoneValues),
 });
 
-// Settings -> Notifications: "New members" (src/lib/new-member-alerts.ts) and "Public holidays" (src/lib/holidays.ts).
+// Settings -> Notifications: "New members" (src/lib/new-member-alerts.ts), "Public holidays" (src/lib/holidays.ts) and
+// "Game notifications" (Four in a Row invites and turns, src/lib/games/matches-data.ts).
 export const notificationAlertsSchema = z.object({
   newMemberAlerts: z.boolean(),
   holidayReminders: z.boolean(),
+  gameNotifications: z.boolean(),
 });
 
 // Settings -> Privacy -> Birthday, "Add your birth date" (setBirthDateOnce): only for an account with none on it, once.
@@ -377,6 +381,32 @@ export const mergeSubmitSchema = z.object({
   moves: z.string().min(1).max(MERGE_MAX_MOVES).regex(/^[LRUD]+$/),
   ticket: gameDealTicketSchema,
 });
+// Four in a Row (Phase 3). Solo: the player's own columns only (one digit 0-6 each, at least 4 for a line, at most
+// FOUR_SOLO_MAX_PLAYER_MOVES); the computer's answers are replayed from the deal's seed on the server.
+export const fourSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  moves: z.string().min(4).max(FOUR_SOLO_MAX_PLAYER_MOVES).regex(/^[0-6]+$/),
+  ticket: gameDealTicketSchema,
+});
+// Shared matches (actions/game-matches.ts): ids only; the server derives every player and space itself.
+export const gameMatchIdSchema = z.string().cuid();
+const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
+export const gameMatchOpponentsSchema = z.object({
+  space: gameMatchSpaceSchema,
+  query: z.string().trim().max(60).optional(),
+});
+export const gameMatchInviteSchema = z.object({
+  game: z.enum(MATCH_GAMES),
+  space: gameMatchSpaceSchema,
+  inviteeId: z.string().cuid(),
+});
+export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
+export const gameMatchMoveSchema = z.object({
+  matchId: gameMatchIdSchema,
+  column: z.number().int().min(0).max(6),
+  expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),
+});
+export const gameMatchRefSchema = z.object({ matchId: gameMatchIdSchema });
 
 export const autoTranslateSchema = z.object({
   autoTranslate: z.boolean(),

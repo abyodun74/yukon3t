@@ -216,6 +216,11 @@ describe("when Upstash is unavailable", () => {
     // Games hub Phase 2: a finished Memory Pairs game / a Merge claim replayed on the server.
     "gameMemoryCheck",
     "gameMergeCheck",
+    // Games hub Phase 3: a solo Four in a Row clear replayed on the server; match invites (bell row + push to someone
+    // else), per inviter and per pair.
+    "gameFourCheck",
+    "gameMatchInvite",
+    "gameMatchInvitePair",
   ] as const;
 
   it("puts every email/SMS-sending limiter on the database fallback, and only paid ones on plain fail-closed", () => {
@@ -223,7 +228,7 @@ describe("when Upstash is unavailable", () => {
     expect([...FAIL_CLOSED_WITH_DB_FALLBACK].sort()).toEqual([...SENDERS].sort());
     for (const name of FAIL_CLOSED_NO_FALLBACK) expect(unavailableBehaviour(name)).toBe("closed");
     // Reads, feeds and the page limit keep failing open.
-    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle", "gameMemoryDeal", "gameMergeDeal"] as const) {
+    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle", "gameMemoryDeal", "gameMergeDeal", "gameFourDeal", "gameMatchMove", "gameMatchManage", "gameMatchRead"] as const) {
       expect(unavailableBehaviour(name)).toBe("open");
     }
   });

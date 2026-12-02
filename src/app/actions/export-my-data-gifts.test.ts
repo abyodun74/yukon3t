@@ -80,6 +80,8 @@ vi.mock("@/lib/prisma", () => ({
     liveStreamInvite: { findMany: async () => [] },
     // Story likes (src/lib/story-like-export.ts) have their own test: none here.
     storyLike: { findMany: async () => [] },
+    // Games hub matches (src/lib/games/match-export.ts) have their own test: none here.
+    gameMatch: { findMany: async () => [] },
   },
 }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));

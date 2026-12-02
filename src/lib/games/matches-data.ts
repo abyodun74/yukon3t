@@ -1,0 +1,445 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getBlockedEitherWayIds, isBlockedEitherWay } from "@/lib/blocks";
+import { isAccountVerified } from "@/lib/account-verification";
+import { isDemoContactRefused } from "@/lib/app-review-demo";
+import { collabHiddenByBlock } from "@/lib/collab-visibility";
+import { collabHiddenFromViewer } from "@/lib/collab-visibility-server";
+import { getHiddenState, getHiddenPeerIds, isHiddenUnlocked } from "@/lib/hidden-chats";
+import { HIDDEN_PUSH_TYPE } from "@/lib/hidden-chats-rules";
+import { pushActivityNotification } from "@/lib/notify-push";
+import { sendPushToUser } from "@/lib/push";
+import { sendFcmActivityToUser } from "@/lib/fcm";
+import { hiddenPush } from "@/lib/push-text";
+import { notifyBadgeChange, publishEvents } from "@/lib/realtime-server";
+import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
+import { gameMatchHref } from "@/lib/notification-href";
+import {
+  MATCH_IDLE_TTL_MS,
+  MATCH_OPPONENT_PAGE,
+  MATCH_RECENT_FINISHED,
+  buildMatchView,
+  isOpenStatus,
+  lapsedTransition,
+  opponentOf,
+  shouldPushTurn,
+  type MatchPerson,
+  type MatchRow,
+  type MatchSpaceKind,
+  type MatchSpaceView,
+  type MatchView,
+} from "@/lib/games/matches";
+
+// Server half of shared Games hub matches (rules and framing: src/lib/games/matches.ts). Server-only: only
+// actions/game-matches.ts and actions/blocks.ts import it (matches-guards.test.ts checks). Every query
+// uses an exact select (never a User row): a person is an id, a display name and a username.
+
+export const MATCH_SELECT = {
+  id: true,
+  gameKey: true,
+  spaceKind: true,
+  circleId: true,
+  collabId: true,
+  inviterId: true,
+  inviteeId: true,
+  status: true,
+  moves: true,
+  moveCount: true,
+  winnerId: true,
+  endReason: true,
+  inviteExpiresAt: true,
+  lastMoveAt: true,
+  inviterSeenAt: true,
+  inviteeSeenAt: true,
+  createdAt: true,
+  respondedAt: true,
+  finishedAt: true,
+  updatedAt: true,
+} as const satisfies Prisma.GameMatchSelect;
+
+const PERSON_SELECT = { id: true, name: true, username: true } as const;
+
+/** A match with what its view needs: both players' names and the space's name (and a Collab's author, for blocks). */
+const MATCH_WITH_PEOPLE_SELECT = {
+  ...MATCH_SELECT,
+  inviter: { select: PERSON_SELECT },
+  invitee: { select: PERSON_SELECT },
+  circle: { select: { id: true, name: true } },
+  collab: { select: { id: true, title: true, authorId: true } },
+} as const satisfies Prisma.GameMatchSelect;
+
+type MatchWithPeople = Prisma.GameMatchGetPayload<{ select: typeof MATCH_WITH_PEOPLE_SELECT }>;
+
+export type MatchSpace = { kind: MatchSpaceKind; id: string };
+
+export function spaceOfMatch(match: Pick<MatchRow, "spaceKind" | "circleId" | "collabId">): MatchSpace | null {
+  if (match.spaceKind === "CIRCLE" && match.circleId) return { kind: "CIRCLE", id: match.circleId };
+  if (match.spaceKind === "COLLAB" && match.collabId) return { kind: "COLLAB", id: match.collabId };
+  return null;
+}
+
+/**
+ * Whether `userId` belongs to the space, and its name: a Circle membership; a Collab participant row (the author has
+ * one too) whose Collab isn't hidden from them by a block either way with its author (src/lib/collab-visibility.ts).
+ */
+export async function memberOfSpace(userId: string, space: MatchSpace): Promise<{ name: string } | null> {
+  if (space.kind === "CIRCLE") {
+    const row = await prisma.circleMembership.findUnique({
+      where: { userId_circleId: { userId, circleId: space.id } },
+      select: { circle: { select: { name: true } } },
+    });
+    return row ? { name: row.circle.name } : null;
+  }
+  const row = await prisma.collabParticipant.findUnique({
+    where: { userId_collabId: { userId, collabId: space.id } },
+    select: { collab: { select: { title: true, authorId: true } } },
+  });
+  if (!row) return null;
+  return (await collabHiddenFromViewer(row.collab, userId)) ? null : { name: row.collab.title };
+}
+
+/** The hidden-chat peers whose matches stay behind this person's PIN right now (none while the unlock is live). */
+export async function lockedPeerIds(userId: string): Promise<Set<string>> {
+  if (await isHiddenUnlocked(userId)) return new Set();
+  return new Set((await getHiddenState(userId)).peerIds);
+}
+
+/**
+ * Whether `actor` and `otherId` may play in `space` now: two different people, the other account active, verified, not
+ * a guest preview and on the same side of the App Review demo line, no block either way, and both belong to the space.
+ * Every refusal is the same `false` (the caller answers a generic "unavailable"), so nothing reveals which it was.
+ */
+export async function pairPlayable(
+  actor: { id: string; isAppReviewDemo: boolean },
+  otherId: string,
+  space: MatchSpace,
+): Promise<{ spaceName: string } | null> {
+  if (actor.id === otherId) return null;
+  const [other, blocked, actorMember, otherMember] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: otherId },
+      select: { status: true, isGuestPreview: true, isAppReviewDemo: true, emailVerified: true, phoneVerifiedAt: true },
+    }),
+    isBlockedEitherWay(actor.id, otherId),
+    memberOfSpace(actor.id, space),
+    memberOfSpace(otherId, space),
+  ]);
+  if (!other || other.status !== "ACTIVE" || other.isGuestPreview || !isAccountVerified(other)) return null;
+  if (isDemoContactRefused(actor, other) || blocked || !actorMember || !otherMember) return null;
+  return { spaceName: actorMember.name };
+}
+
+/** One match with its people and space, or null. */
+export function loadMatch(matchId: string): Promise<MatchWithPeople | null> {
+  return prisma.gameMatch.findUnique({ where: { id: matchId }, select: MATCH_WITH_PEOPLE_SELECT });
+}
+
+function spaceView(match: MatchWithPeople): MatchSpaceView | null {
+  if (match.spaceKind === "CIRCLE" && match.circle) return { kind: "CIRCLE", id: match.circle.id, name: match.circle.name };
+  if (match.spaceKind === "COLLAB" && match.collab) return { kind: "COLLAB", id: match.collab.id, name: match.collab.title };
+  return null;
+}
+
+export function viewOf(match: MatchWithPeople, viewerId: string): MatchView | null {
+  const space = spaceView(match);
+  if (!space) return null;
+  const opponent: MatchPerson = match.inviterId === viewerId ? match.invitee : match.inviter;
+  return buildMatchView(match, viewerId, opponent, space);
+}
+
+/**
+ * Applies a lapse (unanswered invite past its expiry, or an active match idle too long) to one match, guarded on the
+ * status it had, and returns the match as it now is. An expired invite's bell row is deleted.
+ */
+export async function settleLapsedMatch(match: MatchWithPeople, now: Date): Promise<MatchWithPeople> {
+  const lapse = lapsedTransition(match, now);
+  if (!lapse) return match;
+  const result = await prisma.gameMatch.updateMany({
+    where: { id: match.id, status: match.status, moveCount: match.moveCount },
+    data: { ...lapse, openPairKey: null, finishedAt: now },
+  });
+  if (result.count > 0 && lapse.status === "EXPIRED") await deleteInviteNotifications(match.id, match.inviteeId);
+  if (result.count > 0) await signalPlayers([match.inviterId, match.inviteeId]);
+  return (await loadMatch(match.id)) ?? match;
+}
+
+/** Ends a match that can no longer go on (a block, someone left the space, an account no longer active): no result. */
+export async function endUnavailableMatch(match: Pick<MatchRow, "id" | "status" | "inviterId" | "inviteeId">, now: Date) {
+  if (!isOpenStatus(match.status)) return;
+  const data =
+    match.status === "INVITED"
+      ? { status: "CANCELLED" as const, openPairKey: null, finishedAt: now }
+      : { status: "FINISHED" as const, endReason: "ENDED" as const, winnerId: null, openPairKey: null, finishedAt: now };
+  const result = await prisma.gameMatch.updateMany({ where: { id: match.id, status: match.status }, data });
+  if (result.count > 0) {
+    if (match.status === "INVITED") await deleteInviteNotifications(match.id, match.inviteeId);
+    await signalPlayers([match.inviterId, match.inviteeId]);
+  }
+}
+
+/**
+ * The open matches of two people end when one blocks the other (blockUser runs these in its transaction): an invite
+ * is cancelled, an active match ends with no result.
+ */
+export function endGameMatchesBetween(userId: string, otherId: string) {
+  const pair = {
+    OR: [
+      { inviterId: userId, inviteeId: otherId },
+      { inviterId: otherId, inviteeId: userId },
+    ],
+  };
+  const now = new Date();
+  return [
+    prisma.gameMatch.updateMany({
+      where: { ...pair, status: "INVITED" },
+      data: { status: "CANCELLED", openPairKey: null, finishedAt: now },
+    }),
+    prisma.gameMatch.updateMany({
+      where: { ...pair, status: "ACTIVE" },
+      data: { status: "FINISHED", endReason: "ENDED", winnerId: null, openPairKey: null, finishedAt: now },
+    }),
+  ];
+}
+
+/** Tells the players' open hubs to refetch (a thin signal: no match id, nothing about what changed). */
+export function signalPlayers(userIds: string[]): Promise<void> {
+  return publishEvents([...new Set(userIds)].map((id) => ({ channel: REALTIME_CHANNELS.gameMatches(id), event: "changed" })));
+}
+
+/** Records that `userId` looked at the match (at most every MATCH_SEEN_WRITE_EVERY_MS; the caller decides). */
+export async function markMatchSeen(match: Pick<MatchRow, "id" | "inviterId">, userId: string, now: Date) {
+  await prisma.gameMatch.updateMany({
+    where: { id: match.id },
+    data: match.inviterId === userId ? { inviterSeenAt: now } : { inviteeSeenAt: now },
+  });
+}
+
+/** Marks this person's unread bell rows about the match read (they are looking at it now). */
+export async function markMatchNotificationsRead(matchId: string, userId: string) {
+  const result = await prisma.notification.updateMany({
+    where: { recipientId: userId, gameMatchId: matchId, readAt: null },
+    data: { readAt: new Date() },
+  });
+  if (result.count > 0) await notifyBadgeChange(userId);
+}
+
+/** Deletes an invite's bell row (it only ever goes to the invitee) once the invite is cancelled or has run out. */
+export async function deleteInviteNotifications(matchId: string, inviteeId: string) {
+  const result = await prisma.notification.deleteMany({
+    where: { gameMatchId: matchId, type: "GAME_MATCH_INVITE", recipientId: inviteeId },
+  });
+  if (result.count > 0) await notifyBadgeChange(inviteeId);
+}
+
+/**
+ * The recipient's own "Game notifications" switch (User.gameNotifications, Settings -> Notifications; on by default).
+ * Off, or the account gone: no bell row and no push of either game type (not even the neutral hidden-chat push). The
+ * match itself, its realtime refresh signal and the match list are untouched.
+ */
+export async function wantsGameNotifications(recipientId: string): Promise<boolean> {
+  const row = await prisma.user.findUnique({ where: { id: recipientId }, select: { gameNotifications: true } });
+  return row?.gameNotifications === true;
+}
+
+/** A neutral push to someone hiding a 1:1 chat with the actor: no name, no bell row (gift-delivery.ts does the same). */
+async function hiddenNotice(recipientId: string) {
+  await sendPushToUser(recipientId, hiddenPush);
+  await sendFcmActivityToUser(recipientId, (locale) => ({ ...hiddenPush(locale), type: HIDDEN_PUSH_TYPE }));
+}
+
+/**
+ * "<name> invited you to play Four in a Row": one bell row (gameMatchId set) and a push in the invitee's language.
+ * Someone hiding a 1:1 chat with the inviter gets a neutral push and no row; someone with Game notifications off gets
+ * nothing. Best-effort: never undoes the invite.
+ */
+export async function notifyMatchInvite(matchId: string, inviter: { id: string; name: string | null }, inviteeId: string) {
+  try {
+    if (!(await wantsGameNotifications(inviteeId))) return;
+    if ((await getHiddenPeerIds(inviteeId)).includes(inviter.id)) {
+      await hiddenNotice(inviteeId);
+      return;
+    }
+    await prisma.notification.create({
+      data: { recipientId: inviteeId, actorId: inviter.id, type: "GAME_MATCH_INVITE", gameMatchId: matchId },
+      select: { id: true },
+    });
+    await notifyBadgeChange(inviteeId);
+    await pushActivityNotification(inviteeId, "GAME_MATCH_INVITE", inviter.name, gameMatchHref(matchId));
+  } catch (err) {
+    console.error("[notifyMatchInvite] failed", err);
+  }
+}
+
+/**
+ * "<name> played their move" to the player whose turn it now is (or who just saw the game end): one unread bell row
+ * per match, bumped to the top rather than repeated, and a push only when they aren't looking at the match
+ * (shouldPushTurn on their last-seen time). Hidden-chat peers get the neutral push (when due) and no row; someone with
+ * Game notifications off gets nothing. Best-effort.
+ */
+export async function notifyMatchTurn(
+  matchId: string,
+  actor: { id: string; name: string | null },
+  recipientId: string,
+  recipientSeenAt: Date | null,
+  now: Date,
+) {
+  try {
+    if (!(await wantsGameNotifications(recipientId))) return;
+    const push = shouldPushTurn(recipientSeenAt, now);
+    if ((await getHiddenPeerIds(recipientId)).includes(actor.id)) {
+      if (push) await hiddenNotice(recipientId);
+      return;
+    }
+    const existing = await prisma.notification.findFirst({
+      where: { recipientId, gameMatchId: matchId, type: "GAME_MATCH_TURN", readAt: null },
+      select: { id: true },
+    });
+    if (existing) {
+      await prisma.notification.update({ where: { id: existing.id }, data: { createdAt: now, actorId: actor.id } });
+    } else {
+      await prisma.notification.create({
+        data: { recipientId, actorId: actor.id, type: "GAME_MATCH_TURN", gameMatchId: matchId },
+        select: { id: true },
+      });
+    }
+    await notifyBadgeChange(recipientId);
+    if (push) await pushActivityNotification(recipientId, "GAME_MATCH_TURN", actor.name, gameMatchHref(matchId));
+  } catch (err) {
+    console.error("[notifyMatchTurn] failed", err);
+  }
+}
+
+/** Lapses this person's own stale invites and idle matches (lazily, when their hub asks; no cron). */
+export async function settleLapsedMatchesFor(userId: string, now: Date) {
+  const mine = { OR: [{ inviterId: userId }, { inviteeId: userId }] };
+  const idleCutoff = new Date(now.getTime() - MATCH_IDLE_TTL_MS);
+  const [expiring, idle] = await Promise.all([
+    prisma.gameMatch.findMany({
+      where: { ...mine, status: "INVITED", inviteExpiresAt: { lte: now } },
+      select: MATCH_WITH_PEOPLE_SELECT,
+      take: 50,
+    }),
+    prisma.gameMatch.findMany({
+      where: {
+        ...mine,
+        status: "ACTIVE",
+        OR: [{ lastMoveAt: { lte: idleCutoff } }, { lastMoveAt: null, respondedAt: { lte: idleCutoff } }],
+      },
+      select: MATCH_WITH_PEOPLE_SELECT,
+      take: 50,
+    }),
+  ]);
+  for (const match of [...expiring, ...idle]) await settleLapsedMatch(match, now);
+}
+
+/**
+ * The hub's list for one person: their open invites and matches, and their few most recent finished ones. Left out:
+ * matches with someone blocked either way, in a Collab hidden from them by a block with its author, and (until the PIN
+ * unlock is live) with a hidden-chat peer.
+ */
+export async function listMatchesFor(userId: string, now: Date): Promise<MatchView[]> {
+  await settleLapsedMatchesFor(userId, now);
+  const [blocked, locked] = await Promise.all([getBlockedEitherWayIds(userId), lockedPeerIds(userId)]);
+  const mine = { OR: [{ inviterId: userId }, { inviteeId: userId }] };
+  const [open, finished] = await Promise.all([
+    prisma.gameMatch.findMany({
+      where: { ...mine, status: { in: ["INVITED", "ACTIVE"] } },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+      select: MATCH_WITH_PEOPLE_SELECT,
+    }),
+    prisma.gameMatch.findMany({
+      where: { ...mine, status: "FINISHED" },
+      orderBy: { finishedAt: "desc" },
+      take: MATCH_RECENT_FINISHED,
+      select: MATCH_WITH_PEOPLE_SELECT,
+    }),
+  ]);
+  const out: MatchView[] = [];
+  for (const match of [...open, ...finished]) {
+    const other = opponentOf(match, userId);
+    if (blocked.has(other) || locked.has(other)) continue;
+    if (match.collab && collabHiddenByBlock(match.collab, userId, blocked.has(match.collab.authorId))) continue;
+    const view = viewOf(match, userId);
+    if (view) out.push(view);
+  }
+  return out;
+}
+
+/** The Circles and Collabs this person can start a match in (up to 100 of each, newest first). */
+export async function listSpacesFor(userId: string): Promise<MatchSpaceView[]> {
+  const [blocked, circles, collabs] = await Promise.all([
+    getBlockedEitherWayIds(userId),
+    prisma.circleMembership.findMany({
+      where: { userId },
+      orderBy: { joinedAt: "desc" },
+      take: 100,
+      select: { circle: { select: { id: true, name: true } } },
+    }),
+    prisma.collabParticipant.findMany({
+      where: { userId },
+      orderBy: { joinedAt: "desc" },
+      take: 100,
+      select: { collab: { select: { id: true, title: true, authorId: true } } },
+    }),
+  ]);
+  return [
+    ...circles.map((r): MatchSpaceView => ({ kind: "CIRCLE", id: r.circle.id, name: r.circle.name })),
+    ...collabs
+      .filter((r) => !collabHiddenByBlock(r.collab, userId, blocked.has(r.collab.authorId)))
+      .map((r): MatchSpaceView => ({ kind: "COLLAB", id: r.collab.id, name: r.collab.title })),
+  ];
+}
+
+/**
+ * Members of a space this person could invite: not themselves, active, verified, not a guest, on the same side of the
+ * App Review demo line, nobody blocked either way with them (or, in a Collab, with its author: it doesn't exist for
+ * them), and no hidden-chat peer (until the PIN unlock is live). At most MATCH_OPPONENT_PAGE, matched on name or
+ * username when `query` is given. The caller has checked the viewer belongs to the space.
+ */
+export async function listOpponentsFor(
+  viewer: { id: string; isAppReviewDemo: boolean },
+  space: MatchSpace,
+  query: string | undefined,
+): Promise<MatchPerson[]> {
+  const [blocked, locked] = await Promise.all([getBlockedEitherWayIds(viewer.id), lockedPeerIds(viewer.id)]);
+  const excluded = new Set<string>([viewer.id, ...blocked, ...locked]);
+  if (space.kind === "COLLAB") {
+    const collab = await prisma.collabBoardPost.findUnique({ where: { id: space.id }, select: { authorId: true } });
+    if (!collab || (await collabHiddenFromViewer(collab, viewer.id))) return [];
+    for (const id of await getBlockedEitherWayIds(collab.authorId)) excluded.add(id);
+  }
+  const q = query?.trim();
+  const userWhere: Prisma.UserWhereInput = {
+    id: { notIn: [...excluded] },
+    status: "ACTIVE",
+    isGuestPreview: false,
+    isAppReviewDemo: viewer.isAppReviewDemo,
+    AND: [
+      { OR: [{ emailVerified: { not: null } }, { phoneVerifiedAt: { not: null } }] },
+      ...(q
+        ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { username: { contains: q, mode: "insensitive" as const } }] }]
+        : []),
+    ],
+  };
+  const rows =
+    space.kind === "CIRCLE"
+      ? await prisma.circleMembership.findMany({
+          where: { circleId: space.id, user: userWhere },
+          orderBy: { joinedAt: "asc" },
+          take: MATCH_OPPONENT_PAGE,
+          select: { user: { select: PERSON_SELECT } },
+        })
+      : await prisma.collabParticipant.findMany({
+          where: { collabId: space.id, user: userWhere },
+          orderBy: { joinedAt: "asc" },
+          take: MATCH_OPPONENT_PAGE,
+          select: { user: { select: PERSON_SELECT } },
+        });
+  return rows.map((r) => r.user);
+}
+
+/** How many invites this person has sent that are still waiting for an answer. */
+export function countOpenInvitesFrom(userId: string) {
+  return prisma.gameMatch.count({ where: { inviterId: userId, status: "INVITED" } });
+}

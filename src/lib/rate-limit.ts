@@ -408,6 +408,21 @@ const limiterDefinitions = {
   gameMemoryDeal: makeLimiter(120, "10 m"),
   gameMergeCheck: makeLimiter(60, "1 h"),
   gameMergeDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 3, solo Four in a Row (app/actions/games.ts): gameFourCheck replays a claimed clear against the
+  // computer on the server, on the database fallback like the other checks (bounded CPU, never unlimited); gameFourDeal
+  // loads the next deal and fails open like any read.
+  gameFourCheck: makeLimiter(60, "1 h"),
+  gameFourDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 3, shared matches (app/actions/game-matches.ts). gameMatchInvite (per inviter) and
+  // gameMatchInvitePair (per inviter:invitee, a day) each send a bell row and a push to another person, so they are an
+  // anti-harassment cap and sit on the database fallback, never unlimited during an Upstash outage. gameMatchMove (a
+  // disc dropped; a full game is at most 21 per player), gameMatchManage (accept / decline / cancel / resign) and
+  // gameMatchRead (the hub's list, one match, the opponent picker, each re-read on a realtime signal) fail open.
+  gameMatchInvite: makeLimiter(20, "1 h"),
+  gameMatchInvitePair: makeLimiter(5, "24 h"),
+  gameMatchMove: makeLimiter(300, "1 h"),
+  gameMatchManage: makeLimiter(60, "1 h"),
+  gameMatchRead: makeLimiter(300, "10 m"),
 } satisfies Record<string, ReturnType<typeof makeLimiter>>;
 
 export const rateLimiters = Object.fromEntries(
@@ -421,7 +436,7 @@ export type LimiterName = keyof typeof limiterDefinitions;
  * (src/lib/rate-limit-db-fallback.ts) instead of letting the request through unlimited: each of these sends an email
  * or a text message (real money, and a way to flood someone's inbox or phone), guards re-entering a password, or
  * caps digital gifts (one is a payment from Phase 2 on, and the per-recipient cap is an anti-harassment rule), or
- * bounds guessing a Cipher Quest or Lost in Translation answer, or checks a finished Games hub puzzle. If the fallback isn't available either (not registered in this runtime, or
+ * bounds guessing a Cipher Quest or Lost in Translation answer, or checks a finished Games hub puzzle, or sends a Games hub match invite (a bell row and push to someone else). If the fallback isn't available either (not registered in this runtime, or
  * the database errors), the request is refused like any rate-limited one. The fallback is a fixed window of the same length and size, so it is about as
  * strict as the Upstash sliding window.
  */
@@ -447,6 +462,9 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "gameSolveCheck", // Games hub: a finished puzzle checked against its stored solution, never unlimited
   "gameMemoryCheck", // Games hub: a finished Memory Pairs game replayed on the server, never unlimited
   "gameMergeCheck", // Games hub: a Merge "level cleared" claim replayed on the server, never unlimited
+  "gameFourCheck", // Games hub: a solo Four in a Row clear replayed against the computer on the server, never unlimited
+  "gameMatchInvite", // Games hub: match invites one person sends (each a bell row + push): the anti-harassment cap must hold
+  "gameMatchInvitePair", // Games hub: match invites from one person to the same person a day
 ]);
 
 /**

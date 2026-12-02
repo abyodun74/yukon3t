@@ -124,6 +124,9 @@ export const settings: typeof settingsEn = {
     holidays: "Festività",
     holidaysHint:
       "Ricordami al mattino le festività e le date importanti del mio paese (quello del mio profilo), come la Festa della Repubblica o la Festa dei Lavoratori. Una sola notifica silenziosa, senza suono.",
+    games: "Notifiche dei giochi",
+    gamesHint:
+      "Avvisami quando qualcuno mi invita a giocare a Quattro in fila e quando tocca a me. Se le disattivi, i giochi non ti inviano notifiche né avvisi sul telefono; le tue partite funzionano comunque e la pagina Giochi mostra sempre a chi tocca.",
     save: "Salva",
   },
   language: {

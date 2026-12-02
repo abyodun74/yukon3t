@@ -84,8 +84,12 @@ const MUSIC_LOANWORDS = ["feed.composer.music.names.groove", "feed.composer.musi
 // "{position}, {digit}" has nothing in it to translate (Arabic uses its own comma).
 const GAME_NAMES = ["games.names.sudoku"];
 const POSITION_THEN_DIGIT = ["games.sudoku.cellEntry"];
+// Four in a Row (Games hub Phase 3): "Circle: {name}" / "Collab: {name}" keep the product names and have nothing else to
+// translate, and a legend line "{owner}: {mark}" is only placeholders (French puts a space before its colons).
+const FOUR_LABELS = ["games.four.legend", "games.four.together.spaceCircle", "games.four.together.spaceCollab"];
 const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   es: [
+    ...FOUR_LABELS,
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
     ...MUSIC_LOANWORDS,
@@ -170,6 +174,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "settings.gifts.occasionsHeading",
   ],
   pt: [
+    ...FOUR_LABELS,
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
     ...MUSIC_LOANWORDS,
@@ -194,10 +199,13 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "vocab.collabTypes.Networking",
     "feed.createPicker.story",
   ],
-  ar: [...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...NAMES_KEPT],
+  ar: [...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...NAMES_KEPT, ...FOUR_LABELS],
   // German uses these English words as they are (loanwords, the months spelled alike, "Name", "Text", "Event",
   // "Option", "Details (optional)", "Online", "Story", "Challenges"...).
   de: [
+    ...FOUR_LABELS,
+    // "In {space}" is German / Italian too.
+    "games.four.together.inSpace",
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
     ...MUSIC_LOANWORDS,
@@ -273,6 +281,9 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   ],
   // Italian uses "Privacy", "Password", "Home", "Co-admin", "Co-host", "Badge", "Sticker", "Emoji" and "No" as they are.
   it: [
+    ...FOUR_LABELS,
+    // "In {space}" is German / Italian too.
+    "games.four.together.inSpace",
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
     ...MUSIC_LOANWORDS,
@@ -328,9 +339,10 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "vocab.languages.Tagalog",
   ],
   // Devanagari, so only the Latin-script names, "GIF", "PIN" and the list separator are shared.
-  hi: [...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...GIF_LABELS, "ui.listSeparator", ...NAMES_KEPT, "messages.hidden.pin", ...POSITION_THEN_DIGIT],
+  hi: [...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...GIF_LABELS, "ui.listSeparator", ...NAMES_KEPT, "messages.hidden.pin", ...POSITION_THEN_DIGIT, ...FOUR_LABELS],
   // Swahili uses "Video", "Story", "Emoji", "Yoga" and "Marimba" as they are.
   sw: [
+    ...FOUR_LABELS,
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
     ...PRODUCT_NAME_TITLES,

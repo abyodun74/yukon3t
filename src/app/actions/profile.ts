@@ -35,6 +35,7 @@ import { absoluteAvatarUrl } from "@/lib/avatar-storage";
 import { loadGiftExport } from "@/lib/gift-export";
 import { loadLiveInviteExport } from "@/lib/live-invite-export";
 import { loadStoryLikeExport } from "@/lib/story-like-export";
+import { loadGameMatchExport } from "@/lib/games/match-export";
 import { collectAccountMedia, deleteAccountMedia } from "@/lib/account-media";
 import { likeGroupsTouchedByUser, recomputeLikeGroups } from "@/lib/like-groups";
 import { birthdayNoticePendingAtSignUp } from "@/lib/birthdays";
@@ -226,13 +227,15 @@ export async function updateRingtone(formData: FormData) {
 
 /**
  * Settings -> Notifications: whether this account hears about new members joining (NEW_MEMBER_JOINED) and gets
- * public-holiday reminders (HOLIDAY_TODAY, src/lib/holidays.ts). Both on by default; an unticked box is the opt-out.
+ * public-holiday reminders (HOLIDAY_TODAY, src/lib/holidays.ts), and gets Games hub notices (GAME_MATCH_INVITE /
+ * GAME_MATCH_TURN, src/lib/games/matches-data.ts). All on by default; an unticked box is the opt-out.
  */
 export async function updateNotificationAlerts(formData: FormData) {
   const user = await requireUser();
   const parsed = notificationAlertsSchema.safeParse({
     newMemberAlerts: formData.get("newMemberAlerts") === "on",
     holidayReminders: formData.get("holidayReminders") === "on",
+    gameNotifications: formData.get("gameNotifications") === "on",
   });
 
   if (!parsed.success) {
@@ -575,8 +578,13 @@ export async function exportMyData(proof?: unknown) {
   // Story likes given and received, on stories still up (src/lib/story-like-export.ts): the same naming, block and
   // hidden-peer rules.
   const storyLikes = await loadStoryLikeExport(user.id, hidden);
+  // Shared Games hub matches (src/lib/games/match-export.ts): the same naming, block and hidden-peer rules.
+  const gameMatches = await loadGameMatchExport(user.id, hidden);
   if (hidden.conversationIds.length === 0 && hidden.peerIds.length === 0) {
-    return { error: null, data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes }, null, 2) };
+    return {
+      error: null,
+      data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches }, null, 2),
+    };
   }
 
   // A report names who it is about and, for a message, which one (plus its text, from a secret chat): one about a
@@ -599,7 +607,10 @@ export async function exportMyData(proof?: unknown) {
       !(r.targetType === "USER" && hidden.peerIds.includes(r.targetId)) &&
       !(r.targetType === "MESSAGE" && hiddenMessageIds.has(r.targetId)),
   );
-  return { error: null, data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes }, null, 2) };
+  return {
+    error: null,
+    data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches }, null, 2),
+  };
 }
 
 /**

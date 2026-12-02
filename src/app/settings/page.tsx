@@ -374,6 +374,22 @@ export default async function SettingsPage({
                 </span>
               </span>
             </label>
+            {/* Games hub notices (src/lib/games/matches-data.ts): Four in a Row invites and "your turn", on by default. */}
+            <label className="flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+              <input
+                type="checkbox"
+                name="gameNotifications"
+                defaultChecked={user.gameNotifications}
+                aria-describedby="settings-game-notifications-hint"
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block font-medium">{t.notifications.games}</span>
+                <span id="settings-game-notifications-hint" className="mt-0.5 block text-foreground-soft">
+                  {t.notifications.gamesHint}
+                </span>
+              </span>
+            </label>
             <SubmitButton
               label={t.notifications.save}
               pendingLabel={t.saving}
