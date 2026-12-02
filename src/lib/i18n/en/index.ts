@@ -8,6 +8,8 @@ import { advertiseEn } from "@/lib/i18n/en/advertise";
 import { appLinksEn } from "@/lib/i18n/en/appLinks";
 import { callsEn } from "@/lib/i18n/en/calls";
 import { challengesEn } from "@/lib/i18n/en/challenges";
+import { circleQuestEn } from "@/lib/i18n/en/circleQuest";
+import { lostInTranslationEn } from "@/lib/i18n/en/lostInTranslation";
 import { circleShareEn } from "@/lib/i18n/en/circleShare";
 import { circlesEn } from "@/lib/i18n/en/circles";
 import { collabShareEn } from "@/lib/i18n/en/collabShare";
@@ -38,6 +40,8 @@ export {
   appLinksEn,
   callsEn,
   challengesEn,
+  circleQuestEn,
+  lostInTranslationEn,
   circleShareEn,
   circlesEn,
   collabEn,
@@ -85,6 +89,8 @@ export const en = {
   push: pushEn,
   gifts: giftsEn,
   challenges: challengesEn,
+  circleQuest: circleQuestEn,
+  lostInTranslation: lostInTranslationEn,
   circleShare: circleShareEn,
   collabShare: collabShareEn,
   commentTools: commentToolsEn,

@@ -21,6 +21,8 @@ export type ForwardSource = {
   storyId: string | null;
   /** A shared checklist message: its stored content is only the header stand-in, so a copy would lose the list. */
   hasChecklist?: boolean;
+  /** A Lost in Translation card: its content is only a stand-in, and the game belongs to the two people in the chat. */
+  hasGameCard?: boolean;
 };
 
 /**
@@ -32,6 +34,7 @@ export type ForwardSource = {
  *  - a story reply or shared story: the story has its own audience rules (and expires); forwarding the reply
  *    alone would be a message without its context;
  *  - a shared checklist (the list lives in its own rows, edited by the chat's members; a copy would be its title only);
+ *  - a Lost in Translation card (the game is the chat's two people's; a copy would be its stand-in text only);
  *  - a media message whose file is gone, and an empty message.
  */
 export function forwardSourceRefusal(source: ForwardSource): "not_forwardable" | null {
@@ -40,6 +43,7 @@ export function forwardSourceRefusal(source: ForwardSource): "not_forwardable" |
   if (source.viewOnce) return "not_forwardable";
   if (source.storyId) return "not_forwardable";
   if (source.hasChecklist) return "not_forwardable";
+  if (source.hasGameCard) return "not_forwardable";
   if (isEncryptedContent(source.content)) return "not_forwardable";
   if (source.mediaType !== "NONE" && !source.mediaUrl) return "not_forwardable";
   if (source.mediaType === "NONE" && source.content.trim() === "") return "not_forwardable";
@@ -55,12 +59,21 @@ export function canOfferForward(params: {
   secretActive: boolean;
   wasEncrypted?: boolean;
   sending: boolean;
-  message: Omit<ForwardSource, "storyId" | "hasChecklist"> & { story: unknown | null; checklist?: unknown | null };
+  message: Omit<ForwardSource, "storyId" | "hasChecklist" | "hasGameCard"> & {
+    story: unknown | null;
+    checklist?: unknown | null;
+    lostInTranslationGame?: unknown | null;
+  };
 }): boolean {
   const { secretActive, wasEncrypted, sending, message } = params;
   if (secretActive || wasEncrypted || sending) return false;
   return (
-    forwardSourceRefusal({ ...message, storyId: message.story ? "story" : null, hasChecklist: Boolean(message.checklist) }) === null
+    forwardSourceRefusal({
+      ...message,
+      storyId: message.story ? "story" : null,
+      hasChecklist: Boolean(message.checklist),
+      hasGameCard: Boolean(message.lostInTranslationGame),
+    }) === null
   );
 }
 

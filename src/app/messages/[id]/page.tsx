@@ -28,6 +28,9 @@ import { collabChatHiddenFor } from "@/lib/collab-chat-visibility-server";
 import { getDictionary } from "@/lib/i18n/server";
 import { GuestGatedScreen } from "@/components/guest-preview";
 import { CHECKLIST_SELECT } from "@/lib/shopping-list";
+import { LIT_CARD_SELECT } from "@/lib/lost-in-translation";
+import { litPairEligible } from "@/lib/lost-in-translation-data";
+import { isAccountVerified } from "@/lib/account-verification";
 
 export default async function ConversationPage({
   params,
@@ -115,6 +118,11 @@ export default async function ConversationPage({
     enabled: giftsOn,
     recipient: other && giftRecipient && giftsEnabledFor(giftRecipient) ? { id: other.id, name: other.name } : null,
   };
+  // Lost in Translation (src/lib/lost-in-translation.ts): offered in a 1:1 with an accepted, unblocked connection whose
+  // account is active and verified, to a verified member (the composer also hides it in a secret chat). Every action
+  // re-checks all of it.
+  const lostInTranslation =
+    !conversation.isGroup && other && isAccountVerified(me) ? await litPairEligible(me.id, other.id) : false;
   const conversationLabel = conversation.isGroup
     ? (conversation.name ?? t.fallback.group)
     : (other?.name ?? t.fallback.conversation);
@@ -197,6 +205,8 @@ export default async function ConversationPage({
       include: {
         // A shared checklist message (src/lib/shopping-list.ts): its rows, in order.
         checklist: CHECKLIST_SELECT,
+        // A Lost in Translation card: where the game stands, nothing more.
+        lostInTranslationGame: LIT_CARD_SELECT,
         reactions: { select: { emoji: true, userId: true } },
         corrections: { include: { author: { select: { id: true, name: true } } } },
         story: {
@@ -311,6 +321,7 @@ export default async function ConversationPage({
           members={members}
           viewOnceAvailable={!conversation.isGroup && isViewOnceConfigured()}
           gifts={giftsProp}
+          lostInTranslation={lostInTranslation}
           draftSurvivesReload={!hidden}
         />
       </div>

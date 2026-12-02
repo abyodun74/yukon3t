@@ -127,6 +127,7 @@ export const FAQ_IDS = [
   "forward-message",
   "send-photos-videos-voice-notes",
   "send-shopping-list",
+  "play-lost-in-translation",
   "send-photo-video-disappears-after",
   "see-photo-chat-full-screen",
   "when-open-chat-jump-straight",
@@ -178,6 +179,7 @@ export const FAQ_IDS = [
   "polls-circle-collab-board",
   "circle-events-coming-up",
   "event-organizer-tools",
+  "circle-cipher-quest",
   // Gifts and challenges
   "what-are-gifts-can-i-use",
   "y3t-coins",

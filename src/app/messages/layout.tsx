@@ -1,5 +1,6 @@
 import { MessagesTextProvider } from "@/components/messages-text";
 import { GiftsTextProvider } from "@/components/gifts-text";
+import { LostInTranslationTextProvider } from "@/components/lost-in-translation-text";
 import { getDictionary, getLocale } from "@/lib/i18n/server";
 
 // Where the wording of the client components under /messages comes from.
@@ -10,7 +11,9 @@ export default async function MessagesLayout({ children }: { children: React.Rea
   return (
     <MessagesTextProvider locale={locale} text={t.messages}>
       <GiftsTextProvider locale={locale} text={t.gifts}>
-        {children}
+        <LostInTranslationTextProvider locale={locale} text={t.lostInTranslation}>
+          {children}
+        </LostInTranslationTextProvider>
       </GiftsTextProvider>
     </MessagesTextProvider>
   );

@@ -20,6 +20,7 @@ import {
   checklistFallbackText,
   normalizeChecklistInput,
 } from "@/lib/shopping-list";
+import { LIT_CARD_SELECT } from "@/lib/lost-in-translation";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { moderateText, moderateChatImage } from "@/lib/moderation";
 import { isEmojiOnly } from "@/lib/emoji";
@@ -878,6 +879,8 @@ export async function getConversationMessages(conversationId: string) {
         story: STORY_SELECT,
         replyTo: REPLY_TO_SELECT,
         checklist: CHECKLIST_SELECT,
+        // A Lost in Translation card (src/lib/lost-in-translation.ts): where the game stands, nothing more.
+        lostInTranslationGame: LIT_CARD_SELECT,
       },
     }),
   ]);
@@ -924,7 +927,7 @@ export async function editMessage(messageId: string, formData: FormData) {
 
   const message = await prisma.message.findUnique({
     where: { id: messageId },
-    include: { checklist: { select: { id: true } } },
+    include: { checklist: { select: { id: true } }, lostInTranslationGame: { select: { id: true } } },
   });
   if (!message || (await collabChatHiddenFor(user.id, message.conversationId))) {
     return { error: "not_found" as const };
@@ -938,8 +941,8 @@ export async function editMessage(messageId: string, formData: FormData) {
   // A view-once message is its media and nothing else: it is sent without text and stays that way.
   // Nor is a gift card (Message.giftSendId, src/lib/gifts.ts): the server wrote it, there is no text to edit.
   // Nor is a checklist: its stored content is only the header stand-in; the list itself changes row by row
-  // (src/app/actions/checklists.ts).
-  if (message.viewOnce || message.giftSendId || message.checklist) {
+  // (src/app/actions/checklists.ts). Nor is a Lost in Translation card: the server wrote it, it is the game.
+  if (message.viewOnce || message.giftSendId || message.checklist || message.lostInTranslationGame) {
     return { error: "invalid" as const };
   }
   if (await isConversationLocked(user.id, message.conversationId)) {
@@ -1152,6 +1155,8 @@ export async function deleteMessageForEveryone(messageId: string) {
     prisma.contentTranslation.deleteMany({ where: { messageId } }),
     // A checklist is the message's text too (its rows cascade).
     prisma.checklistMessage.deleteMany({ where: { messageId } }),
+    // A Lost in Translation card is its game: deleting it ends the game for both (the pair keeps its level).
+    prisma.lostInTranslationGame.deleteMany({ where: { messageId } }),
   ]);
 
   // A voice/video note's actual file otherwise keeps sitting in R2 forever,
@@ -1311,6 +1316,7 @@ export async function forwardMessage(messageId: string, conversationIds: string[
       viewOnce: true,
       storyId: true,
       checklist: { select: { id: true } },
+      lostInTranslationGame: { select: { id: true } },
       conversation: { select: { isGroup: true, members: { select: { e2eeEnabledAt: true } } } },
     },
   });
@@ -1329,7 +1335,11 @@ export async function forwardMessage(messageId: string, conversationIds: string[
     return { error: "hidden_locked" as const };
   }
   // A secret chat's messages never leave it this way: the server can't read them and must not be handed their text.
-  if (isSecretChat(source.conversation) || forwardSourceRefusal({ ...source, hasChecklist: Boolean(source.checklist) })) {
+  if (isSecretChat(source.conversation) || forwardSourceRefusal({
+      ...source,
+      hasChecklist: Boolean(source.checklist),
+      hasGameCard: Boolean(source.lostInTranslationGame),
+    })) {
     return { error: "not_forwardable" as const };
   }
   if (source.senderId !== user.id && (await isBlockedEitherWay(user.id, source.senderId))) {

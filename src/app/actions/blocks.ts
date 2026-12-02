@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { innerCircleRowsBetween } from "@/lib/ambient-access";
+import { endLitGamesBetween } from "@/lib/lost-in-translation-data";
 
 /** Blocking is a one-click safety action — no separate connection-request step, unlike everything else that touches another account. */
 export async function blockUser(targetId: string) {
@@ -35,6 +36,8 @@ export async function blockUser(targetId: string) {
     }),
     // ...and takes each out of the other's inner circle (ambient moments), both directions.
     prisma.innerCircleMember.deleteMany({ where: innerCircleRowsBetween(user.id, targetId) }),
+    // ...and ends any Lost in Translation game the two have open (their chat card then reads "ended").
+    endLitGamesBetween(user.id, targetId),
   ]);
 
   revalidatePath(`/u/${targetId}`);

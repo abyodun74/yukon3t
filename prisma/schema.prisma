@@ -521,6 +521,10 @@ model User {
   challengeParticipation ChallengeParticipant[]
   challengeWins          ChallengeWinner[]
 
+  // Lost in Translation (src/lib/lost-in-translation.ts): the pairs this person plays in, as the lower or higher id.
+  lostInTranslationPairsA LostInTranslationPair[] @relation("LostInTranslationUserA")
+  lostInTranslationPairsB LostInTranslationPair[] @relation("LostInTranslationUserB")
+
   @@index([country])
   // Matches the discover page's actual query shape (status + discoverable
   // equality filters, ordered by trustScore) — without this, that query
@@ -649,6 +653,7 @@ model Circle {
   embedding Unsupported("vector(1536)")?
 
   createdBy     User                @relation("CircleOwner", fields: [createdById], references: [id], onDelete: Cascade)
+  questProgress CircleQuestProgress[]
   members       CircleMembership[]
   joinRequests  CircleJoinRequest[]
   invites       CircleInvite[]
@@ -3075,6 +3080,8 @@ model Message {
   giftSend     GiftSend?           @relation(fields: [giftSendId], references: [id], onDelete: SetNull)
   // A shared, tick-able list (the composer's "Shopping list"): see ChecklistMessage.
   checklist    ChecklistMessage?
+  // A Lost in Translation game card (1:1 chats): see LostInTranslationGame.
+  lostInTranslationGame LostInTranslationGame?
 
   // Every message query filters on conversationId and sorts/paginates on
   // createdAt together (getConversationMessages, the collab board, the
@@ -4303,4 +4310,75 @@ model ChallengeWinner {
 
   @@unique([challengeId, userId])
   @@index([userId, createdAt])
+}
+
+// Cipher Quest (src/lib/circle-quest.ts): a Circle's shared progress through a cooperative puzzle quest, one row per
+// Circle and quest. Shared progress only: who answered, what anyone tried and any per-person standing are never stored.
+// currentLevel is the level being worked on (1-based); completedAt is set when its last level is solved.
+model CircleQuestProgress {
+  id           String    @id @default(cuid())
+  circleId     String
+  questKey     String
+  currentLevel Int       @default(1)
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+
+  @@unique([circleId, questKey])
+}
+
+/**
+ * Lost in Translation (src/lib/lost-in-translation.ts): two connected people's shared progress in the cooperative word
+ * game they play from their 1:1 chat. One row per pair, the lower user id as userA. Nothing per person: which level the
+ * pair is on and which concepts it has finished together, never who answered or how many tries anyone made.
+ */
+model LostInTranslationPair {
+  id                  String   @id @default(cuid())
+  userAId             String
+  userBId             String
+  level               Int      @default(1)
+  finishedConceptKeys String[] @default([])
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  userA User                    @relation("LostInTranslationUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB User                    @relation("LostInTranslationUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  games LostInTranslationGame[]
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+}
+
+enum LostInTranslationStatus {
+  OPEN
+  COMPLETED
+  ENDED
+}
+
+/**
+ * One game (three rounds from the pair's level), offered through a card message in the pair's 1:1 chat and created in
+ * the same insert as that message (createNonE2eeMessage). `conceptKeys` are the three concepts drawn for it, `round`
+ * says which one is being played. `openPairId` is the pair's id while the game is OPEN and null after: its unique index
+ * (NULLs never collide) is what keeps a pair to one open game, without a partial index Prisma can't represent.
+ * Deleted with its message; deleteMessageForEveryone deletes it too (it is the card).
+ */
+model LostInTranslationGame {
+  id          String                  @id @default(cuid())
+  pairId      String
+  messageId   String                  @unique
+  openPairId  String?                 @unique
+  level       Int
+  round       Int                     @default(1)
+  conceptKeys String[]
+  status      LostInTranslationStatus @default(OPEN)
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  endedAt     DateTime?
+
+  pair    LostInTranslationPair @relation(fields: [pairId], references: [id], onDelete: Cascade)
+  message Message               @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([pairId])
 }

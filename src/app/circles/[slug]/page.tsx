@@ -41,6 +41,8 @@ import { circlePollWhere, getCirclePollAccess, loadPollPage } from "@/lib/polls-
 import { CircleEventsSection } from "@/components/circle-events-section";
 import { CircleChallengesSection } from "@/components/circle-challenges-section";
 import { challengesEnabledFor } from "@/lib/challenges";
+import { CircleQuestSection } from "@/components/circle-quest-section";
+import { loadCircleQuestView } from "@/lib/circle-quest-data";
 import { circleEventsWhere, loadCircleEventPage } from "@/lib/circle-events-data";
 import { loadCircleMemberPage } from "@/lib/circle-members-data";
 import type { CircleMemberPage } from "@/lib/circle-members";
@@ -205,7 +207,7 @@ export default async function CirclePage({
         canSeeCircle(s, { isMember: s.members.length > 0, hasStandingInvite: subCircleInvites.has(s.id) }),
       );
 
-  // The four loads below (invite manager, polls, "Coming up", the posts' viewer state) only need what is already
+  // The loads below (invite manager, polls, "Coming up", the posts' viewer state, the quest) only need what is already
   // resolved above, not one another, so they run together instead of one after another.
   //
   // The invite manager: every invite, by name, to every admin; an accepted one only while the person is still a member
@@ -269,11 +271,15 @@ export default async function CirclePage({
           ),
           me.id,
         );
-  const [{ circleInvites, inviteCandidates }, { pollAccess, pollPage }, eventPage, posts] = await Promise.all([
+  // Cipher Quest: members only (a PRIVATE Circle's members are its only viewers anyway); the view holds the current
+  // level and the viewer's own shard, never another shard or an unsolved answer.
+  const myMembership = circle.members[0] ?? null;
+  const [{ circleInvites, inviteCandidates }, { pollAccess, pollPage }, eventPage, posts, questView] = await Promise.all([
     loadInviteManager(),
     loadPolls(),
     loadEvents(),
     attachViewerState(rawPosts, me.id),
+    myMembership ? loadCircleQuestView(circle.id, myMembership, locale) : Promise.resolve(null),
   ]);
   const postsHaveMore = rawPosts.length === POSTS_PAGE_SIZE;
 
@@ -417,6 +423,8 @@ export default async function CirclePage({
           {/* Challenges (Gift Universe Phase B): members only, and only while challengesEnabledFor is on for the viewer
               (listCircleChallenges and every challenge action re-check both on the server). */}
           {isMember && challengesEnabledFor(me) && <CircleChallengesSection circleId={circle.id} />}
+
+          {questView && <CircleQuestSection circleId={circle.id} view={questView} />}
 
           {pollAccess && (
             <PollSection

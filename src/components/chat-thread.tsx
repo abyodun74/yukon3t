@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useTransition, type ClipboardEvent, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Camera, Check, CheckCheck, Circle, Clock, Eye, Forward, ImagePlus, Mic, MoreHorizontal, Play, Reply, RotateCcw, Send, ShoppingCart, Upload, Video, X } from "lucide-react";
+import { AlertCircle, Camera, Check, CheckCheck, Circle, Clock, Eye, Forward, ImagePlus, Languages, Mic, MoreHorizontal, Play, Reply, RotateCcw, Send, ShoppingCart, Upload, Video, X } from "lucide-react";
 import {
   sendMessage,
   getConversationMessages,
@@ -62,6 +62,10 @@ import { useContentTranslation } from "@/components/content-translation";
 import { ForwardMessageSheet } from "@/components/forward-message-sheet";
 import { ShoppingListSheet, emptyShoppingListDraft, type ShoppingListDraft } from "@/components/shopping-list-sheet";
 import { ChecklistBubble } from "@/components/checklist-bubble";
+import { LostInTranslationCard, LostInTranslationSheet } from "@/components/lost-in-translation";
+import { useLostInTranslationText } from "@/components/lost-in-translation-text";
+import { startLostInTranslation } from "@/app/actions/lost-in-translation";
+import type { LitCardData } from "@/lib/lost-in-translation";
 import {
   checklistFallbackText,
   formatShoppingList,
@@ -70,7 +74,7 @@ import {
 } from "@/lib/shopping-list";
 import { canOfferForward } from "@/lib/message-forward";
 import type { messagesEn } from "@/lib/i18n/en/messages";
-import { format, type Locale } from "@/lib/i18n/locales";
+import { byCode, format, type Locale } from "@/lib/i18n/locales";
 import { clearDeliveredPushesFor } from "@/lib/delivered-push-clear";
 import {
   formatRecordingClock,
@@ -164,6 +168,9 @@ type MessageData = {
   // A shared checklist (the composer's "Shopping list", src/lib/shopping-list.ts): the bubble shows ChecklistBubble
   // instead of `content`, which is only its one-line stand-in for previews.
   checklist?: ChecklistData | null;
+  // A Lost in Translation game card (src/lib/lost-in-translation.ts): the bubble shows LostInTranslationCard instead of
+  // `content`, which is only its one-line stand-in for previews.
+  lostInTranslationGame?: LitCardData | null;
   // A "for your eyes only" photo/video: mediaUrl is always null (the file is in the private bucket and is fetched
   // once, through ViewOnceViewer), mediaType says which it is, and these say what the chip shows.
   viewOnce: boolean;
@@ -404,6 +411,7 @@ const MessageBubble = memo(function MessageBubble({
   secretActive,
   encryptForEdit,
   giftsEnabled = false,
+  onOpenGame,
 }: {
   message: MessageData;
   mine: boolean;
@@ -428,6 +436,8 @@ const MessageBubble = memo(function MessageBubble({
   encryptForEdit: (text: string) => Promise<string>;
   /** Digital gifts are on for the viewer (giftsEnabledFor): a gift message shows its card. */
   giftsEnabled?: boolean;
+  /** Opens the thread's Lost in Translation sheet on this card's game. */
+  onOpenGame: (gameId: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -509,6 +519,7 @@ const MessageBubble = memo(function MessageBubble({
       !sending &&
       !message.viewOnce &&
       !message.checklist &&
+      !message.lostInTranslationGame &&
       message.moderationStatus === "PUBLISHED",
   });
   const myCorrection = message.corrections.find((c) => c.authorId === currentUserId);
@@ -954,7 +965,10 @@ const MessageBubble = memo(function MessageBubble({
                   t={thread.checklist}
                 />
               )}
-              {message.content && !message.checklist && (
+              {message.lostInTranslationGame && (
+                <LostInTranslationCard card={message.lostInTranslationGame} mine={mine} onOpen={onOpenGame} />
+              )}
+              {message.content && !message.checklist && !message.lostInTranslationGame && (
                 <p
                   // What someone wrote, in whatever language they wrote it: its own direction, not the page's.
                   dir="auto"
@@ -967,7 +981,7 @@ const MessageBubble = memo(function MessageBubble({
                   {linkifyText(translation.displayText)}
                 </p>
               )}
-              {message.content && !message.checklist && translation.control}
+              {message.content && !message.checklist && !message.lostInTranslationGame && translation.control}
             </>
           )}
           <div
@@ -1091,7 +1105,7 @@ const MessageBubble = memo(function MessageBubble({
                   {t.forward}
                 </button>
               )}
-              {!mine && !secretActive && !message.wasEncrypted && !message.viewOnce && !message.giftSendId && !message.checklist && (
+              {!mine && !secretActive && !message.wasEncrypted && !message.viewOnce && !message.giftSendId && !message.checklist && !message.lostInTranslationGame && (
                 <button
                   type="button"
                   disabled={isPending}
@@ -1117,7 +1131,7 @@ const MessageBubble = memo(function MessageBubble({
                   {t.report}
                 </button>
               )}
-              {mine && !message.viewOnce && !message.giftSendId && !message.checklist && (
+              {mine && !message.viewOnce && !message.giftSendId && !message.checklist && !message.lostInTranslationGame && (
                 <button
                   type="button"
                   disabled={isPending}
@@ -1286,6 +1300,7 @@ export function ChatThread({
   members: initialMembers,
   viewOnceAvailable = false,
   gifts,
+  lostInTranslation = false,
   draftSurvivesReload = false,
 }: {
   conversationId: string;
@@ -1301,6 +1316,11 @@ export function ChatThread({
    * render), `recipient` when a gift can also be sent from here (a 1:1 whose other member has gifts on too).
    */
   gifts?: { enabled: boolean; recipient: { id: string; name: string | null } | null };
+  /**
+   * Lost in Translation (src/lib/lost-in-translation.ts) can be started from here: a 1:1 with an accepted, unblocked,
+   * verified connection (the page checks; the composer also hides it in a secret chat, and every action re-checks).
+   */
+  lostInTranslation?: boolean;
   /**
    * The page always shows this thread again after a reload with nothing to unlock first (not a hidden chat), so the
    * composer's own saved draft (message-draft-storage.ts) is visibly back without a tap: a "New version available"
@@ -1369,6 +1389,33 @@ export function ChatThread({
   const promptHiddenUnlock = useCallback(() => {
     router.replace(hiddenUnlockPath(conversationId));
   }, [router, conversationId]);
+  // Lost in Translation (src/lib/lost-in-translation.ts): one game sheet for the thread, opened from a card or after a
+  // game is started from the composer. The game id is kept after closing so the sheet can animate out.
+  const { t: litText } = useLostInTranslationText();
+  const [litGameId, setLitGameId] = useState<string | null>(null);
+  const [litOpen, setLitOpen] = useState(false);
+  const [litStarting, startLitTransition] = useTransition();
+  const openGame = useCallback((gameId: string) => {
+    setLitGameId(gameId);
+    setLitOpen(true);
+  }, []);
+  function startGame() {
+    setError(null);
+    startLitTransition(async () => {
+      try {
+        // A new game posts its card through the ordinary message path; a pair with one open gets that one back.
+        const result = await startLostInTranslation({ conversationId });
+        if (result.gameId) {
+          openGame(result.gameId);
+          return;
+        }
+        if (result.error === "hidden_locked") promptHiddenUnlock();
+        else if (result.error) setError(byCode(litText.errors, result.error));
+      } catch {
+        setError(litText.errors.other);
+      }
+    });
+  }
   const [isPending, startTransition] = useTransition();
 
   // Secret chats (end-to-end encrypted text) - 1:1 only; inert for groups. See src/lib/e2ee/.
@@ -2362,6 +2409,7 @@ export function ChatThread({
                   onViewOnceOpened={handleViewOnceOpened}
                   onHiddenLocked={promptHiddenUnlock}
                   giftsEnabled={gifts?.enabled ?? false}
+                  onOpenGame={openGame}
                 />
               </div>
             </div>
@@ -2632,6 +2680,20 @@ export function ChatThread({
                 className="rounded-lg p-2.5 -m-1 text-foreground-soft hover:bg-line"
               />
             )}
+            {/* Lost in Translation: 1:1 chats with an eligible connection only, never in a secret chat (the server
+                writes the card, which it can't encrypt; the actions refuse a secret chat too). */}
+            {lostInTranslation && !secret.active && !viewOnceOn && (
+              <button
+                type="button"
+                onClick={startGame}
+                disabled={isPending || litStarting}
+                title={litText.composerButton}
+                aria-label={litText.composerButton}
+                className="rounded-lg p-2.5 -m-1 text-foreground-soft hover:bg-line disabled:opacity-40"
+              >
+                <Languages size={16} />
+              </button>
+            )}
             {/* Shopping list: sent as one ordinary text message through handleSend, so it is the same in every chat
                 (secret or not). Not offered while a view-once photo/video is pending, which can't carry text. */}
             {!viewOnceOn && (
@@ -2681,6 +2743,17 @@ export function ChatThread({
         </div>
       </div>
       {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
+
+      {lostInTranslation || litGameId ? (
+        <LostInTranslationSheet
+          conversationId={conversationId}
+          gameId={litGameId}
+          open={litOpen}
+          onClose={() => setLitOpen(false)}
+          onGameChange={openGame}
+          onHiddenLocked={promptHiddenUnlock}
+        />
+      ) : null}
 
       <ShoppingListSheet
         open={shoppingListOpen}

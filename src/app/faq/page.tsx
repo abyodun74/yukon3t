@@ -2011,6 +2011,45 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "play-lost-in-translation",
+        q: "What is Lost in Translation in a chat?",
+        a: (
+          <>
+            <strong>Lost in Translation</strong> is a word game for two,
+            played from a one-to-one chat with one of your connections. Tap
+            the languages button under the chat&apos;s message box to start a
+            game: it arrives in the chat as a game card, like any message, so
+            the other person gets the usual message notification and nothing
+            else. Open the card to play.
+            <br />
+            <br />
+            Each round hides one word or idea. You get three clues in the
+            language you use the app in, and the other person gets three
+            different clues in theirs, so neither of you can solve it alone:
+            share your clues in the chat (reading the chat in another language
+            helps). Either of you can type the answer, in any of the
+            app&apos;s nine languages; capitals, accents and spaces don&apos;t
+            matter. A right answer completes the round for both of you. A game
+            is three rounds, and finishing one moves you both up a level,
+            through five levels: everyday objects, big ideas, idioms, proverbs
+            and false friends. You can end a game at any time, and the two of
+            you have one game going at a time.
+            <br />
+            <br />
+            There are no scores, points, rankings, timers or prizes, and
+            nothing records who answered. We keep only your shared progress as
+            a pair: which level you&apos;re on, which words you&apos;ve found
+            together, and each game&apos;s round and status. The game is only
+            offered between two connected people in a one-to-one chat, never
+            in group chats or secret chats; in a chat you&apos;ve hidden, it
+            works while your hidden chats are unlocked, like the chat itself.
+            Blocking the other person ends the game, and deleting the card for
+            everyone removes it. To slow down guessing, each person can try 10
+            answers per round an hour, and a pair 30 an hour in all.
+          </>
+        ),
+      },
+      {
         id: "send-photo-video-disappears-after",
         q: "Can I send a photo or video that disappears after it's viewed?",
         requiresViewOnce: true,
@@ -3159,6 +3198,42 @@ const sections: Section[] = [
             where downloads don&apos;t work, it is shown as text to copy.
             Once saved, a copy is outside YuKon3t and in the organizer&apos;s
             hands.
+          </>
+        ),
+      },
+      {
+        id: "circle-cipher-quest",
+        q: "What is Cipher Quest in a Circle?",
+        a: (
+          <>
+            <strong>Cipher Quest</strong> is a chain of puzzles a
+            Circle&apos;s members solve together, over days. The first quest,
+            The Lighthouse Ledger, has five levels: a cipher, a logic puzzle, a
+            number puzzle, a walk on a map and a final puzzle that needs every
+            earlier answer. It&apos;s in the Quest section of a Circle&apos;s
+            page, for members only: a private Circle&apos;s quest is seen only
+            by its members, and a guest preview can&apos;t play.
+            <br />
+            <br />
+            Each level has three clue shards, and each member sees just one of
+            them, so nobody can solve a level alone: share yours in one of the
+            Circle&apos;s channels and ask for the others. Which shard you see
+            depends on when you joined the Circle, so it can change when people
+            join or leave. Any member can start the quest once the Circle has
+            at least 3 members, and any member can enter an answer (capitals,
+            accents, spaces and punctuation don&apos;t matter). A correct answer
+            opens the next level for the whole Circle, and solved levels stay
+            listed with their answers. If the Circle drops below 3 members, the
+            quest pauses with its progress kept and carries on when there are 3
+            again.
+            <br />
+            <br />
+            There are no scores, points, rankings, timers or prizes, and nobody
+            is notified about the quest. We keep only the Circle&apos;s shared
+            progress (which level it&apos;s on, and when it started and
+            finished), never who answered or what anyone tried. To slow down
+            guessing, each person can try 10 answers per level an hour, and a
+            Circle 30 an hour in all.
           </>
         ),
       },

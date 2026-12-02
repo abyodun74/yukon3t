@@ -7,6 +7,8 @@ import { SHARE_MAX_RECIPIENTS } from "@/lib/share-to-chats";
 import { HIDDEN_PIN_PATTERN } from "@/lib/hidden-chats-rules";
 import { COLLAB_CIRCLE_IDS_MAX } from "@/lib/collab-circle-invite";
 import { CIRCLE_INVITE_MAX } from "@/lib/circle-invite";
+import { CIRCLE_QUEST_ANSWER_MAX } from "@/lib/circle-quest";
+import { LIT_ANSWER_MAX, LIT_ROUNDS } from "@/lib/lost-in-translation";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -318,6 +320,26 @@ export const challengeCreateSchema = z.object({
 export const challengeWinnersSchema = z.object({
   challengeId: z.string().cuid(),
   winnerIds: z.array(z.string().cuid()).min(1).max(10),
+});
+
+// Cipher Quest (app/actions/circle-quest.ts; rules in src/lib/circle-quest.ts). `level` is the level the form was
+// showing, so an answer typed for a level someone else has just solved is never checked against the next one.
+export const circleQuestStartSchema = z.object({ circleId: z.string().cuid() });
+export const circleQuestAnswerSchema = z.object({
+  circleId: z.string().cuid(),
+  level: z.number().int().min(1).max(50),
+  answer: z.string().trim().min(1).max(CIRCLE_QUEST_ANSWER_MAX),
+});
+
+// Lost in Translation (app/actions/lost-in-translation.ts; rules in src/lib/lost-in-translation.ts). `round` is the
+// round the form was showing, so an answer typed for a round the partner has just solved is never checked against the
+// next one.
+export const litStartSchema = z.object({ conversationId: z.string().cuid() });
+export const litGameIdSchema = z.string().cuid();
+export const litAnswerSchema = z.object({
+  gameId: z.string().cuid(),
+  round: z.number().int().min(1).max(LIT_ROUNDS),
+  answer: z.string().trim().min(1).max(LIT_ANSWER_MAX),
 });
 
 export const autoTranslateSchema = z.object({

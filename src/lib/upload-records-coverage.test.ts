@@ -15,6 +15,7 @@ const EXCLUDED: Record<string, string> = {
   "LoginFailureCounter.sourceKey": "SHA-256 lockout key, not storage",
   "RateLimitFallback.key": "rate-limit bucket name, not storage",
   "HolidayReminder.holidayKey": "holiday catalogue id",
+  "CircleQuestProgress.questKey": "Cipher Quest id (lighthouse-ledger), not storage",
   "User.avatarUrl": "same-origin /api/avatar/... route form in the private avatar bucket, never a public upload URL",
   "Channel.voiceRoomUrl": "Daily.co room URL",
   "CollabBoardPost.roomUrl": "Daily.co room URL",

@@ -383,6 +383,18 @@ const limiterDefinitions = {
   challengeJoin: makeLimiter(30, "24 h"),
   challengeManage: makeLimiter(30, "1 h"),
   challengeList: makeLimiter(120, "10 m"),
+  // Cipher Quest (app/actions/circle-quest.ts). Answers are short codes, so guessing is the abuse to stop: per person
+  // per level (identifier user:circle:level) and per Circle, each an hour, both on the database fallback so an Upstash
+  // outage never makes guessing unlimited. Starting a quest is a one-off per Circle; it fails open.
+  circleQuestAttempt: makeLimiter(10, "1 h"),
+  circleQuestAttemptCircle: makeLimiter(30, "1 h"),
+  circleQuestStart: makeLimiter(10, "1 h"),
+  // Lost in Translation (app/actions/lost-in-translation.ts). Answers are short words, so guessing is the abuse to
+  // stop: per person per round (identifier user:game:round) and per pair, each an hour, both on the database fallback
+  // so an Upstash outage never makes guessing unlimited. Starting or ending a game posts at most one card; it fails open.
+  lostInTranslationAttempt: makeLimiter(10, "1 h"),
+  lostInTranslationAttemptPair: makeLimiter(30, "1 h"),
+  lostInTranslationManage: makeLimiter(20, "1 h"),
 } satisfies Record<string, ReturnType<typeof makeLimiter>>;
 
 export const rateLimiters = Object.fromEntries(
@@ -395,9 +407,9 @@ export type LimiterName = keyof typeof limiterDefinitions;
  * Limiters that FAIL CLOSED when Upstash errors or times out, and fall back to a counter in Postgres
  * (src/lib/rate-limit-db-fallback.ts) instead of letting the request through unlimited: each of these sends an email
  * or a text message (real money, and a way to flood someone's inbox or phone), guards re-entering a password, or
- * caps digital gifts (one is a payment from Phase 2 on, and the per-recipient cap is an anti-harassment rule). If
- * the fallback isn't available either (not registered in this runtime, or the database errors), the request is
- * refused like any rate-limited one. The fallback is a fixed window of the same length and size, so it is about as
+ * caps digital gifts (one is a payment from Phase 2 on, and the per-recipient cap is an anti-harassment rule), or
+ * bounds guessing a Cipher Quest or Lost in Translation answer. If the fallback isn't available either (not registered in this runtime, or
+ * the database errors), the request is refused like any rate-limited one. The fallback is a fixed window of the same length and size, so it is about as
  * strict as the Upstash sliding window.
  */
 export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<LimiterName>([
@@ -415,6 +427,10 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "challengeCreate", // challenges a host opens a day: a win promotes paid gifts, so never unlimited
   "challengeDeclare", // results a declarer gives a day (each gives awards): the anti-farming cap must hold
   "challengeJoin", // challenges a person joins (or leaves) a day
+  "circleQuestAttempt", // Cipher Quest answers per person per level: guessing must never be unlimited
+  "circleQuestAttemptCircle", // Cipher Quest answers per Circle
+  "lostInTranslationAttempt", // Lost in Translation answers per person per round: guessing must never be unlimited
+  "lostInTranslationAttemptPair", // Lost in Translation answers per pair
 ]);
 
 /**

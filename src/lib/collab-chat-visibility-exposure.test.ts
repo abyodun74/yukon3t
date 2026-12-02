@@ -99,6 +99,10 @@ const UNCHECKED_CHAT_READS = new Set([
   // sendMessage's idempotency lookup: the caller's own message by their own send key, only ever called inside
   // sendMessage after its collabChatHiddenFor check, and answered only when it is in the chat being sent to.
   "app/actions/messages.ts#findSentMessageForRequest",
+  // Lost in Translation is 1:1 only: both refuse any group chat (every collab chat is one) before the hidden-chat lock,
+  // with the same answer as a chat the caller is not in.
+  "app/actions/lost-in-translation.ts#gameAccess",
+  "app/actions/lost-in-translation.ts#startLostInTranslation",
   // The collab page reads its own chat only after its own block 404 (collab-visibility-exposure.test.ts).
   "app/collab/[id]/page.tsx#CollabDetailPage",
 ]);

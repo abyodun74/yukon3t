@@ -205,6 +205,12 @@ describe("when Upstash is unavailable", () => {
     "challengeCreate",
     "challengeDeclare",
     "challengeJoin",
+    // Cipher Quest answers: short codes, so guessing must never be unlimited.
+    "circleQuestAttempt",
+    "circleQuestAttemptCircle",
+    // Lost in Translation answers: short words, so guessing must never be unlimited either.
+    "lostInTranslationAttempt",
+    "lostInTranslationAttemptPair",
   ] as const;
 
   it("puts every email/SMS-sending limiter on the database fallback, and only paid ones on plain fail-closed", () => {

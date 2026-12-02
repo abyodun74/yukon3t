@@ -4,6 +4,8 @@ import { advertise } from "@/lib/i18n/hi/advertise";
 import { appLinks } from "@/lib/i18n/hi/appLinks";
 import { calls } from "@/lib/i18n/hi/calls";
 import { challenges } from "@/lib/i18n/hi/challenges";
+import { circleQuest } from "@/lib/i18n/hi/circleQuest";
+import { lostInTranslation } from "@/lib/i18n/hi/lostInTranslation";
 import { circleShare } from "@/lib/i18n/hi/circleShare";
 import { collabShare } from "@/lib/i18n/hi/collabShare";
 import { circles } from "@/lib/i18n/hi/circles";
@@ -51,6 +53,8 @@ export const hi: Dictionary = {
   push,
   gifts,
   challenges,
+  circleQuest,
+  lostInTranslation,
   circleShare,
   collabShare,
   commentTools,
