@@ -30,7 +30,7 @@ export default function DisclaimerPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Disclaimer</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: August 8, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 2, 2026</p>
       <p className="mt-4 text-foreground-soft">
         This page summarizes important limitations on what YuKon3t can
         promise you. It supplements, and should be read together with, our{" "}
@@ -55,9 +55,11 @@ export default function DisclaimerPage() {
       <p className="mt-2 text-foreground-soft">
         Posts, messages, Circle and Channel content, Stories, and Collab
         Board listings are created by other members, not by YuKon3t. We
-        automatically screen text and media for policy violations before
-        publication, but automated moderation is not perfect and does not
-        review every message in real time (see Section 5 of our{" "}
+        automatically screen posts and other published content for policy
+        violations before publication, but automated moderation is not
+        perfect. The text of chat messages and calls is not scanned or
+        reviewed by us; our moderators see a message only if someone in the
+        conversation reports it (see Section 5 of our{" "}
         <a href="/legal/terms" className="text-accent">Terms</a>). We do not
         endorse, verify, or take responsibility for the accuracy of any
         user-generated content, including travel tips, recommendations, or

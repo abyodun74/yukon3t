@@ -31,7 +31,7 @@ export default function TermsPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Terms of Service</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: November 30, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 2, 2026</p>
 
       <p className="mt-4 text-foreground-soft">
         YuKon3t is operated by Motiff Core Holdings, a Delaware company
@@ -155,7 +155,9 @@ export default function TermsPage() {
         <b>Chats.</b> The text of chat messages (including captions, edits,
         suggested corrections, forwards, Story replies and birthday wishes) is
         not scanned automatically. These Terms and our Guidelines still apply
-        to it, and you can report a message for our team to review. Photos and
+        to it, and you can report a message for our team to review. Our
+        moderators see a message only when someone in the conversation reports
+        it, and chat and one-to-one calls are not scanned, recorded or reviewed by us (a host of a Collab or live session can turn on cloud recording, as our Privacy Policy explains). Photos and
         videos sent in a chat are checked automatically (a video by one still
         frame) for sexual content involving minors and explicit sexual content
         only, and one that is flagged is not sent.

@@ -30,7 +30,7 @@ export default function GuidelinesPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Community Guidelines</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: November 24, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 2, 2026</p>
       <p className="mt-4 text-foreground-soft">
         YuKon3t exists to connect people honestly across borders, cultures,
         and interests. These rules are enforced consistently, and every
@@ -160,7 +160,9 @@ export default function GuidelinesPage() {
       <p className="mt-2 text-foreground-soft">
         The text of your chat messages is not scanned automatically. These
         Guidelines still apply in chats: anyone in a conversation can report
-        a message, and our moderators review reports. Photos and videos sent
+        a message, and our moderators review reports. They see a message only
+        when someone in the conversation reports it, and chat and one-to-one calls are not
+        scanned, recorded or reviewed (a host of a Collab or live session can turn on cloud recording, as our Privacy Policy explains). Photos and videos sent
         in chats are checked automatically for sexual content involving
         minors and explicit sexual content only.
       </p>

@@ -25,7 +25,7 @@ import { collabShareMessage, isCollabShareable } from "@/lib/collab-share";
  * "Send to a friend" from the post share sheet (the post's link) and from sharing in from another app (its text and/or
  * the photo/video just uploaded), to 1-SHARE_MAX_RECIPIENTS of the caller's chats at once. The same message goes to
  * each: the same checks as sendMessage run once on the content (upload ownership and size, the Giphy host, media
- * moderation that refuses, text moderation that holds it as FLAGGED), then every destination is checked on its own
+ * moderation that refuses; chat text is not scanned), then every destination is checked on its own
  * (sendToEachChat: member, hidden-chat lock, blocks either way, active peer, `messageSend` limit). Nothing shared ever
  * goes into a secret chat, text or not: a secret chat counts as failed (shareTargetRefusal, and createNonE2eeMessage
  * again at the insert). Each copy is a normal message of the caller and gets the usual notifications

@@ -2462,7 +2462,9 @@ const sections: Section[] = [
           <>
             No — we can&apos;t read secret chats, so admins can&apos;t open
             them. (We don&apos;t scan the text of any chat automatically, secret
-            or not.) Our rules still apply
+            or not, and moderators don&apos;t read messages or listen to
+            calls: they see a message only if someone in the conversation
+            reports it.) Our rules still apply
             there. If someone sends you something abusive, tap the ⋯ on that
             message and choose Report: the app tells you first that this
             shares that one message&apos;s text with our moderators, so they

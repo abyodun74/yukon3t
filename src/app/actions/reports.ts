@@ -330,8 +330,6 @@ export async function approveFlaggedContent(formData: FormData) {
       return before?.videoStreamUid ?? null;
     });
     revalidatePath("/muse");
-  } else {
-    await prisma.message.update({ where: { id: contentId }, data: { moderationStatus: "PUBLISHED" } });
   }
 
   // Best-effort, like deleteStreamVideo itself (it logs and never throws):

@@ -558,20 +558,12 @@ async function FlaggedContentSection({ limit }: SectionProps) {
           select: { id: true, content: true, postId: true, videoUrl: true, author: { select: { name: true } } },
         }),
       ),
-      limit(() =>
-        prisma.message.findMany({
-          where: { moderationStatus: "FLAGGED" },
-          orderBy: { createdAt: "asc" },
-          take: 20,
-          select: { id: true, content: true, sender: { select: { name: true } } },
-        }),
-      ),
       // A Muse over HIVE_VIDEO_MODERATION_MAX_SECONDS (60s) publishes FLAGGED
       // pending the moderate-long-videos cron's Cloudflare Stream + OpenAI
       // pipeline (see createMuse, actions/muse.ts) — that cron runs every
       // minute and normally clears this within a few, so most rows here are
       // just in-flight, not stuck. Still worth a real queue (this used to have
-      // none at all, unlike Post/Comment/Message above): a review whose
+      // none at all, unlike Post/Comment above): a review whose
       // automated verdict never lands — a crashed tick, a Cloudflare/OpenAI
       // outage — had no way for an admin to see or rescue it, and its author
       // had no way to see it either; "Posted!" would show client-side, then
@@ -602,8 +594,8 @@ async function FlaggedContentSection({ limit }: SectionProps) {
       </>
     );
   }
-  const [flaggedPosts, flaggedComments, flaggedMessages, flaggedMuses] = data;
-  const flaggedCount = flaggedPosts.length + flaggedComments.length + flaggedMessages.length + flaggedMuses.length;
+  const [flaggedPosts, flaggedComments, flaggedMuses] = data;
+  const flaggedCount = flaggedPosts.length + flaggedComments.length + flaggedMuses.length;
 
   // Why each held photo/video post or Muse was held: the audit row createPost /
   // createMuse wrote, which names it (AuditLog rows point at the author).
@@ -744,13 +736,6 @@ async function FlaggedContentSection({ limit }: SectionProps) {
             </div>
           );
         })}
-        {flaggedMessages.map((message) => (
-          <div key={message.id} className="rounded-lg border border-line p-3">
-            <p className="text-xs text-foreground-soft">Message from {message.sender.name}</p>
-            <p className="mt-1 break-words text-sm">{message.content}</p>
-            <FlaggedContentActions contentType="MESSAGE" contentId={message.id} />
-          </div>
-        ))}
         {flaggedMuses.map((muse) => {
           const scanHold = scanHoldByKey.get(videoScanHoldKey("muse", muse.id));
           const museHold = holdByMuseId.get(muse.id);

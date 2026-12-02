@@ -7,7 +7,7 @@ export function FlaggedContentActions({
   contentType,
   contentId,
 }: {
-  contentType: "POST" | "COMMENT" | "MESSAGE" | "MUSE";
+  contentType: "POST" | "COMMENT" | "MUSE";
   contentId: string;
 }) {
   const [isPending, startTransition] = useTransition();

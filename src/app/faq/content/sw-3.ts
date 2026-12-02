@@ -105,7 +105,7 @@ export const sw3 = {
   },
   "moderators-read-secret-chats-report": {
     q: "Je, wasimamizi wanaweza kusoma magumzo ya siri? Naripotije unyanyasaji kwenye moja?",
-    a: "Hapana. Hatuwezi kusoma magumzo ya siri, kwa hiyo wasimamizi hawawezi kuyafungua. (Hatuchambui kiotomatiki maandishi ya gumzo lolote, la siri au la.) Kanuni zetu bado zinatumika huko. Mtu akikutumia kitu cha matusi, gusa ⋯ ya ujumbe huo na uchague «Ripoti»: programu kwanza hukujulisha kuwa hilo linashiriki maandishi ya ujumbe huo mmoja na wasimamizi wetu ili waweze kuyakagua. Hatuwezi kuthibitisha wenyewe, kwa hiyo ripoti ina tu kile unachoamua kutuma. Picha na video za magumzo ya siri bado hukaguliwa kiotomatiki, kama kwenye gumzo lolote. Unaweza kuzima gumzo la siri wakati wowote kwenye «Faragha ya gumzo».",
+    a: "Hapana. Hatuwezi kusoma magumzo ya siri, kwa hiyo wasimamizi hawawezi kuyafungua. (Hatuchambui kiotomatiki maandishi ya gumzo lolote, la siri au la, na wasimamizi hawasomi jumbe wala hawasikilizi simu: wanaona ujumbe tu ikiwa mtu aliye kwenye mazungumzo ataripoti.) Kanuni zetu bado zinatumika huko. Mtu akikutumia kitu cha matusi, gusa ⋯ ya ujumbe huo na uchague «Ripoti»: programu kwanza hukujulisha kuwa hilo linashiriki maandishi ya ujumbe huo mmoja na wasimamizi wetu ili waweze kuyakagua. Hatuwezi kuthibitisha wenyewe, kwa hiyo ripoti ina tu kile unachoamua kutuma. Picha na video za magumzo ya siri bado hukaguliwa kiotomatiki, kama kwenye gumzo lolote. Unaweza kuzima gumzo la siri wakati wowote kwenye «Faragha ya gumzo».",
   },
   "birthday-reminders": {
     q: "Vikumbusho na salamu za siku ya kuzaliwa hufanya kazi vipi?",
