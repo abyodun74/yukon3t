@@ -10,6 +10,7 @@ import {
   memorySubmitSchema,
   mergeSubmitSchema,
   poolSubmitSchema,
+  racingSubmitSchema,
   snookerSubmitSchema,
   soccerSubmitSchema,
   sudokuPuzzleRequestSchema,
@@ -43,11 +44,14 @@ import { parseMoveList } from "@/lib/games/word-tiles/rules";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { isClearedSoccerGame } from "@/lib/games/soccer/solo";
 import { parseChoiceList } from "@/lib/games/soccer/shootout";
+import { racingClearVerdict } from "@/lib/games/racing/solo";
+import { decodeInputs } from "@/lib/games/racing/inputs";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
 // built-in computer (Phase 3), solo Chess against the built-in computer (Phase 4) and solo Pool and Snooker against the
 // built-in computer (Phase 5) and solo Word Tiles against the built-in computer (Phase 6) and the solo Penalty Shootout
-// against the built-in computer (Phase 7; two players on one device is client-only and calls nothing here; the shared head-to-head
+// against the built-in computer (Phase 7) and solo Ghost Racing against the built-in computer ghosts (Phase 8; shared runs
+// are actions/game-ghosts.ts; two players on one device is client-only and calls nothing here; the shared head-to-head
 // matches of all of them are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
 // and decides everything on the server: which levels are open (from this person's own cleared puzzles,
@@ -425,4 +429,50 @@ export async function submitSoccerGame(input: { dealId: string; choices: string;
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isClearedSoccerGame(difficulty, deal.seed, choices)) return { error: "not_solved" };
   return recordClear(user.id, "soccer", dealId);
+}
+
+/** The next solo Ghost Racing deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadRacingDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameRacingDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "racing", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Ghost Racing "cleared" claim (the run finished ahead of the deal's computer ghost): its deal's ticket
+ * must be this person's, unexpired and old enough for this many TICKS (a run of T ticks took at least T / 60 seconds of
+ * real driving; DEAL_MS_PER_STEP.racing is 16 ms a tick, plus DEAL_MIN_PLAY_MS; else "check_failed"); then the run's input
+ * stream (one quantised steer + pedal per tick, run-length encoded: src/lib/games/racing/inputs.ts) is replayed through
+ * the same integer-only simulation the board ran (racing/sim.ts) and accepted only if it finishes every lap, checkpoints
+ * in order, exactly on its last tick, in fewer ticks than the deal's computer ghost, which is driven again here from the
+ * deal's seed (racing/ai.ts); a run steered entirely by the assisted-run controller is refused ("assisted"), and so is
+ * steering the board's controls can't produce or that changes too often (check_failed). Bounded CPU: at most RACING_MAX_STREAM_CHARS characters and RACING_MAX_TICKS ticks (Zod and
+ * the decoder), one simulated run plus one computer run (measured on the dev machine: ~26 ms for the worst case;
+ * racing/solo.test.ts guards it). A first clear is recorded once.
+ */
+export async function submitRacingGame(input: { dealId: string; inputs: string; ticket: string }): Promise<ClearResult | { error: "assisted" }> {
+  const user = await requireVerifiedUser();
+  const parsed = racingSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("racing", difficulty, dealId) : null;
+  const symbols = decodeInputs(parsed.data.inputs);
+  if (!difficulty || !deal || !symbols) return { error: "invalid" };
+  if (!(await checkRateLimit("gameRacingCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "racing");
+  // A level still locked for this person can't be cleared, however valid the run.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "racing")) return { error: "locked" };
+  const expected = { userId: user.id, game: "racing" as const, dealId, steps: symbols.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  // One replay decides it (racing/check.ts): a run steered entirely by the assisted-run controller never counts
+  // ("assisted"); steering the board's controls can't produce, or changing more than STEER_CHANGES_PER_SECOND_MAX times
+  // a second, is refused like a failed check (raises the bar against streams searched offline; it doesn't remove it).
+  const verdict = racingClearVerdict(difficulty, deal.seed, parsed.data.inputs);
+  if (verdict === "assisted") return { error: "assisted" };
+  if (verdict === "not_human") return { error: "check_failed" };
+  if (verdict !== "cleared") return { error: "not_solved" };
+  return recordClear(user.id, "racing", dealId);
 }

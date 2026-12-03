@@ -49,7 +49,7 @@ describe("unlock rule", () => {
     expect(CHESS_UNLOCK_AFTER_CLEARED).toBe(3);
     expect(POOL_UNLOCK_AFTER_CLEARED).toBe(3);
     expect(SNOOKER_UNLOCK_AFTER_CLEARED).toBe(3);
-    expect(UNLOCK_AFTER_CLEARED_BY_GAME).toEqual({ sudoku: 3, memory: 3, merge: 3, fourInARow: 3, chess: 3, pool: 3, snooker: 3, wordTiles: 3, soccer: 3 });
+    expect(UNLOCK_AFTER_CLEARED_BY_GAME).toEqual({ sudoku: 3, memory: 3, merge: 3, fourInARow: 3, chess: 3, pool: 3, snooker: 3, wordTiles: 3, soccer: 3, racing: 3 });
     expect(Object.keys(UNLOCK_AFTER_CLEARED_BY_GAME).sort()).toEqual([...GAME_KEYS].sort());
     expect(GAME_DIFFICULTIES).toEqual(["beginner", "intermediate", "expert"]);
     expect(previousDifficulty("beginner")).toBeNull();
@@ -105,9 +105,9 @@ describe.each(GAME_KEYS)("unlock rule for %s", (game) => {
 });
 
 describe("games registry and celebration key", () => {
-  it("registers Phases 1-7: Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles and Penalty Shootout, each with three solo levels", () => {
-    expect(GAME_KEYS).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker", "wordTiles", "soccer"]);
-    expect(GAMES.map((g) => g.key)).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker", "wordTiles", "soccer"]);
+  it("registers Phases 1-8: Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout and Ghost Racing, each with three solo levels", () => {
+    expect(GAME_KEYS).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker", "wordTiles", "soccer", "racing"]);
+    expect(GAMES.map((g) => g.key)).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker", "wordTiles", "soccer", "racing"]);
     for (const g of GAMES) expect(g.difficulties).toEqual(GAME_DIFFICULTIES);
     for (const key of GAME_KEYS) expect(isGameKey(key)).toBe(true);
     expect(isGameKey("chess")).toBe(true);

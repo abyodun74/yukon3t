@@ -2126,6 +2126,106 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Ghost Racing (src/components/games/racing-stage.tsx). The race stage takes every touch itself (holding the
+   left or right half steers), so the page never scrolls, selects or switches tabs under a thumb; the control buttons
+   under it are hold-to-act and take their touches too. Overlay text (laps, 3-2-1-GO, the finish) is white with a dark
+   outline over the sky and track. The 3-2-1-GO numbers and the finish text grow in (transform/opacity tweens, no
+   overshoot); the finish confetti falls the stage's measured height (--fall, px, from soccer/confetti.ts), never a
+   viewport height. Under reduced motion nothing animates: the numbers and the text simply show, and there is no
+   confetti (the race itself still plays: it is the content). No container query units and no CSS filters
+   (heart-burst.test.ts scans this part of the file). */
+.racing-stage {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.racing-controls,
+.racing-key {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.racing-chip {
+  background: rgba(11, 18, 32, 0.72);
+  color: #ffffff;
+}
+.racing-start {
+  background: #ffffff;
+  color: #0b1220;
+}
+.racing-count,
+.racing-finish-text {
+  color: #ffffff;
+  line-height: 1;
+  text-shadow:
+    0 0 2px #0b1220,
+    0 2px 0 #0b1220,
+    0 -2px 0 #0b1220,
+    2px 0 0 #0b1220,
+    -2px 0 0 #0b1220,
+    0 6px 18px rgba(11, 18, 32, 0.6);
+}
+.racing-count {
+  font-size: clamp(3rem, 16vw, 7rem);
+}
+.racing-finish-text {
+  font-size: clamp(1.6rem, 7vw, 3.4rem);
+}
+.racing-confetti {
+  position: absolute;
+  top: -16px;
+  left: var(--x);
+  width: var(--size);
+  height: calc(var(--size) * 0.45);
+  border-radius: 1px;
+  background: var(--color);
+  opacity: 0;
+}
+.racing-confetti[data-shape="dot"] {
+  height: var(--size);
+  border-radius: 9999px;
+}
+.racing-confetti[data-shape="spark"] {
+  height: var(--size);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .racing-count {
+    animation: racing-pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .racing-finish-text {
+    animation: racing-pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .racing-confetti {
+    animation: racing-confetti-fall var(--dur) cubic-bezier(0.25, 0.6, 0.45, 1) var(--delay) backwards;
+  }
+}
+@keyframes racing-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes racing-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), var(--fall), 0) rotate(var(--rot));
+  }
+}
+
 /* Games hub: Penalty Shootout (src/components/games/soccer-pitch.tsx). The pitch takes every touch itself (aiming at
    the goal, choosing a dive), so the page never scrolls or switches tabs under a drag. The goal celebration is
    transform/opacity tweens only, no overshoot: a kit-coloured flash (--flash, the scoring club's shirt), the big

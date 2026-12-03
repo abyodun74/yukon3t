@@ -39,6 +39,10 @@ export const WORD_TILES_UNLOCK_AFTER_CLEARED = 3;
  *  Two players on one device never count here. */
 export const SOCCER_UNLOCK_AFTER_CLEARED = 3;
 
+/** Ghost Racing: different solo deals of one level cleared (a run that finished ahead of that deal's computer ghost)
+ *  before the next opens. Races against members' shared ghosts never count here. */
+export const RACING_UNLOCK_AFTER_CLEARED = 3;
+
 /** N per game: the only place each game's number lives. */
 export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   sudoku: UNLOCK_AFTER_CLEARED,
@@ -50,6 +54,7 @@ export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   snooker: SNOOKER_UNLOCK_AFTER_CLEARED,
   wordTiles: WORD_TILES_UNLOCK_AFTER_CLEARED,
   soccer: SOCCER_UNLOCK_AFTER_CLEARED,
+  racing: RACING_UNLOCK_AFTER_CLEARED,
 };
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };

@@ -26,6 +26,9 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 //   (games.soccer) may say "goals" / "scores" for that one shootout, scanned with the same WORD_TILES_COMPETITIVE list;
 //   the rest of `games` keeps the full ban. Soccer, football and penalty words are allowed by name; real leagues,
 //   competitions and brands are banned (and soccer-names.test.ts scans the invented clubs and players too).
+// - Phase 8 (Ghost Racing) is the third deliberate carve-out: time decides one race, so its own wording area
+//   (games.racing) may say "seconds ahead of the ghost" for that one race, scanned with RACING_COMPETITIVE (the Word Tiles
+//   list plus best laps / lap records / personal bests); times are never listed, kept or compared. Nothing else may.
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -67,7 +70,8 @@ describe("puzzle solutions stay on the server", () => {
     expect(dataImporters.sort()).toEqual(["src/app/actions/games.ts", "src/app/games/page.tsx"]);
     // The deal tickets (signed with the server secret) likewise.
     const ticketImporters = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/deal-ticket$/)).map((f) => f.path);
-    expect(ticketImporters.sort()).toEqual(["src/app/actions/games.ts", "src/app/games/page.tsx"]);
+    // Ghost Racing's shared runs (Phase 8) are checked under a ticket too (actions/game-ghosts.ts, server-only).
+    expect(ticketImporters.sort()).toEqual(["src/app/actions/game-ghosts.ts", "src/app/actions/games.ts", "src/app/games/page.tsx"]);
   });
 
   it("checks every Memory Pairs, Merge, solo Four in a Row and solo Chess game with its deal's ticket before replaying it", () => {
@@ -81,12 +85,13 @@ describe("puzzle solutions stay on the server", () => {
       "submitSnookerGame",
       "submitWordTilesGame",
       "submitSoccerGame",
+      "submitRacingGame",
     ]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
       expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
-        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame/),
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame|racingClearVerdict/),
       );
     }
   });
@@ -128,6 +133,7 @@ describe("games actions", () => {
       "loadMemoryDeal",
       "loadMergeDeal",
       "loadPoolDeal",
+      "loadRacingDeal",
       "loadSnookerDeal",
       "loadSoccerDeal",
       "loadSudokuPuzzle",
@@ -137,6 +143,7 @@ describe("games actions", () => {
       "submitMemoryGame",
       "submitMergeGame",
       "submitPoolGame",
+      "submitRacingGame",
       "submitSnookerGame",
       "submitSoccerGame",
       "submitSudokuSolution",
@@ -149,7 +156,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck|RacingDeal|RacingCheck)", user\.id\)/);
     }
   });
 
@@ -185,6 +192,14 @@ describe("games actions", () => {
       "src/lib/games/soccer/bot.ts",
       "src/lib/games/soccer/solo.ts",
       "src/lib/games/soccer/teams.ts",
+      "src/lib/games/racing/fixed.ts",
+      "src/lib/games/racing/tracks.ts",
+      "src/lib/games/racing/sim.ts",
+      "src/lib/games/racing/inputs.ts",
+      "src/lib/games/racing/ai.ts",
+      "src/lib/games/racing/solo.ts",
+      "src/lib/games/racing/runner.ts",
+      "src/lib/games/racing/check.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -293,6 +308,15 @@ const WORD_TILES_COMPETITIVE = [
   /orodha ya washindi|mshindi|wa kwanza kabisa|haraka zaidi|umeshinda|umeshindwa|zawadi/i,
 ];
 
+// Ghost Racing's own area (Phase 8): the Word Tiles list (no ranks, records, best/high scores, prizes, streaks, "you
+// win") plus the racing words for kept or compared times.
+const RACING_COMPETITIVE = [
+  ...WORD_TILES_COMPETITIVE,
+  /\bbest (laps?|times?|runs?)\b|\blap records?\b|\bpersonal bests?\b|\bpb\b|\bfastest laps?\b|\bleaderboards?\b/i,
+  /mejor vuelta|mejor tiempo|meilleur tour|meilleur temps|melhor volta|melhor tempo|beste runde|bestzeit|giro più veloce|miglior tempo|tempo migliore/i,
+  /أفضل لفة|أفضل وقت|सबसे अच्छा लैप|सबसे अच्छा समय|mzunguko bora|muda bora/i,
+];
+
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (value && typeof value === "object") for (const v of Object.values(value)) strings(v, out);
@@ -302,7 +326,7 @@ function strings(value: unknown, out: string[] = []): string[] {
 describe("no scores, ranks, prizes or races", () => {
   it.each(SUPPORTED_LOCALES)("words the Games hub as personal progress in %s", (locale) => {
     const d = DICTIONARIES[locale];
-    const { wordTiles, soccer, ...rest } = d.games;
+    const { wordTiles, soccer, racing, ...rest } = d.games;
     const all = [...strings(rest), d.shell.nav.games, d.shell.guest.gated.games];
     expect(all.length).toBeGreaterThan(50);
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
@@ -315,6 +339,24 @@ describe("no scores, ranks, prizes or races", () => {
     const pk = strings(soccer);
     expect(pk.length).toBeGreaterThan(100);
     for (const text of pk) for (const pattern of WORD_TILES_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+    // The Ghost Racing carve-out (Phase 8): "seconds ahead of the ghost" inside one race, nothing kept or compared.
+    const gr = strings(racing);
+    expect(gr.length).toBeGreaterThan(80);
+    for (const text of gr) for (const pattern of RACING_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+  });
+
+  it.each(SUPPORTED_LOCALES)("says how one Ghost Racing race ended in seconds, and that assisted runs and shared races open nothing, in %s", (locale) => {
+    const racing = DICTIONARIES[locale].games.racing;
+    expect(racing.aheadResult, locale).toContain("{seconds}");
+    expect(racing.behindResult, locale).toContain("{seconds}");
+    expect(racing.share.hint.length, locale).toBeGreaterThan(80);
+    expect(racing.a11yNote.length, locale).toBeGreaterThan(80);
+    expect(Object.keys(racing.tracks), locale).toEqual(["harbour", "quarry", "lantern"]);
+    // The server refuses an assisted run (racing/check.ts): its own friendly sentence, for a race and for sharing.
+    for (const text of [racing.errors.assisted, racing.share.errors.assisted]) {
+      expect(text.length, locale).toBeGreaterThan(40);
+      if (locale !== "en") expect([DICTIONARIES.en.games.racing.errors.assisted, DICTIONARIES.en.games.racing.share.errors.assisted], locale).not.toContain(text);
+    }
   });
 
   it.each(SUPPORTED_LOCALES)("keeps the Penalty Shootout's goal shout in %s, and its wording free of real competitions", (locale) => {
@@ -356,6 +398,7 @@ describe("no scores, ranks, prizes or races", () => {
         "snooker",
         "wordTiles",
         "soccer",
+        "racing",
       ]);
       // Chess is named in every language now that it is built.
       expect(DICTIONARIES[locale].games.names.chess, locale).toMatch(/chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji|شطرنج/i);
@@ -376,6 +419,12 @@ describe("no scores, ranks, prizes or races", () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(DICTIONARIES[locale].games.names.soccer, locale).toMatch(/penalt|penal|pênalt|tirs au but|elfmeter|rigore|ركلات الترجيح|पेनल्टी|penalti/i);
     }
+    // Ghost Racing (Phase 8) is named as ghost racing in every language; its tracks, cars and numbers are invented: no
+    // real circuit, series, team, manufacturer or sponsor is named.
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(DICTIONARIES[locale].games.names.racing, locale).toMatch(/ghost|fantasma|fantôme|geister|أشباح|घोस्ट|mzimu/i);
+    }
+    expect(allText).not.toMatch(/formula ?(1|one)|\bf1\b|nascar|indycar|le mans|monaco|silverstone|monza|nürburgring|suzuka|ferrari|mclaren|red bull|mercedes|mario kart|gran turismo|forza motorsport|need for speed|trackmania/i);
     expect(allText).not.toMatch(/fifa|uefa|premier league|la ?liga|bundesliga|serie a\b|ligue 1|champions league|world cup|copa am[eé]rica|adidas|\bnike\b|puma\b/i);
     // Word Tiles is our own game: never the commercial word game's names, makers or their dictionaries.
     expect(allText).not.toMatch(/hasbro|mattel|spear'?s|words with friends|wordfeud|lexulous|sowpods|\btwl\b|collins|official tournament/i);

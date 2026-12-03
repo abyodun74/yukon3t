@@ -89,7 +89,8 @@ describe("the server half", () => {
   it("is imported only from server code", () => {
     const importers = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/matches-data$/)).map((f) => f.path);
     // The games page reads one thing through it (matchGameKeyFor: which game a match link opens on, only for a player).
-    expect(importers.sort()).toEqual(["src/app/actions/blocks.ts", "src/app/actions/game-matches.ts", "src/app/games/page.tsx"]);
+    // Ghost Racing's server half (Phase 8) reuses its membership, pair and space rules (ghosts-data.ts, server-only too).
+    expect(importers.sort()).toEqual(["src/app/actions/blocks.ts", "src/app/actions/game-ghosts.ts", "src/app/actions/game-matches.ts", "src/app/games/page.tsx", "src/lib/games/ghosts-data.ts"]);
     for (const f of files.filter(({ src }) => /^\s*["']use client["']/m.test(src))) {
       expect(importsOf(f.src, /^@\/lib\/games\/(matches-data|match-export)$/), f.path).toBe(false);
     }

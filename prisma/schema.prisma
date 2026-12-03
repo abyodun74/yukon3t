@@ -534,6 +534,8 @@ model User {
   // Games hub Phase 3: shared Four in a Row matches this person invited someone to, or was invited to.
   gameMatchesInvited  GameMatch[] @relation("GameMatchInviter")
   gameMatchesReceived GameMatch[] @relation("GameMatchInvitee")
+  // Games hub Phase 8: this person's shared Ghost Racing runs (one per Circle or Collab and track).
+  gameGhosts          GameGhost[]
 
   @@index([country])
   // Matches the discover page's actual query shape (status + discoverable
@@ -675,6 +677,7 @@ model Circle {
   eventSeries   EventSeries[]
   challenges    Challenge[]
   gameMatches   GameMatch[]
+  gameGhosts    GameGhost[]
 
   @@index([category], type: Gin)
   @@index([parentId])
@@ -1818,6 +1821,7 @@ model CollabBoardPost {
   polls               Poll[]
   oneOffSessions      CollabOneOffSession[]
   gameMatches         GameMatch[]
+  gameGhosts          GameGhost[]
 
   @@index([type])
   @@index([status])
@@ -4488,6 +4492,41 @@ model GameMatch {
 enum GameMatchSpace {
   CIRCLE
   COLLAB
+}
+
+/**
+ * Games hub Phase 8 (rules src/lib/games/racing/, server half src/lib/games/ghosts-data.ts, actions
+ * src/app/actions/game-ghosts.ts): one member's SHARED Ghost Racing run on one track, shared to one Circle or Collab they
+ * belong to, so other members of that space can race it (asynchronously: there is no live racing). `spaceKind` says
+ * which space (the GameMatch pattern: exactly one of `circleId` / `collabId` is set, a CHECK constraint in the
+ * migration); `spaceKey` is "circle:<id>" or "collab:<id>" (also CHECKed) so (userId, spaceKey, trackKey) can be unique
+ * without nullable columns: one shared run per person, space and track, REPLACED when they share again. `inputs` is the
+ * run's canonical run-length-encoded input stream (src/lib/games/racing/inputs.ts) and `finishTicks` its finish in
+ * simulation ticks (60 a second); both were checked on the server by replaying the stream through the simulation before
+ * this row was written, and the ticket's plausibility floor applied. No ranking, no list of times, no totals: the time
+ * is shown only inside one race against this ghost. Visible only to current members of the space (re-checked on every
+ * read, blocks hidden both ways); the owner may delete it; deleted with the account and with the Circle or Collab.
+ */
+model GameGhost {
+  id          String         @id @default(cuid())
+  userId      String
+  spaceKind   GameMatchSpace
+  circleId    String?
+  collabId    String?
+  spaceKey    String
+  trackKey    String
+  inputs      String
+  finishTicks Int
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  circle Circle?          @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  collab CollabBoardPost? @relation(fields: [collabId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, spaceKey, trackKey])
+  @@index([circleId, trackKey])
+  @@index([collabId, trackKey])
 }
 
 enum GameMatchStatus {

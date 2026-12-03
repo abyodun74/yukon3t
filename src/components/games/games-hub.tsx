@@ -11,6 +11,7 @@ import { ChessGame } from "@/components/games/chess-game";
 import { CueGame } from "@/components/games/cue-game";
 import { WordTilesGame } from "@/components/games/word-tiles-game";
 import { SoccerGame } from "@/components/games/soccer-game";
+import { RacingGame } from "@/components/games/racing-game";
 import type { MatchGame } from "@/lib/games/matches";
 import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 
@@ -21,7 +22,9 @@ import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 // same two modes; the 3D table's three.js code is loaded only inside the cue table with a dynamic import); Phase 6: Word
 // Tiles (the same two modes; its half-megabyte dictionary is loaded only on its screen with a dynamic import); Phase 7:
 // Penalty Shootout (solo against the computer, or two players on one device; its 3D pitch's three.js code is loaded only
-// inside the pitch with a dynamic import). A new game is one entry in
+// inside the pitch with a dynamic import); Phase 8: Ghost Racing (time trials against the computer's ghost, and races
+// against runs members shared to a Circle or Collab; its 3D track's three.js code is loaded only inside the race stage
+// with a dynamic import). A new game is one entry in
 // src/lib/games/registry.ts plus its board here (BOARDS is typed by GameKey, so a registered game without a board
 // doesn't compile). Switching games unmounts the old board (its unfinished game is already saved on this device).
 
@@ -36,6 +39,7 @@ export type GamesHubProps = {
   snooker: DealInitial;
   wordTiles: DealInitial;
   soccer: DealInitial;
+  racing: DealInitial;
   /** A match to open (from a notification's link): starts on its game (`openMatchGame`), "With someone". */
   openMatchId: string | null;
   openMatchGame: MatchGame;
@@ -72,6 +76,7 @@ const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
     <WordTilesGame viewerId={viewerId} initial={wordTiles} openMatchId={openMatchGame === "wordTiles" ? openMatchId : null} />
   ),
   soccer: ({ viewerId, soccer }) => <SoccerGame viewerId={viewerId} initial={soccer} />,
+  racing: ({ viewerId, racing }) => <RacingGame viewerId={viewerId} initial={racing} />,
 };
 
 export function GamesHub(props: GamesHubProps) {

@@ -36,6 +36,7 @@ import { loadGiftExport } from "@/lib/gift-export";
 import { loadLiveInviteExport } from "@/lib/live-invite-export";
 import { loadStoryLikeExport } from "@/lib/story-like-export";
 import { loadGameMatchExport } from "@/lib/games/match-export";
+import { loadGhostExport } from "@/lib/games/ghosts-data";
 import { collectAccountMedia, deleteAccountMedia } from "@/lib/account-media";
 import { likeGroupsTouchedByUser, recomputeLikeGroups } from "@/lib/like-groups";
 import { birthdayNoticePendingAtSignUp } from "@/lib/birthdays";
@@ -580,10 +581,12 @@ export async function exportMyData(proof?: unknown) {
   const storyLikes = await loadStoryLikeExport(user.id, hidden);
   // Shared Games hub matches (src/lib/games/match-export.ts): the same naming, block and hidden-peer rules.
   const gameMatches = await loadGameMatchExport(user.id, hidden);
+  // Ghost Racing runs this person shared to a Circle or Collab (src/lib/games/ghosts-data.ts): their own only.
+  const gameGhosts = await loadGhostExport(user.id);
   if (hidden.conversationIds.length === 0 && hidden.peerIds.length === 0) {
     return {
       error: null,
-      data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches }, null, 2),
+      data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGhosts }, null, 2),
     };
   }
 
@@ -609,7 +612,7 @@ export async function exportMyData(proof?: unknown) {
   );
   return {
     error: null,
-    data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches }, null, 2),
+    data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGhosts }, null, 2),
   };
 }
 

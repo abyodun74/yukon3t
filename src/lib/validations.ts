@@ -21,6 +21,8 @@ import { CUE_SOLO_MAX_PLAYER_SHOTS } from "@/lib/games/cue/solo";
 import { WT_MOVE_TOKEN, WT_SOLO_MAX_PLAYER_TURNS, WT_TOKEN_MAX_LENGTH } from "@/lib/games/word-tiles/rules";
 import { CHOICE_TOKEN } from "@/lib/games/soccer/shootout";
 import { SOCCER_SOLO_MAX_PLAYER_CHOICES } from "@/lib/games/soccer/solo";
+import { RACING_MAX_STREAM_CHARS, STREAM_PATTERN } from "@/lib/games/racing/inputs";
+import { TRACK_KEYS } from "@/lib/games/racing/tracks";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -455,6 +457,27 @@ export const soccerSubmitSchema = z.object({
       const tokens = choices.split(" ");
       return tokens.length <= SOCCER_SOLO_MAX_PLAYER_CHOICES && tokens.every((t) => CHOICE_TOKEN.test(t));
     }),
+  ticket: gameDealTicketSchema,
+});
+// Ghost Racing (Phase 8). A run is its canonical run-length-encoded input stream (src/lib/games/racing/inputs.ts: one
+// letter per tick's steer + pedal, a count after it when 2 or more), at most RACING_MAX_STREAM_CHARS characters (the
+// decoder also caps the ticks at RACING_MAX_TICKS). Solo: the stream and the deal's ticket; the server replays it and the
+// deal's computer ghost. Shared runs (actions/game-ghosts.ts): a space and a track by id, the stream, and the ticket it was
+// driven under: a solo deal's id ("b07", whose level's track must be `track`) or "track:<key>" (a race against a shared run).
+const racingInputsSchema = z.string().min(1).max(RACING_MAX_STREAM_CHARS).regex(STREAM_PATTERN);
+export const racingSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  inputs: racingInputsSchema,
+  ticket: gameDealTicketSchema,
+});
+const ghostSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
+export const ghostListSchema = z.object({ space: ghostSpaceSchema, track: z.enum(TRACK_KEYS).optional() });
+export const ghostRefSchema = z.object({ ghostId: z.string().cuid() });
+export const ghostShareSchema = z.object({
+  space: ghostSpaceSchema,
+  track: z.enum(TRACK_KEYS),
+  inputs: racingInputsSchema,
+  dealId: z.union([gamePuzzleIdSchema, z.string().regex(/^track:[a-z]{1,20}$/)]),
   ticket: gameDealTicketSchema,
 });
 // Shared matches (actions/game-matches.ts): ids only; the server derives every player and space itself.

@@ -82,6 +82,7 @@ vi.mock("@/lib/prisma", () => ({
     storyLike: { findMany: async () => [] },
     // Games hub matches (src/lib/games/match-export.ts) have their own test: none here.
     gameMatch: { findMany: async () => [] },
+    gameGhost: { findMany: async () => [] },
   },
 }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));

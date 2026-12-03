@@ -24,7 +24,8 @@ export const maxDuration = 30;
  * The Games hub (Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge; Phase 3: Four in a Row, solo and shared
  * matches, whose list and boards load through actions/game-matches.ts; Phase 4: Chess, solo and shared matches; Phase 5:
  * Pool and Snooker, solo and shared matches; Phase 6: Word Tiles, solo and shared matches; Phase 7: Penalty Shootout, solo
- * and two players on one device). Members only; a guest preview session sees why.
+ * and two players on one device; Phase 8: Ghost Racing, solo against the computer's ghost and against runs members shared,
+ * whose lists load through actions/game-ghosts.ts). Members only; a guest preview session sees why.
  * `?match=<id>` (a match notification's link) opens that match on its game (matchGameKeyFor: only for one of its two
  * players, else Four in a Row as before); the actions decide whether this person may see it. The browser gets the member's own id (the device-only saved games and the once-only celebration key),
  * their own progress counts per game, one Sudoku puzzle's id and givens and one deal's id, seed and opaque ticket
@@ -58,7 +59,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
     const ticket = await issueDealTicket(dealTicketSecret(), { userId: me.id, game, dealId: deal.id });
     return { progress: view, deal: { ...deal, ticket }, cleared: cleared[game].includes(deal.id) };
   };
-  const [memory, merge, fourInARow, chess, pool, snooker, wordTiles, soccer] = await Promise.all([
+  const [memory, merge, fourInARow, chess, pool, snooker, wordTiles, soccer, racing] = await Promise.all([
     dealt("memory"),
     dealt("merge"),
     dealt("fourInARow"),
@@ -67,6 +68,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
     dealt("snooker"),
     dealt("wordTiles"),
     dealt("soccer"),
+    dealt("racing"),
   ]);
   const requested = (await searchParams).match;
   const openMatchId = typeof requested === "string" && /^[a-z0-9]{1,64}$/i.test(requested) ? requested : null;
@@ -92,6 +94,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
         snooker={snooker}
         wordTiles={wordTiles}
         soccer={soccer}
+        racing={racing}
       />
     </div>
   );

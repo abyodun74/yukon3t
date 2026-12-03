@@ -498,7 +498,7 @@ const sections: Section[] = [
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
             from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
-            Row, Chess, Pool, Snooker, Word Tiles or Penalty Shootout), then a level: Beginner,
+            Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout or Ghost Racing), then a level: Beginner,
             Intermediate or Expert. Each game has its own levels.
             <br />
             <br />
@@ -522,6 +522,14 @@ const sections: Section[] = [
             one device (see{" "}
             <a href="/faq#play-soccer">how Penalty Shootout works</a>); it is
             decided by goals, counted only inside each shootout.
+            <br />
+            <br />
+            Ghost Racing is a time trial against a see-through ghost car: the
+            computer&apos;s, or a run another member of one of your Circles or
+            Collabs shared (see{" "}
+            <a href="/faq#play-ghost-racing">how Ghost Racing works</a>); it is
+            the one game driven in real time, and a race&apos;s time is shown
+            only inside that race.
           </>
         ),
       },
@@ -964,6 +972,98 @@ const sections: Section[] = [
             Every club, player, colour and crest is made up for this game: no
             real league, club, player, stadium or sponsor is used. We keep only
             which shootouts you cleared against the computer, never your goals.
+          </>
+        ),
+      },
+      {
+        id: "play-ghost-racing",
+        q: "How does Ghost Racing work?",
+        a: (
+          <>
+            Ghost Racing is our own racing game on a 3D track. It&apos;s a time
+            trial: you drive every lap and try to cross the finish line before
+            the ghost car, a see-through car replaying a whole run. The ghost
+            never touches you (you can drive straight through it) and nothing is
+            live: there&apos;s never anyone else on the track with you. Each
+            level has its own original track: Harbour Loop (Beginner, a wide
+            oval-ish loop, 3 laps), Quarry Switchback (Intermediate, a chicane
+            and hairpins, 2 laps) and Lantern Gardens (Expert, a tight technical
+            sequence, 2 laps).
+            <br />
+            <br />
+            <strong>Driving:</strong> on a phone, touch and hold the left or
+            right half of the track, or the arrow buttons below it, to steer (the
+            longer you hold, the more the car turns); hold{" "}
+            <strong>Brake</strong> to slow down.{" "}
+            <strong>Accelerate automatically</strong> (on to start with for
+            Beginner) speeds the car up whenever you aren&apos;t braking; turn it
+            off and hold <strong>Accelerate</strong> instead. On a keyboard, the
+            arrow keys or W, A, S, D steer and accelerate and Space brakes. Tilting
+            the phone is never used. Stay on the road: the grass beyond the red
+            and white kerbs slows you down and the barriers stop you. Pass every
+            checkpoint in order; a lap counts at the finish line only after all
+            of them, so there are no shortcuts. A minimap shows you and the
+            ghost; a screen reader hears the 3, 2, 1, GO, each lap and how the
+            race ended.
+            <br />
+            <br />
+            <strong>Times:</strong> a race&apos;s time is shown only at its end,
+            to say how that one race went (&quot;You finished 2.4 seconds ahead
+            of the ghost&quot;). There are no lap times, lists of times or
+            rankings anywhere, and no time is kept.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> the computer&apos;s ghost
+            drives the racing line at its level&apos;s pace and makes a few
+            mistakes (more in Beginner, fewer in Expert). Finish ahead of it to
+            clear the race; your inputs (which way you steered and which pedal
+            you pressed, 60 times a second) are then sent to our server, which
+            replays your whole run and the computer&apos;s to check it. Clear 3
+            different races of a level to open the next. A race can be checked
+            for about a week; if you finish very soon after it was set up, the
+            check may take a few seconds longer.
+            <br />
+            <br />
+            <strong>Assisted run:</strong> steering happens in real time, so a
+            normal race can&apos;t be driven with a screen reader. An assisted
+            run steers along the line and holds a steady speed for you; you
+            choose when to brake (Space, the down arrow or the Brake button), and
+            each bend is announced before you reach it. Assisted runs are for
+            practice: they don&apos;t open levels and can&apos;t be shared.
+            <br />
+            <br />
+            <strong>Ghosts from your Circles and Collabs:</strong> after a race
+            you can share your finished run to one of your Circles or Collabs;
+            members there can race it as a ghost on any of the three tracks,
+            whatever their levels. Sharing again on the same track in the same
+            place replaces your earlier run, and you can delete yours at any time
+            under &quot;Runs you&apos;ve shared&quot;. Only members of that
+            Circle or Collab see your run, and only while you&apos;re both
+            members, with no block between you; nobody is notified when someone
+            races it, and these races never open levels. Before saving, our
+            server replays the run to check it finishes. We store the run&apos;s
+            inputs, its finish (as a count of the game&apos;s steps), the track
+            and where you shared it; it&apos;s in your data download and is
+            deleted with your account, or with the Circle or Collab.
+            <br />
+            <br />
+            If your device can&apos;t show 3D, you see a view from above and
+            everything works the same. On slower phones the picture is
+            simplified automatically; the race itself never depends on how fast
+            your phone draws. If your device is set to reduce motion, there&apos;s
+            no camera shake, dust or confetti (the race still plays). The finish
+            brings applause (or a quieter sound if the ghost got there first),
+            made on your device; mute it with the speaker button. There&apos;s no
+            engine sound. Every track, car and number is made up for this game.
+            <br />
+            <br />
+            An honest limit: as with every game here, a modified app could build
+            a run offline that would pass the check; we make that harder (each
+            race carries a sealed code for your account, and a run can&apos;t be
+            checked sooner than it could really have been driven; our server
+            also refuses a run steered entirely by Assisted run, and steering
+            the game&apos;s own controls can&apos;t produce or that changes more
+            than 30 times a second), but we can&apos;t rule it out.
           </>
         ),
       },

@@ -19,6 +19,8 @@ const EXCLUDED: Record<string, string> = {
   "GameProgress.gameKey": "Games hub game id (src/lib/games/registry.ts), not storage",
   "GameMatch.gameKey": "Games hub game id of a shared match (src/lib/games/matches.ts), not storage",
   "GameMatch.openPairKey": "one-open-match-per-pair key (<game>:<user id>:<user id>), not storage",
+  "GameGhost.spaceKey": "Ghost Racing shared run's space key (circle:<id> / collab:<id>, CHECKed), not storage",
+  "GameGhost.trackKey": "Ghost Racing track id (src/lib/games/racing/tracks.ts), not storage",
   "User.avatarUrl": "same-origin /api/avatar/... route form in the private avatar bucket, never a public upload URL",
   "Channel.voiceRoomUrl": "Daily.co room URL",
   "CollabBoardPost.roomUrl": "Daily.co room URL",

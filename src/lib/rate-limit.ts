@@ -436,6 +436,17 @@ const limiterDefinitions = {
   // CPU, never unlimited); gameSoccerDeal loads the next deal and fails open. Two players on one device call nothing.
   gameSoccerCheck: makeLimiter(30, "1 h"),
   gameSoccerDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 8, Ghost Racing. gameRacingCheck (app/actions/games.ts) replays a claimed solo clear (the run's input
+  // stream through the simulation, and the deal's computer ghost) on the database fallback like the other checks (bounded
+  // CPU, never unlimited); gameRacingDeal loads the next deal and fails open. Shared runs (app/actions/game-ghosts.ts):
+  // gameGhostShare writes a run other members will see (after a replay of it), so it is on the database fallback too;
+  // gameGhostRead (the spaces, a space's list, one run to race, each re-checking membership) and gameGhostManage
+  // (deleting your own) fail open.
+  gameRacingCheck: makeLimiter(30, "1 h"),
+  gameRacingDeal: makeLimiter(120, "10 m"),
+  gameGhostShare: makeLimiter(20, "1 h"),
+  gameGhostRead: makeLimiter(300, "10 m"),
+  gameGhostManage: makeLimiter(60, "1 h"),
   // Games hub Phase 3, shared matches (app/actions/game-matches.ts). gameMatchInvite (per inviter) and
   // gameMatchInvitePair (per inviter:invitee, a day) each send a bell row and a push to another person, so they are an
   // anti-harassment cap and sit on the database fallback, never unlimited during an Upstash outage. gameMatchMove (a
@@ -491,6 +502,8 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "gameSnookerCheck", // Games hub: a solo Snooker clear replayed (physics + computer) on the server, never unlimited
   "gameWordTilesCheck", // Games hub: a solo Word Tiles clear replayed (dictionary + computer) on the server, never unlimited
   "gameSoccerCheck", // Games hub: a solo Penalty Shootout clear replayed (kicks + computer) on the server, never unlimited
+  "gameRacingCheck", // Games hub: a solo Ghost Racing clear replayed (the run + the computer ghost) on the server, never unlimited
+  "gameGhostShare", // Games hub: a Ghost Racing run shared to a Circle or Collab (replayed, then shown to others), never unlimited
   "gameMatchInvite", // Games hub: match invites one person sends (each a bell row + push): the anti-harassment cap must hold
   "gameMatchInvitePair", // Games hub: match invites from one person to the same person a day
 ]);
