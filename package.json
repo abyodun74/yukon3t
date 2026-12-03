@@ -108,6 +108,9 @@
     },
     "google-gax": {
       "rimraf": "^6.1.4"
+    },
+    "@capacitor/cli": {
+      "tar": "^8.1.0"
     }
   }
 }
