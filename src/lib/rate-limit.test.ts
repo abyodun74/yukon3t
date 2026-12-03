@@ -221,6 +221,9 @@ describe("when Upstash is unavailable", () => {
     "gameFourCheck",
     // Games hub Phase 4: a solo Chess checkmate replayed against the computer on the server.
     "gameChessCheck",
+    // Games hub Phase 5: a solo Pool / Snooker clear replayed (physics + computer) on the server.
+    "gamePoolCheck",
+    "gameSnookerCheck",
     "gameMatchInvite",
     "gameMatchInvitePair",
   ] as const;
@@ -230,7 +233,7 @@ describe("when Upstash is unavailable", () => {
     expect([...FAIL_CLOSED_WITH_DB_FALLBACK].sort()).toEqual([...SENDERS].sort());
     for (const name of FAIL_CLOSED_NO_FALLBACK) expect(unavailableBehaviour(name)).toBe("closed");
     // Reads, feeds and the page limit keep failing open.
-    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle", "gameMemoryDeal", "gameMergeDeal", "gameFourDeal", "gameChessDeal", "gameMatchMove", "gameMatchManage", "gameMatchRead"] as const) {
+    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle", "gameMemoryDeal", "gameMergeDeal", "gameFourDeal", "gameChessDeal", "gamePoolDeal", "gameSnookerDeal", "gameMatchMove", "gameMatchManage", "gameMatchRead"] as const) {
       expect(unavailableBehaviour(name)).toBe("open");
     }
   });

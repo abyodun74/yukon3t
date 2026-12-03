@@ -498,8 +498,8 @@ const sections: Section[] = [
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
             from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
-            Row or Chess), then a level: Beginner, Intermediate or Expert. Each
-            game has its own levels.
+            Row, Chess, Pool or Snooker), then a level: Beginner, Intermediate
+            or Expert. Each game has its own levels.
             <br />
             <br />
             Your progress is yours alone: nobody else sees which puzzles or
@@ -513,7 +513,9 @@ const sections: Section[] = [
             <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Those
             games show only who made four in a row in each game, and they never
             open levels. Chess works the same way, against the computer or with
-            someone (see <a href="/faq#play-chess">how Chess works</a>).
+            someone (see <a href="/faq#play-chess">how Chess works</a>), and so
+            do Pool and Snooker (see <a href="/faq#play-pool">how Pool works</a>{" "}
+            and <a href="/faq#play-snooker">how Snooker works</a>).
           </>
         ),
       },
@@ -741,6 +743,95 @@ const sections: Section[] = [
             Circle or Collab, the moves and how the game ended; it is included
             when you download your data and deleted with your account (or with
             the Circle or Collab).
+          </>
+        ),
+      },
+      {
+        id: "play-pool",
+        q: "How does Pool work, and can I play it with someone?",
+        a: (
+          <>
+            Pool here is a simplified 8-ball on a 3D table (or a flat table seen
+            from above, if your device can&apos;t show 3D). Break, then pot your
+            group: solids 1 to 7 or stripes 9 to 15, decided by the first ball
+            you pot after the break. Then pot the 8-ball. Pot one of yours to
+            keep shooting. A foul (the cue ball going in, touching no ball,
+            touching the wrong ball first, or no ball reaching a cushion after
+            the contact) gives the other side the cue ball in hand anywhere on
+            the table. If the 8-ball goes in before your group is cleared, or
+            with a foul, the game goes to the other side. Pockets aren&apos;t
+            called. Every ball shows its number, and the stripes carry a white
+            band, so nothing depends on colour alone.
+            <br />
+            <br />
+            To shoot: aim by dragging on the table (from above, press where you
+            want to aim; from behind the cue ball, drag sideways to turn), then
+            set the strength and, if you like, side spin and top or back spin,
+            and press <strong>Shoot</strong>. A dotted line shows where the cue
+            ball will meet the first ball. On a keyboard, the Aim control turns
+            with the arrow keys, strength and spin use the arrow keys too, and
+            Enter shoots; with the cue ball in hand, the arrow keys move it and
+            Enter puts it down. A screen reader hears what each shot did. If
+            your device is set to reduce motion, the balls jump straight to
+            where they stop. There are no clocks.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you break. The computer is
+            loose on Beginner, more careful on Intermediate, and plans its
+            position on Expert. Pot the 8-ball legally to clear the game (if
+            the computer pots it too early or with a foul, the game is yours
+            too); your shots are then sent to our server, which replays them
+            through the same physics against the same computer to check it.
+            Clear 3 different Beginner games to open Intermediate, and 3
+            different Intermediate games to open Expert. A game that reaches 60
+            of your shots without an end is a draw. An unfinished game is kept
+            on that device (one per level) until you finish it, start a new
+            one or sign out. On our side we store only which games you&apos;ve
+            cleared. A game can be checked for about a week after it was dealt,
+            and if you finish very quickly, checking it can take a few extra
+            seconds.
+            <br />
+            <br />
+            <strong>With someone:</strong> exactly as for Chess, in one of your
+            Circles or Collabs. The person invited breaks. Every shot is played
+            on our server with the same physics, which decides what happened
+            and whose turn it is; the other player sees your shot play out and
+            gets a notification when it is their turn (turn off{" "}
+            <strong>Game notifications</strong> in Settings → Notifications to
+            stop them). Only how each game ended is shown: nothing is added up
+            or compared, and these games never open levels. We store who
+            invited whom, where, the shots (direction, strength, spin and where
+            the cue ball was placed) and how the game ended; it is included
+            when you download your data and deleted with your account (or with
+            the Circle or Collab).
+          </>
+        ),
+      },
+      {
+        id: "play-snooker",
+        q: "How does Snooker work, and can I play it with someone?",
+        a: (
+          <>
+            Snooker here is six-red snooker, kept simple: nothing is counted.
+            Pot a red, then any colour (it goes back on its spot), and repeat.
+            When the reds are gone, pot the colours in order: yellow, green,
+            brown, blue, pink, black (each colour shows its place in that order,
+            1 to 6, so nothing depends on colour alone). Pot a ball you can play
+            to keep shooting. A foul (the cue ball going in, touching no ball,
+            touching a ball that isn&apos;t on first, or potting a ball that
+            isn&apos;t on) gives the other side the cue ball in hand in the D,
+            and any colour that went in comes back. Whoever pots the final
+            black takes the game; potting it with a foul hands the game over.
+            <br />
+            <br />
+            Aiming, spin, the keyboard, the screen reader, reduced motion and
+            the flat table work exactly as in Pool. <strong>Against the
+            computer:</strong> you break from the D, and clearing a game, the
+            levels (3 clears each), the check on our server, the device save and
+            the week-long check window work as in Pool; a game that reaches 90
+            of your shots without an end is a draw. <strong>With
+            someone:</strong> as in Pool, the person invited breaks and our
+            server plays every shot. We store the same things as for Pool.
           </>
         ),
       },

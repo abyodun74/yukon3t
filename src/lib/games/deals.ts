@@ -1,5 +1,6 @@
 // Numbered seeded deals for the Games hub's games that are dealt from a seed rather than taken from a stored bank
-// (Memory Pairs, Merge, solo Four in a Row and solo Chess, whose computer opponents play from the deal's seed), pure and client-safe. Each level has DEALS_PER_LEVEL deals, named like Sudoku's puzzles
+// (Memory Pairs, Merge, solo Four in a Row, solo Chess, solo Pool and solo Snooker, whose computer opponents play from
+// the deal's seed; Pool's rack order too), pure and client-safe. Each level has DEALS_PER_LEVEL deals, named like Sudoku's puzzles
 // ("b01".."b99", "i01".., "e01".., src/lib/games/progress.ts), so progress, unlocks and the once-only clear work
 // exactly as for Sudoku and need no schema change: GameProgress keeps one row per person and game, so "b07" of Memory
 // and "b07" of Merge are different rows. A deal's seed comes from its name alone (dealSeed), so the server can replay
@@ -16,7 +17,7 @@ import { isPuzzleId, puzzleIdFor, type GameDifficulty } from "@/lib/games/progre
 export const DEALS_PER_LEVEL = 99;
 
 /** The games dealt from seeds (Sudoku uses its stored bank). */
-export type DealtGame = "memory" | "merge" | "fourInARow" | "chess";
+export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker";
 
 /** A deal as a browser gets it: its id, level and seed. */
 export type DealView = { id: string; difficulty: GameDifficulty; seed: number };
@@ -39,10 +40,18 @@ export const DEAL_TICKET_MAX_LENGTH = 2048;
 /**
  * The plausibility floor (see actions/games.ts): a constant minimum plus a per-flip (Memory), per-move (Merge) or
  * per-disc (solo Four in a Row: the player's own drops, each answered by the computer's) or per-move (solo Chess: the
- * player's own moves, each answered by the computer's) time.
+ * player's own moves, each answered by the computer's) or per-shot (solo Pool and Snooker: the player's own shots; a
+ * shot is aimed, then rolls for seconds on the board) time.
  */
 export const DEAL_MIN_PLAY_MS = 3000;
-export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = { memory: 250, merge: 150, fourInARow: 400, chess: 800 };
+export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
+  memory: 250,
+  merge: 150,
+  fourInARow: 400,
+  chess: 800,
+  pool: 1500,
+  snooker: 1500,
+};
 
 /** The least time a game of `steps` flips or moves can have taken since its deal was handed out. */
 export function minPlayMs(game: DealtGame, steps: number): number {

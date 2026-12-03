@@ -16,6 +16,8 @@ import { DEAL_TICKET_MAX_LENGTH } from "@/lib/games/deals";
 import { FOUR_SOLO_MAX_PLAYER_MOVES } from "@/lib/games/four/solo";
 import { MATCH_GAMES, MATCH_MAX_MOVES } from "@/lib/games/matches";
 import { CHESS_SOLO_MAX_PLAYER_MOVES, UCI_MOVE_PATTERN } from "@/lib/games/chess/rules";
+import { SHOT_LIST_PATTERN, SHOT_TOKEN_MAX_LENGTH, SHOT_TOKEN_PATTERN } from "@/lib/games/cue/shot";
+import { CUE_SOLO_MAX_PLAYER_SHOTS } from "@/lib/games/cue/solo";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -401,6 +403,26 @@ export const chessSubmitSchema = z.object({
     .refine((moves) => moves.split(" ").length <= CHESS_SOLO_MAX_PLAYER_MOVES),
   ticket: gameDealTicketSchema,
 });
+// Pool and Snooker (Phase 5). Solo: the player's own shots only, as tokens separated by single spaces (src/lib/games/cue/
+// shot.ts: angle, power, spin and cue-ball placement as integers), at most CUE_SOLO_MAX_PLAYER_SHOTS per game; the
+// computer's shots are replayed from the deal's seed on the server.
+const cueShotListSchema = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max * (SHOT_TOKEN_MAX_LENGTH + 1))
+    .regex(SHOT_LIST_PATTERN)
+    .refine((shots) => shots.split(" ").length <= max);
+export const poolSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  shots: cueShotListSchema(CUE_SOLO_MAX_PLAYER_SHOTS.pool),
+  ticket: gameDealTicketSchema,
+});
+export const snookerSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  shots: cueShotListSchema(CUE_SOLO_MAX_PLAYER_SHOTS.snooker),
+  ticket: gameDealTicketSchema,
+});
 // Shared matches (actions/game-matches.ts): ids only; the server derives every player and space itself.
 export const gameMatchIdSchema = z.string().cuid();
 const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
@@ -414,13 +436,17 @@ export const gameMatchInviteSchema = z.object({
   inviteeId: z.string().cuid(),
 });
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
-// A move is a column (Four in a Row) or a UCI move (Chess): exactly one of the two; the action checks it fits the
-// match's game.
+// A move is a column (Four in a Row), or a UCI move (Chess) or one shot token (Pool, Snooker) as `move`: exactly one of
+// the two fields; the action checks it fits the match's game.
 export const gameMatchMoveSchema = z
   .object({
     matchId: gameMatchIdSchema,
     column: z.number().int().min(0).max(6).optional(),
-    move: z.string().regex(UCI_MOVE_PATTERN).optional(),
+    move: z
+      .string()
+      .max(SHOT_TOKEN_MAX_LENGTH)
+      .refine((move) => UCI_MOVE_PATTERN.test(move) || SHOT_TOKEN_PATTERN.test(move))
+      .optional(),
     expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),
   })
   .refine((v) => (v.column === undefined) !== (v.move === undefined));

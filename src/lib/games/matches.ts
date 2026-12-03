@@ -1,5 +1,5 @@
-// Shared Games hub matches (Phase 3: Four in a Row between two people; Phase 4 adds Chess on the same
-// infrastructure), pure and client-safe: the rules the server half (matches-data.ts) and the actions
+// Shared Games hub matches (Phase 3: Four in a Row between two people; Phase 4 adds Chess and Phase 5 Pool and Snooker
+// on the same infrastructure), pure and client-safe: the rules the server half (matches-data.ts) and the actions
 // (actions/game-matches.ts) decide with, and the view a browser gets. Tests: matches.test.ts.
 //
 // Who may play whom: two people who both belong to the same Circle or Collab, inviting and answering only within a
@@ -8,7 +8,10 @@
 // stay behind the hidden-chats PIN (hidden_locked), like Lost in Translation's games.
 // How a match goes: INVITED (expires unanswered after MATCH_INVITE_TTL_MS) -> ACTIVE on accept (or DECLINED /
 // CANCELLED by the inviter / EXPIRED) -> FINISHED with an endReason. The invitee is player 1 and moves first (the first
-// disc in Four in a Row, White in Chess; owner decision: the invited person starts).
+// disc in Four in a Row, White in Chess, the break in Pool and Snooker; owner decision: the invited person starts). In
+// Pool and Snooker a turn isn't one move: a shooter who pots legally shoots again, so whose turn it is comes from
+// replaying the shots with the cue rules (cue/rules.ts), never from the move count, and every shot (angle, strength,
+// spin, cue-ball placement as integers) is played through the same deterministic physics by the server, the referee.
 // Every move is checked with the same pure rules as the board (MATCH_RULES below: four/rules.ts, chess/rules.ts): the
 // right player's turn, a legal move, nothing after the end; and is written under the move count the player's board was
 // showing, so a double tap or a stale board gets "stale" and simply reloads. An ACTIVE match with no move for
@@ -26,9 +29,13 @@ import {
   type ChessStatus,
 } from "@/lib/games/chess/rules";
 import type { GameKey } from "@/lib/games/registry";
+import { CUE_MATCH_MAX_SHOTS, playCueShot, replayCue, type CueState } from "@/lib/games/cue/rules";
+import { SHOT_TOKEN_PATTERN, formatShot, parseShot, parseShotList } from "@/lib/games/cue/shot";
+import { hashString } from "@/lib/games/seeded";
+import type { CueGameKey } from "@/lib/games/cue/table";
 
 /** The games that can be played as a shared match. */
-export const MATCH_GAMES = ["fourInARow", "chess"] as const satisfies readonly GameKey[];
+export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker"] as const satisfies readonly GameKey[];
 export type MatchGame = (typeof MATCH_GAMES)[number];
 
 /** An invite left unanswered this long expires (the invitee's bell row goes with it). */
@@ -48,7 +55,17 @@ export const MATCH_RECENT_FINISHED = 5;
 
 export type MatchSpaceKind = "CIRCLE" | "COLLAB";
 export type MatchStatus = "INVITED" | "ACTIVE" | "FINISHED" | "DECLINED" | "CANCELLED" | "EXPIRED";
-export type MatchEnd = "FOUR_IN_A_ROW" | "CHECKMATE" | "DRAW" | "RESIGNED" | "ABANDONED" | "ENDED";
+export type MatchEnd =
+  | "FOUR_IN_A_ROW"
+  | "CHECKMATE"
+  | "EIGHT_BALL"
+  | "EIGHT_BALL_FOUL"
+  | "FINAL_BLACK"
+  | "FINAL_BLACK_FOUL"
+  | "DRAW"
+  | "RESIGNED"
+  | "ABANDONED"
+  | "ENDED";
 
 export type MatchError =
   | "invalid"
@@ -139,11 +156,18 @@ export type MatchGameState = {
   plies: number;
   toMove: Player;
   over: boolean;
-  /** The player who took the game (a line of four, a checkmate), or null (a draw, or not over). */
+  /** The player who took the game (a line of four, a checkmate, a final 8 or black), or null (a draw, or not over). */
   winner: Player | null;
+  /** Pool and Snooker: how a won game ended (the 8 / final black potted legally, or with a foul or too early). */
+  winEnd?: WinEnd;
 };
 
-/** A move as the board sends it: a column (Four in a Row) or a UCI move such as "e2e4" / "e7e8q" (Chess). */
+type WinEnd = "FOUR_IN_A_ROW" | "CHECKMATE" | "EIGHT_BALL" | "EIGHT_BALL_FOUL" | "FINAL_BLACK" | "FINAL_BLACK_FOUL";
+
+/**
+ * A move as the board sends it: a column (Four in a Row), a UCI move such as "e2e4" / "e7e8q" (Chess) or a shot token
+ * such as "a17950p62s0f-1" (Pool and Snooker: cue/shot.ts).
+ */
 export type MatchMove = number | string;
 
 type MatchRules = {
@@ -151,8 +175,8 @@ type MatchRules = {
   state(moves: string): MatchGameState | null;
   /** The stored list after one more move, or null when that move isn't legal now. */
   play(moves: string, move: MatchMove): { moves: string; state: MatchGameState } | null;
-  /** How a finished game ended when someone took it. */
-  winEnd: "FOUR_IN_A_ROW" | "CHECKMATE";
+  /** How a finished game ended when someone took it (unless the state says, as Pool's and Snooker's do). */
+  winEnd: WinEnd;
 };
 
 const toMoveAfter = (plies: number): Player => (plies % 2 === 0 ? 1 : 2);
@@ -163,6 +187,63 @@ function chessMatchState(plies: number, status: ChessStatus): MatchGameState {
     return { plies, toMove: toMoveAfter(plies), over: true, winner: status.winner === null ? null : status.winner === 0 ? 1 : 2 };
   }
   return { plies, toMove: toMoveAfter(plies), over: plies >= CHESS_MAX_PLIES, winner: null };
+}
+
+/**
+ * The rack of every shared Pool match (a match has no deal): the same seeded order for everyone. Snooker's rack never
+ * varies. The invited person (player 1, side 0) breaks.
+ */
+export const CUE_MATCH_RACK_SEED = hashString("yukon3t.games.pool.match-rack");
+
+/**
+ * Replaying a shared cue game costs up to a few hundred physics runs, and one action reads the same list more than
+ * once (the state, the move, the view): a small cache of the last few lists replayed. The replay is a pure function of
+ * (game, moves), so a cached answer is exactly what a fresh one would be.
+ */
+const cueCache = new Map<string, CueState | null>();
+const CUE_CACHE_SIZE = 32;
+
+export function replayCueMatch(game: CueGameKey, moves: string): CueState | null {
+  const key = `${game}|${moves}`;
+  if (cueCache.has(key)) {
+    const hit = cueCache.get(key)!;
+    cueCache.delete(key);
+    cueCache.set(key, hit);
+    return hit;
+  }
+  const shots = parseShotList(moves);
+  const state = shots && shots.length <= CUE_MATCH_MAX_SHOTS ? replayCue(game, CUE_MATCH_RACK_SEED, shots) : null;
+  cueCache.set(key, state);
+  if (cueCache.size > CUE_CACHE_SIZE) cueCache.delete(cueCache.keys().next().value!);
+  return state;
+}
+
+function cueMatchState(game: CueGameKey, state: CueState): MatchGameState {
+  const toMove: Player = state.toMove === 0 ? 1 : 2;
+  const winner: Player | null = state.winner === null ? null : state.winner === 0 ? 1 : 2;
+  const winEnd: WinEnd =
+    game === "pool" ? (state.end === "lost" ? "EIGHT_BALL_FOUL" : "EIGHT_BALL") : state.end === "lost" ? "FINAL_BLACK_FOUL" : "FINAL_BLACK";
+  return { plies: state.shots, toMove, over: state.over, winner, winEnd };
+}
+
+function cueRules(game: CueGameKey): MatchRules {
+  return {
+    state(moves) {
+      const state = replayCueMatch(game, moves);
+      return state ? cueMatchState(game, state) : null;
+    },
+    play(moves, move) {
+      if (typeof move !== "string" || !SHOT_TOKEN_PATTERN.test(move)) return null;
+      const shot = parseShot(move);
+      const before = replayCueMatch(game, moves);
+      if (!shot || !before || before.over) return null;
+      const out = playCueShot(before, shot);
+      if (!out) return null;
+      const next = moves === "" ? formatShot(shot) : `${moves} ${formatShot(shot)}`;
+      return { moves: next, state: cueMatchState(game, out.state) };
+    },
+    winEnd: game === "pool" ? "EIGHT_BALL" : "FINAL_BLACK",
+  };
 }
 
 /** Each match game's rules (the board's own). */
@@ -200,6 +281,8 @@ export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
     },
     winEnd: "CHECKMATE",
   },
+  pool: cueRules("pool"),
+  snooker: cueRules("snooker"),
 };
 
 /** The state of a stored match game (null for an unknown game or an illegal list). */
@@ -221,7 +304,7 @@ export type MoveDecision =
       /** The stored move list and count after the move. */
       moves: string;
       moveCount: number;
-      finished: null | { endReason: "FOUR_IN_A_ROW" | "CHECKMATE" | "DRAW"; winnerId: string | null };
+      finished: null | { endReason: WinEnd | "DRAW"; winnerId: string | null };
     }
   | { ok: false; error: MatchError };
 
@@ -253,7 +336,7 @@ export function decideMove(
   return {
     ...base,
     finished: next.state.winner
-      ? { endReason: rules.winEnd, winnerId: matchUserOf(match, next.state.winner) }
+      ? { endReason: next.state.winEnd ?? rules.winEnd, winnerId: matchUserOf(match, next.state.winner) }
       : { endReason: "DRAW", winnerId: null },
   };
 }
@@ -330,5 +413,5 @@ export function discOfMove(index: number): Player {
   return playerOfMove(index);
 }
 
-/** Longest stored move list of any match game (a chess game's cap; a Four in a Row board holds 42). */
-export const MATCH_MAX_MOVES = Math.max(FOUR_CELLS, CHESS_MAX_PLIES);
+/** Longest stored move list of any match game (a chess game's cap; a Four in a Row board holds 42; cue games 300 shots). */
+export const MATCH_MAX_MOVES = Math.max(FOUR_CELLS, CHESS_MAX_PLIES, CUE_MATCH_MAX_SHOTS);

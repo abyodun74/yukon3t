@@ -63,12 +63,12 @@ describe("puzzle solutions stay on the server", () => {
 
   it("checks every Memory Pairs, Merge, solo Four in a Row and solo Chess game with its deal's ticket before replaying it", () => {
     const source = read("src/app/actions/games.ts");
-    for (const name of ["submitMemoryGame", "submitMergeGame", "submitFourGame", "submitChessGame"]) {
+    for (const name of ["submitMemoryGame", "submitMergeGame", "submitFourGame", "submitChessGame", "submitPoolGame", "submitSnookerGame"]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
       expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
-        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame/),
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame/),
       );
     }
   });
@@ -96,11 +96,15 @@ describe("games actions", () => {
       "loadFourDeal",
       "loadMemoryDeal",
       "loadMergeDeal",
+      "loadPoolDeal",
+      "loadSnookerDeal",
       "loadSudokuPuzzle",
       "submitChessGame",
       "submitFourGame",
       "submitMemoryGame",
       "submitMergeGame",
+      "submitPoolGame",
+      "submitSnookerGame",
       "submitSudokuSolution",
     ]);
     for (const name of actions) {
@@ -110,7 +114,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck)", user\.id\)/);
     }
   });
 
@@ -129,6 +133,12 @@ describe("games actions", () => {
       "src/lib/games/chess/rules.ts",
       "src/lib/games/chess/bot.ts",
       "src/lib/games/chess/solo.ts",
+      "src/lib/games/cue/det-math.ts",
+      "src/lib/games/cue/physics.ts",
+      "src/lib/games/cue/rules.ts",
+      "src/lib/games/cue/bot.ts",
+      "src/lib/games/cue/solo.ts",
+      "src/lib/games/cue/shot.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -224,12 +234,14 @@ describe("no scores, ranks, prizes or races", () => {
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
   });
 
-  it("names only Sudoku, Memory Pairs, Merge, Four in a Row and Chess: no unbuilt game is claimed anywhere in the wording", () => {
-    // Phase 3 built Four in a Row and Phase 4 Chess (both now allowed, deliberately). Still not built: Kakuro, crosswords.
+  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool and Snooker: no unbuilt game is claimed anywhere in the wording", () => {
+    // Phase 3 built Four in a Row, Phase 4 Chess and Phase 5 Pool and Snooker (all now allowed, deliberately). Still not
+    // built: Kakuro, crosswords, Scrabble-style word games.
     const LATER = new RegExp(
       [
         "kakuro|كاكورو|काकुरो",
         "crossword|crucigrama|mots[- ]croisés|palavras[- ]cruzadas|kreuzworträtsel|cruciverba|الكلمات المتقاطعة|वर्ग पहेली|chemshabongo",
+        "scrabble|سكرابل|स्क्रैबल",
       ].join("|"),
       "i",
     );
@@ -238,15 +250,20 @@ describe("no scores, ranks, prizes or races", () => {
       expect(text, locale).not.toMatch(LATER);
     }
     for (const locale of SUPPORTED_LOCALES) {
-      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess"]);
+      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker"]);
       // Chess is named in every language now that it is built.
       expect(DICTIONARIES[locale].games.names.chess, locale).toMatch(/chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji|شطرنج/i);
+      // Pool and Snooker are named in every language now that they are built (Phase 5).
+      expect(DICTIONARIES[locale].games.names.pool, locale).toMatch(/pool|billard|bilhar|biliardo|بلياردو|पूल/i);
+      expect(DICTIONARIES[locale].games.names.snooker, locale).toMatch(/snooker|snooka|سنوكر|स्नूकर/i);
     }
     // The trademarked names of the commercial game are never used for ours.
     const allText = SUPPORTED_LOCALES.map((locale) => strings(DICTIONARIES[locale].games).join(" ")).join(" ");
     expect(allText).not.toMatch(/connect four|puissance (4|quatre)|vier gewinnt|forza (4|quattro)|lig 4/i);
     // Chess is the game's own (public-domain) name; no commercial chess product or engine is named for ours either.
     expect(allText).not.toMatch(/stockfish|chess\.com|lichess|chessmaster|staunton/i);
+    // Pool and Snooker are the games' own generic names; no table maker, cue brand, tour or broadcast name is used.
+    expect(allText).not.toMatch(/brunswick|aramith|world snooker|\bwst\b|matchroom|mosconi|predator|riley|8 ball pool|miniclip/i);
   });
 });
 

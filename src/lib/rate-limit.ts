@@ -419,10 +419,17 @@ const limiterDefinitions = {
   // (never unlimited); gameChessDeal loads the next deal and fails open like any read.
   gameChessCheck: makeLimiter(20, "1 h"),
   gameChessDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 5, solo Pool and Snooker (app/actions/games.ts): gamePoolCheck / gameSnookerCheck replay a claimed
+  // clear (the player's shots through the physics, every computer shot searched again) on the server, on the database
+  // fallback like the other checks (bounded CPU, never unlimited); the deal loaders fail open like any read.
+  gamePoolCheck: makeLimiter(30, "1 h"),
+  gamePoolDeal: makeLimiter(120, "10 m"),
+  gameSnookerCheck: makeLimiter(30, "1 h"),
+  gameSnookerDeal: makeLimiter(120, "10 m"),
   // Games hub Phase 3, shared matches (app/actions/game-matches.ts). gameMatchInvite (per inviter) and
   // gameMatchInvitePair (per inviter:invitee, a day) each send a bell row and a push to another person, so they are an
   // anti-harassment cap and sit on the database fallback, never unlimited during an Upstash outage. gameMatchMove (a
-  // disc dropped; a full game is at most 21 per player), gameMatchManage (accept / decline / cancel / resign) and
+  // disc dropped, a chess move or a cue shot; a Four in a Row game is at most 21 per player), gameMatchManage (accept / decline / cancel / resign) and
   // gameMatchRead (the hub's list, one match, the opponent picker, each re-read on a realtime signal) fail open.
   gameMatchInvite: makeLimiter(20, "1 h"),
   gameMatchInvitePair: makeLimiter(5, "24 h"),
@@ -470,6 +477,8 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "gameMergeCheck", // Games hub: a Merge "level cleared" claim replayed on the server, never unlimited
   "gameFourCheck", // Games hub: a solo Four in a Row clear replayed against the computer on the server, never unlimited
   "gameChessCheck", // Games hub: a solo Chess checkmate replayed against the computer on the server (costly), never unlimited
+  "gamePoolCheck", // Games hub: a solo Pool clear replayed (physics + computer) on the server, never unlimited
+  "gameSnookerCheck", // Games hub: a solo Snooker clear replayed (physics + computer) on the server, never unlimited
   "gameMatchInvite", // Games hub: match invites one person sends (each a bell row + push): the anti-harassment cap must hold
   "gameMatchInvitePair", // Games hub: match invites from one person to the same person a day
 ]);

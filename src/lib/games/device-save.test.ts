@@ -65,7 +65,7 @@ describe("device store", () => {
       expect(storage.data.has(savedGameKey(game, "u1"))).toBe(false);
       expect(storage.data.has(savedGameKey(game, "u2"))).toBe(true);
     }
-    expect(GAME_KEYS).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess"]);
+    expect(GAME_KEYS).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker"]);
     expect(() => clearSavedGamesForUser("u1", () => throwing)).not.toThrow();
   });
 });

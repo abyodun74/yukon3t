@@ -4442,8 +4442,10 @@ model GameProgress {
  */
 model GameMatch {
   id              String          @id @default(cuid())
-  // "fourInARow" or "chess" (MATCH_GAMES, src/lib/games/matches.ts). `moves` is that game's move list: one column digit
-  // per disc, or UCI moves separated by single spaces ("e2e4 e7e5"); moveCount is the number of moves either way.
+  // "fourInARow", "chess", "pool" or "snooker" (MATCH_GAMES, src/lib/games/matches.ts). `moves` is that game's move
+  // list: one column digit per disc, UCI moves separated by single spaces ("e2e4 e7e5"), or cue shot tokens separated
+  // by single spaces ("a17950p62s0f-1 a9000p40s1f0x420y635", src/lib/games/cue/shot.ts); moveCount is the number of
+  // moves (shots) either way.
   gameKey         String
   spaceKind       GameMatchSpace
   circleId        String?
@@ -4505,4 +4507,8 @@ enum GameMatchEnd {
   ABANDONED
   ENDED
   CHECKMATE
+  EIGHT_BALL
+  EIGHT_BALL_FOUL
+  FINAL_BLACK
+  FINAL_BLACK_FOUL
 }

@@ -26,6 +26,12 @@ export const FOUR_UNLOCK_AFTER_CLEARED = 3;
 /** Chess: different solo deals of one level cleared (checkmating the computer) before the next opens. Shared matches
  *  against another person never count here. */
 export const CHESS_UNLOCK_AFTER_CLEARED = 3;
+/** Pool: different solo deals of one level cleared (the 8 potted legally against the computer) before the next opens.
+ *  Shared matches never count here. */
+export const POOL_UNLOCK_AFTER_CLEARED = 3;
+/** Snooker: different solo deals of one level cleared (the final black potted legally against the computer) before the
+ *  next opens. Shared matches never count here. */
+export const SNOOKER_UNLOCK_AFTER_CLEARED = 3;
 
 /** N per game: the only place each game's number lives. */
 export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
@@ -34,6 +40,8 @@ export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   merge: MERGE_UNLOCK_AFTER_CLEARED,
   fourInARow: FOUR_UNLOCK_AFTER_CLEARED,
   chess: CHESS_UNLOCK_AFTER_CLEARED,
+  pool: POOL_UNLOCK_AFTER_CLEARED,
+  snooker: SNOOKER_UNLOCK_AFTER_CLEARED,
 };
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };

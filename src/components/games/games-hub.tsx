@@ -8,13 +8,15 @@ import { MemoryGame, type DealInitial } from "@/components/games/memory-game";
 import { MergeGame } from "@/components/games/merge-game";
 import { FourGame } from "@/components/games/four-game";
 import { ChessGame } from "@/components/games/chess-game";
+import { CueGame } from "@/components/games/cue-game";
 import type { MatchGame } from "@/lib/games/matches";
 import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 
 // The Games hub: a game picker (a native <select>, so it stays usable with any number of games) and the chosen
 // game's board. Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge; Phase 3: Four in a Row (solo, and shared
 // matches with someone from a Circle or Collab; a match link, `/games?match=<id>`, opens it straight away); Phase 4:
-// Chess (solo against the computer at three levels, and shared matches the same way). A new game is one entry in
+// Chess (solo against the computer at three levels, and shared matches the same way); Phase 5: Pool and Snooker (the
+// same two modes; the 3D table's three.js code is loaded only inside the cue table with a dynamic import). A new game is one entry in
 // src/lib/games/registry.ts plus its board here (BOARDS is typed by GameKey, so a registered game without a board
 // doesn't compile). Switching games unmounts the old board (its unfinished game is already saved on this device).
 
@@ -25,6 +27,8 @@ export type GamesHubProps = {
   merge: DealInitial;
   fourInARow: DealInitial;
   chess: DealInitial;
+  pool: DealInitial;
+  snooker: DealInitial;
   /** A match to open (from a notification's link): starts on its game (`openMatchGame`), "With someone". */
   openMatchId: string | null;
   openMatchGame: MatchGame;
@@ -50,6 +54,12 @@ const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
   ),
   chess: ({ viewerId, chess, openMatchId, openMatchGame }) => (
     <ChessGame viewerId={viewerId} initial={chess} openMatchId={openMatchGame === "chess" ? openMatchId : null} />
+  ),
+  pool: ({ viewerId, pool, openMatchId, openMatchGame }) => (
+    <CueGame game="pool" viewerId={viewerId} initial={pool} openMatchId={openMatchGame === "pool" ? openMatchId : null} />
+  ),
+  snooker: ({ viewerId, snooker, openMatchId, openMatchGame }) => (
+    <CueGame game="snooker" viewerId={viewerId} initial={snooker} openMatchId={openMatchGame === "snooker" ? openMatchId : null} />
   ),
 };
 

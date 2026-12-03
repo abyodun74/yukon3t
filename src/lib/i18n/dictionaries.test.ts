@@ -83,6 +83,9 @@ const MUSIC_LOANWORDS = ["feed.composer.music.names.groove", "feed.composer.musi
 // Games hub (src/lib/i18n/en/games.ts): "Sudoku" is the game's name in these languages too, and a cell's label
 // "{position}, {digit}" has nothing in it to translate (Arabic uses its own comma).
 const GAME_NAMES = ["games.names.sudoku"];
+// Games hub Phase 5: "Snooker" is the game's name in these languages too, and "Pool" in Spanish and Swahili.
+const SNOOKER_NAME = ["games.names.snooker"];
+const POOL_NAME = ["games.names.pool"];
 const POSITION_THEN_DIGIT = ["games.sudoku.cellEntry"];
 // Four in a Row (Games hub Phase 3): "Circle: {name}" / "Collab: {name}" keep the product names and have nothing else to
 // translate, and a legend line "{owner}: {mark}" is only placeholders (French puts a space before its colons).
@@ -91,6 +94,8 @@ const FOUR_LABELS = ["games.four.legend", "games.four.together.spaceCircle", "ga
 const CHESS_LABELS = ["games.chess.square"];
 const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   es: [
+    ...SNOOKER_NAME,
+    ...POOL_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
     ...GAME_NAMES,
@@ -114,6 +119,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   ],
   // French puts a space before the colon, so its "{name} : {text}" differs.
   fr: [
+    ...SNOOKER_NAME,
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
     ...CHESS_LABELS,
@@ -178,6 +184,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "settings.gifts.occasionsHeading",
   ],
   pt: [
+    ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
     ...GAME_NAMES,
@@ -208,6 +215,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   // German uses these English words as they are (loanwords, the months spelled alike, "Name", "Text", "Event",
   // "Option", "Details (optional)", "Online", "Story", "Challenges"...).
   de: [
+    ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
     // "In {space}" is German / Italian too.
@@ -287,6 +295,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   ],
   // Italian uses "Privacy", "Password", "Home", "Co-admin", "Co-host", "Badge", "Sticker", "Emoji" and "No" as they are.
   it: [
+    ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
     // "In {space}" is German / Italian too.
@@ -349,6 +358,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   hi: [...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...GIF_LABELS, "ui.listSeparator", ...NAMES_KEPT, "messages.hidden.pin", ...POSITION_THEN_DIGIT, ...FOUR_LABELS, ...CHESS_LABELS],
   // Swahili uses "Video", "Story", "Emoji", "Yoga" and "Marimba" as they are.
   sw: [
+    ...POOL_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
     ...GAME_NAMES,

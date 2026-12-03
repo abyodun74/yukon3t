@@ -9,6 +9,8 @@ import {
   gameDealRequestSchema,
   memorySubmitSchema,
   mergeSubmitSchema,
+  poolSubmitSchema,
+  snookerSubmitSchema,
   sudokuPuzzleRequestSchema,
   sudokuSubmitSchema,
 } from "@/lib/validations";
@@ -32,10 +34,13 @@ import { isClearedFourGame } from "@/lib/games/four/solo";
 import { parseColumns } from "@/lib/games/four/rules";
 import { isClearedChessGame } from "@/lib/games/chess/solo";
 import { parseUciList } from "@/lib/games/chess/rules";
+import { isClearedCueGame } from "@/lib/games/cue/solo";
+import { parseShotList } from "@/lib/games/cue/shot";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
-// built-in computer (Phase 3) and solo Chess against the built-in computer (Phase 4; the shared head-to-head matches of
-// both are actions/game-matches.ts and never touch progress). Every action re-derives the player
+// built-in computer (Phase 3), solo Chess against the built-in computer (Phase 4) and solo Pool and Snooker against the
+// built-in computer (Phase 5; the shared head-to-head matches of all four are actions/game-matches.ts and never touch
+// progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
 // and decides everything on the server: which levels are open (from this person's own cleared puzzles,
 // src/lib/games/progress.ts) and whether a game is finished. A browser only ever gets a puzzle's id and givens or a
@@ -262,4 +267,76 @@ export async function submitChessGame(input: { dealId: string; moves: string; ti
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isClearedChessGame(difficulty, deal.seed, moves)) return { error: "not_solved" };
   return recordClear(user.id, "chess", dealId);
+}
+
+/** The next solo Pool deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadPoolDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gamePoolDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "pool", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Pool "cleared" claim (the player potted the 8 legally against the computer): its deal's ticket must be
+ * this person's, unexpired and old enough for this many shots (else "check_failed"); then the player's shots (angle,
+ * strength, spin and any cue-ball placement, as integers) are replayed through the same deterministic physics and rules
+ * (src/lib/games/cue/) against the level's computer from the deal's seed (the rack and every computer shot are worked
+ * out again here, never taken from the browser) and accepted only if every shot is allowed when it is taken and the
+ * game ends with the player taking it. Bounded CPU: at most CUE_SOLO_MAX_PLAYER_SHOTS player shots (Zod), each answered
+ * by computer shots that each try a fixed number of simulations (cue/bot.ts CUE_BOT_SIMS) of at most SIM_MAX_STEPS
+ * steps; the measured worst case is guarded by games-cue.test.ts and the page's maxDuration (app/games/page.tsx). A
+ * first clear is recorded once.
+ */
+export async function submitPoolGame(input: { dealId: string; shots: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = poolSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("pool", difficulty, dealId) : null;
+  const shots = parseShotList(parsed.data.shots);
+  if (!difficulty || !deal || !shots || shots.length === 0) return { error: "invalid" };
+  if (!(await checkRateLimit("gamePoolCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "pool");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "pool")) return { error: "locked" };
+  const expected = { userId: user.id, game: "pool" as const, dealId, steps: shots.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedCueGame("pool", difficulty, deal.seed, shots)) return { error: "not_solved" };
+  return recordClear(user.id, "pool", dealId);
+}
+
+/** The next solo Snooker deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadSnookerDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameSnookerDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "snooker", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Snooker "cleared" claim (the player potted the final black legally against the computer): the same
+ * ticket check and the same kind of replay as submitPoolGame, with Snooker's rules (cue/rules.ts). A first clear is
+ * recorded once.
+ */
+export async function submitSnookerGame(input: { dealId: string; shots: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = snookerSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("snooker", difficulty, dealId) : null;
+  const shots = parseShotList(parsed.data.shots);
+  if (!difficulty || !deal || !shots || shots.length === 0) return { error: "invalid" };
+  if (!(await checkRateLimit("gameSnookerCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "snooker");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "snooker")) return { error: "locked" };
+  const expected = { userId: user.id, game: "snooker" as const, dealId, steps: shots.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedCueGame("snooker", difficulty, deal.seed, shots)) return { error: "not_solved" };
+  return recordClear(user.id, "snooker", dealId);
 }

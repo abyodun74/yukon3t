@@ -2126,6 +2126,16 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Pool and Snooker (src/components/games/cue-table.tsx). The table area takes every touch itself (aiming,
+   placing the cue ball), so a drag never scrolls the page; the 3D view is a WebGL canvas drawn by cue-three.ts, the
+   fallback a 2D canvas. Nothing here animates (playback is the canvas's own render loop, skipped under reduced motion). */
+.cue-stage {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
 /* Games hub: the Sudoku board (src/components/games/sudoku-game.tsx). A real DOM grid made to look like a lit,
    three-dimensional tray with CSS 3D only: the stage gives perspective, the tray tilts back a little and is thick
    (stacked edge shadows), each cell is a raised tile (translateZ, top highlight, soft shadow) and the selected cell

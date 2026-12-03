@@ -600,3 +600,80 @@ describe("chess matches (Phase 4, the same infrastructure)", () => {
     expect(matches[0].moveCount).toBe(0);
   });
 });
+
+describe("pool and snooker matches (Phase 5, the same infrastructure; the server referees every shot)", () => {
+  async function cueStarted(game: "pool" | "snooker") {
+    me = A;
+    const res = await inviteToMatch({ game, space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+    if (res.error) throw new Error(res.error);
+    me = B;
+    const answer = await respondToMatchInvite({ matchId: res.matchId, accept: true });
+    if (answer.error) throw new Error(answer.error);
+    return res.matchId;
+  }
+  async function shoot(as: string, matchId: string, token: string) {
+    me = as;
+    const m = matches.find((r) => r.id === matchId)!;
+    return playMatchMove({ matchId, move: token, expectedMoveCount: m.moveCount as number });
+  }
+  const BREAK = { pool: "a0p100s0f0x400y635", snooker: "a0p100s0f0x600y860" } as const;
+
+  it("lets the invitee break (with the cue ball placed), and refuses a shot out of turn, without a placement, or of the wrong kind", async () => {
+    const id = await cueStarted("pool");
+    expect(await shoot(A, id, BREAK.pool)).toEqual({ error: "not_your_turn" });
+    expect(await shoot(B, id, "a0p100s0f0")).toEqual({ error: "illegal_move" });
+    expect(await shoot(B, id, "a0p100s0f0x900y635")).toEqual({ error: "illegal_move" }); // past the head string
+    expect(await shoot(B, id, "e2e4")).toEqual({ error: "illegal_move" });
+    me = B;
+    expect(await playMatchMove({ matchId: id, column: 3, expectedMoveCount: 0 })).toEqual({ error: "illegal_move" });
+    expect(await playMatchMove({ matchId: id, move: "a0p100s0f0x400y635x1", expectedMoveCount: 0 })).toEqual({ error: "invalid" });
+    const res = await shoot(B, id, BREAK.pool);
+    expect(res).toMatchObject({ error: null, match: { moves: BREAK.pool, moveCount: 1, you: 1, game: "pool" } });
+    // A chess match refuses a shot.
+    me = A;
+    const chess = await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+    me = B;
+    await respondToMatchInvite({ matchId: (chess as { matchId: string }).matchId, accept: true });
+    expect(await playMatchMove({ matchId: (chess as { matchId: string }).matchId, move: BREAK.pool, expectedMoveCount: 0 })).toEqual({ error: "illegal_move" });
+  });
+
+  it("decides whose turn it is from the rules (a legal pot keeps it), and writes a double-submitted shot once", async () => {
+    const id = await cueStarted("snooker");
+    const [first, second] = await Promise.all([
+      (async () => ((me = B), playMatchMove({ matchId: id, move: BREAK.snooker, expectedMoveCount: 0 })))(),
+      (async () => ((me = B), playMatchMove({ matchId: id, move: BREAK.snooker, expectedMoveCount: 0 })))(),
+    ]);
+    expect([first.error, second.error].sort()).toEqual([null, "stale"].sort());
+    expect(matches.find((m) => m.id === id)!.moveCount).toBe(1);
+    const { replayCueMatch } = await import("@/lib/games/matches");
+    const after = replayCueMatch("snooker", BREAK.snooker)!;
+    me = A;
+    const view = await getGameMatch({ matchId: id });
+    expect(view).toMatchObject({ match: { turn: after.toMove === 1 ? "you" : "them" } });
+  });
+
+  it.each(["pool", "snooker"] as const)("plays a whole %s game shot by shot to the end, with that game's result only", async (game) => {
+    const { replayCueMatch } = await import("@/lib/games/matches");
+    const { chooseCueBotShot } = await import("@/lib/games/cue/bot");
+    const { formatShot } = await import("@/lib/games/cue/shot");
+    const id = await cueStarted(game);
+    let moves = "";
+    let last: Awaited<ReturnType<typeof shoot>> | null = null;
+    for (let n = 0; n < 300; n++) {
+      const state = replayCueMatch(game, moves)!;
+      if (state.over) break;
+      const token = n === 0 ? BREAK[game] : formatShot(chooseCueBotShot(state, "expert", 1234, n));
+      last = await shoot(state.toMove === 0 ? B : A, id, token);
+      expect(last.error, `shot ${n}`).toBeNull();
+      moves = moves ? `${moves} ${token}` : token;
+    }
+    const final = replayCueMatch(game, moves)!;
+    expect(final.over).toBe(true);
+    const row = matches.find((m) => m.id === id)!;
+    expect(row).toMatchObject({ status: "FINISHED", openPairKey: null });
+    const winEnds = game === "pool" ? ["EIGHT_BALL", "EIGHT_BALL_FOUL", "DRAW"] : ["FINAL_BLACK", "FINAL_BLACK_FOUL", "DRAW"];
+    expect(winEnds).toContain(row.endReason);
+    if (final.winner !== null) expect(row.winnerId).toBe(final.winner === 0 ? B : A);
+    expect(await shoot(final.toMove === 0 ? B : A, id, "a0p10s0f0")).toEqual({ error: "finished" });
+  }, 120_000);
+});
