@@ -190,8 +190,12 @@ export function createCelebrationSoundController(env: CelebrationSoundEnv) {
       }
     },
 
-    /** Plays the applause for `seed` if the gate allows. Returns whether it is starting. */
-    play(seed: number): boolean {
+    /**
+     * Plays the applause for `seed` if the gate allows (or, given `render`, another synthesized celebration sound through
+     * the same gate, context and interruptions: the Penalty Shootout's goal roar, src/lib/goal-sound.ts). Returns whether
+     * it is starting.
+     */
+    play(seed: number, render?: CelebrationSoundEnv["render"]): boolean {
       try {
         if (!gateNow()) return false;
         const c = context();
@@ -210,7 +214,7 @@ export function createCelebrationSoundController(env: CelebrationSoundEnv) {
           p.waitTimer = null;
           try {
             const rate = Math.min(c.sampleRate, APPLAUSE_RENDER_RATE);
-            const [left, right] = env.render(seed, rate);
+            const [left, right] = (render ?? env.render)(seed, rate);
             const buffer = c.createBuffer(2, left.length, rate);
             buffer.getChannelData(0).set(left);
             buffer.getChannelData(1).set(right);
@@ -368,6 +372,10 @@ export function unlockCelebrationSound(): void {
 }
 export function playCelebrationApplause(seed: number): boolean {
   return typeof window !== "undefined" && shared().play(seed);
+}
+/** Another synthesized celebration sound (pure renderer, seeded), under exactly the applause's rules. */
+export function playCelebrationSound(seed: number, render: CelebrationSoundEnv["render"]): boolean {
+  return typeof window !== "undefined" && shared().play(seed, render);
 }
 export function stopCelebrationApplause(): void {
   if (controller) controller.stop();

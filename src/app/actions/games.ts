@@ -11,6 +11,7 @@ import {
   mergeSubmitSchema,
   poolSubmitSchema,
   snookerSubmitSchema,
+  soccerSubmitSchema,
   sudokuPuzzleRequestSchema,
   sudokuSubmitSchema,
   wordTilesSubmitSchema,
@@ -40,10 +41,13 @@ import { parseShotList } from "@/lib/games/cue/shot";
 import { isClearedWordTilesGame } from "@/lib/games/word-tiles/solo";
 import { parseMoveList } from "@/lib/games/word-tiles/rules";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
+import { isClearedSoccerGame } from "@/lib/games/soccer/solo";
+import { parseChoiceList } from "@/lib/games/soccer/shootout";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
 // built-in computer (Phase 3), solo Chess against the built-in computer (Phase 4) and solo Pool and Snooker against the
-// built-in computer (Phase 5) and solo Word Tiles against the built-in computer (Phase 6; the shared head-to-head
+// built-in computer (Phase 5) and solo Word Tiles against the built-in computer (Phase 6) and the solo Penalty Shootout
+// against the built-in computer (Phase 7; two players on one device is client-only and calls nothing here; the shared head-to-head
 // matches of all of them are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
 // and decides everything on the server: which levels are open (from this person's own cleared puzzles,
@@ -382,4 +386,43 @@ export async function submitWordTilesGame(input: { dealId: string; moves: string
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isClearedWordTilesGame(difficulty, deal.seed, moves, wordTilesDictionary())) return { error: "not_solved" };
   return recordClear(user.id, "wordTiles", dealId);
+}
+
+/** The next solo Penalty Shootout deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadSoccerDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameSoccerDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "soccer", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Penalty Shootout "cleared" claim (the player took the shootout: more goals than the computer once it
+ * ended by its rules; a draw at the sudden-death cap is not a clear): its deal's ticket must be this person's, unexpired
+ * and old enough for this many kicks (else "check_failed"); then the player's choices (one per kick: an aim cell, power
+ * and curl when kicking, a keeper zone when in goal, all small integers) are replayed from the deal's seed through the
+ * same deterministic resolver (src/lib/games/soccer/resolver.ts: integer-only, seeded, no clock) against the level's
+ * computer, every computer choice worked out again here from the player's EARLIER choices only (soccer/bot.ts), and
+ * accepted only if every choice is allowed when it comes and the shootout ends with the player taking it. Bounded CPU:
+ * at most SOCCER_SOLO_MAX_PLAYER_CHOICES choices (Zod, 20), each a few integer loops (soccer/solo.test.ts guards the
+ * replay time). A first clear is recorded once.
+ */
+export async function submitSoccerGame(input: { dealId: string; choices: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = soccerSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("soccer", difficulty, dealId) : null;
+  const choices = parseChoiceList(parsed.data.choices);
+  if (!difficulty || !deal || !choices || choices.length === 0) return { error: "invalid" };
+  if (!(await checkRateLimit("gameSoccerCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "soccer");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "soccer")) return { error: "locked" };
+  const expected = { userId: user.id, game: "soccer" as const, dealId, steps: choices.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedSoccerGame(difficulty, deal.seed, choices)) return { error: "not_solved" };
+  return recordClear(user.id, "soccer", dealId);
 }

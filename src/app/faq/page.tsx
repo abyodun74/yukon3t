@@ -498,7 +498,7 @@ const sections: Section[] = [
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
             from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
-            Row, Chess, Pool, Snooker or Word Tiles), then a level: Beginner,
+            Row, Chess, Pool, Snooker, Word Tiles or Penalty Shootout), then a level: Beginner,
             Intermediate or Expert. Each game has its own levels.
             <br />
             <br />
@@ -518,6 +518,10 @@ const sections: Section[] = [
             and <a href="/faq#play-snooker">how Snooker works</a>) and Word
             Tiles (see <a href="/faq#play-word-tiles">how Word Tiles works</a>;
             it is the one game decided by points, counted only inside each game).
+            Penalty Shootout is played against the computer or by two people on
+            one device (see{" "}
+            <a href="/faq#play-soccer">how Penalty Shootout works</a>); it is
+            decided by goals, counted only inside each shootout.
           </>
         ),
       },
@@ -897,6 +901,69 @@ const sections: Section[] = [
             download shows the turns as both players saw them (a swap as how
             many tiles). It is deleted with your account (or with the Circle or
             Collab).
+          </>
+        ),
+      },
+      {
+        id: "play-soccer",
+        q: "How does Penalty Shootout work?",
+        a: (
+          <>
+            Penalty Shootout is our own penalty-kick game on a 3D pitch. The two
+            sides take turns kicking and keeping goal, five kicks each; score more
+            goals than the other side to take the shootout. If one side
+            can&apos;t catch up, it ends early. Level after five each, it goes to
+            sudden death, one kick each at a time, for up to five more rounds; a
+            shootout still level after that is a draw. There&apos;s no clock:
+            every choice waits for you, and nothing depends on your reactions.
+            <br />
+            <br />
+            <strong>Kicking:</strong> choose where to aim in the goal (tap or
+            drag on the goal, or use the grid below it), the{" "}
+            <strong>Power</strong> and the <strong>Curl</strong>. Harder kicks
+            are harder to save, but more likely to go wide, over the bar or off
+            the woodwork. <strong>In goal:</strong> pick one of six places to
+            dive (left, middle or right, low or high), then{" "}
+            <strong>Dive</strong>; the keeper only saves kicks that come near
+            where they dive. Left and right are always as seen from the penalty
+            spot. On a keyboard, the arrow keys move around the grids and Enter
+            kicks or dives; a screen reader announces every kick (&quot;Kick 3:
+            Comets number 9 (…) scores, top left corner&quot;). Players are told
+            apart by their shirt numbers, never by colour alone.
+            <br />
+            <br />
+            A goal brings a big &quot;GOOOOAL!&quot;, confetti, a flash in the
+            club&apos;s colours and a crowd roar; a save or a miss, a quieter
+            moment. The sound is made on your device (no recordings), follows
+            the iPhone&apos;s silent switch and can be muted with the speaker
+            button. If your device is set to reduce motion, nothing animates
+            and the result shows at once (the sound still plays unless you mute
+            it). If your device can&apos;t show 3D, you see a simpler view of the
+            goal and everything works the same.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you kick first. In Beginner
+            the computer chooses almost at random, in Intermediate it leans
+            towards where you kick and dive most, and in Expert it tries to read
+            your patterns (always the same side, or switching sides). Take the
+            shootout to clear it; your choices are then sent to our server,
+            which replays the whole shootout against the same computer to check
+            it. A draw clears nothing. Clear 3 different shootouts of a level to
+            open the next one. An unfinished shootout is kept on that device
+            (one per level) until you finish it, start another or sign out, and
+            can be checked for about a week.
+            <br />
+            <br />
+            <strong>Two players, one device:</strong> each of you picks a club
+            and you take turns; the kicker chooses in secret, then hands the
+            device to the keeper. These shootouts are not sent anywhere, not
+            saved and never open levels. Playing online against someone else
+            isn&apos;t available yet.
+            <br />
+            <br />
+            Every club, player, colour and crest is made up for this game: no
+            real league, club, player, stadium or sponsor is used. We keep only
+            which shootouts you cleared against the computer, never your goals.
           </>
         ),
       },

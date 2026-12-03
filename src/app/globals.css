@@ -2126,6 +2126,113 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Penalty Shootout (src/components/games/soccer-pitch.tsx). The pitch takes every touch itself (aiming at
+   the goal, choosing a dive), so the page never scrolls or switches tabs under a drag. The goal celebration is
+   transform/opacity tweens only, no overshoot: a kit-coloured flash (--flash, the scoring club's shirt), the big
+   "GOOOOAL!" text growing in, and the shared confetti pieces (.level-celebration-piece); the quieter beat after a save
+   or a miss only fades in. Under reduced motion nothing moves: the flash is a still tint and the text simply shows.
+   No container query units and no CSS filters (heart-burst.test.ts scans this part of the file). */
+.soccer-stage {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.soccer-flash {
+  background: var(--flash, #0b1220);
+  opacity: 0.28;
+}
+.soccer-goal-text {
+  color: #ffffff;
+  font-size: clamp(2.4rem, 12vw, 5.5rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 0 2px #0b1220,
+    0 2px 0 #0b1220,
+    0 -2px 0 #0b1220,
+    2px 0 0 #0b1220,
+    -2px 0 0 #0b1220,
+    0 6px 18px rgba(11, 18, 32, 0.6);
+}
+.soccer-beat {
+  background: rgba(11, 18, 32, 0.82);
+  color: #ffffff;
+}
+/* Goal confetti inside the pitch: it falls exactly the stage's measured height (--fall, px, set from
+   src/lib/games/soccer/confetti.ts), never a viewport height, so the pieces stay over the pitch for most of the celebration
+   instead of crossing the small box in a blink. */
+.soccer-confetti {
+  position: absolute;
+  top: -16px;
+  left: var(--x);
+  width: var(--size);
+  height: calc(var(--size) * 0.45);
+  border-radius: 1px;
+  background: var(--color);
+  opacity: 0;
+}
+.soccer-confetti[data-shape="dot"] {
+  height: var(--size);
+  border-radius: 9999px;
+}
+.soccer-confetti[data-shape="spark"] {
+  height: var(--size);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .soccer-flash {
+    animation: soccer-flash 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .soccer-goal-text {
+    animation: soccer-goal-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .soccer-beat {
+    animation: soccer-beat-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .soccer-confetti {
+    animation: soccer-confetti-fall var(--dur) cubic-bezier(0.25, 0.6, 0.45, 1) var(--delay) backwards;
+  }
+}
+@keyframes soccer-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), var(--fall), 0) rotate(var(--rot));
+  }
+}
+@keyframes soccer-flash {
+  0% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0.28;
+  }
+}
+@keyframes soccer-goal-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes soccer-beat-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* Games hub: Word Tiles (src/components/games/word-tiles-board.tsx). A real DOM board of 15 x 15 squares in a framed
    tray tilted back a little in a perspective stage, like the other Games hub boards, with a thick lower edge and a soft
    shadow; raised cream tiles show their letter and value. Square and tile colours come from

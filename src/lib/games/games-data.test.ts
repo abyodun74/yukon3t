@@ -63,7 +63,7 @@ describe("game progress in the database", () => {
       { gameKey: "memory", clearedPuzzleIds: ["b01", "b02"] },
       { gameKey: "retired-game", clearedPuzzleIds: ["b01"] },
     ]);
-    expect(await loadAllClearedPuzzleIds("u1")).toEqual({ sudoku: [], memory: ["b01", "b02"], merge: [], fourInARow: [], chess: [], pool: [], snooker: [], wordTiles: [] });
+    expect(await loadAllClearedPuzzleIds("u1")).toEqual({ sudoku: [], memory: ["b01", "b02"], merge: [], fourInARow: [], chess: [], pool: [], snooker: [], wordTiles: [], soccer: [] });
     expect(findMany).toHaveBeenCalledWith({ where: { userId: "u1" }, select: { gameKey: true, clearedPuzzleIds: true } });
   });
 

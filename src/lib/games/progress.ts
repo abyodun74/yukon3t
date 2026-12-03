@@ -35,6 +35,9 @@ export const SNOOKER_UNLOCK_AFTER_CLEARED = 3;
 /** Word Tiles: different solo deals of one level cleared (a finished game with more points than the computer) before
  *  the next opens. Shared matches never count here. */
 export const WORD_TILES_UNLOCK_AFTER_CLEARED = 3;
+/** Penalty Shootout: different solo deals of one level cleared (a shootout taken from the computer) before the next opens.
+ *  Two players on one device never count here. */
+export const SOCCER_UNLOCK_AFTER_CLEARED = 3;
 
 /** N per game: the only place each game's number lives. */
 export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
@@ -46,6 +49,7 @@ export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   pool: POOL_UNLOCK_AFTER_CLEARED,
   snooker: SNOOKER_UNLOCK_AFTER_CLEARED,
   wordTiles: WORD_TILES_UNLOCK_AFTER_CLEARED,
+  soccer: SOCCER_UNLOCK_AFTER_CLEARED,
 };
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };

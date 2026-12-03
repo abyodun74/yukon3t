@@ -30,10 +30,10 @@ const files = walk(path.join(ROOT, "src")).map((f) => ({ path: path.relative(ROO
 const staticImports = (src: string) => [...src.matchAll(/^import\s+(?!type\b)[^;]*?from\s*["']([^"']+)["']/gm)].map((m) => m[1]);
 
 describe("three.js stays out of every bundle but the cue table's lazy chunk", () => {
-  it("is imported by cue-three.ts alone among the games files", () => {
+  it("is imported by cue-three.ts alone among the cue files (and soccer-three.ts, the shootout's own lazy chunk)", () => {
     const games = files.filter((f) => /^src\/(components|lib)\/games\//.test(f.path));
     const users = games.filter((f) => staticImports(f.src).some((m) => m === "three" || m.startsWith("three/"))).map((f) => f.path);
-    expect(users).toEqual(["src/components/games/cue-three.ts"]);
+    expect(users).toEqual(["src/components/games/cue-three.ts", "src/components/games/soccer-three.ts"]);
   });
 
   it("loads cue-three.ts only through a dynamic import, from the cue table", () => {

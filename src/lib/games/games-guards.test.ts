@@ -22,6 +22,10 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 //   ranks, leaderboards, records, prizes, streaks and races (WORD_TILES_COMPETITIVE). Its dictionary artefact is
 //   imported statically only by the server half (dictionary-server.ts), which only server code imports; the browser
 //   loads it with a dynamic import on the Word Tiles screen only. The match secret module is server-only too.
+// - Phase 7 (Penalty Shootout) is the second deliberate carve-out: goals decide one shootout, so its own wording area
+//   (games.soccer) may say "goals" / "scores" for that one shootout, scanned with the same WORD_TILES_COMPETITIVE list;
+//   the rest of `games` keeps the full ban. Soccer, football and penalty words are allowed by name; real leagues,
+//   competitions and brands are banned (and soccer-names.test.ts scans the invented clubs and players too).
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -76,12 +80,13 @@ describe("puzzle solutions stay on the server", () => {
       "submitPoolGame",
       "submitSnookerGame",
       "submitWordTilesGame",
+      "submitSoccerGame",
     ]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
       expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
-        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame/),
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame/),
       );
     }
   });
@@ -124,6 +129,7 @@ describe("games actions", () => {
       "loadMergeDeal",
       "loadPoolDeal",
       "loadSnookerDeal",
+      "loadSoccerDeal",
       "loadSudokuPuzzle",
       "loadWordTilesDeal",
       "submitChessGame",
@@ -132,6 +138,7 @@ describe("games actions", () => {
       "submitMergeGame",
       "submitPoolGame",
       "submitSnookerGame",
+      "submitSoccerGame",
       "submitSudokuSolution",
       "submitWordTilesGame",
     ]);
@@ -142,7 +149,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck)", user\.id\)/);
     }
   });
 
@@ -173,6 +180,11 @@ describe("games actions", () => {
       "src/lib/games/word-tiles/solo.ts",
       "src/lib/games/word-tiles/match.ts",
       "src/lib/games/word-tiles/dawg.ts",
+      "src/lib/games/soccer/resolver.ts",
+      "src/lib/games/soccer/shootout.ts",
+      "src/lib/games/soccer/bot.ts",
+      "src/lib/games/soccer/solo.ts",
+      "src/lib/games/soccer/teams.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -290,7 +302,7 @@ function strings(value: unknown, out: string[] = []): string[] {
 describe("no scores, ranks, prizes or races", () => {
   it.each(SUPPORTED_LOCALES)("words the Games hub as personal progress in %s", (locale) => {
     const d = DICTIONARIES[locale];
-    const { wordTiles, ...rest } = d.games;
+    const { wordTiles, soccer, ...rest } = d.games;
     const all = [...strings(rest), d.shell.nav.games, d.shell.guest.gated.games];
     expect(all.length).toBeGreaterThan(50);
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
@@ -298,6 +310,18 @@ describe("no scores, ranks, prizes or races", () => {
     const wt = strings(wordTiles);
     expect(wt.length).toBeGreaterThan(100);
     for (const text of wt) for (const pattern of WORD_TILES_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+    // The Penalty Shootout carve-out (Phase 7): goals and "scores" inside one shootout, the same competitive bans as Word
+    // Tiles otherwise (ranks, records, best/high scores, prizes, streaks, races, "you win/lost").
+    const pk = strings(soccer);
+    expect(pk.length).toBeGreaterThan(100);
+    for (const text of pk) for (const pattern of WORD_TILES_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+  });
+
+  it.each(SUPPORTED_LOCALES)("keeps the Penalty Shootout's goal shout in %s, and its wording free of real competitions", (locale) => {
+    const soccer = DICTIONARIES[locale].games.soccer;
+    // A big, stretched shout in every language (GOOOOAL!, ¡GOOOOL!, TOOOOR!, BUUUUT !, ...).
+    expect(soccer.goalShout, locale).toMatch(/(\p{L}|\p{M})\1\1/u);
+    expect(soccer.pass.intro.length, locale).toBeGreaterThan(80);
   });
 
   it.each(SUPPORTED_LOCALES)("says the Word Tiles word list is English only in %s", (locale) => {
@@ -305,7 +329,7 @@ describe("no scores, ranks, prizes or races", () => {
     expect(DICTIONARIES[locale].games.wordTiles.howTo.length, locale).toBeGreaterThan(100);
   });
 
-  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker and Word Tiles: no unbuilt game is claimed anywhere in the wording", () => {
+  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles and Penalty Shootout: no unbuilt game is claimed anywhere in the wording", () => {
     // Phase 3 built Four in a Row, Phase 4 Chess, Phase 5 Pool and Snooker and Phase 6 Word Tiles (all now allowed,
     // deliberately). Still not built: Kakuro and crosswords; and our word-tile game is never called by the commercial
     // game's name (or its makers'), in any language.
@@ -331,6 +355,7 @@ describe("no scores, ranks, prizes or races", () => {
         "pool",
         "snooker",
         "wordTiles",
+        "soccer",
       ]);
       // Chess is named in every language now that it is built.
       expect(DICTIONARIES[locale].games.names.chess, locale).toMatch(/chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji|شطرنج/i);
@@ -345,6 +370,13 @@ describe("no scores, ranks, prizes or races", () => {
     expect(allText).not.toMatch(/stockfish|chess\.com|lichess|chessmaster|staunton/i);
     // Pool and Snooker are the games' own generic names; no table maker, cue brand, tour or broadcast name is used.
     expect(allText).not.toMatch(/brunswick|aramith|world snooker|\bwst\b|matchroom|mosconi|predator|riley|8 ball pool|miniclip/i);
+    // The Penalty Shootout is named honestly in every language (a penalty shootout, Phase 7), and soccer / football /
+    // penalty words are allowed; real leagues, competitions, governing bodies, clubs and kit / ball brands are not
+    // (soccer-names.test.ts scans the clubs, players and every wording more widely).
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(DICTIONARIES[locale].games.names.soccer, locale).toMatch(/penalt|penal|pênalt|tirs au but|elfmeter|rigore|ركلات الترجيح|पेनल्टी|penalti/i);
+    }
+    expect(allText).not.toMatch(/fifa|uefa|premier league|la ?liga|bundesliga|serie a\b|ligue 1|champions league|world cup|copa am[eé]rica|adidas|\bnike\b|puma\b/i);
     // Word Tiles is our own game: never the commercial word game's names, makers or their dictionaries.
     expect(allText).not.toMatch(/hasbro|mattel|spear'?s|words with friends|wordfeud|lexulous|sowpods|\btwl\b|collins|official tournament/i);
   });

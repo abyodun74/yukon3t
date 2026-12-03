@@ -19,6 +19,8 @@ import { CHESS_SOLO_MAX_PLAYER_MOVES, UCI_MOVE_PATTERN } from "@/lib/games/chess
 import { SHOT_LIST_PATTERN, SHOT_TOKEN_MAX_LENGTH, SHOT_TOKEN_PATTERN } from "@/lib/games/cue/shot";
 import { CUE_SOLO_MAX_PLAYER_SHOTS } from "@/lib/games/cue/solo";
 import { WT_MOVE_TOKEN, WT_SOLO_MAX_PLAYER_TURNS, WT_TOKEN_MAX_LENGTH } from "@/lib/games/word-tiles/rules";
+import { CHOICE_TOKEN } from "@/lib/games/soccer/shootout";
+import { SOCCER_SOLO_MAX_PLAYER_CHOICES } from "@/lib/games/soccer/solo";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -436,6 +438,22 @@ export const wordTilesSubmitSchema = z.object({
     .refine((moves) => {
       const tokens = moves.split(" ");
       return tokens.length <= WT_SOLO_MAX_PLAYER_TURNS && tokens.every((t) => WT_MOVE_TOKEN.test(t));
+    }),
+  ticket: gameDealTicketSchema,
+});
+// Penalty Shootout (Phase 7). Solo: the player's own choice on every kick, as tokens separated by single spaces
+// (src/lib/games/soccer/shootout.ts: "K" + aim column, row, power, curl letter when kicking; "D" + zone column, row when
+// in goal), at most SOCCER_SOLO_MAX_PLAYER_CHOICES; every computer choice is replayed from the deal's seed on the
+// server. Two players on one device never send anything.
+export const soccerSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  choices: z
+    .string()
+    .min(3)
+    .max(SOCCER_SOLO_MAX_PLAYER_CHOICES * 6)
+    .refine((choices) => {
+      const tokens = choices.split(" ");
+      return tokens.length <= SOCCER_SOLO_MAX_PLAYER_CHOICES && tokens.every((t) => CHOICE_TOKEN.test(t));
     }),
   ticket: gameDealTicketSchema,
 });

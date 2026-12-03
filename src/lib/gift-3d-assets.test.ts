@@ -226,9 +226,12 @@ describe("loading boundaries", () => {
 
   it("three.js and React Three Fiber are imported only by the 3D scenes and their shared canvas / graph", () => {
     // Plus the Games hub's cue table (Pool and Snooker, Phase 5): cue-three.ts, itself only ever loaded with a dynamic
-    // import from cue-table.tsx (src/lib/games/cue/cue-guards.test.ts).
+    // import from cue-table.tsx (src/lib/games/cue/cue-guards.test.ts); and, deliberately, the Penalty Shootout's pitch
+    // (Phase 7): soccer-three.ts, likewise only ever loaded with a dynamic import, from soccer-pitch.tsx
+    // (src/lib/games/soccer/soccer-guards.test.ts).
     expect(importing(/from\s*["'](three|@react-three\/[^"']+)["']|import\(\s*["'](three|@react-three)/)).toEqual([
       "src/components/games/cue-three.ts",
+      "src/components/games/soccer-three.ts",
       "src/components/gift-canvas.tsx",
       "src/components/gift-composed-graph.ts",
       "src/components/gift-composed-objects.ts",
