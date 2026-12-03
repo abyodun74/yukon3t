@@ -497,9 +497,9 @@ const sections: Section[] = [
             <strong>Games</strong> is a page of puzzles you play on your own,
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
-            from the list at the top (Sudoku, Memory Pairs, Merge or Four in a
-            Row), then a level: Beginner, Intermediate or Expert. Each game has
-            its own levels.
+            from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
+            Row or Chess), then a level: Beginner, Intermediate or Expert. Each
+            game has its own levels.
             <br />
             <br />
             Your progress is yours alone: nobody else sees which puzzles or
@@ -512,7 +512,8 @@ const sections: Section[] = [
             your Circles or Collabs (see{" "}
             <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Those
             games show only who made four in a row in each game, and they never
-            open levels.
+            open levels. Chess works the same way, against the computer or with
+            someone (see <a href="/faq#play-chess">how Chess works</a>).
           </>
         ),
       },
@@ -683,6 +684,63 @@ const sections: Section[] = [
             or Collab, the moves and how the game ended; both players can see
             that game. It is included when you download your data and deleted
             with your account (or with the Circle or Collab).
+          </>
+        ),
+      },
+      {
+        id: "play-chess",
+        q: "How does Chess work, and can I play it with someone?",
+        a: (
+          <>
+            Chess is played on an 8 × 8 board with the usual pieces and rules:
+            castling (never out of, through or into check), en passant,
+            promotion to a queen, rook, bishop or knight (a small chooser
+            appears), check and checkmate. Tap one of your pieces to pick it up:
+            the squares it can move to are marked (a dot for an empty square, a
+            ring for a piece it can take); then tap one of them. On a keyboard,
+            the arrow keys move around the board and Enter or Space picks a
+            piece up and puts it down; you can also type a move such as e2e4 or
+            Nf3. A screen reader announces every move in words. Each kind of
+            piece has its own shape, not only its own colour, and the last move
+            and a king in check are marked on the board and in each
+            square&apos;s description. There are no clocks.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you play White and move
+            first. The computer plays loosely and makes mistakes on Beginner,
+            looks a few moves ahead on Intermediate, and searches deeper on
+            Expert. Checkmate it to clear the game; your moves are then sent to
+            our server, which replays them against the same computer to check
+            it. Clear 3 different Beginner games to open Intermediate, and 3
+            different Intermediate games to open Expert; the app celebrates
+            each new level as it does in Sudoku. <strong>Take back my move</strong>{" "}
+            undoes your last move and the computer&apos;s answer. A game is a
+            draw by stalemate, when the same position comes up three times,
+            after fifty moves each with no capture and no pawn move, or when
+            neither side has enough pieces left to checkmate; a draw clears
+            nothing. An unfinished game is kept on that device (one per level)
+            until you finish it, start a new one or sign out; it isn&apos;t
+            copied to your other devices. On our side we store only which games
+            you&apos;ve cleared. A game can be checked for about a week after
+            it was dealt, and if you win very quickly, checking it can take a
+            few extra seconds.
+            <br />
+            <br />
+            <strong>With someone:</strong> choose <strong>With someone</strong>,
+            then <strong>Invite someone to play</strong>, and pick one of your
+            Circles or Collabs and a member of it, exactly as for Four in a Row.
+            The person invited plays White and moves first. Each move is
+            checked on our server, and the other player gets a notification
+            when it is their turn (turn off <strong>Game notifications</strong>{" "}
+            in Settings → Notifications to stop them). There is no takeback in
+            these games. Only how each game ended is shown: there are no scores,
+            totals or rankings, and these games never open levels. Either player
+            can resign, a game nobody moves in for a week ends without a
+            result, and a game with someone whose chat you have hidden stays
+            behind your hidden-chats PIN. We store who invited whom, in which
+            Circle or Collab, the moves and how the game ended; it is included
+            when you download your data and deleted with your account (or with
+            the Circle or Collab).
           </>
         ),
       },

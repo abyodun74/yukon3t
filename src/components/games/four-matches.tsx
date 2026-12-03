@@ -1,18 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Flag, Search, UserPlus, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Flag, UserPlus } from "lucide-react";
 import {
   cancelMatchInvite,
   getGameMatch,
   getGameMatches,
-  getMatchSpaces,
-  inviteToMatch,
   playMatchMove,
   resignMatch,
   respondToMatchInvite,
-  searchMatchOpponents,
 } from "@/app/actions/game-matches";
+import { InvitePanel, MatchSection, primaryButton, secondaryButton } from "@/components/games/match-parts";
 import { useGamesText } from "@/components/games/games-text";
 import { FourBoard, FourDiscSwatch } from "@/components/games/four-board";
 import { useUiText } from "@/components/ui-text";
@@ -20,7 +18,7 @@ import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { format } from "@/lib/i18n/locales";
 import { landingRows, parseColumns, replayColumns, type Player } from "@/lib/games/four/rules";
-import { discOfMove, type MatchError, type MatchPerson, type MatchSpaceView, type MatchView } from "@/lib/games/matches";
+import { discOfMove, type MatchError, type MatchPerson, type MatchView } from "@/lib/games/matches";
 
 // Four in a Row with someone (Games hub Phase 3): the list of this person's invites and games, the invite flow
 // (choose a shared Circle or Collab, then a member of it) and one game's board. Everything is decided on the server
@@ -31,8 +29,6 @@ import { discOfMove, type MatchError, type MatchPerson, type MatchSpaceView, typ
 // records or comparisons.
 
 type Mode = { kind: "list" } | { kind: "invite" } | { kind: "match"; id: string };
-
-const spaceKey = (space: MatchSpaceView) => `${space.kind}:${space.id}`;
 
 export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openMatchId: string | null }) {
   const { t: words, locale, dir } = useGamesText();
@@ -97,7 +93,7 @@ export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openM
   );
 
   const refreshList = useCallback(async () => {
-    const res = await getGameMatches();
+    const res = await getGameMatches({ game: "fourInARow" });
     if (!res.error) setMatches(res.matches);
   }, []);
 
@@ -120,7 +116,7 @@ export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openM
 
   useEffect(() => {
     let live = true;
-    void getGameMatches().then((res) => {
+    void getGameMatches({ game: "fourInARow" }).then((res) => {
       if (live && !res.error) setMatches(res.matches);
     });
     return () => {
@@ -255,6 +251,7 @@ export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openM
     return (
       <div className="space-y-4">
         <InvitePanel
+          game="fourInARow"
           onClose={() => setMode({ kind: "list" })}
           onInvited={(name) => {
             setNotice(format(tt.inviteSent, { name }));
@@ -453,184 +450,5 @@ export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openM
       )}
       {status}
     </div>
-  );
-}
-
-const primaryButton =
-  "inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-accent-ink disabled:opacity-50";
-const secondaryButton =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium hover:border-accent hover:text-accent disabled:opacity-50";
-
-function MatchSection({
-  title,
-  items,
-  children,
-}: {
-  title: string;
-  items: MatchView[];
-  children: (match: MatchView) => ReactNode;
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section className="space-y-2">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <ul className="space-y-2">
-        {items.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3">
-            {children(m)}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Choose a shared Circle or Collab, then a member of it to invite. */
-function InvitePanel({
-  onClose,
-  onInvited,
-  onOpenExisting,
-  nameOf,
-  errorText,
-}: {
-  onClose: () => void;
-  onInvited: (name: string) => void;
-  onOpenExisting: (matchId: string) => void;
-  nameOf: (person: MatchPerson) => string;
-  errorText: (code: MatchError | "other") => string;
-}) {
-  const { t: words } = useGamesText();
-  const tt = words.four.together;
-  const [spaces, setSpaces] = useState<MatchSpaceView[] | null>(null);
-  const [chosen, setChosen] = useState("");
-  const [query, setQuery] = useState("");
-  const [people, setPeople] = useState<MatchPerson[] | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const search = useRef(0);
-
-  useEffect(() => {
-    let live = true;
-    void getMatchSpaces().then((res) => {
-      if (!live) return;
-      if (res.error) setError(errorText(res.error));
-      else setSpaces(res.spaces);
-    });
-    return () => {
-      live = false;
-    };
-  }, [errorText]);
-
-  const space = useMemo(() => spaces?.find((s) => spaceKey(s) === chosen) ?? null, [spaces, chosen]);
-
-  useEffect(() => {
-    if (!space) return;
-    const id = ++search.current;
-    const timer = window.setTimeout(() => {
-      void searchMatchOpponents({ space: { kind: space.kind, id: space.id }, query: query.trim() || undefined }).then((res) => {
-        if (id !== search.current) return;
-        if (res.error) setError(errorText(res.error));
-        else setPeople(res.people);
-      });
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [space, query, errorText]);
-
-  const invite = async (person: MatchPerson) => {
-    if (!space) return;
-    setPending(true);
-    setError(null);
-    try {
-      const res = await inviteToMatch({ game: "fourInARow", space: { kind: space.kind, id: space.id }, inviteeId: person.id });
-      if (!res.error) onInvited(nameOf(person));
-      else if (res.error === "already_open" && res.matchId) onOpenExisting(res.matchId);
-      else setError(errorText(res.error));
-    } catch {
-      setError(errorText("other"));
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <section className="space-y-4 rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">{tt.newInvite}</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={tt.close}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line hover:border-accent"
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      </div>
-      {spaces === null ? (
-        <p className="text-sm text-foreground-soft">{words.four.loading}</p>
-      ) : spaces.length === 0 ? (
-        <p className="text-sm">{tt.noSpaces}</p>
-      ) : (
-        <label className="block space-y-1.5">
-          <span className="block text-sm font-medium">{tt.spaceLabel}</span>
-          <select
-            value={chosen}
-            onChange={(e) => {
-              setChosen(e.target.value);
-              setPeople(null);
-            }}
-            className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base outline-none focus:border-accent"
-          >
-            <option value="">{tt.chooseSpace}</option>
-            {spaces.map((s) => (
-              <option key={spaceKey(s)} value={spaceKey(s)}>
-                {format(s.kind === "CIRCLE" ? tt.spaceCircle : tt.spaceCollab, { name: s.name })}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {space && (
-        <div className="space-y-2">
-          <label className="block space-y-1.5">
-            <span className="block text-sm font-medium">{tt.personLabel}</span>
-            <span className="relative block">
-              <Search size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-foreground-soft" />
-              <input
-                type="search"
-                value={query}
-                maxLength={60}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={tt.search}
-                className="min-h-11 w-full rounded-xl border border-line bg-surface py-2 pe-3 ps-9 text-base outline-none focus:border-accent"
-              />
-            </span>
-          </label>
-          {people === null ? (
-            <p className="text-sm text-foreground-soft">{words.four.loading}</p>
-          ) : people.length === 0 ? (
-            <p className="text-sm text-foreground-soft">{tt.noPeople}</p>
-          ) : (
-            <ul className="space-y-2">
-              {people.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-sm" dir="auto">
-                    {nameOf(person)}
-                    {person.username && <span className="text-foreground-soft"> @{person.username}</span>}
-                  </span>
-                  <button type="button" disabled={pending} onClick={() => void invite(person)} className={primaryButton}>
-                    {tt.invite}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </section>
   );
 }

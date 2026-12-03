@@ -13,9 +13,10 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 // - the wording in all nine languages has no scores, ranks, leaderboards, winners, prizes, streaks or races;
 // - the boards keep their accessibility and touch contract (Sudoku and Memory Pairs: grid role, ltr, no tab swipe,
 //   manipulation; Merge: a focusable ltr board, touch-action none on the board only, buttons, a live region);
-// - Phase 2 (Memory Pairs, Merge) is solo only; Phase 3 adds Four in a Row (solo, and head-to-head matches in a shared
-//   Circle or Collab, whose own guards are in matches-guards.test.ts): only the four registered games are named anywhere
-//   in the wording (Chess, Kakuro and crosswords stay unbuilt and unnamed).
+// - Phase 2 (Memory Pairs, Merge) is solo only; Phase 3 adds Four in a Row and Phase 4 Chess (each solo, and
+//   head-to-head matches in a shared Circle or Collab, whose own guards are in matches-guards.test.ts): only the five
+//   registered games are named anywhere in the wording (Kakuro and crosswords stay unbuilt and unnamed; Chess is allowed
+//   by name since Phase 4, deliberately).
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -60,13 +61,15 @@ describe("puzzle solutions stay on the server", () => {
     expect(ticketImporters.sort()).toEqual(["src/app/actions/games.ts", "src/app/games/page.tsx"]);
   });
 
-  it("checks every Memory Pairs, Merge and solo Four in a Row game with its deal's ticket before replaying it", () => {
+  it("checks every Memory Pairs, Merge, solo Four in a Row and solo Chess game with its deal's ticket before replaying it", () => {
     const source = read("src/app/actions/games.ts");
-    for (const name of ["submitMemoryGame", "submitMergeGame", "submitFourGame"]) {
+    for (const name of ["submitMemoryGame", "submitMergeGame", "submitFourGame", "submitChessGame"]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
-      expect(body.indexOf("checkDealTicket"), name).toBeLessThan(body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame/));
+      expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame/),
+      );
     }
   });
 
@@ -89,10 +92,12 @@ describe("games actions", () => {
 
   it("re-derives a verified member first and validates with Zod, in every exported action", () => {
     expect(actions.sort()).toEqual([
+      "loadChessDeal",
       "loadFourDeal",
       "loadMemoryDeal",
       "loadMergeDeal",
       "loadSudokuPuzzle",
+      "submitChessGame",
       "submitFourGame",
       "submitMemoryGame",
       "submitMergeGame",
@@ -105,7 +110,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck)", user\.id\)/);
     }
   });
 
@@ -120,6 +125,10 @@ describe("games actions", () => {
       "src/lib/games/four/rules.ts",
       "src/lib/games/four/ai.ts",
       "src/lib/games/four/solo.ts",
+      "src/lib/games/chess/engine.ts",
+      "src/lib/games/chess/rules.ts",
+      "src/lib/games/chess/bot.ts",
+      "src/lib/games/chess/solo.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -215,11 +224,10 @@ describe("no scores, ranks, prizes or races", () => {
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
   });
 
-  it("names only Sudoku, Memory Pairs, Merge and Four in a Row: no unbuilt game is claimed anywhere in the wording", () => {
-    // Phase 3 built Four in a Row (now allowed, deliberately). Still not built: Chess, Kakuro, crosswords.
+  it("names only Sudoku, Memory Pairs, Merge, Four in a Row and Chess: no unbuilt game is claimed anywhere in the wording", () => {
+    // Phase 3 built Four in a Row and Phase 4 Chess (both now allowed, deliberately). Still not built: Kakuro, crosswords.
     const LATER = new RegExp(
       [
-        "chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|chess|sataranji|شطرنج",
         "kakuro|كاكورو|काकुरो",
         "crossword|crucigrama|mots[- ]croisés|palavras[- ]cruzadas|kreuzworträtsel|cruciverba|الكلمات المتقاطعة|वर्ग पहेली|chemshabongo",
       ].join("|"),
@@ -230,11 +238,15 @@ describe("no scores, ranks, prizes or races", () => {
       expect(text, locale).not.toMatch(LATER);
     }
     for (const locale of SUPPORTED_LOCALES) {
-      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge", "fourInARow"]);
+      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess"]);
+      // Chess is named in every language now that it is built.
+      expect(DICTIONARIES[locale].games.names.chess, locale).toMatch(/chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji|شطرنج/i);
     }
     // The trademarked names of the commercial game are never used for ours.
     const allText = SUPPORTED_LOCALES.map((locale) => strings(DICTIONARIES[locale].games).join(" ")).join(" ");
     expect(allText).not.toMatch(/connect four|puissance (4|quatre)|vier gewinnt|forza (4|quattro)|lig 4/i);
+    // Chess is the game's own (public-domain) name; no commercial chess product or engine is named for ours either.
+    expect(allText).not.toMatch(/stockfish|chess\.com|lichess|chessmaster|staunton/i);
   });
 });
 
@@ -330,5 +342,52 @@ describe("the Merge board's contract", () => {
       `animation: merge-new 160ms cubic-bezier(0.22, 1, 0.36, 1) ${MERGE_SLIDE_MS}ms backwards`,
     ]);
     expect(read("src/app/actions/games.ts")).not.toMatch(/undo/i);
+  });
+});
+
+describe("the Chess board's contract", () => {
+  const board = read("src/components/games/chess-board.tsx");
+  const solo = read("src/components/games/chess-solo.tsx");
+  const together = read("src/components/games/chess-matches.tsx");
+
+  it("is an ltr grid of labelled squares with one roving tab stop, arrows, Enter/Space, Escape and no tab swipe", () => {
+    expect(board).toMatch(/role="grid"/);
+    expect(board).toMatch(/role="row"/);
+    expect(board).toMatch(/role="gridcell"/);
+    expect(board).toMatch(/dir="ltr"/);
+    expect(board).toMatch(/data-no-tab-swipe=""/);
+    expect(board).toMatch(/tabIndex=\{sq === focus \? 0 : -1\}/);
+    expect(board).toMatch(/aria-label=\{squareLabel\(sq\)\}/);
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Escape"]) expect(board).toContain(`e.key === "${key}"`);
+    expect(board).toMatch(/e\.key === "Enter" \|\| e\.key === " "/);
+    expect(read("src/app/globals.css")).toMatch(/\.chess-board \{[^}]*touch-action: manipulation;/);
+  });
+
+  it("offers a promotion chooser, a typed move, 44px controls, and a live region in both modes", () => {
+    expect(board).toMatch(/role="dialog"/);
+    expect(board).toMatch(/onSubmit=\{submitTyped\}/);
+    expect(board).toMatch(/min-h-11 w-full rounded-xl/);
+    for (const src of [solo, together]) {
+      expect(src).toMatch(/role="status" aria-live="polite"/);
+      expect(src).toMatch(/describeMove\(/);
+    }
+  });
+
+  it("has a takeback in solo only, and no clock anywhere", () => {
+    expect(solo).toMatch(/takeBack/);
+    // (tt.takeBack there is taking back an unanswered INVITE, not a move.)
+    expect(together).not.toMatch(/\bt\.takeBack\b|const takeBack\b/);
+    for (const src of [board, solo, together, read("src/lib/games/chess/bot.ts"), read("src/lib/games/chess/rules.ts")]) {
+      expect(src).not.toMatch(/setInterval|performance\.now|Date\.now\(\)\s*-\s*start/);
+    }
+    // The computer never reads a clock: its effort is a node budget.
+    expect(read("src/lib/games/chess/bot.ts")).not.toMatch(/Date\.now|performance\.now/);
+  });
+
+  it("runs the computer in the static worker by path, with the main thread only as a fallback", () => {
+    const client = read("src/lib/games/chess/bot-client.ts");
+    expect(client).toMatch(/new Worker\(CHESS_WORKER_URL\)/);
+    expect(solo).toMatch(/createChessBotRunner\(\)/);
+    expect(read("src/components/games/games-hub.tsx")).toMatch(/chess: \(\{ viewerId, chess, openMatchId, openMatchGame \}\) =>/);
   });
 });

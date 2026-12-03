@@ -7,6 +7,7 @@ import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { isBlockedEitherWay } from "@/lib/blocks";
 import {
   gameMatchInviteSchema,
+  gameMatchListSchema,
   gameMatchMoveSchema,
   gameMatchOpponentsSchema,
   gameMatchRefSchema,
@@ -21,11 +22,11 @@ import {
   opponentOf,
   seenWriteDue,
   type MatchError,
+  type MatchGame,
   type MatchPerson,
   type MatchSpaceView,
   type MatchView,
 } from "@/lib/games/matches";
-import { formatColumns } from "@/lib/games/four/rules";
 import {
   countOpenInvitesFrom,
   deleteInviteNotifications,
@@ -47,11 +48,12 @@ import {
   viewOf,
 } from "@/lib/games/matches-data";
 
-// Shared Games hub matches (Phase 3: Four in a Row head-to-head; rules and framing src/lib/games/matches.ts, server
+// Shared Games hub matches (Phase 3: Four in a Row head-to-head; Phase 4: Chess on the same actions; rules and framing src/lib/games/matches.ts, server
 // half src/lib/games/matches-data.ts). Every action re-derives the player from the session first (requireVerifiedUser:
 // never a guest, never an unverified or inactive account), validates its input with Zod, then applies its limiter, and
 // decides everything on the server: who the two players are, which disc each has, whose turn it is, whether a column is
-// legal and whether the game is over (the same pure rules as the board, four/rules.ts). On every action that touches
+// legal and whether the game is over (the same pure rules as the board, four/rules.ts and chess/rules.ts through
+// matches.ts MATCH_RULES). On every action that touches
 // a match the two must still be able to play each other in the match's space (pairPlayable: both still members, no
 // block either way, both accounts active and verified); if not, the match ends with no result and the answer is
 // "unavailable". A match with a hidden-chat peer answers "hidden_locked" until the PIN unlock is live. Moves are
@@ -82,11 +84,13 @@ async function freshView(matchId: string, userId: string): Promise<Result<{ matc
   return view ? { error: null, match: view } : { error: "not_found" };
 }
 
-/** The hub's list: this person's open invites and matches and their most recent finished ones. */
-export async function getGameMatches(): Promise<Result<{ matches: MatchView[] }>> {
+/** The hub's list: this person's open invites and matches and their most recent finished ones (of one game if asked). */
+export async function getGameMatches(input: { game?: MatchGame } = {}): Promise<Result<{ matches: MatchView[] }>> {
   const user = await requireVerifiedUser();
+  const parsed = gameMatchListSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
   if (!(await checkRateLimit("gameMatchRead", user.id))) return { error: "rate_limited" };
-  return { error: null, matches: await listMatchesFor(user.id, new Date()) };
+  return { error: null, matches: await listMatchesFor(user.id, new Date(), parsed.data.game) };
 }
 
 /**
@@ -136,7 +140,7 @@ export async function searchMatchOpponents(input: {
  * bell row and a push (matches-data notifyMatchInvite); the invite expires unanswered after MATCH_INVITE_TTL_MS.
  */
 export async function inviteToMatch(input: {
-  game: "fourInARow";
+  game: MatchGame;
   space: { kind: "CIRCLE" | "COLLAB"; id: string };
   inviteeId: string;
 }): Promise<Result<{ matchId: string }>> {
@@ -240,15 +244,17 @@ export async function cancelMatchInvite(input: { matchId: string }): Promise<Res
 }
 
 /**
- * Drops the player's disc into `column`. Checked with the board's own rules (decideMove: their turn, a legal column,
- * the game not over) against the stored moves, then written guarded on `expectedMoveCount` (the count their board
- * showed): a double tap, a second device or a stale board loses and gets "stale". A move that makes four in a row or
- * fills the board finishes the match with that result. The other player is told (matches-data notifyMatchTurn: a bell
- * row, and a push only when they aren't looking at the match).
+ * Plays the player's move: a disc into `column` (Four in a Row) or a UCI `move` (Chess; exactly one of the two). Checked
+ * with the board's own rules (decideMove: their turn, a legal move of the match's game, the game not over) against the
+ * stored moves, then written guarded on `expectedMoveCount` (the count their board showed): a double tap, a second
+ * device or a stale board loses and gets "stale". A move that ends the game (four in a row, checkmate, a full board or
+ * any chess draw) finishes the match with that result. The other player is told (matches-data notifyMatchTurn: a bell
+ * row, and a push only when they aren't looking at the match). There is no takeback.
  */
 export async function playMatchMove(input: {
   matchId: string;
-  column: number;
+  column?: number;
+  move?: string;
   expectedMoveCount: number;
 }): Promise<Result<{ match: MatchView }>> {
   const user = await requireVerifiedUser();
@@ -259,7 +265,7 @@ export async function playMatchMove(input: {
   const found = await playerMatch(user.id, parsed.data.matchId, now);
   if (found.error) return { error: found.error };
   const { match } = found;
-  const decision = decideMove(match, user.id, parsed.data.column, parsed.data.expectedMoveCount);
+  const decision = decideMove(match, user.id, parsed.data.move ?? parsed.data.column!, parsed.data.expectedMoveCount);
   if (!decision.ok) return { error: decision.error };
   const otherId = opponentOf(match, user.id);
   const space = spaceOfMatch(match);
@@ -274,8 +280,8 @@ export async function playMatchMove(input: {
   const updated = await prisma.gameMatch.updateMany({
     where: { id: match.id, status: "ACTIVE", moveCount: parsed.data.expectedMoveCount },
     data: {
-      moves: formatColumns(decision.state.moves),
-      moveCount: decision.state.moves.length,
+      moves: decision.moves,
+      moveCount: decision.moveCount,
       lastMoveAt: now,
       ...mySeen,
       ...finished,

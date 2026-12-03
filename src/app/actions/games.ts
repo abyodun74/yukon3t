@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  chessSubmitSchema,
   fourSubmitSchema,
   gameDealRequestSchema,
   memorySubmitSchema,
@@ -29,9 +30,12 @@ import { isCompletedMemoryGame } from "@/lib/games/memory/rules";
 import { isClearedMergeGame, parseMoves } from "@/lib/games/merge/rules";
 import { isClearedFourGame } from "@/lib/games/four/solo";
 import { parseColumns } from "@/lib/games/four/rules";
+import { isClearedChessGame } from "@/lib/games/chess/solo";
+import { parseUciList } from "@/lib/games/chess/rules";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
-// built-in computer (Phase 3; the shared head-to-head matches are actions/game-matches.ts and never touch progress). Every action re-derives the player
+// built-in computer (Phase 3) and solo Chess against the built-in computer (Phase 4; the shared head-to-head matches of
+// both are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
 // and decides everything on the server: which levels are open (from this person's own cleared puzzles,
 // src/lib/games/progress.ts) and whether a game is finished. A browser only ever gets a puzzle's id and givens or a
@@ -221,4 +225,41 @@ export async function submitFourGame(input: { dealId: string; moves: string; tic
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isClearedFourGame(difficulty, deal.seed, columns)) return { error: "not_solved" };
   return recordClear(user.id, "fourInARow", dealId);
+}
+
+/** The next solo Chess deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadChessDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameChessDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "chess", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Chess "cleared" claim (the player, White, checkmated the computer): its deal's ticket must be this
+ * person's, unexpired and old enough for this many moves (else "check_failed"); then the player's moves are replayed
+ * against the level's computer from the deal's seed (the same deterministic, node-budgeted opponent the board ran,
+ * src/lib/games/chess/bot.ts) and accepted only if every move is legal and the last one checkmates. Bounded CPU: at
+ * most CHESS_SOLO_MAX_PLAYER_MOVES player moves (Zod, 60), each answered by one search capped by its level's node budget
+ * (measured on the dev machine: ~23 ms average per Expert answer, so ~1.4 s for the longest claim; games-chess.test.ts
+ * guards a bound), the page's maxDuration (app/games/page.tsx) and the lowest limiter of the checks (gameChessCheck). A first clear is recorded once.
+ */
+export async function submitChessGame(input: { dealId: string; moves: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = chessSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("chess", difficulty, dealId) : null;
+  const moves = parseUciList(parsed.data.moves);
+  if (!difficulty || !deal || !moves || moves.length === 0) return { error: "invalid" };
+  if (!(await checkRateLimit("gameChessCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "chess");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "chess")) return { error: "locked" };
+  const expected = { userId: user.id, game: "chess" as const, dealId, steps: moves.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedChessGame(difficulty, deal.seed, moves)) return { error: "not_solved" };
+  return recordClear(user.id, "chess", dealId);
 }

@@ -1,15 +1,20 @@
 /**
  * The Games hub (/games, src/components/games/): the game picker, the difficulty levels and the boards of Sudoku,
- * Memory Pairs, Merge and Four in a Row (solo against the computer, and head-to-head with someone from a shared Circle
- * or Collab). GamesTextProvider (src/components/games/games-text.tsx) hands it to the client components.
+ * Memory Pairs, Merge, Four in a Row and Chess (both solo against the computer, and head-to-head with someone from a
+ * shared Circle or Collab). GamesTextProvider (src/components/games/games-text.tsx) hands it to the client components.
  * Puzzle data is not here: Sudoku's puzzles and solutions are server-only (src/lib/games/sudoku/bank.ts), and Memory
  * Pairs and Merge are dealt from seeds (src/lib/games/deals.ts).
  * Wording rules (games-guards.test.ts): every game is personal progress, so no scores, points, ranks, leaderboards,
  * winners, prizes, streaks or races, and nothing suggests anyone else sees it. A shared Four in a Row game says only who
- * made four in a row in THAT game ("This game is yours" / "... is theirs"), never a total, record or comparison.
+ * made four in a row in THAT game ("This game is yours" / "... is theirs"), never a total, record or comparison; a
+ * shared Chess game likewise says only how THAT game ended. Chess never says "rank" (a banned word here): rows are
+ * "rows"; squares are named in algebraic notation (e4), and moves in the list are standard algebraic notation (Nf3),
+ * the same letters in every language.
  * Placeholders: {level} / {next} are difficulty names, {row} / {col} / {digit} / {n} / {value} / {target} numbers,
  * {picture} a Memory Pairs picture's name, {direction} a Merge direction, {name} the other player's display name,
  * {space} a Circle's or Collab's name, {disc} / {owner} a disc's owner, {mark} its mark (ring or cross), {label} a cell's label, # the count in a plural.
+ * Chess: {square} / {from} / {to} a square's name (e4), {piece} a piece's name (with its colour in `pieces`, without in
+ * `pieceNames`), {side} White or Black, {pieces} a list of piece names.
  */
 export const gamesEn = {
   title: "Games",
@@ -20,6 +25,7 @@ export const gamesEn = {
     memory: "Memory Pairs",
     merge: "Merge",
     fourInARow: "Four in a Row",
+    chess: "Chess",
   },
   levelLabel: "Level",
   difficulties: {
@@ -311,6 +317,113 @@ export const gamesEn = {
         not_your_turn: "It's not your turn yet.",
         illegal_move: "That column is full. Choose another.",
         stale: "The board changed. Here's the latest.",
+      },
+    },
+  },
+  chess: {
+    howTo:
+      "Each side takes turns moving one piece. Put the other king in check so that it has no safe move left (checkmate) to take the game. Tap one of your pieces, then one of the marked squares.",
+    keyboardHint:
+      "On a keyboard: arrow keys move around the board, Enter or Space picks up a piece and puts it down on a marked square, Escape lets go of it. You can also type a move, such as e2e4.",
+    modeLabel: "Play",
+    modes: {
+      solo: "Against the computer",
+      together: "With someone",
+    },
+    board: "Chess board",
+    square: "{square}, {piece}",
+    squareEmpty: "{square}, empty",
+    squareSelected: "{label}, picked up",
+    squareTarget: "{label}, it can move here",
+    squareCapture: "{label}, it can take this piece",
+    squareLastMove: "{label}, last move",
+    squareCheck: "{label}, in check",
+    pieces: {
+      white: { pawn: "white pawn", knight: "white knight", bishop: "white bishop", rook: "white rook", queen: "white queen", king: "white king" },
+      black: { pawn: "black pawn", knight: "black knight", bishop: "black bishop", rook: "black rook", queen: "black queen", king: "black king" },
+    },
+    pieceNames: { pawn: "pawn", knight: "knight", bishop: "bishop", rook: "rook", queen: "queen", king: "king" },
+    sides: { white: "White", black: "Black" },
+    youPlay: "You play {side}.",
+    soloIntro: "You play White and move first. Checkmate the computer to clear the game.",
+    yourTurn: "Your turn",
+    computerThinking: "The computer is choosing a move…",
+    inCheck: "Check! Your king is under attack.",
+    lockReason: "one: Clear # more {level} game to open {next}. | other: Clear # more {level} games to open {next}.",
+    clearedCount: "one: You've cleared # {level} game. | other: You've cleared # {level} games.",
+    loading: "Setting up the board…",
+    promotionTitle: "Your pawn reached the far side. Choose what it becomes:",
+    promotionCancel: "Cancel",
+    capturedTitle: "Pieces taken",
+    capturedBy: "{side} has taken: {pieces}",
+    capturedNone: "none yet",
+    movesTitle: "Moves",
+    movesNone: "No moves yet.",
+    moveNumber: "Move {n}",
+    typeMoveLabel: "Type a move",
+    typeMovePlaceholder: "e.g. e2e4",
+    typeMoveButton: "Move",
+    typeMoveInvalid: "That isn't a move you can make right now.",
+    takeBack: "Take back my move",
+    newGame: "New game",
+    skipConfirm: "Start a new game? This board will be lost.",
+    keepPlaying: "Keep playing",
+    alreadyCleared: "You've cleared this game before. Playing it again is just for fun.",
+    restored: "Picked up where you left off on this device.",
+    clearedTitle: "Checkmate!",
+    clearedBody: "You checkmated the computer. This game is yours.",
+    clearedAgainBody: "Checkmate again. This game was already cleared, so it counts once.",
+    computerTitle: "Checkmate",
+    computerBody: "The computer checkmated your king. This game goes to the computer. Try a new game.",
+    drawTitle: "A draw",
+    draws: {
+      stalemate: "Stalemate: the side to move has no legal move but isn't in check. This game is a draw.",
+      insufficient: "Neither side has enough pieces left to checkmate. This game is a draw.",
+      fifty: "Fifty moves each with no capture and no pawn move. This game is a draw.",
+      repetition: "The same position came up three times. This game is a draw.",
+      limit: "This game reached the longest length the Games hub keeps, so it's a draw.",
+    },
+    retry: "Check my game again",
+    announce: {
+      you: {
+        move: "You moved your {piece} from {from} to {to}.",
+        castleKing: "You castled on the king's side.",
+        castleQueen: "You castled on the queen's side.",
+      },
+      computer: {
+        move: "The computer moved its {piece} from {from} to {to}.",
+        castleKing: "The computer castled on the king's side.",
+        castleQueen: "The computer castled on the queen's side.",
+      },
+      them: {
+        move: "{name} moved their {piece} from {from} to {to}.",
+        castleKing: "{name} castled on the king's side.",
+        castleQueen: "{name} castled on the queen's side.",
+      },
+      takes: "It took a {piece}.",
+      promoted: "The pawn became a {piece}.",
+      check: "Check.",
+      picked: "one: {piece} on {square} picked up, # square to move to. | other: {piece} on {square} picked up, # squares to move to.",
+      noMoves: "The {piece} on {square} has no move right now.",
+      letGo: "Put back.",
+      illegal: "That move isn't allowed.",
+      takenBack: "Your last move was taken back.",
+      checking: "Checking your game…",
+    },
+    errors: {
+      invalid: "That game couldn't be loaded. Try a new game.",
+      not_solved: "This game couldn't be confirmed as a checkmate. Try a new game.",
+    },
+    together: {
+      intro:
+        "Play chess with someone from one of your Circles or Collabs. The person you invite plays White and moves first. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+      youWhite: "You play White and move first.",
+      youBlack: "You play Black. {name} plays White and moves first.",
+      illegalMove: "That move isn't allowed. Choose another.",
+      result: {
+        you: "You checkmated {name}. This game is yours.",
+        them: "{name} checkmated you. This game is theirs.",
+        draw: "This game is a draw.",
       },
     },
   },

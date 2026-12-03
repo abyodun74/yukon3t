@@ -4442,6 +4442,8 @@ model GameProgress {
  */
 model GameMatch {
   id              String          @id @default(cuid())
+  // "fourInARow" or "chess" (MATCH_GAMES, src/lib/games/matches.ts). `moves` is that game's move list: one column digit
+  // per disc, or UCI moves separated by single spaces ("e2e4 e7e5"); moveCount is the number of moves either way.
   gameKey         String
   spaceKind       GameMatchSpace
   circleId        String?
@@ -4490,7 +4492,9 @@ enum GameMatchStatus {
 }
 
 /**
- * How a FINISHED match ended: FOUR_IN_A_ROW (winnerId made a line), DRAW (full board), RESIGNED (the other player
+ * How a FINISHED match ended: FOUR_IN_A_ROW (winnerId made a line), CHECKMATE (Chess, Phase 4: winnerId checkmated the
+ * other player), DRAW (a full Four in a Row board; in Chess stalemate, threefold repetition, the fifty-move rule,
+ * insufficient material or the game-length cap, which the moves themselves tell apart), RESIGNED (the other player
  * resigned; winnerId is the one who stayed), ABANDONED (no move for MATCH_IDLE_TTL_MS; no result), ENDED (it could no
  * longer go on: a block, someone left the space or their account is no longer active; no result).
  */
@@ -4500,4 +4504,5 @@ enum GameMatchEnd {
   RESIGNED
   ABANDONED
   ENDED
+  CHECKMATE
 }

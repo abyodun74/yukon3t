@@ -270,8 +270,13 @@ describe("inviting", () => {
   });
 
   it("validates input with Zod", async () => {
-    expect(await inviteToMatch({ game: "chess" as never, space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B })).toEqual({ error: "invalid" });
+    expect(await inviteToMatch({ game: "kakuro" as never, space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B })).toEqual({ error: "invalid" });
     expect(await playMatchMove({ matchId: "x", column: 9, expectedMoveCount: 0 })).toEqual({ error: "invalid" });
+    // A move is a column or a UCI move, never both, never neither, never a malformed one.
+    expect(await playMatchMove({ matchId: "cmatch000001", expectedMoveCount: 0 })).toEqual({ error: "invalid" });
+    expect(await playMatchMove({ matchId: "cmatch000001", column: 3, move: "e2e4", expectedMoveCount: 0 })).toEqual({ error: "invalid" });
+    expect(await playMatchMove({ matchId: "cmatch000001", move: "e2e9", expectedMoveCount: 0 })).toEqual({ error: "invalid" });
+    expect(await getGameMatches({ game: "kakuro" as never })).toEqual({ error: "invalid" });
   });
 
   it("keeps a hidden-chat peer out of the picker and behind the PIN; their invite reaches the invitee as a neutral push", async () => {
@@ -485,5 +490,113 @@ describe("resigning and lists", () => {
     expect(await getGameMatch({ matchId: id })).toEqual({ error: "not_found" });
     me = B;
     expect(await playMatchMove({ matchId: id, column: 3, expectedMoveCount: 0 })).toEqual({ error: "not_found" });
+  });
+});
+
+describe("chess matches (Phase 4, the same infrastructure)", () => {
+  async function chessStarted() {
+    me = A;
+    const res = await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+    if (res.error) throw new Error(res.error);
+    me = B;
+    const answer = await respondToMatchInvite({ matchId: res.matchId, accept: true });
+    if (answer.error) throw new Error(answer.error);
+    return res.matchId;
+  }
+  async function chessMove(as: string, matchId: string, uci: string) {
+    me = as;
+    const m = matches.find((r) => r.id === matchId)!;
+    return playMatchMove({ matchId, move: uci, expectedMoveCount: m.moveCount as number });
+  }
+
+  it("is a separate open match per game for the same pair, listed per game", async () => {
+    const four = await invited();
+    me = A;
+    const chess = await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+    expect(chess).toMatchObject({ error: null });
+    expect(await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B })).toMatchObject({ error: "already_open" });
+    const chessId = (chess as { matchId: string }).matchId;
+    expect((await getGameMatches({ game: "chess" })) as { matches: { id: string }[] }).toMatchObject({ matches: [{ id: chessId }] });
+    expect((await getGameMatches({ game: "fourInARow" })) as { matches: { id: string }[] }).toMatchObject({ matches: [{ id: four }] });
+    expect(((await getGameMatches()) as { matches: unknown[] }).matches).toHaveLength(2);
+  });
+
+  it("gives the invitee White and the first move, alternates turns, and stores UCI moves", async () => {
+    const id = await chessStarted();
+    expect(await chessMove(A, id, "e7e5")).toEqual({ error: "not_your_turn" });
+    expect(await chessMove(B, id, "e2e4")).toMatchObject({ error: null, match: { moves: "e2e4", moveCount: 1, turn: "them", you: 1 } });
+    expect(await chessMove(B, id, "d2d4")).toEqual({ error: "not_your_turn" });
+    expect(await chessMove(A, id, "e7e5")).toMatchObject({ error: null, match: { moves: "e2e4 e7e5", moveCount: 2, you: 2 } });
+    me = C;
+    expect(await playMatchMove({ matchId: id, move: "d2d4", expectedMoveCount: 2 })).toEqual({ error: "not_found" });
+  });
+
+  it("refuses an illegal move, the wrong kind of move, and a stale board (a double tap writes once)", async () => {
+    const id = await chessStarted();
+    expect(await chessMove(B, id, "e2e5")).toEqual({ error: "illegal_move" });
+    expect(await chessMove(B, id, "e7e5")).toEqual({ error: "illegal_move" }); // Black's pawn
+    me = B;
+    expect(await playMatchMove({ matchId: id, column: 3, expectedMoveCount: 0 })).toEqual({ error: "illegal_move" });
+    const [first, second] = await Promise.all([
+      playMatchMove({ matchId: id, move: "e2e4", expectedMoveCount: 0 }),
+      playMatchMove({ matchId: id, move: "d2d4", expectedMoveCount: 0 }),
+    ]);
+    expect([first.error, second.error].sort()).toEqual([null, "stale"].sort());
+    expect(matches[0].moveCount).toBe(1);
+    // And a Four in a Row match refuses a chess move.
+    const four = await started();
+    me = B;
+    expect(await playMatchMove({ matchId: four, move: "e2e4", expectedMoveCount: 0 })).toEqual({ error: "illegal_move" });
+  });
+
+  it("finishes on checkmate with that player's result, and takes no more moves", async () => {
+    const id = await chessStarted();
+    for (const [who, uci] of [[B, "f2f3"], [A, "e7e5"], [B, "g2g4"]] as const) expect((await chessMove(who, id, uci)).error).toBeNull();
+    const mate = await chessMove(A, id, "d8h4");
+    expect(mate).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "CHECKMATE", winner: "you" } } });
+    expect(matches[0]).toMatchObject({ status: "FINISHED", winnerId: A, endReason: "CHECKMATE", openPairKey: null });
+    me = B;
+    expect(await getGameMatch({ matchId: id })).toMatchObject({ match: { result: { endReason: "CHECKMATE", winner: "them" } } });
+    expect(await chessMove(B, id, "a2a3")).toEqual({ error: "finished" });
+  });
+
+  it("finishes on a draw (stalemate) with no one's result", async () => {
+    const id = await chessStarted();
+    const stalemate = "e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6 c8e6".split(" ");
+    let last;
+    for (let i = 0; i < stalemate.length; i++) last = await chessMove(i % 2 === 0 ? B : A, id, stalemate[i]);
+    expect(last).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "DRAW", winner: null } } });
+    expect(matches[0]).toMatchObject({ endReason: "DRAW", winnerId: null });
+  });
+
+  it("can be resigned (no takeback exists), and ends with no result when a player leaves the space", async () => {
+    const id = await chessStarted();
+    await chessMove(B, id, "e2e4");
+    circleMembers.delete(B);
+    expect(await chessMove(A, id, "e7e5")).toEqual({ error: "unavailable" });
+    expect(matches[0]).toMatchObject({ status: "FINISHED", endReason: "ENDED", winnerId: null });
+    circleMembers.add(B);
+    const again = await chessStarted();
+    me = A;
+    expect(await resignMatch({ matchId: again })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
+    expect(Object.keys(actions).some((name) => /takeback|undo/i.test(name))).toBe(false);
+  });
+
+  it("notifies like any match: invite and turn rows, honouring the Game notifications switch", async () => {
+    const id = await chessStarted();
+    expect(notifications.some((n) => n.type === "GAME_MATCH_INVITE" && n.recipientId === B)).toBe(true);
+    users[A].gameNotifications = false;
+    await chessMove(B, id, "e2e4");
+    expect(notifications.some((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === A)).toBe(false);
+    users[A].gameNotifications = true;
+    await chessMove(A, id, "e7e5");
+    expect(notifications.some((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === B)).toBe(true);
+  });
+
+  it("is rate limited per move", async () => {
+    const id = await chessStarted();
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchMove");
+    expect(await chessMove(B, id, "e2e4")).toEqual({ error: "rate_limited" });
+    expect(matches[0].moveCount).toBe(0);
   });
 });

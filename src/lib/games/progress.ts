@@ -23,6 +23,9 @@ export const MERGE_UNLOCK_AFTER_CLEARED = 3;
 /** Four in a Row: different solo deals of one level cleared (four in a row against the computer) before the next opens.
  *  Shared matches against another person never count here. */
 export const FOUR_UNLOCK_AFTER_CLEARED = 3;
+/** Chess: different solo deals of one level cleared (checkmating the computer) before the next opens. Shared matches
+ *  against another person never count here. */
+export const CHESS_UNLOCK_AFTER_CLEARED = 3;
 
 /** N per game: the only place each game's number lives. */
 export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
@@ -30,6 +33,7 @@ export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   memory: MEMORY_UNLOCK_AFTER_CLEARED,
   merge: MERGE_UNLOCK_AFTER_CLEARED,
   fourInARow: FOUR_UNLOCK_AFTER_CLEARED,
+  chess: CHESS_UNLOCK_AFTER_CLEARED,
 };
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };

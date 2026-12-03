@@ -124,8 +124,8 @@ export const pages: typeof pagesEn = {
       BIRTHDAY_TODAY: "Leo ni siku ya kuzaliwa ya {name}",
       BIRTHDAY_WISHES: "{name} amekutakia heri ya siku ya kuzaliwa",
       GIFT_RECEIVED: "{name} amekutumia zawadi",
-      GAME_MATCH_INVITE: "{name} amekualika kucheza Nne Mfululizo",
-      GAME_MATCH_TURN: "{name} amecheza zamu yake katika mchezo wenu wa Nne Mfululizo",
+      GAME_MATCH_INVITE: "{name} amekualika kucheza mchezo",
+      GAME_MATCH_TURN: "{name} amecheza zamu yake katika mchezo wenu",
       CHALLENGE_RESULT: "{name} ametangaza ushindi wako kwenye changamoto",
       BIRTHDAY_SHARING_ON:
         "Siku yako ya kuzaliwa (siku na mwezi tu, kamwe si mwaka) sasa inashirikiwa na wasiliani wako na wanachama wa Circles zako. Unaweza kuizima kwenye Mipangilio.",

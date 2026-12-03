@@ -49,6 +49,17 @@ describe("game match export", () => {
     expect(JSON.stringify(args.select.inviter)).toBe(JSON.stringify({ select: { id: true, name: true, username: true, status: true } }));
   });
 
+  it("exports chess matches with the game, the reader's colour (the invitee has White) and the UCI moves", async () => {
+    const moves = "f2f3 e7e5 g2g4 d8h4";
+    findMany.mockResolvedValue([
+      row({ gameKey: "chess", moves, endReason: "CHECKMATE" }),
+      row({ id: "cm2", gameKey: "chess", inviterId: "cother2", inviter: person("cother2"), invitee: person(ME), moves, endReason: "CHECKMATE", winnerId: "cother2" }),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items[0]).toMatchObject({ game: "chess", yourColor: "black", moves, endReason: "CHECKMATE", thisGame: "theirs" });
+    expect(out.items[1]).toMatchObject({ game: "chess", yourColor: "white", thisGame: "theirs" });
+  });
+
   it("names nobody blocked or inactive, and leaves hidden peers out of the query", async () => {
     blocked = new Set(["cother1"]);
     findMany.mockResolvedValue([row({}), row({ id: "cm3", invitee: person("cgone", "DEACTIVATED") })]);

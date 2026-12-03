@@ -155,3 +155,37 @@ describe("the view", () => {
     );
   });
 });
+
+describe("chess (Phase 4)", () => {
+  const chess = (over: Partial<MatchRow> = {}) => row({ gameKey: "chess", ...over });
+
+  it("lets the invitee (White) move first, then alternates, by UCI", () => {
+    expect(turnUserId(chess())).toBe(INVITEE);
+    expect(decideMove(chess(), INVITER, "e7e5", 0)).toEqual({ ok: false, error: "not_your_turn" });
+    expect(decideMove(chess(), INVITEE, "e2e4", 0)).toEqual({ ok: true, moves: "e2e4", moveCount: 1, finished: null });
+    expect(turnUserId(chess({ moves: "e2e4", moveCount: 1 }))).toBe(INVITER);
+    expect(decideMove(chess({ moves: "e2e4", moveCount: 1 }), INVITER, "e7e5", 1)).toMatchObject({ ok: true, moves: "e2e4 e7e5" });
+  });
+
+  it("refuses an illegal move and the wrong kind of move for the game", () => {
+    expect(decideMove(chess(), INVITEE, "e2e5", 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(chess(), INVITEE, 3, 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(row(), INVITEE, "e2e4", 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(row({ gameKey: "kakuro" }), INVITEE, 3, 0)).toEqual({ ok: false, error: "finished" });
+  });
+
+  it("finishes on checkmate (the mating player takes the game) and on a draw", () => {
+    const mate = decideMove(chess({ moves: "f2f3 e7e5 g2g4", moveCount: 3 }), INVITER, "d8h4", 3);
+    expect(mate).toMatchObject({ ok: true, finished: { endReason: "CHECKMATE", winnerId: INVITER } });
+    const loyd = "e2e3 a7a5 d1h5 a8a6 h5a5 h7h5 h2h4 a6h6 a5c7 f7f6 c7d7 e8f7 d7b7 d8d3 b7b8 d3h7 b8c8 f7g6";
+    const stalemate = decideMove(chess({ moves: loyd, moveCount: 18 }), INVITEE, "c8e6", 18);
+    expect(stalemate).toMatchObject({ ok: true, finished: { endReason: "DRAW", winnerId: null } });
+    const view = buildMatchView(
+      chess({ status: "FINISHED", endReason: "CHECKMATE", winnerId: INVITER, moves: "f2f3 e7e5 g2g4 d8h4", moveCount: 4 }),
+      INVITEE,
+      { id: INVITER, name: "Amara", username: "amara" },
+      { kind: "CIRCLE", id: "ccircle00001", name: "Runners" },
+    )!;
+    expect(view).toMatchObject({ game: "chess", you: 1, result: { endReason: "CHECKMATE", winner: "them" }, turn: null });
+  });
+});

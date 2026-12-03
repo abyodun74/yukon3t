@@ -15,6 +15,7 @@ import { MERGE_MAX_MOVES } from "@/lib/games/merge/rules";
 import { DEAL_TICKET_MAX_LENGTH } from "@/lib/games/deals";
 import { FOUR_SOLO_MAX_PLAYER_MOVES } from "@/lib/games/four/solo";
 import { MATCH_GAMES, MATCH_MAX_MOVES } from "@/lib/games/matches";
+import { CHESS_SOLO_MAX_PLAYER_MOVES, UCI_MOVE_PATTERN } from "@/lib/games/chess/rules";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -388,6 +389,18 @@ export const fourSubmitSchema = z.object({
   moves: z.string().min(4).max(FOUR_SOLO_MAX_PLAYER_MOVES).regex(/^[0-6]+$/),
   ticket: gameDealTicketSchema,
 });
+// Chess (Phase 4). Solo: the player's own moves only, UCI ("e2e4", "e7e8q") separated by single spaces, at most
+// CHESS_SOLO_MAX_PLAYER_MOVES; the computer's answers are replayed from the deal's seed on the server.
+export const chessSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  moves: z
+    .string()
+    .min(4)
+    .max(CHESS_SOLO_MAX_PLAYER_MOVES * 6)
+    .regex(/^[a-h][1-8][a-h][1-8][nbrq]?( [a-h][1-8][a-h][1-8][nbrq]?)*$/)
+    .refine((moves) => moves.split(" ").length <= CHESS_SOLO_MAX_PLAYER_MOVES),
+  ticket: gameDealTicketSchema,
+});
 // Shared matches (actions/game-matches.ts): ids only; the server derives every player and space itself.
 export const gameMatchIdSchema = z.string().cuid();
 const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
@@ -401,11 +414,17 @@ export const gameMatchInviteSchema = z.object({
   inviteeId: z.string().cuid(),
 });
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
-export const gameMatchMoveSchema = z.object({
-  matchId: gameMatchIdSchema,
-  column: z.number().int().min(0).max(6),
-  expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),
-});
+// A move is a column (Four in a Row) or a UCI move (Chess): exactly one of the two; the action checks it fits the
+// match's game.
+export const gameMatchMoveSchema = z
+  .object({
+    matchId: gameMatchIdSchema,
+    column: z.number().int().min(0).max(6).optional(),
+    move: z.string().regex(UCI_MOVE_PATTERN).optional(),
+    expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),
+  })
+  .refine((v) => (v.column === undefined) !== (v.move === undefined));
+export const gameMatchListSchema = z.object({ game: z.enum(MATCH_GAMES).optional() });
 export const gameMatchRefSchema = z.object({ matchId: gameMatchIdSchema });
 
 export const autoTranslateSchema = z.object({

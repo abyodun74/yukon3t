@@ -413,6 +413,12 @@ const limiterDefinitions = {
   // loads the next deal and fails open like any read.
   gameFourCheck: makeLimiter(60, "1 h"),
   gameFourDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 4, solo Chess (app/actions/games.ts): gameChessCheck replays a claimed checkmate against the
+  // computer on the server (one node-budgeted search per player move, up to CHESS_SOLO_MAX_PLAYER_MOVES: the costliest
+  // check here, a few seconds of CPU at worst), so it is lower than the other checks and sits on the database fallback
+  // (never unlimited); gameChessDeal loads the next deal and fails open like any read.
+  gameChessCheck: makeLimiter(20, "1 h"),
+  gameChessDeal: makeLimiter(120, "10 m"),
   // Games hub Phase 3, shared matches (app/actions/game-matches.ts). gameMatchInvite (per inviter) and
   // gameMatchInvitePair (per inviter:invitee, a day) each send a bell row and a push to another person, so they are an
   // anti-harassment cap and sit on the database fallback, never unlimited during an Upstash outage. gameMatchMove (a
@@ -463,6 +469,7 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "gameMemoryCheck", // Games hub: a finished Memory Pairs game replayed on the server, never unlimited
   "gameMergeCheck", // Games hub: a Merge "level cleared" claim replayed on the server, never unlimited
   "gameFourCheck", // Games hub: a solo Four in a Row clear replayed against the computer on the server, never unlimited
+  "gameChessCheck", // Games hub: a solo Chess checkmate replayed against the computer on the server (costly), never unlimited
   "gameMatchInvite", // Games hub: match invites one person sends (each a bell row + push): the anti-harassment cap must hold
   "gameMatchInvitePair", // Games hub: match invites from one person to the same person a day
 ]);

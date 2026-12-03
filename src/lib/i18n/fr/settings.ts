@@ -126,7 +126,7 @@ export const settings: typeof settingsEn = {
       "Me prévenir le matin des jours fériés et des journées marquantes de mon pays (celui de mon profil), comme la fête nationale ou la fête du Travail. Une seule notification discrète, sans son.",
     games: "Notifications de jeux",
     gamesHint:
-      "Me prévenir quand quelqu'un m'invite à jouer à Quatre en ligne et quand c'est mon tour. Désactivées, les jeux n'envoient aucune notification ni alerte sur votre téléphone ; vos parties fonctionnent toujours et la page Jeux indique toujours à qui c'est le tour.",
+      "Me prévenir quand quelqu'un m'invite à jouer à Quatre en ligne ou aux échecs et quand c'est mon tour. Désactivées, les jeux n'envoient aucune notification ni alerte sur votre téléphone ; vos parties fonctionnent toujours et la page Jeux indique toujours à qui c'est le tour.",
     save: "Enregistrer",
   },
   language: {

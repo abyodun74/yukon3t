@@ -124,8 +124,8 @@ export const pages: typeof pagesEn = {
       BIRTHDAY_TODAY: "Oggi è il compleanno di {name}",
       BIRTHDAY_WISHES: "{name} ti ha fatto gli auguri di buon compleanno",
       GIFT_RECEIVED: "{name} ti ha inviato un regalo",
-      GAME_MATCH_INVITE: "{name} ti ha invitato a giocare a Quattro in fila",
-      GAME_MATCH_TURN: "{name} ha fatto la sua mossa nella vostra partita a Quattro in fila",
+      GAME_MATCH_INVITE: "{name} ti ha invitato a giocare una partita",
+      GAME_MATCH_TURN: "{name} ha fatto la sua mossa nella vostra partita",
       CHALLENGE_RESULT: "{name} ha annunciato la tua vittoria in una sfida",
       BIRTHDAY_SHARING_ON:
         "Il tuo compleanno (solo giorno e mese, mai l'anno) ora è condiviso con i tuoi contatti e con i membri dei tuoi Circle. Puoi disattivarlo in Impostazioni.",

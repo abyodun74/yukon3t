@@ -124,8 +124,8 @@ export const pages: typeof pagesEn = {
       BIRTHDAY_TODAY: "आज {name} का जन्मदिन है",
       BIRTHDAY_WISHES: "{name} ने आपको जन्मदिन की शुभकामनाएँ दीं",
       GIFT_RECEIVED: "{name} ने आपको एक गिफ़्ट भेजा",
-      GAME_MATCH_INVITE: "{name} ने आपको चार एक पंक्ति में खेलने का न्योता दिया",
-      GAME_MATCH_TURN: "{name} ने आपके साथ चार एक पंक्ति में खेलते हुए अपनी चाल चली",
+      GAME_MATCH_INVITE: "{name} ने आपको एक खेल खेलने का न्योता दिया",
+      GAME_MATCH_TURN: "{name} ने आपके साथ खेल में अपनी चाल चली",
       CHALLENGE_RESULT: "{name} ने आपको एक चैलेंज का विजेता घोषित किया",
       BIRTHDAY_SHARING_ON:
         "आपका जन्मदिन (सिर्फ़ तारीख़ और महीना, साल कभी नहीं) अब आपके कॉन्टैक्ट्स और आपके Circles के सदस्यों के साथ शेयर होता है। आप इसे सेटिंग्स में बंद कर सकते हैं।",

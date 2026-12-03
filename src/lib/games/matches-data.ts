@@ -23,6 +23,7 @@ import {
   lapsedTransition,
   opponentOf,
   shouldPushTurn,
+  type MatchGame,
   type MatchPerson,
   type MatchRow,
   type MatchSpaceKind,
@@ -31,7 +32,8 @@ import {
 } from "@/lib/games/matches";
 
 // Server half of shared Games hub matches (rules and framing: src/lib/games/matches.ts). Server-only: only
-// actions/game-matches.ts and actions/blocks.ts import it (matches-guards.test.ts checks). Every query
+// actions/game-matches.ts, actions/blocks.ts and app/games/page.tsx (matchGameKeyFor, to open a match link on its
+// game) import it (matches-guards.test.ts checks). Every query
 // uses an exact select (never a User row): a person is an id, a display name and a username.
 
 export const MATCH_SELECT = {
@@ -248,7 +250,7 @@ async function hiddenNotice(recipientId: string) {
 }
 
 /**
- * "<name> invited you to play Four in a Row": one bell row (gameMatchId set) and a push in the invitee's language.
+ * "<name> invited you to play a game" (the wording names no game: one notification type serves every match game): one bell row (gameMatchId set) and a push in the invitee's language.
  * Someone hiding a 1:1 chat with the inviter gets a neutral push and no row; someone with Game notifications off gets
  * nothing. Best-effort: never undoes the invite.
  */
@@ -337,10 +339,10 @@ export async function settleLapsedMatchesFor(userId: string, now: Date) {
  * matches with someone blocked either way, in a Collab hidden from them by a block with its author, and (until the PIN
  * unlock is live) with a hidden-chat peer.
  */
-export async function listMatchesFor(userId: string, now: Date): Promise<MatchView[]> {
+export async function listMatchesFor(userId: string, now: Date, game?: MatchGame): Promise<MatchView[]> {
   await settleLapsedMatchesFor(userId, now);
   const [blocked, locked] = await Promise.all([getBlockedEitherWayIds(userId), lockedPeerIds(userId)]);
-  const mine = { OR: [{ inviterId: userId }, { inviteeId: userId }] };
+  const mine = { OR: [{ inviterId: userId }, { inviteeId: userId }], ...(game ? { gameKey: game } : {}) };
   const [open, finished] = await Promise.all([
     prisma.gameMatch.findMany({
       where: { ...mine, status: { in: ["INVITED", "ACTIVE"] } },
@@ -437,6 +439,19 @@ export async function listOpponentsFor(
           select: { user: { select: PERSON_SELECT } },
         });
   return rows.map((r) => r.user);
+}
+
+/**
+ * Which game a match link (`/games?match=<id>`) belongs to, so the hub opens on that game: only for one of its two
+ * players (anyone else gets null, as for a match that doesn't exist). Nothing else is read; the actions decide
+ * everything about the match itself (blocks, hidden chats, lapses) when the board loads it.
+ */
+export async function matchGameKeyFor(userId: string, matchId: string): Promise<string | null> {
+  const row = await prisma.gameMatch.findFirst({
+    where: { id: matchId, OR: [{ inviterId: userId }, { inviteeId: userId }] },
+    select: { gameKey: true },
+  });
+  return row?.gameKey ?? null;
 }
 
 /** How many invites this person has sent that are still waiting for an answer. */

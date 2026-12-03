@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { HIDDEN_PEER_NOTIFICATION_TYPES } from "@/lib/hidden-chats-rules";
 
-// Source-level guards for Games hub Phase 3 (Four in a Row, solo and shared matches):
+// Source-level guards for Games hub Phase 3 (Four in a Row, solo and shared matches) and Phase 4 (Chess on the same
+// shared matches: a `game` key per match, MATCH_RULES per game, one more enum value, nothing else in the schema):
 // - every match action re-derives a verified member first, validates with Zod and applies a gameMatch* limiter;
 // - the server half is imported only from server code, uses exact selects and never reads a User row whole;
 // - matches never touch solo progress (GameProgress) and no score / rating / record column exists;
@@ -67,7 +68,7 @@ describe("match actions", () => {
   it("write every move guarded on the move count the board showed, and check the pair can still play first", () => {
     const fn = source.slice(source.indexOf("export async function playMatchMove("));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
-    expect(body).toMatch(/decideMove\(match, user\.id, parsed\.data\.column, parsed\.data\.expectedMoveCount\)/);
+    expect(body).toMatch(/decideMove\(match, user\.id, parsed\.data\.move \?\? parsed\.data\.column!, parsed\.data\.expectedMoveCount\)/);
     expect(body).toMatch(/where: \{ id: match\.id, status: "ACTIVE", moveCount: parsed\.data\.expectedMoveCount \}/);
     expect(body).toMatch(/if \(updated\.count === 0\) return \{ error: "stale" \};/);
     expect(body.indexOf("pairPlayable")).toBeLessThan(body.indexOf("updateMany"));
@@ -85,13 +86,15 @@ describe("match actions", () => {
 describe("the server half", () => {
   it("is imported only from server code", () => {
     const importers = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/matches-data$/)).map((f) => f.path);
-    expect(importers.sort()).toEqual(["src/app/actions/blocks.ts", "src/app/actions/game-matches.ts"]);
+    // The games page reads one thing through it (matchGameKeyFor: which game a match link opens on, only for a player).
+    expect(importers.sort()).toEqual(["src/app/actions/blocks.ts", "src/app/actions/game-matches.ts", "src/app/games/page.tsx"]);
     for (const f of files.filter(({ src }) => /^\s*["']use client["']/m.test(src))) {
       expect(importsOf(f.src, /^@\/lib\/games\/(matches-data|match-export)$/), f.path).toBe(false);
     }
   });
 
   it("uses exact selects, never a whole User row, and never touches solo progress", () => {
+    expect(read("src/app/games/page.tsx")).not.toMatch(/^\s*["']use client["']/m);
     for (const file of ["src/lib/games/matches-data.ts", "src/app/actions/game-matches.ts", "src/lib/games/match-export.ts"]) {
       const src = read(file);
       expect(src, file).not.toMatch(/include:\s*\{/);
@@ -144,6 +147,15 @@ describe("storage", () => {
     expect(table).toMatch(/CREATE UNIQUE INDEX "GameMatch_openPairKey_key"/);
     expect(table.match(/ON DELETE CASCADE ON UPDATE CASCADE;/g)).toHaveLength(5);
     expect(table).toMatch(/CONSTRAINT "GameMatch_one_space_check" CHECK/);
+  });
+
+  it("adds Chess with one enum value alone, nothing else (Phase 4)", () => {
+    const strip = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
+    expect(strip(read("prisma/migrations/20261213120000_game_match_checkmate/migration.sql"))).toBe(
+      `ALTER TYPE "GameMatchEnd" ADD VALUE IF NOT EXISTS 'CHECKMATE';`,
+    );
+    const ends = schema.slice(schema.indexOf("enum GameMatchEnd {"), schema.indexOf("}", schema.indexOf("enum GameMatchEnd {")));
+    expect(ends).toMatch(/CHECKMATE/);
   });
 });
 
@@ -211,8 +223,21 @@ describe("the Four in a Row board's contract", () => {
   });
 
   it("is reached from the hub and uses the realtime signal rather than polling", () => {
-    expect(read("src/components/games/games-hub.tsx")).toMatch(/fourInARow: \(\{ viewerId, fourInARow, openMatchId \}\) =>/);
+    expect(read("src/components/games/games-hub.tsx")).toMatch(/fourInARow: \(\{ viewerId, fourInARow, openMatchId, openMatchGame \}\) =>/);
     expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);
     expect(together).not.toMatch(/setInterval|usePolling/);
+  });
+});
+
+describe("the Chess match screen's contract", () => {
+  const together = read("src/components/games/chess-matches.tsx");
+
+  it("lists only chess matches, invites to chess, moves by UCI, and refreshes on the realtime signal", () => {
+    expect(together).toMatch(/getGameMatches\(\{ game: "chess" \}\)/);
+    expect(together).toMatch(/<InvitePanel\s+game="chess"/);
+    expect(together).toMatch(/playMatchMove\(\{ matchId: match\.id, move: uci, expectedMoveCount: before\.moveCount \}\)/);
+    expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);
+    expect(together).not.toMatch(/setInterval|usePolling/);
+    expect(read("src/components/games/four-matches.tsx")).toMatch(/getGameMatches\(\{ game: "fourInARow" \}\)/);
   });
 });

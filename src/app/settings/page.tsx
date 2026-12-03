@@ -374,7 +374,7 @@ export default async function SettingsPage({
                 </span>
               </span>
             </label>
-            {/* Games hub notices (src/lib/games/matches-data.ts): Four in a Row invites and "your turn", on by default. */}
+            {/* Games hub notices (src/lib/games/matches-data.ts): Four in a Row and Chess invites and "your turn", on by default. */}
             <label className="flex items-start gap-2 rounded-lg border border-line px-3 py-2 text-sm">
               <input
                 type="checkbox"
