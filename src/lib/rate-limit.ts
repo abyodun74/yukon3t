@@ -426,6 +426,11 @@ const limiterDefinitions = {
   gamePoolDeal: makeLimiter(120, "10 m"),
   gameSnookerCheck: makeLimiter(30, "1 h"),
   gameSnookerDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 6, solo Word Tiles (app/actions/games.ts): gameWordTilesCheck replays a claimed clear (every word
+  // checked against the dictionary, every computer turn searched again within its fixed budget) on the database fallback
+  // like the other checks (bounded CPU, never unlimited); gameWordTilesDeal loads the next deal and fails open.
+  gameWordTilesCheck: makeLimiter(30, "1 h"),
+  gameWordTilesDeal: makeLimiter(120, "10 m"),
   // Games hub Phase 3, shared matches (app/actions/game-matches.ts). gameMatchInvite (per inviter) and
   // gameMatchInvitePair (per inviter:invitee, a day) each send a bell row and a push to another person, so they are an
   // anti-harassment cap and sit on the database fallback, never unlimited during an Upstash outage. gameMatchMove (a
@@ -479,6 +484,7 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "gameChessCheck", // Games hub: a solo Chess checkmate replayed against the computer on the server (costly), never unlimited
   "gamePoolCheck", // Games hub: a solo Pool clear replayed (physics + computer) on the server, never unlimited
   "gameSnookerCheck", // Games hub: a solo Snooker clear replayed (physics + computer) on the server, never unlimited
+  "gameWordTilesCheck", // Games hub: a solo Word Tiles clear replayed (dictionary + computer) on the server, never unlimited
   "gameMatchInvite", // Games hub: match invites one person sends (each a bell row + push): the anti-harassment cap must hold
   "gameMatchInvitePair", // Games hub: match invites from one person to the same person a day
 ]);

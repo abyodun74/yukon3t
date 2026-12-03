@@ -498,8 +498,8 @@ const sections: Section[] = [
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
             from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
-            Row, Chess, Pool or Snooker), then a level: Beginner, Intermediate
-            or Expert. Each game has its own levels.
+            Row, Chess, Pool, Snooker or Word Tiles), then a level: Beginner,
+            Intermediate or Expert. Each game has its own levels.
             <br />
             <br />
             Your progress is yours alone: nobody else sees which puzzles or
@@ -515,7 +515,9 @@ const sections: Section[] = [
             open levels. Chess works the same way, against the computer or with
             someone (see <a href="/faq#play-chess">how Chess works</a>), and so
             do Pool and Snooker (see <a href="/faq#play-pool">how Pool works</a>{" "}
-            and <a href="/faq#play-snooker">how Snooker works</a>).
+            and <a href="/faq#play-snooker">how Snooker works</a>) and Word
+            Tiles (see <a href="/faq#play-word-tiles">how Word Tiles works</a>;
+            it is the one game decided by points, counted only inside each game).
           </>
         ),
       },
@@ -832,6 +834,69 @@ const sections: Section[] = [
             of your shots without an end is a draw. <strong>With
             someone:</strong> as in Pool, the person invited breaks and our
             server plays every shot. We store the same things as for Pool.
+          </>
+        ),
+      },
+      {
+        id: "play-word-tiles",
+        q: "How does Word Tiles work, and can I play it with someone?",
+        a: (
+          <>
+            Word Tiles is our own word game on a 15 × 15 board. Each player has
+            seven tiles. Take turns laying tiles in one row or one column to
+            make words joined to the tiles already on the board; the first word
+            covers the star in the middle. Every word you make, across and down,
+            must be in the word list. <strong>The word list is English only for
+            now</strong> (the public-domain ENABLE list), whatever language you
+            use YuKon3t in. Each tile shows its letter and its points; a blank
+            tile can be any letter you choose and is worth 0. Squares marked
+            2L or 3L double or triple a new tile on them, 2W or 3W double or
+            triple the whole word (only when you put a new tile there), and
+            playing all seven tiles at once adds 40. Instead of playing, you can
+            swap tiles (while at least 7 are left in the bag) or pass. When the
+            bag is empty and someone plays their last tile, or after six turns
+            in a row with no tiles played, the game ends: tiles left on a rack
+            count against it, and the higher total takes that game. A word that
+            isn&apos;t in the list is simply refused and it&apos;s still your
+            turn. While you lay tiles you see the words they make and their
+            points, and whether each word is in the list. There are no clocks.
+            <br />
+            <br />
+            Tap a tile, then a square (tap a tile you just placed to take it
+            back), or drag tiles onto the board. On a keyboard, arrow keys move
+            around the board, typing a letter puts that tile on the highlighted
+            square, Backspace takes it back and Enter plays; a screen reader
+            announces every move. Premium squares are marked with text, not
+            colour alone. On a small screen, <strong>Zoom in</strong> makes the
+            squares bigger and lets you scroll around the board.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you go first. The computer
+            often plays short, easy words and sometimes passes in Beginner,
+            plays one of its better words in Intermediate, and looks for its
+            best word while keeping good tiles in Expert. Finish a game with
+            more points than the computer to clear it; your turns are then sent
+            to our server, which replays the whole game against the same
+            computer to check it. Clear 3 different games of a level to open
+            the next one. An unfinished game is kept on that device (one per
+            level) until you finish it, start another or sign out. We only keep
+            which games you cleared, never your points.
+            <br />
+            <br />
+            <strong>With someone:</strong> as in Chess, invite a member of one
+            of your Circles or Collabs; the person invited goes first. Our
+            server deals the tiles and checks every word; each of you sees only
+            your own tiles and how many are left in the bag (never the other
+            rack or the order of the bag). Points are shown only inside that
+            one game: nothing is added up across games or compared, and these
+            games never open levels. Either of you can resign, a game nobody
+            plays for a week ends without a result, and you can turn off
+            <strong> Game notifications</strong> in Settings → Notifications.
+            We store who invited whom, where, the turns (the tiles placed, and
+            for a swap the tiles swapped) and how the game ended; your data
+            download shows the turns as both players saw them (a swap as how
+            many tiles). It is deleted with your account (or with the Circle or
+            Collab).
           </>
         ),
       },

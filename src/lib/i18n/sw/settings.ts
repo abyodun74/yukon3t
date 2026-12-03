@@ -126,7 +126,7 @@ export const settings: typeof settingsEn = {
       "Nikumbushe asubuhi ya sikukuu na tarehe muhimu za nchi yangu (iliyo kwenye wasifu wangu), kama Siku ya Uhuru au Siku ya Wafanyakazi. Arifa moja tu isiyo na kelele, bila sauti.",
     games: "Arifa za michezo",
     gamesHint:
-      "Niambie mtu anaponialika kucheza Nne Mfululizo au sataranji na inapofika zamu yangu. Ukizizima, michezo haitumi arifa wala tahadhari kwenye simu yako; michezo yako bado inafanya kazi na ukurasa wa Michezo bado unaonyesha ni zamu ya nani.",
+      "Niambie mtu anaponialika kucheza Nne Mfululizo, Sataranji, Pool, Snooka au Vigae vya Maneno na inapofika zamu yangu. Ukizizima, michezo haitumi arifa wala tahadhari kwenye simu yako; michezo yako bado inafanya kazi na ukurasa wa Michezo bado unaonyesha ni zamu ya nani.",
     save: "Hifadhi",
   },
   language: {

@@ -17,7 +17,7 @@ import { isPuzzleId, puzzleIdFor, type GameDifficulty } from "@/lib/games/progre
 export const DEALS_PER_LEVEL = 99;
 
 /** The games dealt from seeds (Sudoku uses its stored bank). */
-export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker";
+export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker" | "wordTiles";
 
 /** A deal as a browser gets it: its id, level and seed. */
 export type DealView = { id: string; difficulty: GameDifficulty; seed: number };
@@ -41,7 +41,8 @@ export const DEAL_TICKET_MAX_LENGTH = 2048;
  * The plausibility floor (see actions/games.ts): a constant minimum plus a per-flip (Memory), per-move (Merge) or
  * per-disc (solo Four in a Row: the player's own drops, each answered by the computer's) or per-move (solo Chess: the
  * player's own moves, each answered by the computer's) or per-shot (solo Pool and Snooker: the player's own shots; a
- * shot is aimed, then rolls for seconds on the board) time.
+ * shot is aimed, then rolls for seconds on the board) or per-turn (solo Word Tiles: the player's own turns, each a word to
+ * find and lay down) time.
  */
 export const DEAL_MIN_PLAY_MS = 3000;
 export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
@@ -51,6 +52,7 @@ export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
   chess: 800,
   pool: 1500,
   snooker: 1500,
+  wordTiles: 2000,
 };
 
 /** The least time a game of `steps` flips or moves can have taken since its deal was handed out. */

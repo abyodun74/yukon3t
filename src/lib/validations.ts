@@ -18,6 +18,7 @@ import { MATCH_GAMES, MATCH_MAX_MOVES } from "@/lib/games/matches";
 import { CHESS_SOLO_MAX_PLAYER_MOVES, UCI_MOVE_PATTERN } from "@/lib/games/chess/rules";
 import { SHOT_LIST_PATTERN, SHOT_TOKEN_MAX_LENGTH, SHOT_TOKEN_PATTERN } from "@/lib/games/cue/shot";
 import { CUE_SOLO_MAX_PLAYER_SHOTS } from "@/lib/games/cue/solo";
+import { WT_MOVE_TOKEN, WT_SOLO_MAX_PLAYER_TURNS, WT_TOKEN_MAX_LENGTH } from "@/lib/games/word-tiles/rules";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -423,6 +424,21 @@ export const snookerSubmitSchema = z.object({
   shots: cueShotListSchema(CUE_SOLO_MAX_PLAYER_SHOTS.snooker),
   ticket: gameDealTicketSchema,
 });
+// Word Tiles (Phase 6). Solo: the player's own turns only, as move tokens separated by single spaces (src/lib/games/
+// word-tiles/rules.ts: "P" placements, "X" swaps, "-" passes), at most WT_SOLO_MAX_PLAYER_TURNS; the bag and the
+// computer's turns are replayed from the deal's seed on the server, every word checked against the dictionary.
+export const wordTilesSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  moves: z
+    .string()
+    .min(1)
+    .max(WT_SOLO_MAX_PLAYER_TURNS * (WT_TOKEN_MAX_LENGTH + 1))
+    .refine((moves) => {
+      const tokens = moves.split(" ");
+      return tokens.length <= WT_SOLO_MAX_PLAYER_TURNS && tokens.every((t) => WT_MOVE_TOKEN.test(t));
+    }),
+  ticket: gameDealTicketSchema,
+});
 // Shared matches (actions/game-matches.ts): ids only; the server derives every player and space itself.
 export const gameMatchIdSchema = z.string().cuid();
 const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
@@ -436,16 +452,16 @@ export const gameMatchInviteSchema = z.object({
   inviteeId: z.string().cuid(),
 });
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
-// A move is a column (Four in a Row), or a UCI move (Chess) or one shot token (Pool, Snooker) as `move`: exactly one of
-// the two fields; the action checks it fits the match's game.
+// A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker) or one Word Tiles token as
+// `move`: exactly one of the two fields; the action checks it fits the match's game.
 export const gameMatchMoveSchema = z
   .object({
     matchId: gameMatchIdSchema,
     column: z.number().int().min(0).max(6).optional(),
     move: z
       .string()
-      .max(SHOT_TOKEN_MAX_LENGTH)
-      .refine((move) => UCI_MOVE_PATTERN.test(move) || SHOT_TOKEN_PATTERN.test(move))
+      .max(Math.max(SHOT_TOKEN_MAX_LENGTH, WT_TOKEN_MAX_LENGTH))
+      .refine((move) => UCI_MOVE_PATTERN.test(move) || SHOT_TOKEN_PATTERN.test(move) || WT_MOVE_TOKEN.test(move))
       .optional(),
     expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),
   })

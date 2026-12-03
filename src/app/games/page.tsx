@@ -15,14 +15,15 @@ import { isMatchGame } from "@/lib/games/matches";
 // Server Actions used on this page run under its function limit. The costliest are submitChessGame (a node-budgeted
 // replay of at most CHESS_SOLO_MAX_PLAYER_MOVES computer answers, ~1.4 s on the dev machine) and submitPoolGame /
 // submitSnookerGame (a physics replay of at most CUE_SOLO_MAX_PLAYER_SHOTS player shots with every computer shot worked
-// out again; games-cue.test.ts guards the measured bound); Netlify cuts functions at about 26-30 s whatever this says,
+// out again; games-cue.test.ts guards the measured bound) and submitWordTilesGame (at most WT_SOLO_MAX_PLAYER_TURNS
+// player turns, each answered by one budgeted computer search; word-tiles/solo.test.ts guards the measured bound); Netlify cuts functions at about 26-30 s whatever this says,
 // Vercel honours it.
 export const maxDuration = 30;
 
 /**
  * The Games hub (Phase 1: solo Sudoku; Phase 2: solo Memory Pairs and Merge; Phase 3: Four in a Row, solo and shared
  * matches, whose list and boards load through actions/game-matches.ts; Phase 4: Chess, solo and shared matches; Phase 5:
- * Pool and Snooker, solo and shared matches). Members only; a guest preview session sees why.
+ * Pool and Snooker, solo and shared matches; Phase 6: Word Tiles, solo and shared matches). Members only; a guest preview session sees why.
  * `?match=<id>` (a match notification's link) opens that match on its game (matchGameKeyFor: only for one of its two
  * players, else Four in a Row as before); the actions decide whether this person may see it. The browser gets the member's own id (the device-only saved games and the once-only celebration key),
  * their own progress counts per game, one Sudoku puzzle's id and givens and one deal's id, seed and opaque ticket
@@ -56,13 +57,14 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
     const ticket = await issueDealTicket(dealTicketSecret(), { userId: me.id, game, dealId: deal.id });
     return { progress: view, deal: { ...deal, ticket }, cleared: cleared[game].includes(deal.id) };
   };
-  const [memory, merge, fourInARow, chess, pool, snooker] = await Promise.all([
+  const [memory, merge, fourInARow, chess, pool, snooker, wordTiles] = await Promise.all([
     dealt("memory"),
     dealt("merge"),
     dealt("fourInARow"),
     dealt("chess"),
     dealt("pool"),
     dealt("snooker"),
+    dealt("wordTiles"),
   ]);
   const requested = (await searchParams).match;
   const openMatchId = typeof requested === "string" && /^[a-z0-9]{1,64}$/i.test(requested) ? requested : null;
@@ -86,6 +88,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
         chess={chess}
         pool={pool}
         snooker={snooker}
+        wordTiles={wordTiles}
       />
     </div>
   );

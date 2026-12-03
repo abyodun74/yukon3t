@@ -23,6 +23,7 @@ import {
   seenWriteDue,
   type MatchError,
   type MatchGame,
+  type MoveRefusal,
   type MatchPerson,
   type MatchSpaceView,
   type MatchView,
@@ -38,6 +39,7 @@ import {
   lockedPeerIds,
   markMatchNotificationsRead,
   markMatchSeen,
+  matchContext,
   memberOfSpace,
   notifyMatchInvite,
   notifyMatchTurn,
@@ -47,6 +49,7 @@ import {
   spaceOfMatch,
   viewOf,
 } from "@/lib/games/matches-data";
+import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 
 // Shared Games hub matches (Phase 3: Four in a Row head-to-head; Phase 4: Chess on the same actions; rules and framing src/lib/games/matches.ts, server
 // half src/lib/games/matches-data.ts). Every action re-derives the player from the session first (requireVerifiedUser:
@@ -60,8 +63,12 @@ import {
 // written guarded on the move count the player's board showed (optimistic concurrency): a double tap or a stale board
 // gets "stale" and reloads. Browsers get MatchView only (two names, a space name, the moves): never a User row.
 // Matches never change anyone's solo levels (GameProgress), and nothing ranks, totals or compares anyone.
+// Word Tiles (Phase 6) keeps hidden information on the server: the invite is created with a random secret its bag comes
+// from (word-tiles/match-random.ts), every move is checked against the dictionary here, and each player's view carries
+// only their own rack and the bag's count (matches.ts buildMatchView). A refused word answers illegal_move with the
+// rule broken and the words that aren't in the word list; the player keeps their turn.
 
-type Result<T = object> = ({ error: null } & T) | { error: MatchError; matchId?: string };
+type Result<T = object> = ({ error: null } & T) | { error: MatchError; matchId?: string; refusal?: MoveRefusal };
 
 /**
  * A match `userId` plays in, as it is now (a lapse applied), or an error. Across a block either way it doesn't exist
@@ -170,6 +177,7 @@ export async function inviteToMatch(input: {
         openPairKey,
         inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
         inviterSeenAt: now,
+        ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
       },
       select: { id: true },
     });
@@ -265,8 +273,8 @@ export async function playMatchMove(input: {
   const found = await playerMatch(user.id, parsed.data.matchId, now);
   if (found.error) return { error: found.error };
   const { match } = found;
-  const decision = decideMove(match, user.id, parsed.data.move ?? parsed.data.column!, parsed.data.expectedMoveCount);
-  if (!decision.ok) return { error: decision.error };
+  const decision = decideMove(match, user.id, parsed.data.move ?? parsed.data.column!, parsed.data.expectedMoveCount, matchContext(match));
+  if (!decision.ok) return { error: decision.error, ...(decision.refusal ? { refusal: decision.refusal } : {}) };
   const otherId = opponentOf(match, user.id);
   const space = spaceOfMatch(match);
   if (!space || !(await pairPlayable(user, otherId, space))) {

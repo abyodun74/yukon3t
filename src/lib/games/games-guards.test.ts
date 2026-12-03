@@ -16,7 +16,12 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 // - Phase 2 (Memory Pairs, Merge) is solo only; Phase 3 adds Four in a Row and Phase 4 Chess (each solo, and
 //   head-to-head matches in a shared Circle or Collab, whose own guards are in matches-guards.test.ts): only the five
 //   registered games are named anywhere in the wording (Kakuro and crosswords stay unbuilt and unnamed; Chess is allowed
-//   by name since Phase 4, deliberately).
+//   by name since Phase 4, deliberately);
+// - Phase 6 (Word Tiles) is the one deliberate carve-out from "no points": the game is decided by points, so its own
+//   wording area (games.wordTiles) may say "points" and a game's totals, and nothing else may; it is still scanned for
+//   ranks, leaderboards, records, prizes, streaks and races (WORD_TILES_COMPETITIVE). Its dictionary artefact is
+//   imported statically only by the server half (dictionary-server.ts), which only server code imports; the browser
+//   loads it with a dynamic import on the Word Tiles screen only. The match secret module is server-only too.
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -63,12 +68,20 @@ describe("puzzle solutions stay on the server", () => {
 
   it("checks every Memory Pairs, Merge, solo Four in a Row and solo Chess game with its deal's ticket before replaying it", () => {
     const source = read("src/app/actions/games.ts");
-    for (const name of ["submitMemoryGame", "submitMergeGame", "submitFourGame", "submitChessGame", "submitPoolGame", "submitSnookerGame"]) {
+    for (const name of [
+      "submitMemoryGame",
+      "submitMergeGame",
+      "submitFourGame",
+      "submitChessGame",
+      "submitPoolGame",
+      "submitSnookerGame",
+      "submitWordTilesGame",
+    ]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
       expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
-        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame/),
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame/),
       );
     }
   });
@@ -78,6 +91,19 @@ describe("puzzle solutions stay on the server", () => {
     for (const f of client) {
       expect(importsOf(f.src, /^@\/lib\/games\/(sudoku-data|games-data|sudoku\/(bank|solver|generator|techniques|bank-rules))$/), f.path).toBe(false);
     }
+  });
+
+  it("loads the Word Tiles dictionary statically on the server only, and in the browser only by a dynamic import", () => {
+    const artefact = /^@\/lib\/games\/word-tiles\/dictionary\/en\.generated$/;
+    expect(files.filter(({ src }) => importsOf(src, artefact)).map((f) => f.path)).toEqual(["src/lib/games/word-tiles/dictionary-server.ts"]);
+    const serverHalf = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/word-tiles\/dictionary-server$/)).map((f) => f.path);
+    expect(serverHalf.sort()).toEqual(["src/app/actions/games.ts", "src/lib/games/matches-data.ts"]);
+    const secret = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/word-tiles\/match-random$/)).map((f) => f.path);
+    expect(secret.sort()).toEqual(["src/app/actions/game-matches.ts", "src/lib/games/matches-data.ts"]);
+    for (const f of files.filter(({ src }) => /^\s*["']use client["']/m.test(src))) {
+      expect(importsOf(f.src, /word-tiles\/(dictionary-server|dictionary\/en\.generated|match-random)$/), f.path).toBe(false);
+    }
+    expect(read("src/lib/games/word-tiles/dictionary-client.ts")).toMatch(/import\("@\/lib\/games\/word-tiles\/dictionary\/en\.generated"\)/);
   });
 
   it("keeps puzzle data out of the dictionaries the browser gets", () => {
@@ -99,6 +125,7 @@ describe("games actions", () => {
       "loadPoolDeal",
       "loadSnookerDeal",
       "loadSudokuPuzzle",
+      "loadWordTilesDeal",
       "submitChessGame",
       "submitFourGame",
       "submitMemoryGame",
@@ -106,6 +133,7 @@ describe("games actions", () => {
       "submitPoolGame",
       "submitSnookerGame",
       "submitSudokuSolution",
+      "submitWordTilesGame",
     ]);
     for (const name of actions) {
       const body = source.slice(source.indexOf(`export async function ${name}(`));
@@ -114,7 +142,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck)", user\.id\)/);
     }
   });
 
@@ -139,6 +167,12 @@ describe("games actions", () => {
       "src/lib/games/cue/bot.ts",
       "src/lib/games/cue/solo.ts",
       "src/lib/games/cue/shot.ts",
+      "src/lib/games/word-tiles/rules.ts",
+      "src/lib/games/word-tiles/movegen.ts",
+      "src/lib/games/word-tiles/bot.ts",
+      "src/lib/games/word-tiles/solo.ts",
+      "src/lib/games/word-tiles/match.ts",
+      "src/lib/games/word-tiles/dawg.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -220,6 +254,33 @@ const COMPETITIVE = [
   /orodha ya washindi|alama za (mchezo|ushindi)|mshindi|wa kwanza kabisa|haraka zaidi|umeshinda|umeshindwa|zawadi/i,
 ];
 
+// Word Tiles' own area: the same bans WITHOUT the words for points and score (the game is decided by points, inside one
+// game only), plus records, best/high scores and all-time totals.
+const WORD_TILES_COMPETITIVE = [
+  /\bleaderboards?\b/i,
+  /\brank(ed|ing|s)?\b/i,
+  /\bfastest\b/i,
+  /\bwinners?\b/i,
+  /\byou (win|won|lose|lost)\b/i,
+  /\bprizes?\b/i,
+  /\brewards?\b/i,
+  /\bstreaks?\b/i,
+  /\bbeat\b/i,
+  /\b(1st|2nd|3rd|first place|second place)\b/i,
+  /\bcountdown\b/i,
+  /\bhurry\b/i,
+  /\btimer\b/i,
+  /\b(high|best|top) scores?\b|\brecords?\b|\ball[- ]time\b/i,
+  /clasificaci[oó]n|primer puesto|el más rápido|has ganado|has perdido|premio|racha|récord/i,
+  /classement|premi[eè]re place|le plus rapide|vous avez gagné|vous avez perdu|\bprix\b|\bsérie\b/i,
+  /classifica[cç][aã]o|primeiro lugar|o mais rápido|você ganhou|você perdeu|prêmio|sequência|recorde/i,
+  /لوحة الترتيب|ترتيب اللاعبين|المركز الأول|الأسرع|لوحة المتصدرين|فزت|خسرت|جائزة|جوائز/,
+  /rangliste|bestenliste|erster platz|am schnellsten|gewonnen|verloren hast|\bpreis\b|siegesserie|rekord/i,
+  /classifica|primo posto|il più veloce|hai vinto|hai perso|premio/i,
+  /लीडरबोर्ड|रैंक|पहला स्थान|सबसे तेज़|आप जीते|आप हारे|इनाम/,
+  /orodha ya washindi|mshindi|wa kwanza kabisa|haraka zaidi|umeshinda|umeshindwa|zawadi/i,
+];
+
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (value && typeof value === "object") for (const v of Object.values(value)) strings(v, out);
@@ -229,14 +290,25 @@ function strings(value: unknown, out: string[] = []): string[] {
 describe("no scores, ranks, prizes or races", () => {
   it.each(SUPPORTED_LOCALES)("words the Games hub as personal progress in %s", (locale) => {
     const d = DICTIONARIES[locale];
-    const all = [...strings(d.games), d.shell.nav.games, d.shell.guest.gated.games];
+    const { wordTiles, ...rest } = d.games;
+    const all = [...strings(rest), d.shell.nav.games, d.shell.guest.gated.games];
     expect(all.length).toBeGreaterThan(50);
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+    // The Word Tiles carve-out: points inside one game, and nothing else competitive.
+    const wt = strings(wordTiles);
+    expect(wt.length).toBeGreaterThan(100);
+    for (const text of wt) for (const pattern of WORD_TILES_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
   });
 
-  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool and Snooker: no unbuilt game is claimed anywhere in the wording", () => {
-    // Phase 3 built Four in a Row, Phase 4 Chess and Phase 5 Pool and Snooker (all now allowed, deliberately). Still not
-    // built: Kakuro, crosswords, Scrabble-style word games.
+  it.each(SUPPORTED_LOCALES)("says the Word Tiles word list is English only in %s", (locale) => {
+    expect(DICTIONARIES[locale].games.wordTiles.englishOnly, locale).toMatch(/ENABLE/);
+    expect(DICTIONARIES[locale].games.wordTiles.howTo.length, locale).toBeGreaterThan(100);
+  });
+
+  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker and Word Tiles: no unbuilt game is claimed anywhere in the wording", () => {
+    // Phase 3 built Four in a Row, Phase 4 Chess, Phase 5 Pool and Snooker and Phase 6 Word Tiles (all now allowed,
+    // deliberately). Still not built: Kakuro and crosswords; and our word-tile game is never called by the commercial
+    // game's name (or its makers'), in any language.
     const LATER = new RegExp(
       [
         "kakuro|كاكورو|काकुरो",
@@ -250,7 +322,16 @@ describe("no scores, ranks, prizes or races", () => {
       expect(text, locale).not.toMatch(LATER);
     }
     for (const locale of SUPPORTED_LOCALES) {
-      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual(["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker"]);
+      expect(Object.keys(DICTIONARIES[locale].games.names), locale).toEqual([
+        "sudoku",
+        "memory",
+        "merge",
+        "fourInARow",
+        "chess",
+        "pool",
+        "snooker",
+        "wordTiles",
+      ]);
       // Chess is named in every language now that it is built.
       expect(DICTIONARIES[locale].games.names.chess, locale).toMatch(/chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji|شطرنج/i);
       // Pool and Snooker are named in every language now that they are built (Phase 5).
@@ -264,6 +345,8 @@ describe("no scores, ranks, prizes or races", () => {
     expect(allText).not.toMatch(/stockfish|chess\.com|lichess|chessmaster|staunton/i);
     // Pool and Snooker are the games' own generic names; no table maker, cue brand, tour or broadcast name is used.
     expect(allText).not.toMatch(/brunswick|aramith|world snooker|\bwst\b|matchroom|mosconi|predator|riley|8 ball pool|miniclip/i);
+    // Word Tiles is our own game: never the commercial word game's names, makers or their dictionaries.
+    expect(allText).not.toMatch(/hasbro|mattel|spear'?s|words with friends|wordfeud|lexulous|sowpods|\btwl\b|collins|official tournament/i);
   });
 });
 
@@ -406,5 +489,48 @@ describe("the Chess board's contract", () => {
     expect(client).toMatch(/new Worker\(CHESS_WORKER_URL\)/);
     expect(solo).toMatch(/createChessBotRunner\(\)/);
     expect(read("src/components/games/games-hub.tsx")).toMatch(/chess: \(\{ viewerId, chess, openMatchId, openMatchGame \}\) =>/);
+  });
+});
+
+describe("the Word Tiles board's contract", () => {
+  const board = read("src/components/games/word-tiles-board.tsx");
+  const solo = read("src/components/games/word-tiles-solo.tsx");
+  const together = read("src/components/games/word-tiles-matches.tsx");
+
+  it("is an ltr grid of labelled squares with one roving tab stop, keys, typing, and no tab swipe", () => {
+    expect(board).toMatch(/role="grid"/);
+    expect(board).toMatch(/role="row"/);
+    expect(board).toMatch(/role="gridcell"/);
+    expect(board).toMatch(/dir="ltr"/);
+    expect(board.match(/data-no-tab-swipe=""/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(board).toMatch(/tabIndex=\{i === focus \? 0 : -1\}/);
+    expect(board).toMatch(/aria-label=\{cellLabel\(i\)\}/);
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", "Backspace", "Escape"]) {
+      expect(board).toContain(`e.key === "${key}"`);
+    }
+    expect(board).toMatch(/\/\^\[a-z\]\$\/i\.test\(e\.key\)/);
+  });
+
+  it("offers tap, drag and keyboard placement, a blank chooser, recall, shuffle, swap, pass and zoom", () => {
+    expect(board).toMatch(/onPointerDown=\{\(e\) => startDrag\(e, slot, null\)\}/);
+    expect(board).toMatch(/elementFromPoint/);
+    expect(board).toMatch(/role="dialog"/);
+    for (const name of ["recall", "shuffle", "swapTiles", "pass", "setZoom"]) expect(board).toContain(name);
+    // Rack and turn controls are 44px (2.75rem+) targets.
+    const css = read("src/app/globals.css");
+    expect(css).toMatch(/\.wt-rack-tile \{[^}]*min-height: 2\.9rem;/);
+    expect(css).toMatch(/\.wt-tool,\s*\.wt-primary,\s*\.wt-blank-key \{[^}]*min-height: 2\.75rem;/);
+  });
+
+  it("announces turns in a polite live region in both modes, refreshes matches on the signal, and has no clock", () => {
+    for (const src of [solo, together]) {
+      expect(src).toMatch(/role="status" aria-live="polite"/);
+      expect(src).toMatch(/describeTurn\(/);
+      expect(src).not.toMatch(/setInterval|usePolling/);
+    }
+    expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);
+    expect(together).toMatch(/getGameMatches\(\{ game: "wordTiles" \}\)/);
+    expect(together).toMatch(/<InvitePanel\s+game="wordTiles"/);
+    expect(read("src/components/games/games-hub.tsx")).toMatch(/wordTiles: \(\{ viewerId, wordTiles, openMatchId, openMatchGame \}\) =>/);
   });
 });

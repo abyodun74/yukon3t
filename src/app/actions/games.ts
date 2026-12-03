@@ -13,6 +13,7 @@ import {
   snookerSubmitSchema,
   sudokuPuzzleRequestSchema,
   sudokuSubmitSchema,
+  wordTilesSubmitSchema,
 } from "@/lib/validations";
 import {
   clearedCounts,
@@ -36,11 +37,14 @@ import { isClearedChessGame } from "@/lib/games/chess/solo";
 import { parseUciList } from "@/lib/games/chess/rules";
 import { isClearedCueGame } from "@/lib/games/cue/solo";
 import { parseShotList } from "@/lib/games/cue/shot";
+import { isClearedWordTilesGame } from "@/lib/games/word-tiles/solo";
+import { parseMoveList } from "@/lib/games/word-tiles/rules";
+import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
 // built-in computer (Phase 3), solo Chess against the built-in computer (Phase 4) and solo Pool and Snooker against the
-// built-in computer (Phase 5; the shared head-to-head matches of all four are actions/game-matches.ts and never touch
-// progress). Every action re-derives the player
+// built-in computer (Phase 5) and solo Word Tiles against the built-in computer (Phase 6; the shared head-to-head
+// matches of all of them are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
 // and decides everything on the server: which levels are open (from this person's own cleared puzzles,
 // src/lib/games/progress.ts) and whether a game is finished. A browser only ever gets a puzzle's id and givens or a
@@ -339,4 +343,43 @@ export async function submitSnookerGame(input: { dealId: string; shots: string; 
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isClearedCueGame("snooker", difficulty, deal.seed, shots)) return { error: "not_solved" };
   return recordClear(user.id, "snooker", dealId);
+}
+
+/** The next solo Word Tiles deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadWordTilesDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameWordTilesDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "wordTiles", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Word Tiles "cleared" claim (the game ended by its rules with the player's total higher than the
+ * computer's): its deal's ticket must be this person's, unexpired and old enough for this many turns (else
+ * "check_failed"); then the player's turns (placements, swaps, passes as tokens) are replayed from the deal's seed with
+ * the board's own rules, every word checked against the same dictionary the board uses (word-tiles/dictionary-server.ts)
+ * and every computer turn worked out again here (word-tiles/bot.ts, its level's fixed effort budget, never a clock), and
+ * accepted only if every turn is legal and the finished game is the player's. Bounded CPU: at most
+ * WT_SOLO_MAX_PLAYER_TURNS player turns (Zod), each answered by one budgeted search (games-word-tiles.test.ts and
+ * word-tiles/solo.test.ts guard the measured bound; the page's maxDuration, app/games/page.tsx). A first clear is
+ * recorded once.
+ */
+export async function submitWordTilesGame(input: { dealId: string; moves: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = wordTilesSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("wordTiles", difficulty, dealId) : null;
+  const moves = parseMoveList(parsed.data.moves);
+  if (!difficulty || !deal || !moves || moves.length === 0) return { error: "invalid" };
+  if (!(await checkRateLimit("gameWordTilesCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "wordTiles");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "wordTiles")) return { error: "locked" };
+  const expected = { userId: user.id, game: "wordTiles" as const, dealId, steps: moves.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedWordTilesGame(difficulty, deal.seed, moves, wordTilesDictionary())) return { error: "not_solved" };
+  return recordClear(user.id, "wordTiles", dealId);
 }

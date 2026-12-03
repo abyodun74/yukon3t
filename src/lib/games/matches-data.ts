@@ -23,6 +23,7 @@ import {
   lapsedTransition,
   opponentOf,
   shouldPushTurn,
+  type MatchContext,
   type MatchGame,
   type MatchPerson,
   type MatchRow,
@@ -30,11 +31,16 @@ import {
   type MatchSpaceView,
   type MatchView,
 } from "@/lib/games/matches";
+import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
+import { isWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
 
 // Server half of shared Games hub matches (rules and framing: src/lib/games/matches.ts). Server-only: only
 // actions/game-matches.ts, actions/blocks.ts and app/games/page.tsx (matchGameKeyFor, to open a match link on its
 // game) import it (matches-guards.test.ts checks). Every query
 // uses an exact select (never a User row): a person is an id, a display name and a username.
+// Word Tiles (Phase 6): `secretSeed` is selected here because the referee needs it (matchContext), and it goes no
+// further: views are built field by field (matches.ts buildMatchView) and never carry it, the other player's rack or
+// the bag's order; the data export (match-export.ts) never selects it.
 
 export const MATCH_SELECT = {
   id: true,
@@ -57,6 +63,7 @@ export const MATCH_SELECT = {
   respondedAt: true,
   finishedAt: true,
   updatedAt: true,
+  secretSeed: true,
 } as const satisfies Prisma.GameMatchSelect;
 
 const PERSON_SELECT = { id: true, name: true, username: true } as const;
@@ -142,11 +149,20 @@ function spaceView(match: MatchWithPeople): MatchSpaceView | null {
   return null;
 }
 
+/**
+ * What the rules of a match's game need from the server: for Word Tiles, the dictionary and the match's own secret
+ * generator (word-tiles/match-random.ts). Every other game needs nothing.
+ */
+export function matchContext(match: Pick<MatchRow, "id" | "gameKey" | "secretSeed">): MatchContext {
+  if (match.gameKey !== "wordTiles" || !isWordTilesMatchSecret(match.secretSeed)) return {};
+  return { wordTiles: { dict: wordTilesDictionary(), random: wordTilesMatchRandom(match.secretSeed), cacheKey: match.id } };
+}
+
 export function viewOf(match: MatchWithPeople, viewerId: string): MatchView | null {
   const space = spaceView(match);
   if (!space) return null;
   const opponent: MatchPerson = match.inviterId === viewerId ? match.invitee : match.inviter;
-  return buildMatchView(match, viewerId, opponent, space);
+  return buildMatchView(match, viewerId, opponent, space, matchContext(match));
 }
 
 /**

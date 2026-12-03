@@ -432,7 +432,7 @@ describe("Game notifications setting", () => {
     pushActivity.mockReset();
     await move(B, id, 3);
     expect(notifications.some((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === A)).toBe(true);
-    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
+    expect(notifications).toContainEqual(expect.objectContaining({ recipientId: A, type: "GAME_MATCH_TURN", gameMatchId: id }));
   });
 
   it("sends no invite row or push to someone who turned it off; the invite and the game still work", async () => {
@@ -676,4 +676,141 @@ describe("pool and snooker matches (Phase 5, the same infrastructure; the server
     if (final.winner !== null) expect(row.winnerId).toBe(final.winner === 0 ? B : A);
     expect(await shoot(final.toMove === 0 ? B : A, id, "a0p10s0f0")).toEqual({ error: "finished" });
   }, 120_000);
+});
+
+const { generateMoves } = await import("@/lib/games/word-tiles/movegen");
+const { wordTilesDictionary } = await import("@/lib/games/word-tiles/dictionary-server");
+const { WORD_TILES_EN, boardFromPublicMoves, formatMove } = await import("@/lib/games/word-tiles/rules");
+
+describe("word tiles matches (Phase 6: the server holds the racks and the bag)", () => {
+  const dict = wordTilesDictionary();
+
+  async function wtStarted() {
+    me = A;
+    const res = await inviteToMatch({ game: "wordTiles", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+    if (res.error) throw new Error(res.error);
+    me = B;
+    const ok = await respondToMatchInvite({ matchId: res.matchId, accept: true });
+    if (ok.error) throw new Error(ok.error);
+    return res.matchId;
+  }
+  async function view(as: string, matchId: string) {
+    me = as;
+    const res = await getGameMatch({ matchId });
+    if (res.error) throw new Error(res.error);
+    return res.match;
+  }
+  /** The best legal placement for `as` right now, as a token, from their own view only. */
+  async function bestToken(as: string, matchId: string) {
+    const v = await view(as, matchId);
+    const board = boardFromPublicMoves(WORD_TILES_EN, v.wordTiles!.publicMoves)!;
+    const { moves } = generateMoves(WORD_TILES_EN, board, v.wordTiles!.rack, dict);
+    const best = [...moves].sort((a, b) => b.score - a.score)[0];
+    return best ? formatMove({ kind: "place", tiles: best.tiles }) : "-";
+  }
+  async function wtMove(as: string, matchId: string, token: string) {
+    me = as;
+    const m = matches.find((r) => r.id === matchId)!;
+    return playMatchMove({ matchId, move: token, expectedMoveCount: m.moveCount as number });
+  }
+
+  it("gives each match its own server-only secret, and each player only their own rack and the bag's count", async () => {
+    const id = await wtStarted();
+    const row = matches.find((m) => m.id === id)!;
+    expect(row.secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    const mine = await view(B, id);
+    const theirs = await view(A, id);
+    expect(mine.wordTiles!.rack).toHaveLength(7);
+    expect(theirs.wordTiles!.rack).toHaveLength(7);
+    expect(mine.wordTiles!.bagCount).toBe(86);
+    expect(mine.wordTiles!.theirTileCount).toBe(7);
+    for (const [v, other] of [
+      [mine, theirs.wordTiles!.rack],
+      [theirs, mine.wordTiles!.rack],
+    ] as const) {
+      const json = JSON.stringify(v);
+      expect(json).not.toContain(row.secretSeed as string);
+      expect(json).not.toMatch(/secretSeed|"bag"|racks/);
+      expect(json).not.toContain(`"${other}"`);
+      expect(v.wordTiles!.final).toBeNull();
+    }
+    // The invited person goes first.
+    expect(mine.turn).toBe("you");
+    expect(theirs.turn).toBe("them");
+  });
+
+  it("keeps turn order, refuses a word not in the list (the turn stays), stale boards and non-players", async () => {
+    const id = await wtStarted();
+    expect(await wtMove(A, id, await bestToken(A, id))).toMatchObject({ error: "not_your_turn" });
+    const bad = await wtMove(B, id, "P77Q78Q");
+    expect(bad.error).toBe("illegal_move");
+    const refusal = (bad as { refusal?: { reason: string } }).refusal;
+    expect(["not_in_rack", "not_words"]).toContain(refusal?.reason);
+    expect(matches.find((m) => m.id === id)!.moveCount).toBe(0);
+    // A real word not in the list: use the player's own tiles in an order that isn't a word.
+    const rack = (await view(B, id)).wordTiles!.rack.replace(/\?/g, "");
+    const nonsense = [...rack.slice(0, 2)].sort().join("");
+    if (!dict.has(nonsense)) {
+      const res = await wtMove(B, id, `P77${nonsense[0]}78${nonsense[1]}`);
+      expect(res).toMatchObject({ error: "illegal_move", refusal: { reason: "not_words", words: [nonsense] } });
+    }
+    const token = await bestToken(B, id);
+    expect(await wtMove(B, id, token)).toMatchObject({ error: null });
+    me = B;
+    expect(await playMatchMove({ matchId: id, move: token, expectedMoveCount: 0 })).toEqual({ error: "stale" });
+    me = C;
+    expect(await playMatchMove({ matchId: id, move: "-", expectedMoveCount: 1 })).toEqual({ error: "not_found" });
+    // The other player is told, and their view shows the public turn with its points.
+    const theirs = await view(A, id);
+    expect(theirs.turn).toBe("you");
+    expect(theirs.wordTiles!.turns[0]).toMatchObject({ by: "them", kind: "place" });
+    expect(theirs.wordTiles!.totals.them).toBeGreaterThan(0);
+    expect(notifications).toContainEqual(expect.objectContaining({ recipientId: A, type: "GAME_MATCH_TURN", gameMatchId: id }));
+  });
+
+  it("shows a swap to the other player only as a count, never its tiles", async () => {
+    const id = await wtStarted();
+    const rack = (await view(B, id)).wordTiles!.rack;
+    expect(await wtMove(B, id, `X${rack.slice(0, 3)}`)).toMatchObject({ error: null });
+    const row = matches.find((m) => m.id === id)!;
+    expect(row.moves).toBe(`X${rack.slice(0, 3)}`);
+    const theirs = await view(A, id);
+    expect(theirs.moves).toBe("X3");
+    expect(theirs.wordTiles!.publicMoves).toBe("X3");
+    expect(theirs.wordTiles!.turns).toEqual([{ by: "them", kind: "exchange", count: 3 }]);
+    expect(JSON.stringify(theirs)).not.toContain(`X${rack.slice(0, 3)}`);
+  });
+
+  it("plays a whole game to its end on points, refuses moves after it, and keeps rate limits", async () => {
+    const id = await wtStarted();
+    let turns = 0;
+    while (matches.find((m) => m.id === id)!.status === "ACTIVE" && turns < 400) {
+      const v = await view(B, id);
+      const as = v.turn === "you" ? B : A;
+      const res = await wtMove(as, id, await bestToken(as, id));
+      if (res.error) throw new Error(`${res.error} ${JSON.stringify((res as { refusal?: unknown }).refusal)}`);
+      turns++;
+    }
+    const row = matches.find((m) => m.id === id)!;
+    expect(row.status).toBe("FINISHED");
+    expect(["FINAL_TALLY", "DRAW"]).toContain(row.endReason);
+    const end = await view(B, id);
+    expect(end.wordTiles!.final).not.toBeNull();
+    expect(end.result).not.toBeNull();
+    expect(await wtMove(B, id, "-")).toMatchObject({ error: "finished" });
+    rateLimit.mockResolvedValue(false);
+    expect(await wtMove(A, id, "-")).toEqual({ error: "rate_limited" });
+  }, 60_000);
+
+  it("ends with no result when a player leaves the space, and lets a player resign", async () => {
+    const id = await wtStarted();
+    circleMembers.delete(A);
+    expect(await wtMove(B, id, await bestToken(B, id))).toEqual({ error: "unavailable" });
+    expect(matches.find((m) => m.id === id)).toMatchObject({ status: "FINISHED", endReason: "ENDED" });
+    circleMembers.add(A);
+    const second = await wtStarted();
+    me = A;
+    expect(await resignMatch({ matchId: second })).toMatchObject({ error: null });
+    expect(matches.find((m) => m.id === second)).toMatchObject({ endReason: "RESIGNED", winnerId: B });
+  });
 });

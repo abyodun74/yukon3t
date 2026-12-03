@@ -224,6 +224,8 @@ describe("when Upstash is unavailable", () => {
     // Games hub Phase 5: a solo Pool / Snooker clear replayed (physics + computer) on the server.
     "gamePoolCheck",
     "gameSnookerCheck",
+    // Games hub Phase 6: a solo Word Tiles clear replayed (dictionary + computer).
+    "gameWordTilesCheck",
     "gameMatchInvite",
     "gameMatchInvitePair",
   ] as const;

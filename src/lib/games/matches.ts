@@ -17,7 +17,12 @@
 // showing, so a double tap or a stale board gets "stale" and simply reloads. An ACTIVE match with no move for
 // MATCH_IDLE_TTL_MS ends ABANDONED, with no result, the next time anyone looks. There is no takeback in a match.
 // Framing (owner rule): only who won THIS game is shown. No scores, ratings, totals, streaks, win rates, leaderboards or
-// prizes are stored or computed, and a match never changes anyone's solo levels.
+// prizes are stored or computed, and a match never changes anyone's solo levels. One carve-out (Phase 6, Word Tiles):
+// that game decides itself on points, so its view carries the two totals of THAT game only (worked out from its moves on
+// every read, never stored, never added up across games).
+// Word Tiles also has hidden information (each player's rack, the bag's order): its rules need the match's server-only
+// secret and the dictionary, which the server passes in as a MatchContext (matches-data.ts matchContext); without one,
+// a Word Tiles game has no state here (a browser never replays it: it gets a view with only what it may see).
 
 import { FOUR_CELLS, formatColumns, playerOfMove, replayColumns, type Player } from "@/lib/games/four/rules";
 import {
@@ -33,9 +38,18 @@ import { CUE_MATCH_MAX_SHOTS, playCueShot, replayCue, type CueState } from "@/li
 import { SHOT_TOKEN_PATTERN, formatShot, parseShot, parseShotList } from "@/lib/games/cue/shot";
 import { hashString } from "@/lib/games/seeded";
 import type { CueGameKey } from "@/lib/games/cue/table";
+import {
+  playWordTilesMatch,
+  replayWordTilesMatch,
+  wordTilesMatchView,
+  WORD_TILES_MATCH_MAX_TURNS,
+  type WordTilesMatchServices,
+  type WordTilesMatchView,
+} from "@/lib/games/word-tiles/match";
+import { WT_MOVE_TOKEN, type MoveError, type WordTilesState } from "@/lib/games/word-tiles/rules";
 
 /** The games that can be played as a shared match. */
-export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker"] as const satisfies readonly GameKey[];
+export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles"] as const satisfies readonly GameKey[];
 export type MatchGame = (typeof MATCH_GAMES)[number];
 
 /** An invite left unanswered this long expires (the invitee's bell row goes with it). */
@@ -62,6 +76,7 @@ export type MatchEnd =
   | "EIGHT_BALL_FOUL"
   | "FINAL_BLACK"
   | "FINAL_BLACK_FOUL"
+  | "FINAL_TALLY"
   | "DRAW"
   | "RESIGNED"
   | "ABANDONED"
@@ -104,7 +119,12 @@ export type MatchRow = {
   createdAt: Date;
   respondedAt: Date | null;
   finishedAt: Date | null;
+  /** Word Tiles only: the server-only secret its bag comes from (never in a view). */
+  secretSeed?: string | null;
 };
+
+/** What the server passes the rules of a game with hidden information (Word Tiles): see the header. */
+export type MatchContext = { wordTiles?: (WordTilesMatchServices & { cacheKey: string }) | null };
 
 export function isMatchGame(value: unknown): value is MatchGame {
   return typeof value === "string" && (MATCH_GAMES as readonly string[]).includes(value);
@@ -162,7 +182,7 @@ export type MatchGameState = {
   winEnd?: WinEnd;
 };
 
-type WinEnd = "FOUR_IN_A_ROW" | "CHECKMATE" | "EIGHT_BALL" | "EIGHT_BALL_FOUL" | "FINAL_BLACK" | "FINAL_BLACK_FOUL";
+type WinEnd = "FOUR_IN_A_ROW" | "CHECKMATE" | "EIGHT_BALL" | "EIGHT_BALL_FOUL" | "FINAL_BLACK" | "FINAL_BLACK_FOUL" | "FINAL_TALLY";
 
 /**
  * A move as the board sends it: a column (Four in a Row), a UCI move such as "e2e4" / "e7e8q" (Chess) or a shot token
@@ -170,11 +190,14 @@ type WinEnd = "FOUR_IN_A_ROW" | "CHECKMATE" | "EIGHT_BALL" | "EIGHT_BALL_FOUL" |
  */
 export type MatchMove = number | string;
 
+/** Why a move was refused, when the game can say more than "illegal" (Word Tiles: which rule, which words). */
+export type MoveRefusal = { reason: MoveError | "bad_token"; words?: string[] };
+
 type MatchRules = {
-  /** The state of a stored move list; null only if the stored list were somehow illegal. */
-  state(moves: string): MatchGameState | null;
-  /** The stored list after one more move, or null when that move isn't legal now. */
-  play(moves: string, move: MatchMove): { moves: string; state: MatchGameState } | null;
+  /** The state of a stored move list; null only if the stored list were somehow illegal (or a needed context is missing). */
+  state(moves: string, ctx: MatchContext): MatchGameState | null;
+  /** The stored list after one more move, or null / a refusal when that move isn't legal now. */
+  play(moves: string, move: MatchMove, ctx: MatchContext): { moves: string; state: MatchGameState } | MoveRefusal | null;
   /** How a finished game ended when someone took it (unless the state says, as Pool's and Snooker's do). */
   winEnd: WinEnd;
 };
@@ -246,6 +269,16 @@ function cueRules(game: CueGameKey): MatchRules {
   };
 }
 
+function wordTilesMatchState(state: WordTilesState): MatchGameState {
+  return {
+    plies: state.turn,
+    toMove: state.toMove === 0 ? 1 : 2,
+    over: state.over,
+    winner: state.winner === null ? null : state.winner === 0 ? 1 : 2,
+    winEnd: "FINAL_TALLY",
+  };
+}
+
 /** Each match game's rules (the board's own). */
 export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
   fourInARow: {
@@ -283,17 +316,35 @@ export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
   },
   pool: cueRules("pool"),
   snooker: cueRules("snooker"),
+  wordTiles: {
+    state(moves, ctx) {
+      const wt = ctx.wordTiles;
+      const state = wt ? replayWordTilesMatch(moves, wt, wt.cacheKey) : null;
+      return state ? wordTilesMatchState(state) : null;
+    },
+    play(moves, move, ctx) {
+      const wt = ctx.wordTiles;
+      if (!wt || typeof move !== "string" || !WT_MOVE_TOKEN.test(move)) return null;
+      const out = playWordTilesMatch(moves, move, wt, wt.cacheKey);
+      if (!out.ok) return { reason: out.reason, ...(out.words ? { words: out.words } : {}) };
+      return { moves: out.moves, state: wordTilesMatchState(out.state) };
+    },
+    winEnd: "FINAL_TALLY",
+  },
 };
 
 /** The state of a stored match game (null for an unknown game or an illegal list). */
-export function matchState(game: string, moves: string): MatchGameState | null {
-  return isMatchGame(game) ? MATCH_RULES[game].state(moves) : null;
+export function matchState(game: string, moves: string, ctx: MatchContext = {}): MatchGameState | null {
+  return isMatchGame(game) ? MATCH_RULES[game].state(moves, ctx) : null;
 }
 
 /** Whose turn it is in an active match: the user id, or null when it isn't active or the stored game is over. */
-export function turnUserId(match: Pick<MatchRow, "gameKey" | "status" | "moves" | "inviterId" | "inviteeId">): string | null {
+export function turnUserId(
+  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "inviterId" | "inviteeId">,
+  ctx: MatchContext = {},
+): string | null {
   if (match.status !== "ACTIVE") return null;
-  const state = matchState(match.gameKey, match.moves);
+  const state = matchState(match.gameKey, match.moves, ctx);
   if (!state || state.over) return null;
   return matchUserOf(match, state.toMove);
 }
@@ -306,7 +357,7 @@ export type MoveDecision =
       moveCount: number;
       finished: null | { endReason: WinEnd | "DRAW"; winnerId: string | null };
     }
-  | { ok: false; error: MatchError };
+  | { ok: false; error: MatchError; refusal?: MoveRefusal };
 
 /**
  * Checks one move by `userId` (a column in Four in a Row, a UCI move in Chess), made from a board that showed
@@ -319,6 +370,7 @@ export function decideMove(
   userId: string,
   move: MatchMove,
   expectedMoveCount: number,
+  ctx: MatchContext = {},
 ): MoveDecision {
   const me = matchPlayerOf(match, userId);
   if (!me) return { ok: false, error: "not_found" };
@@ -326,11 +378,12 @@ export function decideMove(
   if (match.status === "INVITED") return { ok: false, error: "not_invited" };
   if (match.status !== "ACTIVE" || !isMatchGame(match.gameKey)) return { ok: false, error: "finished" };
   const rules = MATCH_RULES[match.gameKey];
-  const state = rules.state(match.moves);
+  const state = rules.state(match.moves, ctx);
   if (!state || state.over) return { ok: false, error: "finished" };
   if (state.toMove !== me) return { ok: false, error: "not_your_turn" };
-  const next = rules.play(match.moves, move);
+  const next = rules.play(match.moves, move, ctx);
   if (!next) return { ok: false, error: "illegal_move" };
+  if ("reason" in next) return { ok: false, error: "illegal_move", refusal: next };
   const base = { ok: true as const, moves: next.moves, moveCount: next.state.plies };
   if (!next.state.over) return { ...base, finished: null };
   return {
@@ -374,6 +427,8 @@ export type MatchView = {
   result: null | { endReason: MatchEnd; winner: "you" | "them" | null };
   inviteExpiresAt: string;
   updatedAt: string;
+  /** Word Tiles only (then `moves` is the PUBLIC list too): this player's own view of the game (word-tiles/match.ts). */
+  wordTiles?: WordTilesMatchView;
 };
 
 export function buildMatchView(
@@ -381,10 +436,19 @@ export function buildMatchView(
   viewerId: string,
   opponent: MatchPerson,
   space: MatchSpaceView,
+  ctx: MatchContext = {},
 ): MatchView | null {
   const you = matchPlayerOf(match, viewerId);
   if (!you || !isMatchGame(match.gameKey)) return null;
-  const turnId = turnUserId(match);
+  // Word Tiles: the stored list holds every exchange's tiles, so a browser gets only the public list and its own view.
+  let wordTiles: WordTilesMatchView | undefined;
+  if (match.gameKey === "wordTiles") {
+    const wt = ctx.wordTiles;
+    const state = wt ? replayWordTilesMatch(match.moves, wt, wt.cacheKey) : null;
+    if (!state) return null;
+    wordTiles = wordTilesMatchView(state, match.moves, you === 1 ? 0 : 1);
+  }
+  const turnId = turnUserId(match, ctx);
   return {
     id: match.id,
     game: match.gameKey,
@@ -393,7 +457,7 @@ export function buildMatchView(
     youInvited: match.inviterId === viewerId,
     you,
     status: match.status,
-    moves: match.moves,
+    moves: wordTiles ? wordTiles.publicMoves : match.moves,
     moveCount: match.moveCount,
     turn: turnId === null ? null : turnId === viewerId ? "you" : "them",
     result:
@@ -405,6 +469,7 @@ export function buildMatchView(
         : null,
     inviteExpiresAt: match.inviteExpiresAt.toISOString(),
     updatedAt: match.updatedAt.toISOString(),
+    ...(wordTiles ? { wordTiles } : {}),
   };
 }
 
@@ -414,4 +479,4 @@ export function discOfMove(index: number): Player {
 }
 
 /** Longest stored move list of any match game (a chess game's cap; a Four in a Row board holds 42; cue games 300 shots). */
-export const MATCH_MAX_MOVES = Math.max(FOUR_CELLS, CHESS_MAX_PLIES, CUE_MATCH_MAX_SHOTS);
+export const MATCH_MAX_MOVES = Math.max(FOUR_CELLS, CHESS_MAX_PLIES, CUE_MATCH_MAX_SHOTS, WORD_TILES_MATCH_MAX_TURNS);

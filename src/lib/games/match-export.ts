@@ -2,9 +2,10 @@ import { prisma } from "@/lib/prisma";
 import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { capList, namedPerson } from "@/lib/gift-export";
 import type { HiddenState } from "@/lib/hidden-chats-rules";
+import { publicMoveList } from "@/lib/games/word-tiles/rules";
 
 // The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
-// Row, Chess, Pool and Snooker games this person invited someone to or was invited to (Games hub Phases 3-5,
+// Row, Chess, Pool, Snooker and Word Tiles games this person invited someone to or was invited to (Games hub Phases 3-6,
 // src/lib/games/matches.ts). Same
 // conventions as the gifts, live-invite and story-like parts: exact selects, never a User row; the other player is
 // named only by display name and username, and only while ACTIVE and not blocked either way / a hidden-chat peer
@@ -13,8 +14,10 @@ import type { HiddenState } from "@/lib/hidden-chats-rules";
 // side (the invitee has the first disc / White / the break; `yourColor` names it for Chess, `youBreak` for Pool and
 // Snooker), the moves (Four in a Row: one column digit each; Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
 // tokens such as "a17950p62s0f-1" = angle in hundredths of a degree, strength, side and top/back spin, plus "x..y.."
-// for where the cue ball was placed, in millimetres; all separated by spaces), how it ended and, from your side, this
-// game's result.
+// for where the cue ball was placed, in millimetres; Word Tiles: turn tokens such as "P77C78A" = tiles placed by row,
+// column and letter, a lower-case letter for a blank, "X3" a swap of three tiles (WHICH tiles is never exported: the
+// other player's would be their hidden rack), "-" a pass; all separated by spaces), how it ended and, from your side,
+// this game's result. Word Tiles' server-only bag secret (GameMatch.secretSeed) is never selected.
 // Nothing else exists to export: no totals, ratings or records are kept.
 
 /** Most recent matches; a longer history is cut with `truncated: true`. */
@@ -66,8 +69,9 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         yourDisc: youInvited ? "second" : "first",
         yourColor: row.gameKey === "chess" ? (youInvited ? "black" : "white") : null,
         youBreak: row.gameKey === "pool" || row.gameKey === "snooker" ? !youInvited : null,
+        youMoveFirst: row.gameKey === "wordTiles" ? !youInvited : null,
         status: row.status,
-        moves: row.moves,
+        moves: row.gameKey === "wordTiles" ? publicMoveList(row.moves) : row.moves,
         endReason: row.endReason,
         thisGame: row.status !== "FINISHED" ? null : row.winnerId === null ? "no_result_or_draw" : row.winnerId === userId ? "yours" : "theirs",
         invitedAt: row.createdAt,

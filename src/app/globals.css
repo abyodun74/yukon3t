@@ -2126,6 +2126,243 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Word Tiles (src/components/games/word-tiles-board.tsx). A real DOM board of 15 x 15 squares in a framed
+   tray tilted back a little in a perspective stage, like the other Games hub boards, with a thick lower edge and a soft
+   shadow; raised cream tiles show their letter and value. Square and tile colours come from
+   src/lib/games/word-tiles/palette.ts (contrast-tested); premiums are labelled with text (2L, 3L, 2W, 3W, a star). A
+   tile placed this turn has a two-tone ring (ink + white), the last move's tiles a red corner mark: never colour alone.
+   "Zoom in" (.wt-zoomed) gives the board a fixed 45rem width inside a scrollable box (about 46px squares; the page
+   scrolls the box, no container query units) and flattens the tilt so a tap lands where it looks. A placed tile drops
+   in WT_PLACE_MS (an ease-out tween, no overshoot). Under prefers-reduced-motion nothing tilts or moves. The board uses
+   touch-action manipulation so the page keeps scrolling; rack tiles and tiles placed this turn take the touch
+   themselves (touch-action none) so a drag moves the tile, not the page. No CSS filter. */
+.wt-scroll {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-block: 0.25rem 0.75rem;
+}
+.wt-stage {
+  perspective: 1400px;
+  perspective-origin: 50% 0%;
+}
+.wt-board {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: 6px;
+  border-radius: 1rem;
+  transform: rotateX(6deg);
+  transform-origin: 50% 100%;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--wt-frame) 75%, #ffffff) 0%, var(--wt-frame) 55%, #08201f 100%);
+  box-shadow:
+    0 3px 0 #0b2928,
+    0 7px 0 #061716,
+    0 16px 32px rgb(15 23 42 / 0.4);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  font-size: 0.72rem;
+}
+.wt-zoomed .wt-board {
+  width: 45rem;
+  max-width: none;
+  transform: none;
+  font-size: 1.3rem;
+}
+.wt-row {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 2px;
+}
+.wt-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+}
+.wt-cell:focus-visible,
+.wt-cell[data-cursor]:focus {
+  box-shadow:
+    inset 0 0 0 2px var(--wt-ink),
+    inset 0 0 0 4px var(--wt-halo);
+  z-index: 1;
+}
+.wt-premium {
+  font-size: 0.82em;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.wt-tile {
+  position: absolute;
+  inset: 4%;
+  border-radius: 12%;
+  background: var(--wt-tile);
+  color: var(--wt-tile-text);
+  box-shadow:
+    inset 0 -2px 0 var(--wt-tile-edge),
+    0 1px 1px rgb(0 0 0 / 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wt-tile-new {
+  box-shadow:
+    inset 0 0 0 2px var(--wt-ink),
+    inset 0 0 0 4px var(--wt-halo),
+    0 1px 1px rgb(0 0 0 / 0.35);
+  touch-action: none;
+  animation: wt-place 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes wt-place {
+  from {
+    transform: translateY(-18%);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.wt-tile-last::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-top: 0.55em solid var(--wt-last);
+  border-left: 0.55em solid transparent;
+}
+.wt-letter {
+  font-size: 1.15em;
+  font-weight: 800;
+  line-height: 1;
+}
+.wt-letter-blank {
+  color: var(--wt-blank-text);
+  text-decoration: underline dotted;
+  text-underline-offset: 0.12em;
+}
+.wt-value {
+  position: absolute;
+  right: 8%;
+  bottom: 4%;
+  font-size: 0.55em;
+  font-weight: 700;
+  line-height: 1;
+}
+.wt-rack {
+  display: flex;
+  gap: 0.3rem;
+}
+.wt-rack-tile {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 3rem;
+  min-height: 2.9rem;
+  border-radius: 0.5rem;
+  background: var(--wt-tile);
+  color: var(--wt-tile-text);
+  box-shadow:
+    inset 0 -3px 0 var(--wt-tile-edge),
+    0 2px 3px rgb(0 0 0 / 0.3);
+  font-size: 1.3rem;
+  touch-action: none;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.wt-rack-tile[aria-pressed="true"] {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 0 2px #111827,
+    inset 0 0 0 4px #ffffff,
+    0 4px 6px rgb(0 0 0 / 0.3);
+}
+.wt-rack-tile[data-used] {
+  opacity: 0.35;
+}
+.wt-tool,
+.wt-primary,
+.wt-blank-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border-radius: 9999px;
+  padding-inline: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.wt-tool {
+  border: 1px solid var(--color-line, #d4d4d8);
+}
+.wt-primary {
+  background: var(--color-accent, #0f766e);
+  color: var(--color-accent-ink, #ffffff);
+  font-weight: 600;
+}
+.wt-tool:disabled,
+.wt-primary:disabled {
+  opacity: 0.5;
+}
+.wt-blank-key {
+  min-width: 2.75rem;
+  padding-inline: 0;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line, #d4d4d8);
+  font-weight: 700;
+}
+.wt-drag-ghost {
+  position: fixed;
+  z-index: var(--z-floating);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 0.5rem;
+  font-size: 1.3rem;
+  font-weight: 800;
+  transform: translate(-50%, -70%);
+  box-shadow: 0 8px 18px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.wt-overlay {
+  animation: sudoku-solved-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@media (min-width: 40rem) {
+  .wt-board {
+    font-size: 1rem;
+  }
+  .wt-zoomed .wt-board {
+    font-size: 1.3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wt-board {
+    transform: none;
+  }
+  .wt-tile-new,
+  .wt-overlay {
+    animation: none;
+  }
+  .wt-rack-tile {
+    transition: none;
+  }
+}
+
 /* Games hub: Pool and Snooker (src/components/games/cue-table.tsx). The table area takes every touch itself (aiming,
    placing the cue ball), so a drag never scrolls the page; the 3D view is a WebGL canvas drawn by cue-three.ts, the
    fallback a 2D canvas. Nothing here animates (playback is the canvas's own render loop, skipped under reduced motion). */

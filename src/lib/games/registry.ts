@@ -2,7 +2,8 @@
 // Pairs and Merge; Phase 3 adds Four in a Row (solo against the computer, and head-to-head in a shared Circle or
 // Collab: src/lib/games/matches.ts); Phase 4 adds Chess (solo against the built-in computer at three levels, and
 // head-to-head through the same shared matches); Phase 5 adds Pool (simplified 8-ball) and Snooker (six-red, no
-// scoring), each solo against the built-in computer and head-to-head (src/lib/games/cue/). Adding a game means one entry here, its board in the hub's BOARDS map
+// scoring), each solo against the built-in computer and head-to-head (src/lib/games/cue/); Phase 6 adds Word Tiles (our
+// own word-tile game, English only for now: src/lib/games/word-tiles/), solo against the computer and head-to-head. Adding a game means one entry here, its board in the hub's BOARDS map
 // (src/components/games/games-hub.tsx, typed by GameKey so it can't be forgotten), its N in
 // UNLOCK_AFTER_CLEARED_BY_GAME (src/lib/games/progress.ts, also typed by GameKey), its name in the `games` dictionary
 // area in all nine languages, and its own actions; progress (GameProgress) is already per game.
@@ -10,7 +11,7 @@
 
 import { GAME_DIFFICULTIES, type GameDifficulty } from "@/lib/games/progress";
 
-export const GAME_KEYS = ["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker"] as const;
+export const GAME_KEYS = ["sudoku", "memory", "merge", "fourInARow", "chess", "pool", "snooker", "wordTiles"] as const;
 export type GameKey = (typeof GAME_KEYS)[number];
 
 export type GameEntry = {
@@ -27,6 +28,7 @@ export const GAMES: readonly GameEntry[] = [
   { key: "chess", difficulties: GAME_DIFFICULTIES },
   { key: "pool", difficulties: GAME_DIFFICULTIES },
   { key: "snooker", difficulties: GAME_DIFFICULTIES },
+  { key: "wordTiles", difficulties: GAME_DIFFICULTIES },
 ];
 
 export function isGameKey(value: unknown): value is GameKey {

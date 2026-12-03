@@ -126,7 +126,7 @@ export const settings: typeof settingsEn = {
       "Me lembrar na manhã dos feriados e datas importantes do meu país (o do meu perfil), como o Dia da Independência ou o Dia do Trabalhador. Uma única notificação silenciosa, sem som.",
     games: "Notificações de jogos",
     gamesHint:
-      "Avisar-me quando alguém me convidar para jogar Quatro em linha ou xadrez e quando for a minha vez. Desativadas, os jogos não enviam notificações nem alertas para o seu telefone; as suas partidas continuam a funcionar e a página Jogos continua a mostrar de quem é a vez.",
+      "Avisar-me quando alguém me convidar para jogar Quatro em linha, Xadrez, Bilhar (pool), Snooker ou Peças de palavras e quando for a minha vez. Desativadas, os jogos não enviam notificações nem alertas para o seu telefone; as suas partidas continuam a funcionar e a página Jogos continua a mostrar de quem é a vez.",
     save: "Salvar",
   },
   language: {

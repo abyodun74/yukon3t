@@ -4442,10 +4442,12 @@ model GameProgress {
  */
 model GameMatch {
   id              String          @id @default(cuid())
-  // "fourInARow", "chess", "pool" or "snooker" (MATCH_GAMES, src/lib/games/matches.ts). `moves` is that game's move
-  // list: one column digit per disc, UCI moves separated by single spaces ("e2e4 e7e5"), or cue shot tokens separated
-  // by single spaces ("a17950p62s0f-1 a9000p40s1f0x420y635", src/lib/games/cue/shot.ts); moveCount is the number of
-  // moves (shots) either way.
+  // "fourInARow", "chess", "pool", "snooker" or "wordTiles" (MATCH_GAMES, src/lib/games/matches.ts). `moves` is that
+  // game's move list: one column digit per disc, UCI moves separated by single spaces ("e2e4 e7e5"), cue shot tokens
+  // separated by single spaces ("a17950p62s0f-1 a9000p40s1f0x420y635", src/lib/games/cue/shot.ts), or Word Tiles turn
+  // tokens ("P77C78A X3? -", src/lib/games/word-tiles/rules.ts; an exchange WITH its tiles, so this column is never
+  // sent to a browser whole for Word Tiles: each player gets the public list); moveCount is the number of moves (shots,
+  // turns) either way.
   gameKey         String
   spaceKind       GameMatchSpace
   circleId        String?
@@ -4466,6 +4468,10 @@ model GameMatch {
   finishedAt      DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+  // Word Tiles only (Phase 6): 32 random bytes as hex, made when the invite is created, from which the bag's order and
+  // every exchange's re-mix come (src/lib/games/word-tiles/match-random.ts, HMAC-SHA256). Server-only: read by the
+  // referee (matches-data.ts matchContext), never put in a view or the data export. Null for every other game.
+  secretSeed      String?
 
   inviter       User             @relation("GameMatchInviter", fields: [inviterId], references: [id], onDelete: Cascade)
   invitee       User             @relation("GameMatchInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
@@ -4496,7 +4502,9 @@ enum GameMatchStatus {
 /**
  * How a FINISHED match ended: FOUR_IN_A_ROW (winnerId made a line), CHECKMATE (Chess, Phase 4: winnerId checkmated the
  * other player), DRAW (a full Four in a Row board; in Chess stalemate, threefold repetition, the fifty-move rule,
- * insufficient material or the game-length cap, which the moves themselves tell apart), RESIGNED (the other player
+ * insufficient material or the game-length cap, which the moves themselves tell apart; in Word Tiles equal totals at the
+ * end), FINAL_TALLY (Word Tiles, Phase 6: the game ended by its rules, the bag empty and a rack played out or six
+ * turns in a row with no tile placed, and winnerId had more points in THAT game), RESIGNED (the other player
  * resigned; winnerId is the one who stayed), ABANDONED (no move for MATCH_IDLE_TTL_MS; no result), ENDED (it could no
  * longer go on: a block, someone left the space or their account is no longer active; no result).
  */
@@ -4511,4 +4519,5 @@ enum GameMatchEnd {
   EIGHT_BALL_FOUL
   FINAL_BLACK
   FINAL_BLACK_FOUL
+  FINAL_TALLY
 }

@@ -68,7 +68,9 @@ describe("match actions", () => {
   it("write every move guarded on the move count the board showed, and check the pair can still play first", () => {
     const fn = source.slice(source.indexOf("export async function playMatchMove("));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
-    expect(body).toMatch(/decideMove\(match, user\.id, parsed\.data\.move \?\? parsed\.data\.column!, parsed\.data\.expectedMoveCount\)/);
+    expect(body).toMatch(
+      /decideMove\(match, user\.id, parsed\.data\.move \?\? parsed\.data\.column!, parsed\.data\.expectedMoveCount, matchContext\(match\)\)/,
+    );
     expect(body).toMatch(/where: \{ id: match\.id, status: "ACTIVE", moveCount: parsed\.data\.expectedMoveCount \}/);
     expect(body).toMatch(/if \(updated\.count === 0\) return \{ error: "stale" \};/);
     expect(body.indexOf("pairPlayable")).toBeLessThan(body.indexOf("updateMany"));
@@ -124,7 +126,7 @@ describe("storage", () => {
     expect(fields).toEqual([
       "id", "gameKey", "spaceKind", "circleId", "collabId", "inviterId", "inviteeId", "status", "moves", "moveCount",
       "openPairKey", "winnerId", "endReason", "inviteExpiresAt", "lastMoveAt", "inviterSeenAt", "inviteeSeenAt",
-      "respondedAt", "finishedAt", "createdAt", "updatedAt", "inviter", "invitee", "circle", "collab", "notifications",
+      "respondedAt", "finishedAt", "createdAt", "updatedAt", "secretSeed", "inviter", "invitee", "circle", "collab", "notifications",
     ]);
     expect(block).not.toMatch(/score|rating|elo|streak|wins|losses|points|rank/i);
     expect(block.match(/onDelete: Cascade/g)).toHaveLength(4);
@@ -156,6 +158,41 @@ describe("storage", () => {
     );
     const ends = schema.slice(schema.indexOf("enum GameMatchEnd {"), schema.indexOf("}", schema.indexOf("enum GameMatchEnd {")));
     expect(ends).toMatch(/CHECKMATE/);
+  });
+});
+
+describe("Word Tiles (Phase 6): hidden information stays on the server", () => {
+  it("adds one enum value alone, then one nullable column alone, both additive", () => {
+    const strip = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
+    expect(strip(read("prisma/migrations/20261215120000_game_match_final_tally/migration.sql"))).toBe(
+      `ALTER TYPE "GameMatchEnd" ADD VALUE IF NOT EXISTS 'FINAL_TALLY';`,
+    );
+    expect(strip(read("prisma/migrations/20261215120100_game_match_word_tiles_secret/migration.sql"))).toBe(
+      `ALTER TABLE "GameMatch" ADD COLUMN     "secretSeed" TEXT;`,
+    );
+    const schema = read("prisma/schema.prisma");
+    expect(schema).toMatch(/\n\s+secretSeed\s+String\?\n/);
+  });
+
+  it("never puts the secret, the stored exchange tiles or the other rack in what a browser gets", () => {
+    const matches = read("src/lib/games/matches.ts");
+    const build = matches.slice(matches.indexOf("export function buildMatchView("), matches.indexOf("/** The player a move at"));
+    expect(build).not.toMatch(/secretSeed/);
+    expect(build).toMatch(/moves: wordTiles \? wordTiles\.publicMoves : match\.moves/);
+    const view = read("src/lib/games/word-tiles/match.ts");
+    const fn = view.slice(view.indexOf("export function wordTilesMatchView("));
+    expect(fn).toMatch(/rack: state\.racks\[wtPlayer\]/);
+    // The other rack appears only as its length while playing, and only inside `final` once the game is over.
+    expect(fn.slice(0, fn.indexOf("final:"))).not.toMatch(/racks\[them\](?!\.length)/);
+    expect(fn).not.toMatch(/bag:|state\.bag(?!\.length)/);
+    // The data export never selects the secret and shows Word Tiles turns as both players saw them.
+    const exp = read("src/lib/games/match-export.ts");
+    expect(exp).not.toMatch(/secretSeed: true/);
+    expect(exp).toMatch(/row\.gameKey === "wordTiles" \? publicMoveList\(row\.moves\) : row\.moves/);
+    // The secret is made with crypto randomness at invite time, for Word Tiles only.
+    const actions = read("src/app/actions/game-matches.ts");
+    expect(actions).toMatch(/\.\.\.\(game === "wordTiles" \? \{ secretSeed: newWordTilesMatchSecret\(\) \} : \{\}\)/);
+    expect(read("src/lib/games/word-tiles/match-random.ts")).toMatch(/randomBytes\(32\)/);
   });
 });
 
