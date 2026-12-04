@@ -162,20 +162,20 @@ describe("solo Chess", () => {
     // A long Expert game: the player (Intermediate strength) moves until the game ends or the cap.
     const game = play("expert", "e01", "intermediate");
     const moves = soloPlayerMoves(game);
-    // The median of three timed replays: one run slowed by other work on the machine (a full test run, typecheck and
-    // lint side by side) doesn't decide it; the bounds below are unchanged.
+    // The median of five timed replays: up to two runs slowed by other work on the machine (a full test run of ~490
+    // files in parallel, typecheck and lint side by side) don't decide it; the bounds below are unchanged.
     const ticket = await ticketFor("e01");
     const times: number[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const started = performance.now();
       const res = await submitChessGame({ dealId: "e01", moves: moves.join(" "), ticket });
       times.push(performance.now() - started);
       expect(res.error).toBe("not_solved");
     }
-    const ms = times.sort((a, b) => a - b)[1];
+    const ms = times.sort((a, b) => a - b)[2];
     // ~23 ms average per Expert answer on the dev machine (~1.4 s for the 60-move cap). Generous bounds so a loaded
     // machine still passes, while staying far inside a serverless function's ~10 s limit.
     expect(ms / Math.max(1, moves.length)).toBeLessThan(120);
     expect(ms).toBeLessThan(7_000);
-  }, 120_000);
+  }, 180_000);
 });

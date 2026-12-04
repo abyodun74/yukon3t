@@ -1183,8 +1183,9 @@ const sections: Section[] = [
         a: (
           <>
             YuKon3t can only show notifications on your lock screen and as
-            banners if you allow them. When you open Home, YuKon3t asks once
-            with a short explanation: tap Turn on notifications, then Allow
+            banners if you allow them. When you open Home (or, for a new
+            account, when Muse first opens right after you set up your
+            profile), YuKon3t asks once with a short explanation: tap Turn on notifications, then Allow
             on your phone&apos;s prompt. If you chose Not now, it asks again a
             few days later, and you can always turn them on yourself in
             Settings → Notifications, which also shows whether this phone or
@@ -4401,6 +4402,11 @@ const sections: Section[] = [
             screen to verify by text instead — and if a text doesn&apos;t
             arrive, &ldquo;Use email code instead&rdquo; switches you back.
             You can also sign in at any time to pick up where you left off.
+            Once you&apos;re verified, sign in and fill in your profile (name,
+            country, languages and interests). A new account then opens on
+            Muse, the short-video feed; Home and everything else are one tap
+            away in the menu. If you opened a YuKon3t link before signing up
+            or signing in, you&apos;re taken back to that page instead.
           </>
         ),
       },

@@ -1,6 +1,7 @@
 import { getSessionUserOrRedirect, isProfileComplete } from "@/lib/page-guards";
 import { completeOnboarding } from "@/app/actions/profile";
 import { redirect } from "next/navigation";
+import { safeOnboardingNext } from "@/lib/post-onboarding-landing";
 import { intentTagValues, MIN_AGE } from "@/lib/validations";
 import { COUNTRIES } from "@/lib/countries";
 import { LANGUAGES } from "@/lib/languages";
@@ -17,13 +18,16 @@ import { getDictionary, getLocale } from "@/lib/i18n/server";
 export default async function OnboardingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const user = await getSessionUserOrRedirect();
+  const { error, next: rawNext } = await searchParams;
+  // A return path carried in (`?next=`), only when it is a safe in-app path outside the sign-in/onboarding flow
+  // (safeOnboardingNext). completeOnboarding validates it again: the hidden field is client input.
+  const next = safeOnboardingNext(rawNext);
   if (isProfileComplete(user)) {
-    redirect("/discover");
+    redirect(next ?? "/discover");
   }
-  const { error } = await searchParams;
   const locale = await getLocale();
   const dictionary = await getDictionary();
   const t = dictionary.onboarding;
@@ -51,6 +55,7 @@ export default async function OnboardingPage({
       )}
 
       <form action={completeOnboarding} className="mt-6 space-y-5">
+        {next && <input type="hidden" name="next" value={next} />}
         <div>
           <label htmlFor="onboarding-name" className="block text-sm font-medium">
             {t.name} <span className="text-danger">*</span>

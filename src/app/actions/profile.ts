@@ -42,6 +42,7 @@ import { collectAccountMedia, deleteAccountMedia } from "@/lib/account-media";
 import { likeGroupsTouchedByUser, recomputeLikeGroups } from "@/lib/like-groups";
 import { birthdayNoticePendingAtSignUp } from "@/lib/birthdays";
 import { isProfileComplete } from "@/lib/profile-complete";
+import { onboardingErrorPath, postOnboardingDestination } from "@/lib/post-onboarding-landing";
 import { verifyAccountReauth } from "@/lib/account-reauth";
 import { APP_REVIEW_DEMO_REFUSED } from "@/lib/app-review-demo";
 
@@ -74,7 +75,7 @@ export async function completeOnboarding(formData: FormData) {
 
   if (!parsed.success || (parsedBirthDate && !parsedBirthDate.success)) {
     const underage = Boolean(parsedBirthDate && !parsedBirthDate.success);
-    redirect(`/onboarding?error=${underage ? "underage" : "invalid"}`);
+    redirect(onboardingErrorPath(underage ? "underage" : "invalid", formData.get("next")));
   }
 
   const { name, bio, country, languages, interests, openToIntents } = parsed.data;
@@ -85,7 +86,7 @@ export async function completeOnboarding(formData: FormData) {
   if (onboardingText) {
     const modResult = await moderateText(onboardingText);
     if (!modResult.allowed) {
-      redirect("/onboarding?error=moderation");
+      redirect(onboardingErrorPath("moderation", formData.get("next")));
     }
   }
 
@@ -128,10 +129,12 @@ export async function completeOnboarding(formData: FormData) {
 
   await recomputeTrustScore(user.id);
   revalidatePath("/home");
-  // Landing on Home is where the "Turn on notifications?" sheet opens for a
-  // new account (PushPermissionPrompt, src/components/push-permission-prompt.tsx),
-  // which also strips this ?onboarded=1 marker from the address bar.
-  redirect("/home?onboarded=1");
+  // Where the account lands (postOnboardingDestination, src/lib/post-onboarding-landing.ts): a safe `next` the user
+  // carried into onboarding first; else a NEW verified account (created on or after NEW_ACCOUNT_MUSE_LANDING_FROM,
+  // never onboarded before) lands on Muse; else Home with ?onboarded=1, where the "Turn on notifications?" sheet
+  // opens (PushPermissionPrompt, src/components/push-permission-prompt.tsx, which also strips the marker). Decided
+  // from the row read before this write, so `onboardedAt` is still the pre-onboarding value.
+  redirect(postOnboardingDestination(user, formData.get("next")));
 }
 
 export async function updateProfile(formData: FormData) {

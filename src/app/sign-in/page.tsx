@@ -16,6 +16,8 @@ import { isAppleSignInConfigured } from "@/lib/apple-client-secret";
 import { AppleSignInButton } from "@/components/apple-sign-in-button";
 import { isIosUserAgent } from "@/lib/ios-app";
 import { getDictionary, getLocale } from "@/lib/i18n/server";
+import { safeReturnPath, withReturnPath } from "@/lib/return-path";
+import { rememberReturnPath } from "@/lib/return-path-server";
 
 const title = "Sign In to YuKon3t";
 const description =
@@ -45,8 +47,9 @@ export const metadata: Metadata = {
 async function sendMagicLink(formData: FormData) {
   "use server";
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const next = formData.get("next");
   if (!email || !email.includes("@")) {
-    redirect("/sign-in?error=invalid");
+    redirect(withReturnPath("/sign-in?error=invalid", next));
   }
 
   const ip = await getClientIp();
@@ -56,14 +59,18 @@ async function sendMagicLink(formData: FormData) {
   // code so the message lands in this form's box, not the password one.
   const botCheck = await passesBotGate(formData, ip, "sendMagicLink");
   if (!botCheck.ok) {
-    redirect(`/sign-in?error=magic_${captchaErrorCode(botCheck.reason)}`);
+    redirect(withReturnPath(`/sign-in?error=magic_${captchaErrorCode(botCheck.reason)}`, next));
   }
   const allowed = await checkRateLimit("signIn", `signin:${ip}:${email}`);
   if (!allowed) {
-    redirect("/sign-in?error=rate_limited");
+    redirect(withReturnPath("/sign-in?error=rate_limited", next));
   }
 
-  await signIn("resend", { email, redirectTo: "/home" });
+  // The return path (src/lib/return-path.ts) goes both into the signed cookie (same browser, and a device check on the
+  // way) and into the emailed link's own callback address (the link opened in another browser), and
+  // /sign-in/continue takes it after the link signs in. Without one it lands on Home, as before.
+  await rememberReturnPath(next);
+  await signIn("resend", { email, redirectTo: withReturnPath("/sign-in/continue", next) });
 }
 
 // The actions only ever redirect back with an error code; the sentence for it comes from the request's dictionary.
@@ -85,9 +92,12 @@ function passwordErrorMessage(error: string | undefined, t: Awaited<ReturnType<t
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; reset?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; reset?: string; notice?: string; next?: string }>;
 }) {
-  const { error, reset, notice } = await searchParams;
+  const { error, reset, notice, next: rawNext } = await searchParams;
+  // Where the visitor was going (the page guard in src/lib/page-guards.ts adds it): carried by every form here, validated again by
+  // each action (src/lib/return-path.ts).
+  const next = safeReturnPath(rawNext);
   const locale = await getLocale();
   const t = await getDictionary();
   const passwordError = passwordErrorMessage(error, t);
@@ -100,7 +110,7 @@ export default async function SignInPage({
       <h1 className="font-display text-3xl font-semibold">{t.signIn.title}</h1>
 
       {isAppleSignInConfigured() && isIosUserAgent(userAgent) && (
-        <AppleSignInButton captchaError={error} />
+        <AppleSignInButton captchaError={error} next={next} />
       )}
 
       <div className="mt-6 w-full rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-sm)]">
@@ -139,6 +149,7 @@ export default async function SignInPage({
           }}
           shared={{ passwordInput: t.shared.passwordInput, submitButton: t.shared.submitButton }}
           turnstileStrings={t.shared.turnstile}
+          next={next}
         />
         <p className="mt-3 text-xs">
           <Link href="/forgot-password" className="font-medium text-accent hover:underline">
@@ -176,6 +187,7 @@ export default async function SignInPage({
         )}
 
         <form action={sendMagicLink} className="mt-3 space-y-3">
+          {next && <input type="hidden" name="next" value={next} />}
           <label htmlFor="magic-link-email" className="sr-only">
             {t.common.emailLabel}
           </label>
@@ -197,6 +209,12 @@ export default async function SignInPage({
           />
         </form>
       </div>
+
+      <p className="mt-6 text-sm">
+        <Link href={withReturnPath("/sign-up", next)} className="font-medium text-accent hover:underline">
+          {t.landing.createAccount}
+        </Link>
+      </p>
     </div>
   );
 }

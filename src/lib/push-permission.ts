@@ -17,8 +17,16 @@ export const PUSH_PERMISSION_CHANGED_EVENT = "yk:push-permission-changed";
 export const PUSH_ASK_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
 /** After this many showings the sheet stops coming back on its own; Settings -> Notifications always has the button. */
 export const PUSH_ASK_MAX = 3;
-/** The only page the sheet opens on: Home, a calm moment after sign-in, sign-up (/home?onboarded=1) or app launch. */
+/** The page the sheet opens on: Home, a calm moment after sign-in, sign-up (/home?onboarded=1) or app launch. */
 export const PUSH_ASK_PATH = "/home";
+/**
+ * The one other page it may open on: Muse, but only on a NEW account's arrival there straight from onboarding
+ * (completeOnboarding -> /muse?onboarded=1, src/lib/post-onboarding-landing.ts), never on a later visit. It shares
+ * the same per-account, per-device record as Home, so showing it there counts as an ask (and "Not now" snoozes Home).
+ */
+export const PUSH_ASK_MUSE_PATH = "/muse";
+/** The query marker completeOnboarding adds to the landing (Home or Muse); PushPermissionPrompt strips it. */
+export const ONBOARDED_MARKER = "onboarded";
 
 /** @capacitor-firebase/messaging's `receive` state -> PushPermission. */
 export function nativePushPermission(receive: unknown): PushPermission {
@@ -76,7 +84,8 @@ export function nextPushAskRecord(record: PushAskRecord | null, now: number): Pu
 
 /**
  * Whether to open the "Turn on notifications?" sheet now: only while the system prompt can still be shown, only on
- * Home, and only when this device hasn't been asked too often or too recently.
+ * Home (or Muse on a new account's arrival from onboarding), never over another dialog or during a call / live
+ * session, and only when this device hasn't been asked too often or too recently.
  */
 export function shouldOfferPushPrompt(input: {
   permission: PushPermission;
@@ -85,10 +94,16 @@ export function shouldOfferPushPrompt(input: {
   now: number;
   /** Another sheet or dialog is open (an aria-modal element): never stack on top of it. */
   otherModalOpen?: boolean;
+  /** This is the arrival on Muse straight from onboarding (the `onboarded=1` marker was in the address). */
+  museArrival?: boolean;
+  /** A call, live stream or voice room is going (session-switch registry): never interrupt it. */
+  ongoingSession?: boolean;
 }): boolean {
   if (input.otherModalOpen) return false;
+  if (input.ongoingSession) return false;
   if (input.permission !== "prompt") return false;
-  if (input.pathname !== PUSH_ASK_PATH) return false;
+  const onMuseArrival = input.pathname === PUSH_ASK_MUSE_PATH && input.museArrival === true;
+  if (input.pathname !== PUSH_ASK_PATH && !onMuseArrival) return false;
   const { record } = input;
   if (!record) return true;
   if (record.asks >= PUSH_ASK_MAX) return false;

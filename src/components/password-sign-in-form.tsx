@@ -22,8 +22,11 @@ export function PasswordSignInForm({
   t,
   shared,
   turnstileStrings,
+  next = null,
 }: {
   action: (formData: FormData) => Promise<void>;
+  /** A safe return path (src/lib/return-path.ts) to come back to after signing in; re-validated by the action. */
+  next?: string | null;
   /** The error code the page was rendered with, if any. */
   error: string | null;
   locale: Locale;
@@ -50,6 +53,7 @@ export function PasswordSignInForm({
 
   return (
     <form ref={formRef} action={action} onSubmit={handleSubmit} className="mt-3 space-y-3">
+      {next && <input type="hidden" name="next" value={next} />}
       <label htmlFor="identifier" className="sr-only">
         {t.identifier}
       </label>

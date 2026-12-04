@@ -1,5 +1,7 @@
 "use server";
 
+import { DEFAULT_SIGNED_IN_LANDING } from "@/lib/return-path";
+import { rememberReturnPath, takeReturnPath } from "@/lib/return-path-server";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -240,6 +242,8 @@ export async function signUpWithPassword(_prev: SignUpState, formData: FormData)
     if (isUniqueConstraintError(err)) return { fieldErrors: { username: "username_taken" }, formError: null };
     throw err;
   }
+  // Where the visitor was going (src/lib/return-path.ts): kept through verification until they sign in.
+  await rememberReturnPath(formData.get("next"));
   await track("SIGN_UP", created.id, { method: "password" });
 
   if (verificationMethod === "PHONE") {
@@ -397,6 +401,9 @@ export async function switchToEmailVerification() {
 }
 
 export async function loginWithPassword(formData: FormData) {
+  // Where the visitor was going (src/lib/return-path.ts): kept in the signed cookie so it survives a wrong password,
+  // the verify screens and the device check; taken when the sign-in finishes.
+  await rememberReturnPath(formData.get("next"));
   const ip = await clientIp();
   const botCheck = await passesBotGate(formData, ip, "loginWithPassword");
   if (!botCheck.ok) {
@@ -589,7 +596,7 @@ export async function loginWithPassword(formData: FormData) {
   await rememberLocale(user.id, user.locale);
   await track("SIGN_IN", user.id, { method: "password" });
 
-  redirect("/home");
+  redirect((await takeReturnPath()) ?? DEFAULT_SIGNED_IN_LANDING);
 }
 
 /**
@@ -636,7 +643,8 @@ export async function confirmLoginDeviceChallenge(formData: FormData) {
   await clearPendingDeviceChallengeCookie();
   await track("SIGN_IN", user.id, { method: "device_verified" });
 
-  redirect("/home");
+  // The return path the password / email-link / Apple sign-in remembered before this check (src/lib/return-path.ts).
+  redirect((await takeReturnPath()) ?? DEFAULT_SIGNED_IN_LANDING);
 }
 
 export async function resendLoginDeviceChallenge(formData: FormData) {

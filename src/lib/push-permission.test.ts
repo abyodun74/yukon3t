@@ -90,6 +90,51 @@ describe("shouldOfferPushPrompt", () => {
   it("treats a clock that went backwards as too recent", () => {
     expect(shouldOfferPushPrompt({ ...base, record: { asks: 1, lastAskedAt: now + 1000 } })).toBe(false);
   });
+  it("never interrupts a call, live stream or voice room", () => {
+    expect(shouldOfferPushPrompt({ ...base, ongoingSession: true })).toBe(false);
+    expect(shouldOfferPushPrompt({ ...base, pathname: "/muse", museArrival: true, ongoingSession: true })).toBe(false);
+  });
+});
+
+describe("shouldOfferPushPrompt on Muse (a new account's arrival from onboarding)", () => {
+  const now = 1_000_000_000_000;
+  const muse = { permission: "prompt" as const, pathname: "/muse", record: null, now };
+
+  it("asks on Muse only on the arrival from onboarding", () => {
+    expect(shouldOfferPushPrompt({ ...muse, museArrival: true })).toBe(true);
+    expect(shouldOfferPushPrompt(muse)).toBe(false);
+    expect(shouldOfferPushPrompt({ ...muse, museArrival: false })).toBe(false);
+    // The marker means nothing anywhere else.
+    expect(shouldOfferPushPrompt({ ...muse, pathname: "/muse/m1", museArrival: true })).toBe(false);
+    expect(shouldOfferPushPrompt({ ...muse, pathname: "/discover", museArrival: true })).toBe(false);
+  });
+
+  it("keeps every other rule: decided permission, another dialog", () => {
+    for (const permission of ["granted", "denied", "unsupported"] as const) {
+      expect(shouldOfferPushPrompt({ ...muse, museArrival: true, permission })).toBe(false);
+    }
+    expect(shouldOfferPushPrompt({ ...muse, museArrival: true, otherModalOpen: true })).toBe(false);
+  });
+
+  it("shares one record with Home: an ask on Muse snoozes Home, and Home's asks count on Muse", () => {
+    const afterMuse = nextPushAskRecord(null, now);
+    expect(shouldOfferPushPrompt({ permission: "prompt", pathname: "/home", record: afterMuse, now: now + 1000 })).toBe(
+      false,
+    );
+    expect(
+      shouldOfferPushPrompt({
+        permission: "prompt",
+        pathname: "/home",
+        record: afterMuse,
+        now: now + PUSH_ASK_SNOOZE_MS,
+      }),
+    ).toBe(true);
+    const afterHome = { asks: 1, lastAskedAt: now - 1000 };
+    expect(shouldOfferPushPrompt({ ...muse, museArrival: true, record: afterHome })).toBe(false);
+    expect(shouldOfferPushPrompt({ ...muse, museArrival: true, record: { asks: PUSH_ASK_MAX, lastAskedAt: 0 } })).toBe(
+      false,
+    );
+  });
 });
 
 describe("blockedPushHelp", () => {

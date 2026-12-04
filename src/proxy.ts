@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { REQUEST_PATH_HEADER } from "@/lib/return-path";
 import { DEVICE_ID_COOKIE, DEVICE_ID_HEADER, DEVICE_ID_MAX_AGE_SECONDS } from "@/lib/device-id-constants";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
@@ -275,6 +276,11 @@ export async function proxy(request: NextRequest) {
   requestHeaders.delete(SEO_LOCALE_HEADER);
   const seoLocale = seoLocaleFromUrl(request.nextUrl.pathname, request.nextUrl.searchParams);
   if (seoLocale) requestHeaders.set(SEO_LOCALE_HEADER, seoLocale);
+  // The page's own path + query, so a page guard can send a signed-out visitor to /sign-in?next=<it> and an
+  // incomplete profile to /onboarding?next=<it> (src/lib/return-path.ts). Only this proxy may say so: a copy sent by
+  // the client is dropped first, and every reader validates it again (returnPathFromRequestPath).
+  requestHeaders.delete(REQUEST_PATH_HEADER);
+  requestHeaders.set(REQUEST_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
 
   const response = NextResponse.next({
     request: { headers: requestHeaders },

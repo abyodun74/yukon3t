@@ -15,7 +15,10 @@ import { getDictionary, getLocale } from "@/lib/i18n/server";
 export async function AppleSignInButton({
   captchaError,
   returnPath = "/sign-in",
+  next = null,
 }: {
+  /** A safe return path (src/lib/return-path.ts) to come back to after signing in; re-validated by the action. */
+  next?: string | null;
   /** The page's `?error=` value; only `apple_captcha` / `apple_captcha_unavailable` (actions/apple-auth.ts) show here. */
   captchaError: string | undefined;
   /** Where a Turnstile failure should redirect back to — this button is shared by /sign-in and /sign-up. */
@@ -27,6 +30,7 @@ export async function AppleSignInButton({
   return (
     <form action={startAppleSignIn} className="mt-4 w-full">
       <input type="hidden" name="returnPath" value={returnPath} />
+      {next && <input type="hidden" name="next" value={next} />}
       {(captchaError === "apple_captcha" || captchaError === "apple_captcha_unavailable") && (
         <p role="alert" className="mb-3 rounded-lg bg-danger/10 px-4 py-2 text-sm text-danger">
           {captchaError === "apple_captcha" ? t.common.captchaFailed : t.common.captchaUnavailable}

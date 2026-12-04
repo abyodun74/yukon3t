@@ -1,5 +1,6 @@
 "use client";
 
+import { withReturnPath } from "@/lib/return-path";
 import { startTransition, useActionState, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { signUpWithPassword } from "@/app/actions/password-auth";
@@ -64,7 +65,10 @@ export function SignUpForm({
   locale,
   t,
   shared,
+  next = null,
 }: {
+  /** A safe return path (src/lib/return-path.ts) kept until the new account signs in; re-validated by the action. */
+  next?: string | null;
   defaultCountry: string | null;
   botProtection: ReactNode;
   locale: Locale;
@@ -113,6 +117,7 @@ export function SignUpForm({
       className="mt-6 w-full space-y-3"
     >
       {botProtection}
+      {next && <input type="hidden" name="next" value={next} />}
 
       {(errorCount > 0 || formError) && (
         <div role="alert" className="rounded-lg bg-danger/10 px-4 py-3 text-sm">
@@ -171,7 +176,7 @@ export function SignUpForm({
         {fieldErrors.email === "email_taken" ? (
           <FieldError id="signup-email-error">
             {signUpReasonMessage("email_taken", t.reasons)}{" "}
-            <Link href="/sign-in" className="font-medium underline">
+            <Link href={withReturnPath("/sign-in", next)} className="font-medium underline">
               {t.signInInstead}
             </Link>
           </FieldError>

@@ -152,7 +152,7 @@ export const sw4 = {
   },
   "verify-account-after-signing-up": {
     q: "Ninathibitishaje akaunti yangu baada ya kujisajili?",
-    a: "Unapojisajili, chagua barua pepe au simu: tutatuma msimbo wa tarakimu 6 kwa ile uliyochagua, na unauandika kwenye skrini inayofuata ili kukamilisha kuunda akaunti yako. Haukukufikia au msimbo uliisha muda? Fungua skrini hiyo tena na mpya hutumwa kiotomatiki, bila kutafuta kitufe cha kutuma tena (ingawa kuna kimoja, ukitaka kuomba mwenyewe). Barua pepe ikichelewa, tumia «Tumia simu» kwenye skrini hiyo kuthibitisha kwa ujumbe mfupi; na ujumbe mfupi usipofika, «Tumia msimbo wa barua pepe» hukurudisha. Unaweza pia kuingia wakati wowote ili kuendelea ulipoishia.",
+    a: "Unapojisajili, chagua barua pepe au simu: tutatuma msimbo wa tarakimu 6 kwa ile uliyochagua, na unauandika kwenye skrini inayofuata ili kukamilisha kuunda akaunti yako. Haukukufikia au msimbo uliisha muda? Fungua skrini hiyo tena na mpya hutumwa kiotomatiki, bila kutafuta kitufe cha kutuma tena (ingawa kuna kimoja, ukitaka kuomba mwenyewe). Barua pepe ikichelewa, tumia «Tumia simu» kwenye skrini hiyo kuthibitisha kwa ujumbe mfupi; na ujumbe mfupi usipofika, «Tumia msimbo wa barua pepe» hukurudisha. Unaweza pia kuingia wakati wowote ili kuendelea ulipoishia. Baada ya kuthibitisha, ingia na ukamilishe wasifu wako (jina, nchi, lugha na mambo unayopenda). Akaunti mpya kisha hufunguka kwenye Muse, mlisho wa video fupi; Mwanzo na mengine yote yako mguso mmoja tu kwenye menyu. Ukifungua kiungo cha YuKon3t kabla ya kujisajili au kuingia, unarudishwa kwenye ukurasa huo.",
   },
   "why-verify-human-app": {
     q: "Kwa nini wakati mwingine naombwa kuthibitisha kuwa mimi ni binadamu kwenye programu?",

@@ -8,7 +8,11 @@ import { Sheet } from "@/components/sheet";
 import { useUiText } from "@/components/ui-text";
 import { checkNativePushPermission, requestNativePushPermission } from "@/lib/native-push-client";
 import { currentWebPushPermission, enableWebPush, syncWebPushSubscription } from "@/lib/web-push-client";
+import { useHasOngoingSession } from "@/lib/session-switch-instance";
 import {
+  ONBOARDED_MARKER,
+  PUSH_ASK_MUSE_PATH,
+  PUSH_ASK_PATH,
   nextPushAskRecord,
   parsePushAskRecord,
   pushAskStorageKey,
@@ -45,13 +49,21 @@ function writeRecord(userId: string, now: number) {
  * (rules and limits: src/lib/push-permission.ts). Settings -> Notifications has the same button at any time.
  *
  * It also keeps a browser's Web Push subscription attached to whoever is signed in (syncWebPushSubscription), and
- * strips completeOnboarding's ?onboarded=1 marker from the address bar.
+ * strips completeOnboarding's ?onboarded=1 marker from the address bar. A NEW account lands on Muse instead of Home
+ * (/muse?onboarded=1, src/lib/post-onboarding-landing.ts): on that one arrival the sheet may open there too, over the
+ * feed (layer `sheet`, above the cards; Back / Not now / the backdrop close it), with the same record as Home.
  */
 export function PushPermissionPrompt({ userId }: { userId: string }) {
   const pathname = usePathname();
   const t = useUiText().t.pushPrompt;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A call, live stream or voice room going on: the sheet never interrupts it (read when the check runs).
+  const ongoingSession = useHasOngoingSession();
+  const ongoingRef = useRef(ongoingSession);
+  useEffect(() => {
+    ongoingRef.current = ongoingSession;
+  }, [ongoingSession]);
   // Checked once per page session (and again after an account switch), not on every visit to Home.
   const checkedForRef = useRef<string | null>(null);
 
@@ -62,16 +74,23 @@ export function PushPermissionPrompt({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => {
-    if (pathname !== "/home") return;
+    if (pathname !== PUSH_ASK_PATH && pathname !== PUSH_ASK_MUSE_PATH) return;
+    // Read and strip the onboarding marker once, synchronously, so a reload or a later visit never counts as the
+    // arrival from onboarding again.
+    let arrivedFromOnboarding = false;
     try {
       const url = new URL(window.location.href);
-      if (url.searchParams.get("onboarded") === "1") {
-        url.searchParams.delete("onboarded");
+      if (url.searchParams.get(ONBOARDED_MARKER) === "1") {
+        arrivedFromOnboarding = true;
+        url.searchParams.delete(ONBOARDED_MARKER);
         window.history.replaceState(window.history.state, "", url.toString());
       }
     } catch {
       // Nothing to strip.
     }
+    // Muse only on that one arrival; any other visit to Muse never asks (nor uses up this page session's check).
+    const museArrival = pathname === PUSH_ASK_MUSE_PATH && arrivedFromOnboarding;
+    if (pathname === PUSH_ASK_MUSE_PATH && !museArrival) return;
     if (checkedForRef.current === userId) return;
     checkedForRef.current = userId;
 
@@ -86,7 +105,15 @@ export function PushPermissionPrompt({ userId }: { userId: string }) {
       const now = Date.now();
       const otherModalOpen = document.querySelector('[aria-modal="true"]') !== null;
       if (
-        !shouldOfferPushPrompt({ permission, pathname: window.location.pathname, record: readRecord(userId), now, otherModalOpen })
+        !shouldOfferPushPrompt({
+          permission,
+          pathname: window.location.pathname,
+          record: readRecord(userId),
+          now,
+          otherModalOpen,
+          museArrival,
+          ongoingSession: ongoingRef.current,
+        })
       ) {
         // Something else was on screen: try again on the next visit to Home (no ask is counted).
         if (otherModalOpen && checkedForRef.current === userId) checkedForRef.current = null;
