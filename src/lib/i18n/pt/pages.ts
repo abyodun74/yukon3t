@@ -126,6 +126,8 @@ export const pages: typeof pagesEn = {
       GIFT_RECEIVED: "{name} te enviou um presente",
       GAME_MATCH_INVITE: "{name} convidou você para jogar uma partida",
       GAME_MATCH_TURN: "{name} fez a jogada na sua partida",
+      GAME_MATCH_STARTED: "{name} começa na sua nova partida em grupo de Peças de palavras",
+      GAME_MATCH_STARTED_YOU_FIRST: "{name} iniciou sua partida em grupo de Peças de palavras: você começa",
       CHALLENGE_RESULT: "{name} anunciou sua vitória em um desafio",
       BIRTHDAY_SHARING_ON:
         "Seu aniversário (só o dia e o mês, nunca o ano) agora é compartilhado com suas conexões e os membros dos seus Circles. Você pode desativar isso nas Configurações.",

@@ -107,9 +107,15 @@ describe("puzzle solutions stay on the server", () => {
     const artefact = /^@\/lib\/games\/word-tiles\/dictionary\/en\.generated$/;
     expect(files.filter(({ src }) => importsOf(src, artefact)).map((f) => f.path)).toEqual(["src/lib/games/word-tiles/dictionary-server.ts"]);
     const serverHalf = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/word-tiles\/dictionary-server$/)).map((f) => f.path);
-    expect(serverHalf.sort()).toEqual(["src/app/actions/games.ts", "src/lib/games/matches-data.ts"]);
+    // Word Tiles group games (3-4 players) have their own server half, server-only too.
+    expect(serverHalf.sort()).toEqual(["src/app/actions/games.ts", "src/lib/games/group-matches-data.ts", "src/lib/games/matches-data.ts"]);
     const secret = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/word-tiles\/match-random$/)).map((f) => f.path);
-    expect(secret.sort()).toEqual(["src/app/actions/game-matches.ts", "src/lib/games/matches-data.ts"]);
+    expect(secret.sort()).toEqual([
+      "src/app/actions/game-group-matches.ts",
+      "src/app/actions/game-matches.ts",
+      "src/lib/games/group-matches-data.ts",
+      "src/lib/games/matches-data.ts",
+    ]);
     for (const f of files.filter(({ src }) => /^\s*["']use client["']/m.test(src))) {
       expect(importsOf(f.src, /word-tiles\/(dictionary-server|dictionary\/en\.generated|match-random)$/), f.path).toBe(false);
     }

@@ -909,6 +909,34 @@ const sections: Section[] = [
             download shows the turns as both players saw them (a swap as how
             many tiles). It is deleted with your account (or with the Circle or
             Collab).
+            <br />
+            <br />
+            <strong>Group games (3 or 4 players):</strong> choose{" "}
+            <strong>Start a group game</strong>, a Circle or Collab, then 2 or 3
+            of its members. Each has a day to answer. The game starts by itself
+            once everyone has answered and at least 3 players (you included) are
+            in, or the host can start it with 3 or more; anyone who hasn&apos;t
+            answered by then is left out, and with fewer than 3 it doesn&apos;t
+            start. The host can cancel it before it starts. Our server draws the
+            turn order at random. Everyone sees the board, every word played,
+            each player&apos;s points in that game and how many tiles each player
+            holds, but only their own tiles; every rack is shown when the game
+            ends. Anyone can leave at any time: their tiles go back into the bag
+            and the game goes on while at least 2 remain; the last one left takes
+            the game. A player whose turn it is and who doesn&apos;t play for a
+            week is taken out the same way. The game ends when the bag is empty
+            and someone plays their last tile (they get the points of the tiles
+            left on everyone else&apos;s rack), or after twice as many turns in a
+            row without a tile as there are players still in (each loses the
+            points of their own tiles left). The most points take the game;
+            players level on points share it. Only the player whose turn it is
+            gets a &ldquo;your turn&rdquo; notification. A block between any two
+            players ends the game for everyone without a result. Your data
+            download shows your own place, status and the moves as everyone saw
+            them (a swap as how many tiles), never anyone&apos;s tiles. When
+            the game starts, everyone in it is told who goes first. Before it
+            starts, a block between two people only takes one of them out of
+            the game, without telling anyone why.
           </>
         ),
       },

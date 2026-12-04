@@ -126,7 +126,9 @@ export const pages: typeof pagesEn = {
       BIRTHDAY_WISHES: "هنّأك {name} بعيد ميلادك",
       GIFT_RECEIVED: "أرسل إليك {name} هدية",
       GAME_MATCH_INVITE: "دعاك {name} إلى لعب مباراة",
-      GAME_MATCH_TURN: "لعب {name} دوره في مباراتكما",
+      GAME_MATCH_TURN: "لعب {name} دوره في المباراة",
+      GAME_MATCH_STARTED: "يبدأ {name} أولًا في لعبتك الجماعية الجديدة من بلاطات الكلمات",
+      GAME_MATCH_STARTED_YOU_FIRST: "بدأ {name} لعبتك الجماعية من بلاطات الكلمات: تبدأ أنت",
       CHALLENGE_RESULT: "أعلن {name} فوزك في تحدٍّ",
       BIRTHDAY_SHARING_ON:
         "أصبح عيد ميلادك (اليوم والشهر فقط، ولا تُشارَك السنة أبدًا) مُشارَكًا الآن مع جهات تواصلك وأعضاء Circles الخاصة بك. يمكنك إيقاف ذلك من الإعدادات.",

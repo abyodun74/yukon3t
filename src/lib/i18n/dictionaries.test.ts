@@ -129,6 +129,8 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     // "Expert" (a Games hub level) and "Notes" (pencil marks) are French words too.
     "games.difficulties.expert",
     "games.sudoku.notes",
+    // "point" / "points" (a Word Tiles group game's points per player) is the French word too.
+    "games.wordTiles.group.points",
     ...MUSIC_LOANWORDS,
     "onboarding.bio",
     ...PRODUCT_NAME_TITLES,

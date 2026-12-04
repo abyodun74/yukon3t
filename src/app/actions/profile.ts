@@ -35,7 +35,8 @@ import { absoluteAvatarUrl } from "@/lib/avatar-storage";
 import { loadGiftExport } from "@/lib/gift-export";
 import { loadLiveInviteExport } from "@/lib/live-invite-export";
 import { loadStoryLikeExport } from "@/lib/story-like-export";
-import { loadGameMatchExport } from "@/lib/games/match-export";
+import { loadGameMatchExport, loadGroupMatchExport } from "@/lib/games/match-export";
+import { handOverGroupGamesBeforeAccountDeletion } from "@/lib/games/group-matches-data";
 import { loadGhostExport } from "@/lib/games/ghosts-data";
 import { collectAccountMedia, deleteAccountMedia } from "@/lib/account-media";
 import { likeGroupsTouchedByUser, recomputeLikeGroups } from "@/lib/like-groups";
@@ -581,12 +582,15 @@ export async function exportMyData(proof?: unknown) {
   const storyLikes = await loadStoryLikeExport(user.id, hidden);
   // Shared Games hub matches (src/lib/games/match-export.ts): the same naming, block and hidden-peer rules.
   const gameMatches = await loadGameMatchExport(user.id, hidden);
+  // Word Tiles group games (3-4 players, same file): this person's own status, seat and the public moves; nobody else
+  // named, never a rack or the secret; a game with a hidden-chat peer left out unless the PIN unlock is live.
+  const gameGroupMatches = await loadGroupMatchExport(user.id, hidden);
   // Ghost Racing runs this person shared to a Circle or Collab (src/lib/games/ghosts-data.ts): their own only.
   const gameGhosts = await loadGhostExport(user.id);
   if (hidden.conversationIds.length === 0 && hidden.peerIds.length === 0) {
     return {
       error: null,
-      data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGhosts }, null, 2),
+      data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGroupMatches, gameGhosts }, null, 2),
     };
   }
 
@@ -612,7 +616,7 @@ export async function exportMyData(proof?: unknown) {
   );
   return {
     error: null,
-    data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGhosts }, null, 2),
+    data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGroupMatches, gameGhosts }, null, 2),
   };
 }
 
@@ -654,6 +658,9 @@ export async function deleteMyAccount(proof?: unknown) {
   // Shared Feed/Muse like counts (src/lib/like-groups.ts) this account's likes or posts were part of: recounted once
   // the cascade has removed them, so every member keeps one exact count.
   const likeGroups = await likeGroupsTouchedByUser(user.id);
+  // Word Tiles group games this person hosts and that are in progress pass to another player first, so the cascade
+  // doesn't delete everyone else's game (their own seat then counts as having left).
+  await handOverGroupGamesBeforeAccountDeletion(user.id);
   await prisma.user.delete({ where: { id: user.id } });
   await recomputeLikeGroups(likeGroups);
   await deleteAccountMedia(user.id, media);

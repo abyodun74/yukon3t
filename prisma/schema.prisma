@@ -534,6 +534,8 @@ model User {
   // Games hub Phase 3: shared Four in a Row matches this person invited someone to, or was invited to.
   gameMatchesInvited  GameMatch[] @relation("GameMatchInviter")
   gameMatchesReceived GameMatch[] @relation("GameMatchInvitee")
+  // Word Tiles group games (3-4 players): this person's seat or invite in each.
+  gameMatchPlayers    GameMatchPlayer[]
   // Games hub Phase 8: this person's shared Ghost Racing runs (one per Circle or Collab and track).
   gameGhosts          GameGhost[]
 
@@ -1670,6 +1672,12 @@ enum NotificationType {
   // looking at the match). Never across a block; to someone hiding a 1:1 chat with the actor, no row and a neutral push.
   GAME_MATCH_INVITE
   GAME_MATCH_TURN
+  // Word Tiles group games (3-4 players, src/lib/games/group-matches-data.ts): the game has started. STARTED goes to
+  // every accepted player except the first (actor = the first player: "<name> goes first"); STARTED_YOU_FIRST goes to
+  // the first player instead of a turn notice (actor = whoever started it). Same rules as the two above: the
+  // recipient's Game notifications switch, never across a block, a neutral push and no row for a hidden-chat peer.
+  GAME_MATCH_STARTED
+  GAME_MATCH_STARTED_YOU_FIRST
 }
 
 model Notification {
@@ -4476,12 +4484,21 @@ model GameMatch {
   // every exchange's re-mix come (src/lib/games/word-tiles/match-random.ts, HMAC-SHA256). Server-only: read by the
   // referee (matches-data.ts matchContext), never put in a view or the data export. Null for every other game.
   secretSeed      String?
+  // Word Tiles group games (3-4 players, src/lib/games/word-tiles/group-match.ts): true for a group game, false for every
+  // two-player match (all rows before this column existed). A group game's people are its GameMatchPlayer rows, not
+  // inviterId/inviteeId: for a group game both hold the host's id (so the two-player paths, which filter isGroup false,
+  // never see it), `openPairKey` is "wordTilesGroup:<host>:<space kind>:<space id>" (one open group game per host and
+  // space), `moves` holds every turn plus "L<seat>" for a seat that left, and `moveCount` the number of tokens.
+  isGroup         Boolean         @default(false)
+  // Group games only: the number of seats (3 or 4) fixed when the game starts; null in the lobby and for two-player matches.
+  groupSeats      Int?
 
   inviter       User             @relation("GameMatchInviter", fields: [inviterId], references: [id], onDelete: Cascade)
   invitee       User             @relation("GameMatchInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
   circle        Circle?          @relation(fields: [circleId], references: [id], onDelete: Cascade)
   collab        CollabBoardPost? @relation(fields: [collabId], references: [id], onDelete: Cascade)
   notifications Notification[]
+  players       GameMatchPlayer[]
 
   @@index([inviterId, status])
   @@index([inviteeId, status])
@@ -4492,6 +4509,45 @@ model GameMatch {
 enum GameMatchSpace {
   CIRCLE
   COLLAB
+}
+
+/**
+ * One person in a Word Tiles group game (GameMatch.isGroup; rules src/lib/games/word-tiles/group.ts and group-match.ts,
+ * server half src/lib/games/group-matches-data.ts, actions src/app/actions/game-group-matches.ts). The host's row is
+ * ACCEPTED from the start; an invitee's goes INVITED -> ACCEPTED / DECLINED / EXPIRED (not answered within the
+ * 24-hour window, or still unanswered when the host started); a player who resigned, was removed (no move for 7 days
+ * while on turn, left the space, account no longer active) is OUT. `seat` is the turn order position, set when the game
+ * starts (null before, and for anyone who never played). Nothing about the game itself is stored here: racks, points
+ * and who took the game come from replaying GameMatch.moves on the server. `seenAt`: when this person last looked at
+ * the game (so "your turn" isn't pushed to someone watching). Deleted with the person's account (the game goes on: the
+ * server treats a seat with no row as having left) and with the game.
+ */
+model GameMatchPlayer {
+  id          String                @id @default(cuid())
+  matchId     String
+  userId      String
+  seat        Int?
+  status      GameMatchPlayerStatus @default(INVITED)
+  respondedAt DateTime?
+  seenAt      DateTime?
+  leftAt      DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  match GameMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId])
+  @@unique([matchId, seat])
+  @@index([userId, status])
+}
+
+enum GameMatchPlayerStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  OUT
 }
 
 /**

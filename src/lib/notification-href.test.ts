@@ -226,6 +226,14 @@ const EVERY_TYPE: Record<NotificationData["type"], Case[]> = {
     { data: { gameMatchId: "g1" }, href: "/games?match=g1" },
     { data: {}, href: "/games" },
   ],
+  GAME_MATCH_STARTED: [
+    { data: { gameMatchId: "g1" }, href: "/games?match=g1" },
+    { data: {}, href: "/games" },
+  ],
+  GAME_MATCH_STARTED_YOU_FIRST: [
+    { data: { gameMatchId: "g1" }, href: "/games?match=g1" },
+    { data: {}, href: "/games" },
+  ],
 };
 
 describe("notificationHref for every notification type", () => {

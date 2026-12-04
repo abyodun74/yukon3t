@@ -33,6 +33,7 @@ import { getClientIp as clientIp } from "@/lib/client-ip";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { BIRTHDAY_DEFAULT_AUDIENCE, birthdayNoticePendingAtSignUp } from "@/lib/birthdays";
 import { generateOtpCode, hashOtpCode, EMAIL_OTP_TTL_MS, EMAIL_OTP_MAX_ATTEMPTS } from "@/lib/otp";
+import { handOverGroupGamesBeforeAccountDeletion } from "@/lib/games/group-matches-data";
 import {
   issuePendingVerificationCookie,
   readPendingVerification,
@@ -939,6 +940,8 @@ export async function adminDeleteUser(formData: FormData) {
   });
   // Same file cleanup as deleteMyAccount (account-media.ts): collected before the delete, removed after it.
   const media = await collectAccountMedia(user.id, user.avatarUrl);
+  // Word Tiles group games this person hosts pass to another player first (group-matches-data.ts), as in deleteMyAccount.
+  await handOverGroupGamesBeforeAccountDeletion(user.id);
   await prisma.user.delete({ where: { id: user.id } });
   await deleteAccountMedia(user.id, media);
 

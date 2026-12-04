@@ -66,6 +66,8 @@ describe("game match export", () => {
     const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: ["chidden1"] });
     expect(out.items.map((i) => i.otherPlayer)).toEqual(["not_shown", "not_shown"]);
     expect(findMany.mock.calls[0][0].where).toEqual({
+      // Word Tiles group games (3-4 players) have their own part of the export (loadGroupMatchExport).
+      isGroup: false,
       OR: [
         { inviterId: ME, inviteeId: { notIn: ["chidden1"] } },
         { inviteeId: ME, inviterId: { notIn: ["chidden1"] } },

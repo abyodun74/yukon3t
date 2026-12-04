@@ -194,6 +194,9 @@ describe("visibleNotificationWhere", () => {
                 // Games hub match invites and moves (src/lib/games/matches-data.ts).
                 "GAME_MATCH_INVITE",
                 "GAME_MATCH_TURN",
+                // Word Tiles group games starting (src/lib/games/group-matches-data.ts).
+                "GAME_MATCH_STARTED",
+                "GAME_MATCH_STARTED_YOU_FIRST",
               ],
             },
           },

@@ -64,6 +64,7 @@ export const MATCH_SELECT = {
   finishedAt: true,
   updatedAt: true,
   secretSeed: true,
+  isGroup: true,
 } as const satisfies Prisma.GameMatchSelect;
 
 const PERSON_SELECT = { id: true, name: true, username: true } as const;
@@ -138,9 +139,13 @@ export async function pairPlayable(
   return { spaceName: actorMember.name };
 }
 
-/** One match with its people and space, or null. */
-export function loadMatch(matchId: string): Promise<MatchWithPeople | null> {
-  return prisma.gameMatch.findUnique({ where: { id: matchId }, select: MATCH_WITH_PEOPLE_SELECT });
+/**
+ * One two-player match with its people and space, or null. A Word Tiles group game (isGroup) is never one: its people
+ * are GameMatchPlayer rows, and it goes through group-matches-data.ts and actions/game-group-matches.ts only.
+ */
+export async function loadMatch(matchId: string): Promise<MatchWithPeople | null> {
+  const row = await prisma.gameMatch.findUnique({ where: { id: matchId }, select: MATCH_WITH_PEOPLE_SELECT });
+  return row && row.isGroup !== true ? row : null;
 }
 
 function spaceView(match: MatchWithPeople): MatchSpaceView | null {
@@ -201,6 +206,7 @@ export async function endUnavailableMatch(match: Pick<MatchRow, "id" | "status" 
  */
 export function endGameMatchesBetween(userId: string, otherId: string) {
   const pair = {
+    isGroup: false,
     OR: [
       { inviterId: userId, inviteeId: otherId },
       { inviterId: otherId, inviteeId: userId },
@@ -327,9 +333,39 @@ export async function notifyMatchTurn(
   }
 }
 
+/**
+ * A Word Tiles group game has started (group-matches-data.ts): GAME_MATCH_STARTED to an accepted player who isn't first
+ * (actor = the first player: "<name> goes first in your new Word Tiles group game"), GAME_MATCH_STARTED_YOU_FIRST to the
+ * first player instead of a turn notice (actor = whoever started it). The same rules as notifyMatchTurn: the
+ * recipient's Game notifications switch first; a hidden-chat peer gets the neutral push (when due) and no row; a push
+ * only when they aren't looking at the game (shouldPushTurn on their last-seen time). Best-effort.
+ */
+export async function notifyMatchStarted(
+  matchId: string,
+  type: "GAME_MATCH_STARTED" | "GAME_MATCH_STARTED_YOU_FIRST",
+  actor: { id: string; name: string | null },
+  recipientId: string,
+  recipientSeenAt: Date | null,
+  now: Date,
+) {
+  try {
+    if (!(await wantsGameNotifications(recipientId))) return;
+    const push = shouldPushTurn(recipientSeenAt, now);
+    if ((await getHiddenPeerIds(recipientId)).includes(actor.id)) {
+      if (push) await hiddenNotice(recipientId);
+      return;
+    }
+    await prisma.notification.create({ data: { recipientId, actorId: actor.id, type, gameMatchId: matchId }, select: { id: true } });
+    await notifyBadgeChange(recipientId);
+    if (push) await pushActivityNotification(recipientId, type, actor.name, gameMatchHref(matchId));
+  } catch (err) {
+    console.error("[notifyMatchStarted] failed", err);
+  }
+}
+
 /** Lapses this person's own stale invites and idle matches (lazily, when their hub asks; no cron). */
 export async function settleLapsedMatchesFor(userId: string, now: Date) {
-  const mine = { OR: [{ inviterId: userId }, { inviteeId: userId }] };
+  const mine = { isGroup: false, OR: [{ inviterId: userId }, { inviteeId: userId }] };
   const idleCutoff = new Date(now.getTime() - MATCH_IDLE_TTL_MS);
   const [expiring, idle] = await Promise.all([
     prisma.gameMatch.findMany({
@@ -358,7 +394,7 @@ export async function settleLapsedMatchesFor(userId: string, now: Date) {
 export async function listMatchesFor(userId: string, now: Date, game?: MatchGame): Promise<MatchView[]> {
   await settleLapsedMatchesFor(userId, now);
   const [blocked, locked] = await Promise.all([getBlockedEitherWayIds(userId), lockedPeerIds(userId)]);
-  const mine = { OR: [{ inviterId: userId }, { inviteeId: userId }], ...(game ? { gameKey: game } : {}) };
+  const mine = { isGroup: false, OR: [{ inviterId: userId }, { inviteeId: userId }], ...(game ? { gameKey: game } : {}) };
   const [open, finished] = await Promise.all([
     prisma.gameMatch.findMany({
       where: { ...mine, status: { in: ["INVITED", "ACTIVE"] } },
@@ -464,7 +500,8 @@ export async function listOpponentsFor(
  */
 export async function matchGameKeyFor(userId: string, matchId: string): Promise<string | null> {
   const row = await prisma.gameMatch.findFirst({
-    where: { id: matchId, OR: [{ inviterId: userId }, { inviteeId: userId }] },
+    // A Word Tiles group game (3-4 players) counts for anyone with a row in it (group-matches-data.ts).
+    where: { id: matchId, OR: [{ inviterId: userId }, { inviteeId: userId }, { players: { some: { userId } } }] },
     select: { gameKey: true },
   });
   return row?.gameKey ?? null;
@@ -472,5 +509,5 @@ export async function matchGameKeyFor(userId: string, matchId: string): Promise<
 
 /** How many invites this person has sent that are still waiting for an answer. */
 export function countOpenInvitesFrom(userId: string) {
-  return prisma.gameMatch.count({ where: { inviterId: userId, status: "INVITED" } });
+  return prisma.gameMatch.count({ where: { isGroup: false, inviterId: userId, status: "INVITED" } });
 }

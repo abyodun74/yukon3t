@@ -74,6 +74,9 @@ export const HIDDEN_PEER_NOTIFICATION_TYPES = [
   // A Games hub match invite or move from a hidden peer (matches-data.ts also skips the row and pushes neutrally).
   "GAME_MATCH_INVITE",
   "GAME_MATCH_TURN",
+  // A Word Tiles group game starting, named after a hidden peer (group-matches-data.ts skips the row, pushes neutrally).
+  "GAME_MATCH_STARTED",
+  "GAME_MATCH_STARTED_YOU_FIRST",
 ] as const;
 
 export function isHiddenNotification(

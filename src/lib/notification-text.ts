@@ -19,6 +19,9 @@ export const NOTIFICATION_VERB: Record<NotificationType, string> = {
   // Games hub Phase 3 (src/lib/games/matches-data.ts): a match invite, and a move in a shared match.
   GAME_MATCH_INVITE: "invited you to play a game",
   GAME_MATCH_TURN: "played their move in your game",
+  // Word Tiles group games (src/lib/games/group-matches-data.ts): the game started (to the others / to the first player).
+  GAME_MATCH_STARTED: "goes first in your new Word Tiles group game",
+  GAME_MATCH_STARTED_YOU_FIRST: "started your Word Tiles group game: you go first",
   COMMENT_REPLY: "replied to your comment",
   POST_REPOST: "reposted your post",
   POST_SHARE: "shared your post",

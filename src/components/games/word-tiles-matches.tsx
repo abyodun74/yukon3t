@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Flag, UserPlus } from "lucide-react";
+import { ArrowLeft, Flag, UserPlus, Users } from "lucide-react";
 import {
   cancelMatchInvite,
   getGameMatch,
@@ -10,6 +10,9 @@ import {
   resignMatch,
   respondToMatchInvite,
 } from "@/app/actions/game-matches";
+import { getWordTilesGroup, getWordTilesGroups } from "@/app/actions/game-group-matches";
+import { GroupInvitePanel, WordTilesGroupScreen, groupSummary } from "@/components/games/word-tiles-group";
+import type { GroupMatchView } from "@/lib/games/word-tiles/group-match";
 import { useGamesText } from "@/components/games/games-text";
 import { WordTilesBoard } from "@/components/games/word-tiles-board";
 import {
@@ -46,8 +49,17 @@ import {
 // player's turn landing first) reloads, and a refusal from the server says why and leaves the turn with the player. The
 // other player's turns arrive through the realtime `game-matches:<me>` signal; no polling, no clock. Points are this
 // game's only: nothing is added up or compared across games.
+// Group games (3 or 4 players, word-tiles-group.tsx, actions/game-group-matches.ts) are listed here too, with their own
+// "Start a group game" flow; a notification link (`openMatchId`) is looked up as a group game first, then as a
+// two-player match.
 
-type Mode = { kind: "list" } | { kind: "invite" } | { kind: "match"; id: string };
+type Mode =
+  | { kind: "list" }
+  | { kind: "invite" }
+  | { kind: "match"; id: string }
+  | { kind: "resolving"; id: string }
+  | { kind: "groupInvite" }
+  | { kind: "group"; id: string; initial: GroupMatchView | null };
 
 const emptyBoard = (): Board => new Array(WORD_TILES_EN.layout.size ** 2).fill(null);
 
@@ -57,8 +69,9 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
   const wt = t.together;
   const tt = words.four.together;
   const { t: ui } = useUiText();
-  const [mode, setMode] = useState<Mode>(openMatchId ? { kind: "match", id: openMatchId } : { kind: "list" });
+  const [mode, setMode] = useState<Mode>(openMatchId ? { kind: "resolving", id: openMatchId } : { kind: "list" });
   const [matches, setMatches] = useState<MatchView[] | null>(null);
+  const [groups, setGroups] = useState<GroupMatchView[] | null>(null);
   const [match, setMatch] = useState<MatchView | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +94,7 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
     setDictionaryFailed(false);
     setDictionaryAttempt((n) => n + 1);
   }, []);
-  const wantsDictionary = mode.kind === "match";
+  const wantsDictionary = mode.kind === "match" || mode.kind === "group";
   useEffect(() => {
     if (!wantsDictionary) return;
     let live = true;
@@ -138,8 +151,9 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
   );
 
   const refreshList = useCallback(async () => {
-    const res = await getGameMatches({ game: "wordTiles" });
+    const [res, grp] = await Promise.all([getGameMatches({ game: "wordTiles" }), getWordTilesGroups()]);
     if (!res.error) setMatches(res.matches);
+    if (!grp.error) setGroups(grp.groups);
   }, []);
 
   const refreshMatch = useCallback(
@@ -164,10 +178,29 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
     void getGameMatches({ game: "wordTiles" }).then((res) => {
       if (live && !res.error) setMatches(res.matches);
     });
+    void getWordTilesGroups().then((res) => {
+      if (live && !res.error) setGroups(res.groups);
+    });
     return () => {
       live = false;
     };
   }, []);
+
+  // A notification link: a group game if it is one, else a two-player match.
+  useEffect(() => {
+    if (mode.kind !== "resolving") return;
+    let live = true;
+    void getWordTilesGroup({ matchId: mode.id }).then(
+      (res) => {
+        if (!live) return;
+        setMode(res.error ? { kind: "match", id: mode.id } : { kind: "group", id: mode.id, initial: res.group });
+      },
+      () => live && setMode({ kind: "match", id: mode.id }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [mode]);
 
   useEffect(() => {
     if (mode.kind !== "match") return;
@@ -301,6 +334,47 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
       </p>
     </>
   );
+
+  const openGroup = (id: string) => {
+    setError(null);
+    setNotice(null);
+    setMode({ kind: "group", id, initial: null });
+  };
+
+  if (mode.kind === "resolving") {
+    return <p className="text-sm text-foreground-soft">{t.loading}</p>;
+  }
+
+  if (mode.kind === "groupInvite") {
+    return (
+      <GroupInvitePanel
+        onClose={() => setMode({ kind: "list" })}
+        onCreated={(id) => {
+          setNotice(words.wordTiles.group.sent);
+          void refreshList();
+          openGroup(id);
+        }}
+        onOpenExisting={openGroup}
+        nameOf={nameOf}
+      />
+    );
+  }
+
+  if (mode.kind === "group") {
+    return (
+      <WordTilesGroupScreen
+        key={mode.id}
+        viewerId={viewerId}
+        matchId={mode.id}
+        initial={mode.initial}
+        onBack={backToList}
+        onChanged={() => void refreshList()}
+        dictionary={dictionary}
+        dictionaryFailed={dictionaryFailed}
+        onRetryDictionary={loadDictionary}
+      />
+    );
+  }
 
   if (mode.kind === "invite") {
     return (
@@ -447,15 +521,40 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
   const outgoing = (matches ?? []).filter((m) => m.status === "INVITED" && m.youInvited);
   const active = (matches ?? []).filter((m) => m.status === "ACTIVE");
   const recent = (matches ?? []).filter((m) => m.status === "FINISHED");
+  const g = t.group;
 
   return (
     <div className="space-y-5">
       <p className="text-sm">{wt.intro}</p>
       <p className="text-sm font-medium">{t.englishOnly}</p>
-      <button type="button" onClick={() => setMode({ kind: "invite" })} className={primaryButton}>
-        <UserPlus size={16} aria-hidden="true" />
-        {tt.newInvite}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setMode({ kind: "invite" })} className={primaryButton}>
+          <UserPlus size={16} aria-hidden="true" />
+          {tt.newInvite}
+        </button>
+        <button type="button" onClick={() => setMode({ kind: "groupInvite" })} className={secondaryButton}>
+          <Users size={16} aria-hidden="true" />
+          {g.newGame}
+        </button>
+      </div>
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">{g.title}</h2>
+        <p className="text-xs text-foreground-soft">{g.intro}</p>
+        {groups && groups.length > 0 && (
+          <ul className="space-y-2">
+            {groups.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3">
+                <span className="text-sm" dir="auto">
+                  {format(g.inSpace, { space: v.space.name })} · {groupSummary(words, v, nameOf)}
+                </span>
+                <button type="button" onClick={() => openGroup(v.id)} className={v.turn === "you" || v.yourStatus === "INVITED" ? primaryButton : secondaryButton}>
+                  {tt.open}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       {notice && (
         <p role="status" className="text-sm text-foreground-soft">
           {notice}

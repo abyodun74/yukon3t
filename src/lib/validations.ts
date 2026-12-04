@@ -19,6 +19,7 @@ import { CHESS_SOLO_MAX_PLAYER_MOVES, UCI_MOVE_PATTERN } from "@/lib/games/chess
 import { SHOT_LIST_PATTERN, SHOT_TOKEN_MAX_LENGTH, SHOT_TOKEN_PATTERN } from "@/lib/games/cue/shot";
 import { CUE_SOLO_MAX_PLAYER_SHOTS } from "@/lib/games/cue/solo";
 import { WT_MOVE_TOKEN, WT_SOLO_MAX_PLAYER_TURNS, WT_TOKEN_MAX_LENGTH } from "@/lib/games/word-tiles/rules";
+import { GROUP_MAX_INVITEES, GROUP_MAX_MOVES, GROUP_MIN_INVITEES } from "@/lib/games/word-tiles/group-match";
 import { CHOICE_TOKEN } from "@/lib/games/soccer/shootout";
 import { SOCCER_SOLO_MAX_PLAYER_CHOICES } from "@/lib/games/soccer/solo";
 import { RACING_MAX_STREAM_CHARS, STREAM_PATTERN } from "@/lib/games/racing/inputs";
@@ -509,6 +510,21 @@ export const gameMatchMoveSchema = z
   .refine((v) => (v.column === undefined) !== (v.move === undefined));
 export const gameMatchListSchema = z.object({ game: z.enum(MATCH_GAMES).optional() });
 export const gameMatchRefSchema = z.object({ matchId: gameMatchIdSchema });
+// Word Tiles group games (actions/game-group-matches.ts): 2 or 3 different people invited (the host is added by the
+// server), and one turn token from the board (never a leave token: leaving is its own action).
+export const wordTilesGroupCreateSchema = z.object({
+  space: gameMatchSpaceSchema,
+  inviteeIds: z
+    .array(z.string().cuid())
+    .min(GROUP_MIN_INVITEES)
+    .max(GROUP_MAX_INVITEES)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "duplicate" }),
+});
+export const wordTilesGroupMoveSchema = z.object({
+  matchId: gameMatchIdSchema,
+  move: z.string().max(WT_TOKEN_MAX_LENGTH).regex(WT_MOVE_TOKEN),
+  expectedMoveCount: z.number().int().min(0).max(GROUP_MAX_MOVES),
+});
 
 export const autoTranslateSchema = z.object({
   autoTranslate: z.boolean(),

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { innerCircleRowsBetween } from "@/lib/ambient-access";
 import { endLitGamesBetween } from "@/lib/lost-in-translation-data";
 import { endGameMatchesBetween, signalPlayers } from "@/lib/games/matches-data";
+import { endGroupMatchesBetween, groupPeopleBetween } from "@/lib/games/group-matches-data";
 
 /** Blocking is a one-click safety action — no separate connection-request step, unlike everything else that touches another account. */
 export async function blockUser(targetId: string) {
@@ -19,6 +20,8 @@ export async function blockUser(targetId: string) {
     return { error: "not_found" as const };
   }
 
+  // Everyone in a Word Tiles group game the two share is told to refresh once it has ended (read before it ends).
+  const groupPeople = await groupPeopleBetween(user.id, targetId).catch(() => [] as string[]);
   await prisma.$transaction([
     prisma.block.upsert({
       where: { blockerId_blockedId: { blockerId: user.id, blockedId: targetId } },
@@ -41,9 +44,11 @@ export async function blockUser(targetId: string) {
     endLitGamesBetween(user.id, targetId),
     // ...and ends their open Games hub matches (an invite is cancelled, a game in progress ends with no result).
     ...endGameMatchesBetween(user.id, targetId),
+    // ...and ends every open Word Tiles group game both are still in (for everyone, with no result).
+    ...endGroupMatchesBetween(user.id, targetId),
   ]);
-  // Both players' open hubs refetch (a thin signal; nothing about who blocked whom).
-  await signalPlayers([user.id, targetId]);
+  // Both players' open hubs refetch (a thin signal; nothing about who blocked whom), and everyone in a group game that ended.
+  await signalPlayers([user.id, targetId, ...groupPeople]);
 
   revalidatePath(`/u/${targetId}`);
   revalidatePath("/settings");

@@ -53,7 +53,9 @@ export const push: typeof pushEn = {
     BIRTHDAY_WISHES: "هنّأك بعيد ميلادك",
     GIFT_RECEIVED: "أرسل إليك هدية",
     GAME_MATCH_INVITE: "دعاك إلى لعب مباراة",
-    GAME_MATCH_TURN: "لعب دوره في مباراتكما",
+    GAME_MATCH_TURN: "لعب دوره في المباراة",
+    GAME_MATCH_STARTED: "يبدأ أولًا في لعبتك الجماعية الجديدة من بلاطات الكلمات",
+    GAME_MATCH_STARTED_YOU_FIRST: "بدأ لعبتك الجماعية من بلاطات الكلمات: تبدأ أنت",
     CHALLENGE_RESULT: "أعلن فوزك في تحدٍّ",
   },
   birthday: {

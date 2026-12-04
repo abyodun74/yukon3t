@@ -80,7 +80,9 @@ export type NotificationData = {
     | "GIFT_RECEIVED"
     | "CHALLENGE_RESULT"
     | "GAME_MATCH_INVITE"
-    | "GAME_MATCH_TURN";
+    | "GAME_MATCH_TURN"
+    | "GAME_MATCH_STARTED"
+    | "GAME_MATCH_STARTED_YOU_FIRST";
   // Who the notification is for: the owner of the story a STORY_COMMENT / story SCREENSHOT_TAKEN is about.
   recipientId: string;
   readAt: Date | null;
@@ -102,13 +104,18 @@ export type NotificationData = {
   // Optional: rows from before it existed, and every other type, have none.
   museCommentId?: string | null;
   storyId: string | null;
-  // A shared Games hub match (GAME_MATCH_INVITE / GAME_MATCH_TURN). Optional: every other type has none.
+  // A shared Games hub match (GAME_MATCH_INVITE / GAME_MATCH_TURN / the two GAME_MATCH_STARTED types). Optional: every other type has none.
   gameMatchId?: string | null;
 };
 
 export function notificationHref(notification: NotificationData) {
   // A Games hub match invite or move: the hub, opened on that match (the push carries the same URL, gameMatchHref).
-  if (notification.type === "GAME_MATCH_INVITE" || notification.type === "GAME_MATCH_TURN") {
+  if (
+    notification.type === "GAME_MATCH_INVITE" ||
+    notification.type === "GAME_MATCH_TURN" ||
+    notification.type === "GAME_MATCH_STARTED" ||
+    notification.type === "GAME_MATCH_STARTED_YOU_FIRST"
+  ) {
     return notification.gameMatchId ? gameMatchHref(notification.gameMatchId) : "/games";
   }
   // Polls: the polls section of the Circle / collab page (PollSection is the #polls anchor and scrolls to it on

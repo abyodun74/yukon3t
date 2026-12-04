@@ -130,6 +130,8 @@ export const pagesEn = {
       GIFT_RECEIVED: "{name} sent you a gift",
       GAME_MATCH_INVITE: "{name} invited you to play a game",
       GAME_MATCH_TURN: "{name} played their move in your game",
+      GAME_MATCH_STARTED: "{name} goes first in your new Word Tiles group game",
+      GAME_MATCH_STARTED_YOU_FIRST: "{name} started your Word Tiles group game: you go first",
       CHALLENGE_RESULT: "{name} declared you a winner of a challenge",
       BIRTHDAY_SHARING_ON:
         "Your birthday (day and month only, never the year) is now shared with your connections and members of your Circles. You can turn this off in Settings.",

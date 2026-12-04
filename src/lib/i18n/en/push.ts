@@ -57,6 +57,8 @@ export const pushEn = {
     GIFT_RECEIVED: "sent you a gift",
     GAME_MATCH_INVITE: "invited you to play a game",
     GAME_MATCH_TURN: "played their move in your game",
+    GAME_MATCH_STARTED: "goes first in your new Word Tiles group game",
+    GAME_MATCH_STARTED_YOU_FIRST: "started your Word Tiles group game: you go first",
     CHALLENGE_RESULT: "declared you a winner of a challenge",
   },
   // The birthday-reminders cron's one push for a recipient with several birthdays on the same day (birthdayPush).

@@ -66,6 +66,9 @@ const UNCHECKED_SINGLE_READS = new Set([
   "lib/report-target.ts#accusedUserIdOf",
   // Moderation actions (removeModeratedContent): site admins, from /admin/moderation.
   "lib/content-moderation.ts#removeModeratedContent",
+  // Word Tiles group games: reads only the Collab's author, to apply the same rule in its single batched block query
+  // (anyone blocked either way with the author counts as unable to play there, as collabHiddenFromViewer would say).
+  "lib/games/group-matches-data.ts#groupProblems",
 ]);
 
 describe("queries that list collabs", () => {

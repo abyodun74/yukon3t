@@ -51,6 +51,8 @@ export const push: typeof pushEn = {
     GIFT_RECEIVED: "Te envió un regalo",
     GAME_MATCH_INVITE: "Te invitó a jugar una partida",
     GAME_MATCH_TURN: "Hizo su jugada en tu partida",
+    GAME_MATCH_STARTED: "Empieza tu nueva partida en grupo de Fichas de palabras",
+    GAME_MATCH_STARTED_YOU_FIRST: "Empezó tu partida en grupo de Fichas de palabras: empiezas tú",
     CHALLENGE_RESULT: "Anunció tu victoria en un reto",
   },
   birthday: {

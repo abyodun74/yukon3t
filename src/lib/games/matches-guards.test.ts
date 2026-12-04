@@ -90,7 +90,17 @@ describe("the server half", () => {
     const importers = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/matches-data$/)).map((f) => f.path);
     // The games page reads one thing through it (matchGameKeyFor: which game a match link opens on, only for a player).
     // Ghost Racing's server half (Phase 8) reuses its membership, pair and space rules (ghosts-data.ts, server-only too).
-    expect(importers.sort()).toEqual(["src/app/actions/blocks.ts", "src/app/actions/game-ghosts.ts", "src/app/actions/game-matches.ts", "src/app/games/page.tsx", "src/lib/games/ghosts-data.ts"]);
+    // Word Tiles group games (3-4 players) reuse its membership, notification and signal helpers (group-matches-data.ts
+    // and its actions, both server-only).
+    expect(importers.sort()).toEqual([
+      "src/app/actions/blocks.ts",
+      "src/app/actions/game-ghosts.ts",
+      "src/app/actions/game-group-matches.ts",
+      "src/app/actions/game-matches.ts",
+      "src/app/games/page.tsx",
+      "src/lib/games/ghosts-data.ts",
+      "src/lib/games/group-matches-data.ts",
+    ]);
     for (const f of files.filter(({ src }) => /^\s*["']use client["']/m.test(src))) {
       expect(importsOf(f.src, /^@\/lib\/games\/(matches-data|match-export)$/), f.path).toBe(false);
     }
@@ -127,7 +137,8 @@ describe("storage", () => {
     expect(fields).toEqual([
       "id", "gameKey", "spaceKind", "circleId", "collabId", "inviterId", "inviteeId", "status", "moves", "moveCount",
       "openPairKey", "winnerId", "endReason", "inviteExpiresAt", "lastMoveAt", "inviterSeenAt", "inviteeSeenAt",
-      "respondedAt", "finishedAt", "createdAt", "updatedAt", "secretSeed", "inviter", "invitee", "circle", "collab", "notifications",
+      "respondedAt", "finishedAt", "createdAt", "updatedAt", "secretSeed", "isGroup", "groupSeats", "inviter", "invitee", "circle",
+      "collab", "notifications", "players",
     ]);
     expect(block).not.toMatch(/score|rating|elo|streak|wins|losses|points|rank/i);
     expect(block.match(/onDelete: Cascade/g)).toHaveLength(4);

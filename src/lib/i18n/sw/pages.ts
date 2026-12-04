@@ -126,6 +126,8 @@ export const pages: typeof pagesEn = {
       GIFT_RECEIVED: "{name} amekutumia zawadi",
       GAME_MATCH_INVITE: "{name} amekualika kucheza mchezo",
       GAME_MATCH_TURN: "{name} amecheza zamu yake katika mchezo wenu",
+      GAME_MATCH_STARTED: "{name} anaanza kwanza katika mchezo wako mpya wa kikundi wa Vigae vya Maneno",
+      GAME_MATCH_STARTED_YOU_FIRST: "{name} ameanzisha mchezo wako wa kikundi wa Vigae vya Maneno: wewe unaanza",
       CHALLENGE_RESULT: "{name} ametangaza ushindi wako kwenye changamoto",
       BIRTHDAY_SHARING_ON:
         "Siku yako ya kuzaliwa (siku na mwezi tu, kamwe si mwaka) sasa inashirikiwa na wasiliani wako na wanachama wa Circles zako. Unaweza kuizima kwenye Mipangilio.",

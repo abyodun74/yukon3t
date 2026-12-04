@@ -3,6 +3,7 @@ import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { capList, namedPerson } from "@/lib/gift-export";
 import type { HiddenState } from "@/lib/hidden-chats-rules";
 import { publicMoveList } from "@/lib/games/word-tiles/rules";
+import { publicGroupMoveList } from "@/lib/games/word-tiles/group-match";
 
 // The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
 // Row, Chess, Pool, Snooker and Word Tiles games this person invited someone to or was invited to (Games hub Phases 3-6,
@@ -31,6 +32,7 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
   const hiddenPeers = hidden.peerIds.length > 0 ? { notIn: hidden.peerIds } : undefined;
   const rows = await prisma.gameMatch.findMany({
     where: {
+      isGroup: false,
       OR: [
         { inviterId: userId, ...(hiddenPeers ? { inviteeId: hiddenPeers } : {}) },
         { inviteeId: userId, ...(hiddenPeers ? { inviterId: hiddenPeers } : {}) },
@@ -76,6 +78,70 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         thisGame: row.status !== "FINISHED" ? null : row.winnerId === null ? "no_result_or_draw" : row.winnerId === userId ? "yours" : "theirs",
         invitedAt: row.createdAt,
         answeredAt: row.respondedAt,
+        endedAt: row.finishedAt,
+      };
+    }),
+    GAME_MATCH_EXPORT_LIMIT,
+  );
+}
+
+/**
+ * The "Word Tiles group games" part of the export (3-4 players, src/lib/games/word-tiles/group-match.ts): every group
+ * game this person was invited to or hosted. Each: the space (kind and id), whether you hosted it, your own status
+ * (invited / in / declined / didn't answer / left) and seat (turn position, 0 first), how many seats it had, the moves
+ * as everyone saw them (a swap as its count only: WHICH tiles is never exported, they were someone's hidden rack;
+ * "L<seat>" = that seat left), how it ended and, from your side, this game's result ("yours" only when you alone took it;
+ * joint winners and games without a result read "joint_or_no_result" / "not_yours"). The other players are not named
+ * here at all (you can see them in the game itself), so nothing ties the export to someone you have blocked; a game
+ * with a hidden-chat peer is left out entirely unless the PIN unlock is live (the caller passes an empty HiddenState
+ * then). Never the server's secret, never anyone's rack, never points (they are worked out from the moves only while you
+ * look at that game).
+ */
+export async function loadGroupMatchExport(userId: string, hidden: HiddenState) {
+  const rows = await prisma.gameMatch.findMany({
+    where: {
+      isGroup: true,
+      players: { some: { userId } },
+      ...(hidden.peerIds.length > 0 ? { NOT: { players: { some: { userId: { in: hidden.peerIds } } } } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: GAME_MATCH_EXPORT_LIMIT + 1,
+    select: {
+      id: true,
+      spaceKind: true,
+      circleId: true,
+      collabId: true,
+      inviterId: true,
+      status: true,
+      moves: true,
+      groupSeats: true,
+      winnerId: true,
+      endReason: true,
+      createdAt: true,
+      respondedAt: true,
+      finishedAt: true,
+      players: { where: { userId }, select: { status: true, seat: true, respondedAt: true, leftAt: true } },
+    },
+  });
+  return capList(
+    rows.map((row) => {
+      const me = row.players[0];
+      return {
+        id: row.id,
+        game: "wordTiles",
+        space: { kind: row.spaceKind, id: row.spaceKind === "CIRCLE" ? row.circleId : row.collabId },
+        youHosted: row.inviterId === userId,
+        yourStatus: me?.status ?? null,
+        yourSeat: me?.seat ?? null,
+        seats: row.groupSeats,
+        status: row.status,
+        moves: publicGroupMoveList(row.moves),
+        endReason: row.endReason,
+        thisGame:
+          row.status !== "FINISHED" ? null : row.winnerId === userId ? "yours" : row.winnerId === null ? "joint_or_no_result" : "not_yours",
+        createdAt: row.createdAt,
+        answeredAt: me?.respondedAt ?? null,
+        leftAt: me?.leftAt ?? null,
         endedAt: row.finishedAt,
       };
     }),

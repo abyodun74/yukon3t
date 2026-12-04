@@ -51,6 +51,8 @@ export const push: typeof pushEn = {
     GIFT_RECEIVED: "Amekutumia zawadi",
     GAME_MATCH_INVITE: "Amekualika kucheza mchezo",
     GAME_MATCH_TURN: "Amecheza zamu yake katika mchezo wenu",
+    GAME_MATCH_STARTED: "Anaanza kwanza katika mchezo wako mpya wa kikundi wa Vigae vya Maneno",
+    GAME_MATCH_STARTED_YOU_FIRST: "Ameanzisha mchezo wako wa kikundi wa Vigae vya Maneno: wewe unaanza",
     CHALLENGE_RESULT: "Ametangaza ushindi wako kwenye changamoto",
   },
   birthday: {

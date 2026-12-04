@@ -99,6 +99,9 @@ vi.mock("@/lib/prisma", () => ({
         }
         const now = new Date();
         const r: Row = {
+          // Every two-player match is isGroup false (the column's default; Word Tiles group games are tested in
+          // game-group-matches.test.ts).
+          isGroup: false,
           status: "INVITED",
           moves: "",
           moveCount: 0,

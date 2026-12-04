@@ -121,6 +121,8 @@ export type MatchRow = {
   finishedAt: Date | null;
   /** Word Tiles only: the server-only secret its bag comes from (never in a view). */
   secretSeed?: string | null;
+  /** True for a Word Tiles group game (3-4 players), which never goes through these two-player rules. */
+  isGroup?: boolean;
 };
 
 /** What the server passes the rules of a game with hidden information (Word Tiles): see the header. */
