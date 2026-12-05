@@ -5,6 +5,7 @@ import { FAQ_CONTENT } from "./content";
 import { FAQ_IDS, FAQ_SECTION_IDS } from "./ids";
 import { FAQ_MARKUP, answerLinks } from "./markup";
 import { PRIVATE_AVATARS_NOTE } from "./content/private-avatars";
+import { PRIVATE_CHAT_MEDIA_NOTE } from "./content/private-chat-media";
 
 // The English FAQ is JSX in page.tsx, which a node test can't import (it reads the session). Its ids are read from
 // the source instead: every `id: "…"` in the `sections` array, in order, sections first.
@@ -75,6 +76,7 @@ describe.each(LANGUAGES)("FAQ in %s", (language) => {
     const figures: Array<[(typeof FAQ_IDS)[number], string[]]> = [
       ["send-photo-video-disappears-after", ["64", "14"]],
       ["save-chat-photo-video", ["60", "10"]],
+      ["who-can-open-chat-media", ["30", "2", "15"]],
       ["hiding-chat", ["4", "8"]],
       ["open-hidden-chat-unhide-one", ["10"]],
       ["forgot-pin-happens-hidden-chats", ["5", "15"]],
@@ -109,5 +111,30 @@ describe("private profile pictures note", () => {
   it("is attached to the profile-picture entry", () => {
     const entry = sectionsSource.slice(sectionsSource.indexOf('id: "save-someones-profile-picture"'));
     expect(entry.slice(0, entry.indexOf("a: ("))).toContain("privateAvatarsNote: true");
+  });
+});
+
+describe("private chat media (CHAT_MEDIA_PRIVATE=all) FAQ text", () => {
+  it("the save note exists in every language, as plain text the page can draw", () => {
+    for (const language of ["en", ...LANGUAGES] as const) {
+      const note = PRIVATE_CHAT_MEDIA_NOTE[language];
+      expect(note.trim(), language).not.toBe("");
+      expect(note, language).not.toMatch(/[*`[\]]|\n/);
+    }
+  });
+
+  it("is shown only while new chat media really is private: the entry and the note are switch-gated", () => {
+    const entry = sectionsSource.slice(sectionsSource.indexOf('id: "who-can-open-chat-media"'));
+    expect(entry.slice(0, entry.indexOf("a: ("))).toContain("requiresPrivateChatMedia: true");
+    const save = sectionsSource.slice(sectionsSource.indexOf('id: "save-chat-photo-video"'));
+    expect(save.slice(0, save.indexOf("a: ("))).toContain("privateChatMediaNote: true");
+    expect(pageSource).toContain('chatMediaPrivateScope(chatMediaPrivateMode(), isChatBucketConfigured()) === "all"');
+  });
+
+  it("says honestly that older files are not private yet, and that secret-chat media is not end-to-end encrypted", () => {
+    const english = sectionsSource.slice(sectionsSource.indexOf('id: "who-can-open-chat-media"'), sectionsSource.indexOf('id: "when-open-chat-jump-straight"'));
+    expect(english).toContain("sent before this");
+    expect(english).toContain("not end-to-end encrypted");
+    expect(english).toContain("screenshot");
   });
 });

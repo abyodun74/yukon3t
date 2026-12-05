@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { absoluteUrl } from "@/lib/seo";
-import { isViewOnceConfigured } from "@/lib/storage";
+import { isChatBucketConfigured, isViewOnceConfigured } from "@/lib/storage";
+import { chatMediaPrivateMode, chatMediaPrivateScope } from "@/lib/chat-media-flag";
 
 const title = "Privacy Policy | YuKon3t";
 const description =
@@ -28,6 +29,9 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
+  // Only claimed while it is true: new chat media goes to the private chat bucket (CHAT_MEDIA_PRIVATE=all with the
+  // bucket set up; CLAUDE.md "Private chat media"), like the view-once paragraph below.
+  const privateChatMedia = chatMediaPrivateScope(chatMediaPrivateMode(), isChatBucketConfigured()) === "all";
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Privacy Policy</h1>
@@ -254,6 +258,38 @@ export default function PrivacyPage() {
           that a view-once photo or video was sent, by whom, when, and whether
           and when it was opened. We cannot prevent the recipient from
           capturing what is on their screen.
+        </p>
+      )}
+      {privateChatMedia && (
+        <p className="mt-2 text-foreground-soft">
+          <b>Photos, videos and voice notes in chats.</b> New photos, videos
+          (with the still frame we use to check a video) and voice notes sent
+          in chats, including ones shared in from other apps, are kept in
+          private storage with no public link. They are shown only to people
+          signed in to YuKon3t who are members of that chat at the time: once
+          someone leaves or is removed from a chat, or when they and the
+          sender have blocked each other, or while a hidden chat is locked,
+          they can no longer open them. Each time, after we check this, the
+          app gets a short-lived link to that one file: about 30 minutes for a
+          photo, about 2 hours for a video or voice note, and up to 15 minutes
+          in a secret chat; a link already given out keeps working until it
+          runs out. Our moderators can open one only when its message has been
+          reported or held for review, and each such access is recorded.
+          Photos and video frames are checked automatically as before (our
+          moderation provider, OpenAI, fetches them through a link that works
+          for 5 minutes), and a video in a format many devices can&apos;t play
+          (such as an iPhone .mov) may be converted through our video provider
+          (Cloudflare Stream), which keeps its temporary copy only while the
+          conversion runs. These files are deleted when their message is
+          deleted for everyone, when the chat is deleted, when a report leads
+          to its removal, or with the sender&apos;s account, unless a forwarded
+          copy still uses the same file. Photos, videos and voice notes sent
+          before this change are still stored as before, where anyone who has
+          a file&apos;s link can open it; we will move them to private storage
+          in a later step. A Muse shared into a chat still uses the
+          Muse&apos;s own file. Photos, videos and voice notes in secret chats
+          are private in the same way but are not end-to-end encrypted. We
+          cannot prevent anyone who can see them from capturing their screen.
         </p>
       )}
       <p className="mt-2 text-foreground-soft">

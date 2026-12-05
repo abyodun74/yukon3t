@@ -298,3 +298,67 @@ describe("GET /api/chat-media/<id>/<variant>", () => {
     }
   });
 });
+
+// Phase 3 (CHAT_MEDIA_PRIVATE=all): ordinary chats' files are PRIVATE rows; access is decided per message, by the
+// viewer's CURRENT membership of that message's own chat.
+describe("Phase 3: private files in ordinary chats", () => {
+  const FORWARDED_KEY = `chat/${PEER}/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jpg`;
+  const GROUP = {
+    isGroup: true,
+    members: [
+      { userId: ME, e2eeEnabledAt: null },
+      { userId: PEER, e2eeEnabledAt: null },
+      { userId: OTHER, e2eeEnabledAt: null },
+    ],
+  };
+
+  it("a PRIVATE photo forwarded into a group (same key): members get a presigned GET; after leaving, the leaver gets 404", async () => {
+    // The forward copy: the forwarder's own message in the group, pointing at the original's object.
+    message = photo({ senderId: OTHER, mediaUrl: null, mediaStorage: "PRIVATE", mediaKey: FORWARDED_KEY });
+    conversation = GROUP;
+    membership = { hiddenAt: null };
+    const before = await get();
+    expect(before.status).toBe(302);
+    expect(presignChatGet.mock.calls[0][0]).toBe(FORWARDED_KEY);
+
+    // ME leaves the group and reloads: no membership row any more.
+    membership = null;
+    conversation = { isGroup: true, members: GROUP.members.filter((m) => m.userId !== ME) };
+    presignChatGet.mockClear();
+    expect404(await get());
+    expect(presignChatGet).not.toHaveBeenCalled();
+
+    // Someone still in the group keeps seeing it.
+    session = { user: { id: PEER }, issuedAt: Math.floor(Date.now() / 1000) };
+    user = { ...user, id: PEER };
+    membership = { hiddenAt: null };
+    const other = await get();
+    expect(other.status).toBe(302);
+    expect(presignChatGet).toHaveBeenCalledWith(FORWARDED_KEY, expect.anything());
+  });
+
+  it("a 1:1 block hides a PRIVATE photo and a voice note from both sides", async () => {
+    blockedWith = new Set([PEER]);
+    message = photo({ mediaUrl: null, mediaStorage: "PRIVATE", mediaKey: FORWARDED_KEY });
+    expect404(await get());
+    message = photo({ mediaType: "AUDIO", mediaUrl: null, mediaStorage: "PRIVATE", mediaKey: `chat/${PEER}/cccccccc-cccc-cccc-cccc-cccccccccccc.webm` });
+    expect404(await get());
+    // The sender, looking at their own message while the other person blocked them: refused too.
+    message = photo({ senderId: ME, mediaUrl: null, mediaStorage: "PRIVATE", mediaKey: FORWARDED_KEY });
+    expect404(await get());
+    expect(presignChatGet).not.toHaveBeenCalled();
+  });
+
+  it("a video frame of a PRIVATE group video: the `t` variant presigns the frame key", async () => {
+    conversation = GROUP;
+    message = photo({
+      mediaType: "VIDEO",
+      mediaUrl: null,
+      mediaStorage: "PRIVATE",
+      mediaKey: `chat/${PEER}/dddddddd-dddd-dddd-dddd-dddddddddddd.mp4`,
+      mediaThumbnailKey: `chat-thumb/${PEER}/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.jpg`,
+    });
+    expect((await get("t")).status).toBe(302);
+    expect(presignChatGet.mock.calls[0][0]).toBe(`chat-thumb/${PEER}/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.jpg`);
+  });
+});

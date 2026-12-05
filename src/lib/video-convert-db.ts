@@ -7,8 +7,15 @@ import {
   getStreamStatus,
   requestMp4Download,
 } from "@/lib/cloudflare-stream";
-import { deleteObject, keyFromPublicUrl, uploadStream } from "@/lib/storage";
-import { MAX_CONVERTED_BYTES, type ConversionDeps } from "@/lib/video-convert";
+import { deleteObject, keyFromPublicUrl, presignChatGet, uploadChatStream, uploadStream } from "@/lib/storage";
+import { deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
+import {
+  CHAT_SOURCE_GET_SECONDS,
+  MAX_CONVERTED_BYTES,
+  chatKeyFromSourceRef,
+  chatSourceRef,
+  type ConversionDeps,
+} from "@/lib/video-convert";
 
 const MOV = { endsWith: ".mov", mode: "insensitive" as const };
 
@@ -40,6 +47,54 @@ export async function findMovSources(limit: number, excludeUrls: string[]): Prom
     ...ads.map((r) => r.mediaUrl),
   ].filter((u): u is string => Boolean(u));
   return [...new Set(urls)].slice(0, limit);
+}
+
+/**
+ * PRIVATE chat videos (chat bucket, Message.mediaKey) stored as .mov, oldest first, as VideoConversion references
+ * (`r2-chat:<key>`, see video-convert.ts). Same "pending until swapped" rule as findMovSources: a finished conversion
+ * changes the key to .mp4. `excludeRefs` are the given-up references.
+ */
+export async function findPrivateChatMovSources(limit: number, excludeRefs: string[]): Promise<string[]> {
+  const excludedKeys = excludeRefs.map(chatKeyFromSourceRef).filter((k): k is string => Boolean(k));
+  const rows = await prisma.message.findMany({
+    where: {
+      mediaType: "VIDEO",
+      mediaStorage: "PRIVATE",
+      viewOnce: false,
+      mediaKey: { ...MOV, startsWith: "chat/", ...(excludedKeys.length ? { notIn: excludedKeys } : {}) },
+    },
+    orderBy: { createdAt: "asc" },
+    take: limit,
+    select: { mediaKey: true },
+  });
+  const refs = rows
+    .map((r) => r.mediaKey)
+    .filter((k): k is string => Boolean(k) && chatKeyFromSourceRef(chatSourceRef(k as string)) !== null)
+    .map(chatSourceRef);
+  return [...new Set(refs)].slice(0, limit);
+}
+
+/** Points every PRIVATE message with this chat key at the converted mp4 (and its stored type); returns rows changed. */
+async function swapChatKey(fromKey: string, toKey: string): Promise<number> {
+  const { count } = await prisma.message.updateMany({
+    where: { mediaStorage: "PRIVATE", mediaKey: fromKey },
+    data: { mediaKey: toKey, mediaContentType: "video/mp4" },
+  });
+  return count;
+}
+
+/** copyDownloadToR2 for the chat bucket: streamed, size-capped, bounded by the tick's signal. */
+async function copyDownloadToChatBucket(downloadUrl: string, key: string, signal: AbortSignal): Promise<void> {
+  const res = await fetch(downloadUrl, { cache: "no-store", signal });
+  if (!res.ok || !res.body) throw new Error(`download_${res.status}`);
+  const length = Number(res.headers.get("content-length") ?? 0);
+  if (length > MAX_CONVERTED_BYTES) throw new Error("too_large");
+  await uploadChatStream({
+    key,
+    body: Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]),
+    contentType: "video/mp4",
+    signal,
+  });
 }
 
 /**
@@ -114,5 +169,9 @@ export function productionConversionDeps(signal: AbortSignal): ConversionDeps {
     copyToR2: (downloadUrl, key) => copyDownloadToR2(downloadUrl, key, signal),
     deleteObject,
     swapUrl: swapVideoUrl,
+    presignChatSource: (key) => presignChatGet(key, { expiresIn: CHAT_SOURCE_GET_SECONDS, cacheControl: "no-store" }),
+    copyToChatBucket: (downloadUrl, key) => copyDownloadToChatBucket(downloadUrl, key, signal),
+    swapChatKey,
+    deleteChatObjectIfUnreferenced: (key) => deleteChatMediaIfUnreferenced([key]),
   };
 }

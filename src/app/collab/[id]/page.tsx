@@ -38,6 +38,8 @@ import { aroundPlaceholder, plural } from "@/lib/i18n/locales";
 import { getDictionary, getLocale } from "@/lib/i18n/server";
 import { CHECKLIST_SELECT } from "@/lib/shopping-list";
 import { toClientMessages } from "@/lib/chat-media-client-message";
+import { isChatBucketConfigured } from "@/lib/storage";
+import { chatMediaPrivateMode, chatMediaPrivateScope } from "@/lib/chat-media-flag";
 
 export default async function CollabDetailPage({
   params,
@@ -461,6 +463,7 @@ export default async function CollabDetailPage({
                 lastReadAt: m.lastReadAt,
               }))}
               draftSurvivesReload
+              privateMediaScope={chatMediaPrivateScope(chatMediaPrivateMode(), isChatBucketConfigured())}
             />
           </div>
         ) : (

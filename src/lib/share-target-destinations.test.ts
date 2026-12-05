@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chatMessagesForShare,
+  chatMessagesForPrivateShare,
   combineChatSendOutcomes,
   composerHandOffPath,
   postableShareChannels,
@@ -170,5 +171,19 @@ describe("composerHandOffPath", () => {
     expect(composerHandOffPath({ kind: "circle", circleSlug: "book club", channelSlug: "général" })).toBe(
       "/circles/book%20club?channel=g%C3%A9n%C3%A9ral",
     );
+  });
+});
+
+describe("chatMessagesForPrivateShare (CHAT_MEDIA_PRIVATE=all)", () => {
+  it("one message per photo key, text with the first; a video with its frame key; never a URL", () => {
+    expect(chatMessagesForPrivateShare({ mediaType: "IMAGE", mediaKeys: ["k1", "k2"] }, " look ")).toEqual([
+      { content: "look", mediaType: "IMAGE", mediaKey: "k1" },
+      { content: "", mediaType: "IMAGE", mediaKey: "k2" },
+    ]);
+    expect(chatMessagesForPrivateShare({ mediaType: "VIDEO", mediaKey: "v", mediaThumbnailKey: "t" }, "hi")).toEqual([
+      { content: "hi", mediaType: "VIDEO", mediaKey: "v", mediaThumbnailKey: "t" },
+    ]);
+    expect(chatMessagesForPrivateShare({ mediaType: "NONE" }, " ")).toEqual([]);
+    expect(chatMessagesForPrivateShare({ mediaType: "NONE" }, "x")).toEqual([{ content: "x", mediaType: "NONE" }]);
   });
 });

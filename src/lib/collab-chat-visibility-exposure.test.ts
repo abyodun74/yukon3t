@@ -60,6 +60,9 @@ const UNFILTERED_CONVERSATION_LISTS: Record<string, number> = {
   "lib/moderation-duplicates-data.ts": 2,
   // The group directory: both queries spread `baseWhere`, which carries collabChatVisibleWhere (checked below).
   "app/messages/discover/page.tsx": 2,
+  // Account deletion's cleanup (groupsOnlyMemberOf): server-internal, finds groups the deleted account was the only
+  // member of so they are deleted with their files; never a Collab chat (collabBoardPost: null); nothing is shown.
+  "lib/chat-media-cleanup.ts": 1,
 };
 
 const READS_ONE_CHAT =
@@ -78,6 +81,10 @@ const UNCHECKED_CHAT_READS = new Set([
   // The upload sweep's reference-check self-test: the newest message media URL under the bucket, used server-side
   // only to check that findReferencedUrls still sees it. No chat is shown to anyone.
   "lib/upload-records.ts#referenceControls",
+  // The same self-test for the private chat bucket's sweep (newest chat key in use), and account deletion's re-check
+  // that a group it left is empty before deleting it with its files (never a Collab chat). Server-internal.
+  "lib/chat-upload-sweep.ts#chatReferenceControls",
+  "lib/chat-media-cleanup.ts#deleteGroupsLeftEmpty",
   // 1:1 chats only (`isGroup: false`, or refuses a group before anything else): a collab chat is always a group.
   "app/actions/stories.ts#replyToStory",
   "lib/birthday-wish-server.ts#sendBirthdayWishAs",

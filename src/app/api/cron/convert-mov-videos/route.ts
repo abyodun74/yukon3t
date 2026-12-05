@@ -2,9 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { isStreamConfigured } from "@/lib/cloudflare-stream";
-import { isStorageConfigured } from "@/lib/storage";
-import { advanceConversion } from "@/lib/video-convert";
-import { findMovSources, findMuseVideoSources, productionConversionDeps } from "@/lib/video-convert-db";
+import { isChatBucketConfigured, isStorageConfigured } from "@/lib/storage";
+import { CHAT_SOURCE_PREFIX, advanceConversion, describeConversionSource } from "@/lib/video-convert";
+import {
+  findMovSources,
+  findMuseVideoSources,
+  findPrivateChatMovSources,
+  productionConversionDeps,
+} from "@/lib/video-convert-db";
 import { captureError } from "@/lib/error-tracking";
 import { deleteBrandedCopies } from "@/lib/branded-video-cleanup";
 
@@ -40,8 +45,9 @@ async function driveConversion(id: string, sourceUrl: string, deadline: number):
           where: { id },
           data: { status: "DONE", outputUrl: step.outputUrl, streamUid: null, claimedAt: null, lastError: null },
         });
-        // advanceConversion deleted the original file, so a branded copy made from it goes too.
-        await deleteBrandedCopies([sourceUrl]);
+        // advanceConversion deleted the original file, so a branded copy made from it goes too (public files only:
+        // a private chat video never has one).
+        if (!sourceUrl.startsWith(CHAT_SOURCE_PREFIX)) await deleteBrandedCopies([sourceUrl]);
         return "done";
       }
       if (step.kind === "failed") {
@@ -57,7 +63,7 @@ async function driveConversion(id: string, sourceUrl: string, deadline: number):
         });
         if (step.terminal) {
           // The original .mov stays as it was: it plays wherever it always did.
-          console.error(`[convert-mov-videos] giving up on ${sourceUrl}: ${step.reason}`);
+          console.error(`[convert-mov-videos] giving up on ${describeConversionSource(sourceUrl)}: ${step.reason}`);
           return "failed";
         }
         return "pending";
@@ -69,8 +75,8 @@ async function driveConversion(id: string, sourceUrl: string, deadline: number):
     }
     return "pending";
   } catch (err) {
-    console.error(`[convert-mov-videos] ${sourceUrl} threw`, err);
-    await captureError(err, { route: "cron/convert-mov-videos", sourceUrl });
+    console.error(`[convert-mov-videos] ${describeConversionSource(sourceUrl)} threw`, err);
+    await captureError(err, { route: "cron/convert-mov-videos", sourceUrl: describeConversionSource(sourceUrl) });
     await prisma.videoConversion.update({ where: { id }, data: { claimedAt: null } }).catch(() => {});
     return "pending";
   } finally {
@@ -100,11 +106,13 @@ export async function GET(request: Request) {
   // and one re-encode through this same pipeline satisfies both reasons at
   // once.
   const givenUp = (await prisma.videoConversion.findMany({ where: { status: "FAILED" }, select: { sourceUrl: true } })).map((r) => r.sourceUrl);
-  const [movSources, museSources] = await Promise.all([
+  // Private chat videos (.mov in the chat bucket, by key) only while that bucket is set up.
+  const [movSources, museSources, chatSources] = await Promise.all([
     findMovSources(BATCH_SIZE * 4, givenUp),
     findMuseVideoSources(BATCH_SIZE * 4, givenUp),
+    isChatBucketConfigured() ? findPrivateChatMovSources(BATCH_SIZE * 4, givenUp) : Promise.resolve([]),
   ]);
-  const sources = [...new Set([...movSources, ...museSources])];
+  const sources = [...new Set([...movSources, ...museSources, ...chatSources])];
   if (sources.length > 0) {
     await prisma.videoConversion.createMany({ data: sources.map((sourceUrl) => ({ sourceUrl })), skipDuplicates: true });
   }

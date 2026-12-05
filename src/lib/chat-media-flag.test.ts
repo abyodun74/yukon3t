@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { chatMediaPrivateMode, newChatMediaGoesPrivate, parseChatMediaPrivateMode } from "./chat-media-flag";
+import {
+  chatMediaPrivateMode,
+  chatMediaPrivateScope,
+  composerUsesPrivateMedia,
+  newChatMediaGoesPrivate,
+  parseChatMediaPrivateMode,
+} from "./chat-media-flag";
 
 describe("CHAT_MEDIA_PRIVATE parsing", () => {
   it("defaults to off when unset or empty", () => {
@@ -36,10 +42,24 @@ describe("CHAT_MEDIA_PRIVATE parsing", () => {
     expect(newChatMediaGoesPrivate("off", { secret: true }, true)).toBe(false);
     expect(newChatMediaGoesPrivate("secret", { secret: false }, true)).toBe(false);
     expect(newChatMediaGoesPrivate("secret", { secret: true }, true)).toBe(true);
-    // Phase 3 (all chats) is not built: `all` behaves like `secret` for now.
-    expect(newChatMediaGoesPrivate("all", { secret: false }, true)).toBe(false);
+    // Phase 3: `all` covers every chat, secret or not; never without the bucket.
+    expect(newChatMediaGoesPrivate("all", { secret: false }, true)).toBe(true);
     expect(newChatMediaGoesPrivate("all", { secret: true }, true)).toBe(true);
     expect(newChatMediaGoesPrivate("all", { secret: true }, false)).toBe(false);
+    expect(newChatMediaGoesPrivate("all", { secret: false }, false)).toBe(false);
+  });
+
+  it("the switch matrix: page scope x chat state -> composer choice agrees with the server rule", () => {
+    for (const mode of ["off", "secret", "all"] as const) {
+      for (const bucket of [true, false]) {
+        const scope = chatMediaPrivateScope(mode, bucket);
+        expect(scope).toBe(!bucket || mode === "off" ? "none" : mode);
+        for (const secret of [true, false]) {
+          // What the composer picks before sending is exactly what the server will require.
+          expect(composerUsesPrivateMedia(scope, secret)).toBe(newChatMediaGoesPrivate(mode, { secret }, bucket));
+        }
+      }
+    }
   });
 
   it("the repo default in .env.example is off", async () => {

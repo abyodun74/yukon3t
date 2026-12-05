@@ -4,6 +4,9 @@ import {
   isCloudflareStreamUrl,
   isMovUrl,
   outputKeyFor,
+  chatKeyFromSourceRef,
+  chatSourceRef,
+  describeConversionSource,
   MAX_CONVERSION_ATTEMPTS,
   type ConversionState,
 } from "./video-convert";
@@ -24,6 +27,10 @@ function makeDeps() {
     copyToR2: vi.fn().mockResolvedValue(`${BASE}/post-video/user1/abc.mp4`),
     deleteObject: vi.fn().mockResolvedValue(undefined),
     swapUrl: vi.fn().mockResolvedValue(1),
+    presignChatSource: vi.fn(async (key: string) => `https://acct.r2.cloudflarestorage.com/chat-bucket/${key}?X-Amz-Signature=s`),
+    copyToChatBucket: vi.fn().mockResolvedValue(undefined),
+    swapChatKey: vi.fn().mockResolvedValue(1),
+    deleteChatObjectIfUnreferenced: vi.fn().mockResolvedValue(1),
   };
   return deps;
 }
@@ -155,5 +162,90 @@ describe("advanceConversion", () => {
     const step = await advanceConversion(fresh({ sourceUrl: "https://elsewhere.example.com/a.mov" }), deps);
     expect(step).toMatchObject({ kind: "failed", reason: "not_our_video", terminal: true });
     expect(deps.createStreamCopy).not.toHaveBeenCalled();
+  });
+});
+
+// Phase 3 of private chat media (design item T1): a PRIVATE chat video (chat bucket, Message.mediaKey) converts with
+// the same steps and safety rules, by key.
+describe("advanceConversion: a PRIVATE chat video", () => {
+  const KEY = "chat/cuser0000001/123e4567-e89b-12d3-a456-426614174000.mov";
+  const OUT = "chat/cuser0000001/123e4567-e89b-12d3-a456-426614174000.mp4";
+  const REF = chatSourceRef(KEY);
+  let deps: ReturnType<typeof makeDeps>;
+  beforeEach(() => {
+    deps = makeDeps();
+  });
+
+  it("names a chat source by reference, only for a well-formed chat/ key, and never logs the key", () => {
+    expect(REF).toBe(`r2-chat:${KEY}`);
+    expect(chatKeyFromSourceRef(REF)).toBe(KEY);
+    for (const bad of [
+      "r2-chat:chat-thumb/u/123e4567-e89b-12d3-a456-426614174000.jpg",
+      "r2-chat:chat/u/../x.mov",
+      "r2-chat:legacy/post-video/u/a.mov",
+      "r2-chat:",
+      SRC,
+    ]) {
+      expect(chatKeyFromSourceRef(bad)).toBeNull();
+    }
+    expect(describeConversionSource(REF)).toBe("private chat video");
+    expect(describeConversionSource(SRC)).toBe(SRC);
+  });
+
+  it("hands Stream a presigned GET of the object, never a public URL", async () => {
+    const step = await advanceConversion(fresh({ sourceUrl: REF }), deps);
+    expect(step).toEqual({ kind: "waiting", patch: { streamUid: "uid1" } });
+    expect(deps.presignChatSource).toHaveBeenCalledWith(KEY);
+    expect(deps.createStreamCopy).toHaveBeenCalledWith(expect.stringContaining("X-Amz-Signature"));
+    expect(deps.keyFromPublicUrl).not.toHaveBeenCalled();
+  });
+
+  it("a presign failure (bucket not configured) is a failed attempt, Stream is never called", async () => {
+    deps.presignChatSource.mockRejectedValue(new Error("not_configured"));
+    const step = await advanceConversion(fresh({ sourceUrl: REF }), deps);
+    expect(step).toMatchObject({ kind: "failed", reason: "presign_failed", patch: { attempts: 1 } });
+    expect(deps.createStreamCopy).not.toHaveBeenCalled();
+  });
+
+  it("writes the mp4 back into the CHAT bucket under the server-chosen key, swaps the key, then deletes the .mov by reference check", async () => {
+    const order: string[] = [];
+    deps.swapChatKey.mockImplementation(async () => (order.push("swap"), 1));
+    deps.deleteChatObjectIfUnreferenced.mockImplementation(async (k: string) => (order.push(`delete:${k}`), 1));
+    const step = await advanceConversion(fresh({ sourceUrl: REF, streamUid: "uid1" }), deps);
+    expect(step).toEqual({ kind: "done", outputUrl: chatSourceRef(OUT), swapped: 1 });
+    expect(deps.copyToChatBucket).toHaveBeenCalledWith(DL, OUT);
+    expect(deps.swapChatKey).toHaveBeenCalledWith(KEY, OUT);
+    expect(order).toEqual(["swap", `delete:${KEY}`]);
+    // Nothing touches the public bucket for a private source.
+    expect(deps.copyToR2).not.toHaveBeenCalled();
+    expect(deps.swapUrl).not.toHaveBeenCalled();
+    expect(deps.deleteObject).not.toHaveBeenCalled();
+    expect(deps.deleteStreamVideo).toHaveBeenCalledWith("uid1");
+  });
+
+  it("message deleted mid-conversion: the new mp4 goes too (by reference check), nothing orphaned", async () => {
+    deps.swapChatKey.mockResolvedValue(0);
+    await advanceConversion(fresh({ sourceUrl: REF, streamUid: "uid1" }), deps);
+    expect(deps.deleteChatObjectIfUnreferenced).toHaveBeenCalledWith(OUT);
+    expect(deps.deleteChatObjectIfUnreferenced).toHaveBeenCalledWith(KEY);
+  });
+
+  it("the same safety rules: foreign download host refused, a failed copy keeps the original", async () => {
+    deps.getMp4Download.mockResolvedValue({ status: "ready", url: "https://evil.example.com/a.mp4" });
+    expect(await advanceConversion(fresh({ sourceUrl: REF, streamUid: "uid1" }), deps)).toMatchObject({
+      reason: "unexpected_download_host",
+    });
+    deps.getMp4Download.mockResolvedValue({ status: "ready", url: DL });
+    deps.copyToChatBucket.mockRejectedValue(new Error("network"));
+    expect(await advanceConversion(fresh({ sourceUrl: REF, streamUid: "uid1" }), deps)).toMatchObject({ kind: "failed" });
+    expect(deps.swapChatKey).not.toHaveBeenCalled();
+    expect(deps.deleteChatObjectIfUnreferenced).not.toHaveBeenCalled();
+  });
+
+  it("a malformed chat reference is terminal and touches nothing", async () => {
+    const step = await advanceConversion(fresh({ sourceUrl: "r2-chat:chat/u/../../x.mov" }), deps);
+    expect(step).toMatchObject({ kind: "failed", reason: "not_our_video", terminal: true });
+    expect(deps.presignChatSource).not.toHaveBeenCalled();
+    expect(deps.keyFromPublicUrl).not.toHaveBeenCalled();
   });
 });

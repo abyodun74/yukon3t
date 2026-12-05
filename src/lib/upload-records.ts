@@ -34,9 +34,18 @@ export const SWEEPABLE_KINDS: ReadonlySet<string> = new Set([
   "ad-video",
 ]);
 
+/**
+ * Private chat-bucket kinds (CLAUDE.md "Private chat media", Phase 3): recorded with bucket "chat" and swept only by
+ * the chat sweep (src/lib/chat-upload-sweep.ts), whose reference check is Message.mediaKey / mediaThumbnailKey. The
+ * public sweep below never looks at them (bucket "public" only).
+ */
+export const CHAT_SWEEPABLE_KINDS: ReadonlySet<string> = new Set(["chat-image", "chat-video", "chat-audio", "chat-thumb"]);
+
 /** Remembers that `keys` (all belonging to `userId`) were handed out as upload URLs. Never throws — recording must not break an upload. */
 export async function recordUploads(items: { key: string; kind: string }[], userId: string) {
-  const rows = items.filter((i) => SWEEPABLE_KINDS.has(i.kind)).map((i) => ({ key: i.key, kind: i.kind, userId }));
+  const rows = items
+    .filter((i) => SWEEPABLE_KINDS.has(i.kind) || CHAT_SWEEPABLE_KINDS.has(i.kind))
+    .map((i) => ({ key: i.key, kind: i.kind, userId, bucket: CHAT_SWEEPABLE_KINDS.has(i.kind) ? "chat" : "public" }));
   if (rows.length === 0) return;
   try {
     await prisma.uploadRecord.createMany({ data: rows, skipDuplicates: true });
@@ -223,7 +232,7 @@ export function wouldTrip(c: { examined: number; unreferenced: number; existing:
   );
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
   const worker = async () => {
@@ -236,7 +245,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return out;
 }
 
-async function safeStatus(check: SweepOptions["objectStatus"], key: string): Promise<ObjectStatus> {
+export async function safeStatus(check: SweepOptions["objectStatus"], key: string): Promise<ObjectStatus> {
   try {
     const s = await check(key);
     return s === "exists" || s === "missing" ? s : "error";

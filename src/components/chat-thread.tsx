@@ -32,6 +32,7 @@ import { useChatMediaSource } from "@/lib/use-chat-media-source";
 import { Lightbox } from "@/components/lightbox";
 import { ChatMediaDownloadButton } from "@/components/chat-media-download-button";
 import { chatMediaDownloadOffered } from "@/lib/chat-media-download";
+import { composerUsesPrivateMedia, type ChatMediaPrivateScope } from "@/lib/chat-media-flag";
 import { StoryViewer, type StoryData } from "@/components/story-viewer";
 import { PageMediaHold } from "@/components/page-media-hold";
 import { getStory } from "@/app/actions/stories";
@@ -1389,7 +1390,7 @@ export function ChatThread({
   conversationLabel,
   members: initialMembers,
   viewOnceAvailable = false,
-  privateMediaInSecretChats = false,
+  privateMediaScope = "none",
   gifts,
   lostInTranslation = false,
   draftSurvivesReload = false,
@@ -1403,11 +1404,12 @@ export function ChatThread({
   /** A 1:1 chat on a deployment whose private bucket is set up: the composer offers "View once" on a photo or video. */
   viewOnceAvailable?: boolean;
   /**
-   * The server's CHAT_MEDIA_PRIVATE switch covers secret chats and the private chat bucket is configured: while this
-   * chat is secret, new photos, videos and voice notes are uploaded there and sent as keys. sendMessage decides again
-   * on every send (a mismatch answers like a plaintext send into a secret chat).
+   * Where new photos, videos, frames and voice notes go, from the server's CHAT_MEDIA_PRIVATE switch and the private
+   * chat bucket (chatMediaPrivateScope): "all" = always the private chat bucket, sent as keys; "secret" = there while
+   * this chat is secret; "none" = the public bucket, sent as URLs. sendMessage decides again on every send (a mismatch
+   * answers like a plaintext send into a secret chat, with the server's current answer as `privateMedia`).
    */
-  privateMediaInSecretChats?: boolean;
+  privateMediaScope?: ChatMediaPrivateScope;
   /**
    * Digital gifts (src/lib/gifts.ts), from the page: `enabled` when giftsEnabledFor is on for the viewer (gift cards
    * render), `recipient` when a gift can also be sent from here (a 1:1 whose other member has gifts on too).
@@ -1449,6 +1451,8 @@ export function ChatThread({
   // A picked Giphy GIF URL, not a File — never uploaded, so it skips
   // uploadPendingMedia's File-handling branches entirely.
   const [pendingGif, setPendingGif] = useState<string | null>(null);
+  // The server's answer to a refused media send (see privateMedia below), for the secret state it was given in.
+  const [privateMediaHint, setPrivateMediaHint] = useState<{ secretActive: boolean; value: boolean } | null>(null);
   // The "View once" switch on a pending photo/video. Only counts while there is one (viewOnceOn).
   const [viewOnce, setViewOnce] = useState(false);
   const viewOnceOn = viewOnce && viewOnceAvailable && Boolean(pendingImage || pendingVideo);
@@ -1831,8 +1835,20 @@ export function ChatThread({
     mediaThumbnailKey?: string;
   };
 
-  /** Whether this chat's new files go to the private chat bucket right now (see privateMediaInSecretChats). */
-  const privateMedia = privateMediaInSecretChats && secret.active;
+  /**
+   * Whether this chat's new files go to the private chat bucket right now (see privateMediaScope). A send refused as a
+   * mismatch carries the server's own answer for this chat's secret state (a switch changed after this page loaded):
+   * it wins until the chat's secret state changes again.
+   */
+  const privateMedia =
+    privateMediaHint && privateMediaHint.secretActive === secret.active
+      ? privateMediaHint.value
+      : composerUsesPrivateMedia(privateMediaScope, secret.active);
+  function notePrivateMediaHint(result: { privateMedia?: unknown }) {
+    if (typeof result.privateMedia === "boolean") {
+      setPrivateMediaHint({ secretActive: secret.active, value: result.privateMedia });
+    }
+  }
 
   async function uploadPendingMedia(): Promise<
     | { error: string }
@@ -1952,7 +1968,10 @@ export function ChatThread({
       }
       if (result.error) {
         const failure = outboxFailureFor(result.error);
-        if (failure === "mode_changed") void secret.refresh();
+        if (failure === "mode_changed") {
+          notePrivateMediaHint(result);
+          void secret.refresh();
+        }
         fail(failure);
         if (failure === "hidden_locked") promptHiddenUnlock();
         return;
@@ -2259,7 +2278,10 @@ export function ChatThread({
           result.error === "not_a_secret_chat" ||
           result.error === "not_supported_in_secret_chat";
         // The other person just turned secret chat on/off: re-read the state so the next send is encrypted (or not) correctly.
-        if (modeChanged) void secret.refresh();
+        if (modeChanged) {
+          notePrivateMediaHint(result);
+          void secret.refresh();
+        }
         setError(
           result.error === "rate_limited"
             ? t.errors.rateLimited

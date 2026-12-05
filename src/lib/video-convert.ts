@@ -36,6 +36,23 @@
 // conversion that fails (or that Stream can't read) simply leaves the
 // original in place.
 //
+// PRIVATE chat videos (CLAUDE.md "Private chat media", Phase 3, design item T1).
+// A chat video in the private chat bucket has no URL: the message row holds
+// its key (Message.mediaKey, mediaStorage PRIVATE). Such a source is tracked
+// as the reference `r2-chat:<key>` (chatSourceRef) in VideoConversion.sourceUrl
+// and goes through the very same steps with the same safety rules, except:
+// Stream is handed a presigned GET of the object (CHAT_SOURCE_GET_SECONDS)
+// instead of a public URL; the mp4 is written back into the CHAT bucket under
+// the server-chosen key outputKeyFor(key) (`chat/<uploader>/<uuid>.mp4`, a key
+// no browser was ever given an upload URL for); the swap updates every message
+// with that mediaKey (and its mediaContentType to video/mp4); and both the
+// unused output (nothing swapped) and the old object are deleted only through
+// the key reference check (deleteChatMediaIfUnreferenced), so an object some
+// message still points at (a forward made mid-conversion) is never removed.
+// This covers secret chats too (Phase 2 left their .mov files unconverted).
+// Limit: while Stream holds its temporary copy (minutes), that copy is a
+// normal Stream video (unguessable uid, deleted at the end of the job).
+//
 // The step logic below is a pure state machine over injected dependencies so
 // it can be unit-tested without Cloudflare, R2 or a database.
 
@@ -74,6 +91,31 @@ export function outputKeyFor(sourceKey: string): string {
   return alreadyMp4 ? `${base}.norm.mp4` : `${base}.mp4`;
 }
 
+/** How a private chat-bucket source is named in VideoConversion.sourceUrl / outputUrl (never a fetchable URL). */
+export const CHAT_SOURCE_PREFIX = "r2-chat:";
+
+/** How long the presigned GET handed to Stream for a private source lives (Stream fetches it promptly). */
+export const CHAT_SOURCE_GET_SECONDS = 6 * 60 * 60;
+
+const CHAT_VIDEO_KEY = /^chat\/[A-Za-z0-9_-]+\/[0-9a-f-]{36}\.[a-z0-9]+$/;
+
+/** The VideoConversion reference for a chat-bucket key. */
+export function chatSourceRef(key: string): string {
+  return `${CHAT_SOURCE_PREFIX}${key}`;
+}
+
+/** The chat-bucket key behind a reference, or null (not a chat reference, or not a well-formed `chat/` video key). */
+export function chatKeyFromSourceRef(ref: string): string | null {
+  if (!ref.startsWith(CHAT_SOURCE_PREFIX)) return null;
+  const key = ref.slice(CHAT_SOURCE_PREFIX.length);
+  return CHAT_VIDEO_KEY.test(key) ? key : null;
+}
+
+/** A VideoConversion source as it may appear in logs and error reports: never a chat key (it names the uploader). */
+export function describeConversionSource(ref: string): string {
+  return ref.startsWith(CHAT_SOURCE_PREFIX) ? "private chat video" : ref;
+}
+
 /** Only ever fetch the converted file from Cloudflare Stream itself — the URL comes from an API response, not from us. */
 export function isCloudflareStreamUrl(url: string): boolean {
   try {
@@ -102,6 +144,15 @@ export type ConversionDeps = {
   deleteObject(key: string): Promise<unknown>;
   /** Points every stored reference to `fromUrl` at `toUrl`; returns how many rows changed. */
   swapUrl(fromUrl: string, toUrl: string): Promise<number>;
+  // Private chat sources (see the top of this file).
+  /** A presigned GET of a chat-bucket object, for Stream to fetch. */
+  presignChatSource(key: string): Promise<string>;
+  /** Streams the MP4 at `downloadUrl` into the chat bucket at `key`. */
+  copyToChatBucket(downloadUrl: string, key: string): Promise<void>;
+  /** Points every PRIVATE message with mediaKey `fromKey` at `toKey` (type video/mp4); returns rows changed. */
+  swapChatKey(fromKey: string, toKey: string): Promise<number>;
+  /** Deletes a chat-bucket object unless a message still references it (deleteChatMediaIfUnreferenced). */
+  deleteChatObjectIfUnreferenced(key: string): Promise<unknown>;
 };
 
 export type ConversionStep =
@@ -124,7 +175,9 @@ function fail(state: ConversionState, reason: string, patch: Partial<ConversionS
  *  4. copy the MP4 into R2 (see outputKeyFor), swap every stored URL, clean up
  */
 export async function advanceConversion(state: ConversionState, deps: ConversionDeps): Promise<ConversionStep> {
-  const sourceKey = deps.keyFromPublicUrl(state.sourceUrl);
+  // A private chat source is a key reference; anything else must be one of our public-bucket URLs.
+  const chatKey = chatKeyFromSourceRef(state.sourceUrl);
+  const sourceKey = state.sourceUrl.startsWith(CHAT_SOURCE_PREFIX) ? chatKey : deps.keyFromPublicUrl(state.sourceUrl);
   if (!sourceKey) {
     // Not one of our own R2 objects: nothing we can (or should) convert.
     return { kind: "failed", reason: "not_our_video", terminal: true, patch: { attempts: MAX_CONVERSION_ATTEMPTS } };
@@ -132,7 +185,15 @@ export async function advanceConversion(state: ConversionState, deps: Conversion
   const outputKey = outputKeyFor(sourceKey);
 
   if (!state.streamUid) {
-    const uid = await deps.createStreamCopy(state.sourceUrl);
+    let input = state.sourceUrl;
+    if (chatKey) {
+      try {
+        input = await deps.presignChatSource(chatKey);
+      } catch {
+        return fail(state, "presign_failed");
+      }
+    }
+    const uid = await deps.createStreamCopy(input);
     if (!uid) return fail(state, "stream_copy_failed");
     return { kind: "waiting", patch: { streamUid: uid } };
   }
@@ -156,9 +217,24 @@ export async function advanceConversion(state: ConversionState, deps: Conversion
 
   let outputUrl: string;
   try {
-    outputUrl = await deps.copyToR2(download.url, outputKey);
+    if (chatKey) {
+      await deps.copyToChatBucket(download.url, outputKey);
+      outputUrl = chatSourceRef(outputKey);
+    } else {
+      outputUrl = await deps.copyToR2(download.url, outputKey);
+    }
   } catch (err) {
     return fail(state, `copy_failed:${err instanceof Error ? err.message : "unknown"}`);
+  }
+
+  if (chatKey) {
+    const swapped = await deps.swapChatKey(chatKey, outputKey);
+    // Both by the key reference check: the output if no message took it (deleted while we worked), the original once
+    // nothing points at it any more.
+    if (swapped === 0) await deps.deleteChatObjectIfUnreferenced(outputKey);
+    await deps.deleteChatObjectIfUnreferenced(chatKey);
+    await deps.deleteStreamVideo(uid);
+    return { kind: "done", outputUrl, swapped };
   }
 
   const swapped = await deps.swapUrl(state.sourceUrl, outputUrl);

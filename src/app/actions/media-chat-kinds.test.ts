@@ -98,8 +98,9 @@ describe("requestUploadUrls with chat kinds", () => {
     }
     expect(createChatUploadUrl).toHaveBeenCalledWith(expect.objectContaining({ purpose: "chat", video: true, userId: ME }));
     expect(createUploadUrl).not.toHaveBeenCalled();
-    // The abandoned-upload sweep (public bucket) is never told about a chat key.
-    expect(recordUploads.mock.calls.flatMap((c) => c[0] as { key: string }[]).filter((x) => x.key.startsWith("chat"))).toEqual([]);
+    // Phase 3: every chat key is recorded for the CHAT sweep (recordUploads stores chat-* kinds with bucket "chat").
+    const recorded = recordUploads.mock.calls.flatMap((c) => c[0] as { key: string; kind: string }[]);
+    expect(recorded.filter((x) => x.key.startsWith("chat")).map((x) => x.kind).sort()).toEqual(["chat-image", "chat-thumb", "chat-video"]);
   });
 
   it("is refused while the switch is off, and while the bucket is missing", async () => {
@@ -140,7 +141,7 @@ describe("multipart for chat videos", () => {
     const ok = await media.startMultipartUpload(fd({ kind: "chat-video", contentType: "video/mp4", size: String(40 * 1024 * 1024) }));
     expect(ok).toMatchObject({ error: null, uploadId: "u1", publicUrl: null });
     expect(createMultipartUpload).not.toHaveBeenCalled();
-    expect(recordUploads).not.toHaveBeenCalled();
+    expect(recordUploads).toHaveBeenCalledWith([{ key: `chat/${ME}/${UUID}.mp4`, kind: "chat-video" }], ME);
 
     expect(await media.startMultipartUpload(fd({ kind: "chat-image", contentType: "image/jpeg", size: "50000000" }))).toEqual({ error: "invalid" });
     process.env.CHAT_MEDIA_PRIVATE = "off";

@@ -40,6 +40,7 @@ import { loadGameMatchExport, loadGroupMatchExport } from "@/lib/games/match-exp
 import { handOverGroupGamesBeforeAccountDeletion } from "@/lib/games/group-matches-data";
 import { loadGhostExport } from "@/lib/games/ghosts-data";
 import { collectAccountMedia, deleteAccountMedia } from "@/lib/account-media";
+import { groupsOnlyMemberOf, deleteGroupsLeftEmpty } from "@/lib/chat-media-cleanup";
 import { likeGroupsTouchedByUser, recomputeLikeGroups } from "@/lib/like-groups";
 import { birthdayNoticePendingAtSignUp } from "@/lib/birthdays";
 import { isProfileComplete } from "@/lib/profile-complete";
@@ -668,8 +669,11 @@ export async function deleteMyAccount(proof?: unknown) {
   // Word Tiles group games this person hosts and that are in progress pass to another player first, so the cascade
   // doesn't delete everyone else's game (their own seat then counts as having left).
   await handOverGroupGamesBeforeAccountDeletion(user.id);
+  // Groups this account is the only member of go with it, like a last member leaving (chat-media-cleanup.ts).
+  const emptiedGroups = await groupsOnlyMemberOf(user.id);
   await prisma.user.delete({ where: { id: user.id } });
   await recomputeLikeGroups(likeGroups);
   await deleteAccountMedia(user.id, media);
+  await deleteGroupsLeftEmpty(emptiedGroups);
   await signOut({ redirectTo: "/" });
 }

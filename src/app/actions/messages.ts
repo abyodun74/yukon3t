@@ -33,6 +33,7 @@ import {
   deleteOwnedChatUploads,
   presignChatModerationUrl,
   privateChatMediaRequired,
+  privateKeyShapeRefusal,
 } from "@/lib/chat-media-send";
 import { collectConversationMedia, cleanUpDeletedChatMedia, deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
 import { toClientMessage, toClientMessages } from "@/lib/chat-media-client-message";
@@ -590,20 +591,11 @@ export async function sendMessage(formData: FormData) {
   const { conversationId, mediaType, mediaUrl, mediaThumbnailUrl, mediaKey, mediaThumbnailKey, replyToMessageId } = parsed.data;
   // A file is either a public-bucket URL or a private chat-bucket key, never both, and only on a photo/video/voice note.
   const hasKeys = Boolean(mediaKey || mediaThumbnailKey);
-  if (
-    hasKeys &&
-    ((mediaUrl || mediaThumbnailUrl) ||
-      mediaType === "NONE" ||
-      mediaType === "GIF" ||
-      !mediaKey ||
-      (mediaType === "VIDEO" ? !mediaThumbnailKey : Boolean(mediaThumbnailKey)))
-  ) {
+  const keyShape = privateKeyShapeRefusal({ mediaType, mediaUrl, mediaThumbnailUrl, mediaKey, mediaThumbnailKey });
+  if (keyShape) {
     // A lone key set can't be told from a malformed request; whatever was uploaded is the caller's to lose.
     await deleteOwnedChatUploads([mediaKey, mediaThumbnailKey], user.id);
-    if (mediaType === "VIDEO" && mediaKey && !mediaThumbnailKey && !mediaUrl && !mediaThumbnailUrl) {
-      return { error: "frame_required" as const };
-    }
-    return { error: "invalid" as const };
+    return { error: keyShape };
   }
   let { content } = parsed.data;
   const clientRequestId = parseClientRequestId(formData.get("clientRequestId"));
@@ -714,20 +706,21 @@ export async function sendMessage(formData: FormData) {
     return { error: secretGate };
   }
   // Where this chat's new media goes (CHAT_MEDIA_PRIVATE, src/lib/chat-media-flag.ts): into the private chat bucket as
-  // keys when the switch covers this chat (Phase 2: a secret chat), else the public bucket as URLs, exactly as before.
+  // keys when the switch covers this chat (`secret`: a secret chat; `all`: every chat), else the public bucket as URLs.
   // The server decides on every send; a page that disagrees (the chat just turned secret, or the switch changed) gets
   // the same "chat mode changed" answer a plaintext send into a secret chat gets, and re-reads the chat's state.
   let privateFiles: { contentType: string } | null = null;
   const isFileMessage = mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE";
   if (isFileMessage || hasKeys) {
     const mustBePrivate = privateChatMediaRequired(secret);
+    // `privateMedia` tells a composer working from a stale page where this chat's files go now (chat-thread.tsx).
     if (mustBePrivate && !hasKeys && isFileMessage) {
       await cleanupUploads();
-      return { error: "plaintext_in_secret_chat" as const };
+      return { error: "plaintext_in_secret_chat" as const, privateMedia: true };
     }
     if (!mustBePrivate && hasKeys) {
       await cleanupUploads();
-      return { error: "not_a_secret_chat" as const };
+      return { error: "not_a_secret_chat" as const, privateMedia: false };
     }
   }
   if (hasKeys && mediaKey) {

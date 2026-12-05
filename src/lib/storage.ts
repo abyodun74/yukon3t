@@ -1102,6 +1102,15 @@ export async function headChatObject(key: string): Promise<{ size: number; conte
   }
 }
 
+/** "exists" / "missing" (a definite 404) / "error" for one chat-bucket object (the chat upload sweep). Never throws. */
+export async function chatObjectStatus(key: string): Promise<"exists" | "missing" | "error"> {
+  try {
+    return (await headChatObject(key)) ? "exists" : "missing";
+  } catch {
+    return "error";
+  }
+}
+
 /**
  * Deletes a chat-bucket object; true only when R2 confirmed it (an already-gone key counts), then its upload record is
  * forgotten. Never throws; false while the bucket isn't configured. Callers decide WHETHER to delete through
@@ -1184,6 +1193,32 @@ export async function completeChatMultipartUpload({ key, uploadId, partCount }: 
       MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.PartNumber, ETag: p.ETag })) },
     }),
   );
+}
+
+/**
+ * Streams a server-produced file into the chat bucket under `key` (the MOV converter's mp4, video-convert-db.ts):
+ * multipart, never buffered, aborted cleanly on error or `signal`. The key is chosen by the server, never a client.
+ */
+export async function uploadChatStream({
+  key,
+  body,
+  contentType,
+  signal,
+}: {
+  key: string;
+  body: Readable;
+  contentType: string;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const upload = new Upload({
+    client: client(),
+    params: { Bucket: chatBucket(), Key: key, Body: body, ContentType: contentType },
+    queueSize: 4,
+    partSize: 8 * 1024 * 1024,
+    leavePartsOnError: false,
+  });
+  signal?.addEventListener("abort", () => void upload.abort(), { once: true });
+  await upload.done();
 }
 
 /** Best-effort: discards a chat-bucket multipart upload the browser gave up on. */

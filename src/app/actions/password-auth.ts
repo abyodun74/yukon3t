@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { activeWidgetTokensOf } from "@/lib/ambient-access";
 import { collectAccountMedia, deleteAccountMedia } from "@/lib/account-media";
+import { groupsOnlyMemberOf, deleteGroupsLeftEmpty } from "@/lib/chat-media-cleanup";
 import {
   loginSchema,
   forgotPasswordSchema,
@@ -950,8 +951,11 @@ export async function adminDeleteUser(formData: FormData) {
   const media = await collectAccountMedia(user.id, user.avatarUrl);
   // Word Tiles group games this person hosts pass to another player first (group-matches-data.ts), as in deleteMyAccount.
   await handOverGroupGamesBeforeAccountDeletion(user.id);
+  // Groups this account is the only member of go with it, like a last member leaving (chat-media-cleanup.ts).
+  const emptiedGroups = await groupsOnlyMemberOf(user.id);
   await prisma.user.delete({ where: { id: user.id } });
   await deleteAccountMedia(user.id, media);
+  await deleteGroupsLeftEmpty(emptiedGroups);
 
   revalidatePath("/admin/users");
   return { error: null };

@@ -46,6 +46,8 @@ import { LinkCopyMenu } from "@/components/link-copy-menu";
 import { isTranslationConfigured } from "@/lib/translation-server";
 import { sessionAutoTranslate } from "@/lib/auth-guards";
 import { accountEn } from "@/lib/i18n/en/account";
+import { isChatBucketConfigured } from "@/lib/storage";
+import { chatMediaPrivateMode, chatMediaPrivateScope } from "@/lib/chat-media-flag";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://yukon3t.com";
 // The fallback for pages with no metadata of their own (every signed-in screen): the landing page's English wording.
@@ -300,7 +302,13 @@ export default async function RootLayout({
             {member && <SessionKeepAlive />}
             {member && <ScreenshotGuard />}
             {session?.user && <FeedVideoVolumeSync />}
-            {member && <ShareTargetGate userId={member.id} />}
+            {member && (
+              <ShareTargetGate
+                userId={member.id}
+                // Share-in never goes to a secret chat, so only "all" sends its chat files to the private bucket.
+                privateChatMedia={chatMediaPrivateScope(chatMediaPrivateMode(), isChatBucketConfigured()) === "all"}
+              />
+            )}
             {member && <ReviewPromptGate />}
             {/* "Turn on notifications?" on Home (native app and browsers), and keeps this browser's Web Push
                 subscription attached to the signed-in account (src/lib/push-permission.ts). */}

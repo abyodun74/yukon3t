@@ -14,6 +14,13 @@ import { isGiphyUrl } from "@/lib/giphy";
 import { afterMessageSent } from "@/lib/after-message-sent";
 import { sendToEachChat } from "@/lib/share-to-chats-server";
 import { createNonE2eeMessage } from "@/lib/non-e2ee-message";
+import {
+  checkPrivateChatUpload,
+  deleteOwnedChatUploads,
+  presignChatModerationUrl,
+  privateChatMediaRequired,
+  privateKeyShapeRefusal,
+} from "@/lib/chat-media-send";
 import { shareToChatsResult, uniqueShareTargets } from "@/lib/share-to-chats";
 import { canSeeCircle } from "@/lib/circle-visibility";
 import { circleShareMessage, isCircleShareable } from "@/lib/circle-share";
@@ -31,8 +38,13 @@ import { collabShareMessage, isCollabShareable } from "@/lib/collab-share";
  * again at the insert). Each copy is a normal message of the caller and gets the usual notifications
  * (afterMessageSent).
  *
- * FormData: `conversationIds` (repeated), `content`, `mediaType`, `mediaUrl`, `mediaThumbnailUrl`. Answers counts
- * only (`sent`/`failed`), never which chat failed or why; nothing sent is "unavailable" or "rate_limited".
+ * FormData: `conversationIds` (repeated), `content`, `mediaType`, and the file as `mediaUrl` / `mediaThumbnailUrl`
+ * (public bucket) or `mediaKey` / `mediaThumbnailKey` (private chat bucket, CLAUDE.md "Private chat media" Phase 3).
+ * Which one is decided here on every call, like sendMessage: while CHAT_MEDIA_PRIVATE=all (and the bucket is set up) a
+ * new photo/video/voice note must come as the sender's own chat-bucket keys, otherwise as public URLs; a mismatch is
+ * refused as `mode_changed` with `privateMedia` (the current answer) and its uploads deleted. Every destination gets a
+ * message pointing at the SAME object (no per-chat copy); deleting goes by key reference count. Answers counts only
+ * (`sent`/`failed`), never which chat failed or why; nothing sent is "unavailable" or "rate_limited".
  */
 export async function sendToConversations(formData: FormData) {
   const user = await requireVerifiedUser();
@@ -43,12 +55,20 @@ export async function sendToConversations(formData: FormData) {
     mediaType: formData.get("mediaType") || "NONE",
     mediaUrl: formData.get("mediaUrl") || undefined,
     mediaThumbnailUrl: formData.get("mediaThumbnailUrl") || undefined,
+    mediaKey: formData.get("mediaKey") || undefined,
+    mediaThumbnailKey: formData.get("mediaThumbnailKey") || undefined,
   });
   if (!ids.success || !parsed.success) {
     return { error: "invalid" as const };
   }
   const targetIds = uniqueShareTargets(ids.data);
-  const { content, mediaType, mediaUrl, mediaThumbnailUrl } = parsed.data;
+  const { content, mediaType, mediaUrl, mediaThumbnailUrl, mediaKey, mediaThumbnailKey } = parsed.data;
+  const hasKeys = Boolean(mediaKey || mediaThumbnailKey);
+  const keyShape = privateKeyShapeRefusal({ mediaType, mediaUrl, mediaThumbnailUrl, mediaKey, mediaThumbnailKey });
+  if (keyShape) {
+    await deleteOwnedChatUploads([mediaKey, mediaThumbnailKey], user.id);
+    return { error: keyShape };
+  }
 
   if (!(await checkRateLimit("shareToChats", user.id))) {
     return { error: "rate_limited" as const };
@@ -58,7 +78,11 @@ export async function sendToConversations(formData: FormData) {
     ...(mediaType !== "NONE" && mediaUrl ? [mediaUrl] : []),
     ...(mediaType === "VIDEO" && mediaThumbnailUrl ? [mediaThumbnailUrl] : []),
   ];
-  const cleanupUploads = () => deleteOwnedUploads(uploadedUrls, user.id);
+  const uploadedKeys = hasKeys ? [mediaKey, ...(mediaType === "VIDEO" ? [mediaThumbnailKey] : [])] : [];
+  const cleanupUploads = async () => {
+    await deleteOwnedUploads(uploadedUrls, user.id);
+    if (uploadedKeys.length > 0) await deleteOwnedChatUploads(uploadedKeys, user.id);
+  };
 
   // Ciphertext-looking text is refused outright: these destinations are written by the server, never encrypted on a
   // device, so it could only be an attempt to hide text from reports and admin review (see checkSecretSend).
@@ -67,7 +91,34 @@ export async function sendToConversations(formData: FormData) {
     return { error: "invalid" as const };
   }
 
-  if (mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE") {
+  // Where the file must be (see the doc comment). Destinations are never secret chats (sendToEachChat refuses them),
+  // so the answer is the one for an ordinary chat.
+  const isFileMessage = mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE";
+  let privateContentType: string | null = null;
+  if (isFileMessage) {
+    const mustBePrivate = privateChatMediaRequired(false);
+    if (mustBePrivate !== hasKeys) {
+      await cleanupUploads();
+      return { error: "mode_changed" as const, privateMedia: mustBePrivate };
+    }
+  }
+
+  if (hasKeys && mediaKey) {
+    const kind = mediaType as "AUDIO" | "VIDEO" | "IMAGE";
+    const main = await checkPrivateChatUpload({ key: mediaKey, purpose: "chat", mediaType: kind, ownerId: user.id });
+    if (!main.ok) {
+      await cleanupUploads();
+      return { error: main.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
+    }
+    privateContentType = main.contentType;
+    if (mediaType === "VIDEO" && mediaThumbnailKey) {
+      const thumb = await checkPrivateChatUpload({ key: mediaThumbnailKey, purpose: "chat-thumb", mediaType: "FRAME", ownerId: user.id });
+      if (!thumb.ok) {
+        await cleanupUploads();
+        return { error: thumb.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
+      }
+    }
+  } else if (isFileMessage) {
     const key = mediaUrl ? keyFromPublicUrl(mediaUrl) : null;
     const maxBytes =
       mediaType === "AUDIO"
@@ -98,7 +149,9 @@ export async function sendToConversations(formData: FormData) {
   // Same rule as sendMessage: the text is chat text and is not scanned automatically; only the picture (a photo, or a
   // video's still frame) is checked, against the chat media categories, and a flagged one is refused.
   if (mediaType === "VIDEO" || mediaType === "IMAGE") {
-    const imageUrl = mediaType === "VIDEO" ? mediaThumbnailUrl : mediaUrl;
+    // A private file through a 5-minute presigned GET (never stored or returned), like sendMessage.
+    const privateKey = mediaType === "VIDEO" ? mediaThumbnailKey : mediaKey;
+    const imageUrl = privateKey ? await presignChatModerationUrl(privateKey) : mediaType === "VIDEO" ? mediaThumbnailUrl : mediaUrl;
     if (imageUrl && !(await moderateChatImage(imageUrl)).allowed) {
       await cleanupUploads();
       return { error: "moderation" as const };
@@ -116,6 +169,14 @@ export async function sendToConversations(formData: FormData) {
         mediaType,
         mediaUrl: mediaType !== "NONE" ? mediaUrl : undefined,
         mediaThumbnailUrl: mediaType === "VIDEO" ? mediaThumbnailUrl : undefined,
+        ...(privateContentType
+          ? {
+              mediaStorage: "PRIVATE" as const,
+              mediaKey,
+              mediaThumbnailKey: mediaType === "VIDEO" ? mediaThumbnailKey : undefined,
+              mediaContentType: privateContentType,
+            }
+          : {}),
         moderationStatus: "PUBLISHED",
       });
       if (created.error) return created.error;
@@ -191,6 +252,9 @@ export async function shareMuseToConversations(museId: string, conversationIds: 
         mediaType: "VIDEO",
         mediaUrl: muse.videoUrl,
         mediaThumbnailUrl: muse.videoThumbnailUrl,
+        // The Muse's own public file, by reference (owner decision: no copy; CLAUDE.md "Private chat media"). Served
+        // through the chat-media route like every chat file; the Muse-copy save rules keep matching it by URL.
+        mediaStorage: "PUBLIC_REF",
         moderationStatus: "PUBLISHED",
       });
       if (created.error) return created.error;

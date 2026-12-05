@@ -97,7 +97,31 @@ export type ShareChatMessage = {
   mediaType: "NONE" | "IMAGE" | "VIDEO";
   mediaUrl?: string;
   mediaThumbnailUrl?: string;
+  mediaKey?: string;
+  mediaThumbnailKey?: string;
 };
+
+/**
+ * A share's files uploaded for "Send to friends" into the PRIVATE chat bucket (CLAUDE.md "Private chat media" Phase 3,
+ * CHAT_MEDIA_PRIVATE=all): keys only, never URLs, and a separate upload from the public one a feed / Circle / Story /
+ * Muse post uses (a chat must never point at a public file the sender uploaded for it).
+ */
+export type UploadedChatShareMedia =
+  | { mediaType: "NONE" }
+  | { mediaType: "IMAGE"; mediaKeys: string[] }
+  | { mediaType: "VIDEO"; mediaKey: string; mediaThumbnailKey?: string };
+
+/** chatMessagesForShare for private chat-bucket files: same split (one message per photo, text with the first). */
+export function chatMessagesForPrivateShare(media: UploadedChatShareMedia, text: string): ShareChatMessage[] {
+  const content = text.trim();
+  if (media.mediaType === "IMAGE") {
+    return media.mediaKeys.map((key, i) => ({ content: i === 0 ? content : "", mediaType: "IMAGE", mediaKey: key }));
+  }
+  if (media.mediaType === "VIDEO") {
+    return [{ content, mediaType: "VIDEO", mediaKey: media.mediaKey, mediaThumbnailKey: media.mediaThumbnailKey }];
+  }
+  return content ? [{ content, mediaType: "NONE" }] : [];
+}
 
 /**
  * The chat messages one share is sent as. A message carries one file, so several photos are one message each, in

@@ -12,8 +12,8 @@ import { chatMediaPrivateMode, newChatMediaGoesPrivate } from "@/lib/chat-media-
 import { deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
 
 /**
- * The send half of private chat media (CLAUDE.md "Private chat media", Phase 2): what sendMessage does with the chat-
- * bucket keys a composer uploaded to. Kept out of the "use server" actions file (every export there is callable from
+ * The send half of private chat media (CLAUDE.md "Private chat media", Phases 2 and 3): what sendMessage and
+ * sendToConversations do with the chat-bucket keys a composer or the share sheet uploaded to. Kept out of the "use server" actions file (every export there is callable from
  * a browser) and out of storage.ts (the action tests mock that module).
  */
 
@@ -34,6 +34,27 @@ export function privateChatMediaRequired(secret: boolean): boolean {
   const mode = chatMediaPrivateMode();
   if (mode === "off") return false; // the default: nothing else is even consulted
   return newChatMediaGoesPrivate(mode, { secret }, isChatBucketConfigured());
+}
+
+/**
+ * The shape rule for a send's file fields, before anything else is looked at: a file is either public-bucket URLs or
+ * private chat-bucket keys, never both, keys only on a photo / video / voice note, a video's keys need its frame key and
+ * nothing else may carry one. null = fine (keys or not); "frame_required" = a video key without its frame;
+ * "invalid" = anything else wrong. Shared by sendMessage and sendToConversations.
+ */
+export function privateKeyShapeRefusal(input: {
+  mediaType: string;
+  mediaUrl?: string | null;
+  mediaThumbnailUrl?: string | null;
+  mediaKey?: string | null;
+  mediaThumbnailKey?: string | null;
+}): null | "invalid" | "frame_required" {
+  const { mediaType, mediaUrl, mediaThumbnailUrl, mediaKey, mediaThumbnailKey } = input;
+  if (!mediaKey && !mediaThumbnailKey) return null;
+  const isFile = mediaType === "IMAGE" || mediaType === "VIDEO" || mediaType === "AUDIO";
+  if (mediaUrl || mediaThumbnailUrl || !isFile || !mediaKey) return "invalid";
+  if (mediaType === "VIDEO") return mediaThumbnailKey ? null : "frame_required";
+  return mediaThumbnailKey ? "invalid" : null;
 }
 
 export type PrivateChatUploadCheck =

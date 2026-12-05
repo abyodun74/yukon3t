@@ -39,9 +39,8 @@ vi.mock("@/lib/chat-media-cleanup", () => ({
   deleteChatMediaIfUnreferenced: (...a: unknown[]) => (deleteChatMediaIfUnreferenced as (...x: unknown[]) => Promise<number>)(...a),
 }));
 
-const { privateChatMediaRequired, checkPrivateChatUpload, deleteOwnedChatUploads, presignChatModerationUrl } = await import(
-  "@/lib/chat-media-send"
-);
+const { privateChatMediaRequired, checkPrivateChatUpload, deleteOwnedChatUploads, presignChatModerationUrl, privateKeyShapeRefusal } =
+  await import("@/lib/chat-media-send");
 
 const photoKey = `chat/${ME}/${UUID}.jpg`;
 const videoKey = `chat/${ME}/${UUID}.mp4`;
@@ -69,10 +68,13 @@ describe("privateChatMediaRequired", () => {
     expect(privateChatMediaRequired(true)).toBe(false);
   });
 
-  it("all behaves like secret until Phase 3 exists", () => {
+  it("all: every chat (Phase 3), still only with the bucket", () => {
     process.env.CHAT_MEDIA_PRIVATE = "all";
     expect(privateChatMediaRequired(true)).toBe(true);
+    expect(privateChatMediaRequired(false)).toBe(true);
+    bucket = false;
     expect(privateChatMediaRequired(false)).toBe(false);
+    expect(privateChatMediaRequired(true)).toBe(false);
   });
 
   it("an unknown value is off", () => {
@@ -173,5 +175,36 @@ describe("deleteOwnedChatUploads", () => {
 describe("presignChatModerationUrl", () => {
   it("is a 5-minute, uncached link", async () => {
     expect(await presignChatModerationUrl(photoKey)).toBe(`https://r2/${photoKey}?e=300&c=no-store`);
+  });
+});
+
+describe("privateKeyShapeRefusal (sendMessage and sendToConversations)", () => {
+  it("no keys: nothing to say", () => {
+    expect(privateKeyShapeRefusal({ mediaType: "IMAGE", mediaUrl: "https://x/a.jpg" })).toBeNull();
+    expect(privateKeyShapeRefusal({ mediaType: "NONE" })).toBeNull();
+  });
+
+  it("keys on a file kind, a video with its frame: fine", () => {
+    expect(privateKeyShapeRefusal({ mediaType: "IMAGE", mediaKey: photoKey })).toBeNull();
+    expect(privateKeyShapeRefusal({ mediaType: "AUDIO", mediaKey: photoKey })).toBeNull();
+    expect(privateKeyShapeRefusal({ mediaType: "VIDEO", mediaKey: videoKey, mediaThumbnailKey: frameKey })).toBeNull();
+  });
+
+  it("a video key without its frame: frame_required", () => {
+    expect(privateKeyShapeRefusal({ mediaType: "VIDEO", mediaKey: videoKey })).toBe("frame_required");
+  });
+
+  it("everything else is invalid", () => {
+    for (const input of [
+      { mediaType: "IMAGE", mediaKey: photoKey, mediaUrl: "https://x/a.jpg" },
+      { mediaType: "VIDEO", mediaKey: videoKey, mediaThumbnailKey: frameKey, mediaThumbnailUrl: "https://x/t.jpg" },
+      { mediaType: "NONE", mediaKey: photoKey },
+      { mediaType: "GIF", mediaKey: photoKey },
+      { mediaType: "IMAGE", mediaKey: photoKey, mediaThumbnailKey: frameKey },
+      { mediaType: "IMAGE", mediaThumbnailKey: frameKey },
+      { mediaType: "VIDEO", mediaThumbnailKey: frameKey },
+    ]) {
+      expect(privateKeyShapeRefusal(input)).toBe("invalid");
+    }
   });
 });

@@ -11,9 +11,12 @@ import { FAQ_JSON_LD_MAX_CHARS, FAQ_JSON_LD_MAX_ENTRIES } from "@/lib/seo";
 let locale: Locale = "en";
 let seoLocale: Locale | null = null;
 let viewOnce = true;
+// Private chat media (CHAT_MEDIA_PRIVATE=all + the chat bucket): the "who can open" entry and the save note show.
+let chatBucket = true;
+process.env.CHAT_MEDIA_PRIVATE = "all";
 
 vi.mock("@/lib/auth", () => ({ auth: async () => null }));
-vi.mock("@/lib/storage", () => ({ isViewOnceConfigured: () => viewOnce }));
+vi.mock("@/lib/storage", () => ({ isViewOnceConfigured: () => viewOnce, isChatBucketConfigured: () => chatBucket }));
 vi.mock("@/lib/i18n/server", () => ({
   getLocale: async () => locale,
   getSeoLocaleOverride: async () => seoLocale,
@@ -106,6 +109,26 @@ describe("FAQ structured data", () => {
     viewOnce = false;
     const { data, visible } = await render();
     for (const question of data.mainEntity) expect(visible.has(question.name)).toBe(true);
+  });
+
+  it("leaves out the private chat media entry and note while chat media isn't private (switch off, or no bucket)", async () => {
+    for (const [mode, bucket] of [["off", true], ["secret", true], ["all", false]] as const) {
+      process.env.CHAT_MEDIA_PRIVATE = mode;
+      chatBucket = bucket;
+      const { data, visible } = await render();
+      const text = JSON.stringify(data);
+      expect(text).not.toContain("Who can open the photos, videos and voice notes in my chats?");
+      expect(text).not.toContain("New photos and videos in chats are kept in private storage");
+      expect(visible.has("Who can open the photos, videos and voice notes in my chats?")).toBe(false);
+      expect([...visible.values()].join(" ")).not.toContain("New photos and videos in chats are kept in private storage");
+    }
+    process.env.CHAT_MEDIA_PRIVATE = "all";
+    chatBucket = true;
+    const { visible } = await render();
+    expect(visible.has("Who can open the photos, videos and voice notes in my chats?")).toBe(true);
+    expect(visible.get("Can I save a photo or video from a chat to my phone?")).toContain(
+      "New photos and videos in chats are kept in private storage",
+    );
   });
 });
 

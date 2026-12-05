@@ -4,8 +4,10 @@ import { HideInIosApp } from "@/components/hide-in-ios-app";
 import { BackButton } from "@/components/back-button";
 import { ACCORDION_CARD, ACCORDION_GROUP, ACCORDION_LABEL, AccordionIndicator } from "@/components/accordion";
 import { auth } from "@/lib/auth";
-import { isViewOnceConfigured } from "@/lib/storage";
+import { isChatBucketConfigured, isViewOnceConfigured } from "@/lib/storage";
+import { chatMediaPrivateMode, chatMediaPrivateScope } from "@/lib/chat-media-flag";
 import { PRIVATE_AVATARS_NOTE } from "./content/private-avatars";
+import { PRIVATE_CHAT_MEDIA_NOTE } from "./content/private-chat-media";
 import { getDictionary, getLocale, getSeoLocaleOverride } from "@/lib/i18n/server";
 import { JsonLd } from "@/components/json-ld";
 import { absoluteUrl, faqPageJsonLd, localizedPageMetadata } from "@/lib/seo";
@@ -30,7 +32,18 @@ export async function generateMetadata(): Promise<Metadata> {
 // requiresViewOnce: only shown where view-once messages are actually switched on (isViewOnceConfigured).
 // privateAvatarsNote: the answer gets one more paragraph, PRIVATE_AVATARS_NOTE (content/private-avatars.ts, every
 // language), describing how profile pictures are stored.
-type Faq = { id: FaqId; q: string; a: ReactNode; requiresViewOnce?: boolean; privateAvatarsNote?: boolean };
+// requiresPrivateChatMedia / privateChatMediaNote: only shown, or the answer only gets PRIVATE_CHAT_MEDIA_NOTE
+// (content/private-chat-media.ts), while new chat media really is private (CHAT_MEDIA_PRIVATE=all with the chat
+// bucket set up; CLAUDE.md "Private chat media"), so the page never claims it before it is true.
+type Faq = {
+  id: FaqId;
+  q: string;
+  a: ReactNode;
+  requiresViewOnce?: boolean;
+  privateAvatarsNote?: boolean;
+  requiresPrivateChatMedia?: boolean;
+  privateChatMediaNote?: boolean;
+};
 // hideInIosApp: the ad-booking Q&A points at a web/Stripe purchase flow, which the native iOS app doesn't surface (see HideInIosApp).
 type Section = { id: FaqSectionId; title: string; items: Faq[]; hideInIosApp?: boolean };
 
@@ -2722,6 +2735,7 @@ const sections: Section[] = [
       {
         id: "save-chat-photo-video",
         q: "Can I save a photo or video from a chat to my phone?",
+        privateChatMediaNote: true,
         a: (
           <>
             Yes. Tap the download button in the corner of a photo or video in
@@ -2750,6 +2764,43 @@ const sections: Section[] = [
             with any messaging app, and even where saving isn&apos;t offered, a
             screenshot or screen recording can&apos;t be stopped. Only send
             what you&apos;d be comfortable with the other person keeping.
+          </>
+        ),
+      },
+      {
+        id: "who-can-open-chat-media",
+        q: "Who can open the photos, videos and voice notes in my chats?",
+        requiresPrivateChatMedia: true,
+        a: (
+          <>
+            New photos, videos and voice notes sent in a chat are kept in
+            private storage, with no public link. They open only for people
+            signed in to YuKon3t who are in that chat now. Someone who leaves
+            a group, or is removed from it, can&apos;t open them any more, and
+            neither can anyone once the chat is deleted. A block hides them as
+            well (in a one-to-one chat for both people; in a group, between
+            you and the person blocked), and so does a hidden chat while
+            it&apos;s locked. A forwarded photo or video opens for the people
+            in each chat it was forwarded to. If a message is reported, our
+            moderators can open it to review it.
+            <br />
+            <br />
+            The app opens each file through a short-lived link made for you:
+            a photo&apos;s link works for about 30 minutes, a video&apos;s or
+            voice note&apos;s for about 2 hours, and in a secret chat for up to
+            15 minutes. A link someone already has keeps working until it runs
+            out, even if they leave the chat in the meantime.
+            <br />
+            <br />
+            Good to know: photos, videos and voice notes sent before this
+            change are still stored the old way, where anyone who has their
+            link can open them; we&apos;ll move them to private storage in a
+            later step. A Muse shared into a chat still plays the Muse&apos;s
+            own file. Secret chats encrypt the text of messages only: their
+            photos, videos and voice notes are private in the same way as in
+            any other chat, but not end-to-end encrypted. GIFs come from Giphy.
+            And nobody can stop the people in a chat from taking a screenshot
+            or recording their screen.
           </>
         ),
       },
@@ -4696,11 +4747,14 @@ export default async function FaqPage() {
   // The FAQ is public: someone signed in goes Back to Home, a visitor to the landing page.
   const session = await auth();
   const viewOnceAvailable = isViewOnceConfigured();
+  const privateChatMedia = chatMediaPrivateScope(chatMediaPrivateMode(), isChatBucketConfigured()) === "all";
   // English is the JSX above; any other language comes from its content/ module (server-side only, so the browser
   // is only ever sent the one language it shows).
   const [locale, seoLocale] = await Promise.all([getLocale(), getSeoLocaleOverride()]);
   const translated = faqContentFor(locale);
-  const shows = (item: Faq) => viewOnceAvailable || !item.requiresViewOnce;
+  const shows = (item: Faq) =>
+    (viewOnceAvailable || !item.requiresViewOnce) && (privateChatMedia || !item.requiresPrivateChatMedia);
+  const chatMediaNote = (item: Faq) => (privateChatMedia && item.privateChatMediaNote ? PRIVATE_CHAT_MEDIA_NOTE[locale] : "");
   // Structured data: the questions this page shows, in order, with the same answer text. Sections hidden in the iOS
   // app are left out, so nothing is marked up that a reader of this page might not see.
   const structuredData = faqPageJsonLd({
@@ -4714,6 +4768,7 @@ export default async function FaqPage() {
         answer: [
           translated ? faqMarkupToText(translated.items[item.id].a) : reactNodeToText(item.a),
           item.privateAvatarsNote ? PRIVATE_AVATARS_NOTE[locale] : "",
+          chatMediaNote(item),
         ]
           .filter(Boolean)
           .join("\n\n"),
@@ -4763,6 +4818,13 @@ export default async function FaqPage() {
                           <br />
                           <br />
                           {PRIVATE_AVATARS_NOTE[locale]}
+                        </>
+                      )}
+                      {chatMediaNote(item) && (
+                        <>
+                          <br />
+                          <br />
+                          {chatMediaNote(item)}
                         </>
                       )}
                     </div>

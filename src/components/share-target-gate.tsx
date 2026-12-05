@@ -33,6 +33,7 @@ import {
   SHARE_CAPTION_MAX_CHARS,
   STORY_CAPTION_MAX_CHARS,
   chatMessagesForShare,
+  chatMessagesForPrivateShare,
   combineChatSendOutcomes,
   composerHandOffPath,
   shareTargetOptions,
@@ -40,6 +41,7 @@ import {
   type ShareChannel,
   type ShareCircleRole,
   type UploadedShareMedia,
+  type UploadedChatShareMedia,
 } from "@/lib/share-target-destinations";
 
 const EMBED_PROVIDER_LABEL: Record<string, string> = {
@@ -63,6 +65,7 @@ type ShareCircle = {
 type View = "root" | "friends" | "circles";
 type Status = "idle" | "busy" | "done" | "error";
 type UploadOutcome = { ok: true; media: UploadedShareMedia } | { ok: false; error: string };
+type ChatUploadOutcome = { ok: true; media: UploadedChatShareMedia } | { ok: false; error: string };
 
 /**
  * Drops any http(s) link out of shared text before it's used as a public
@@ -181,6 +184,54 @@ async function uploadShare(share: PendingShareMedia): Promise<UploadOutcome> {
 }
 
 /**
+ * "Send to friends" while new chat media is private (CHAT_MEDIA_PRIVATE=all, CLAUDE.md "Private chat media" Phase 3):
+ * the share's files uploaded into the private chat bucket with the chat kinds (chat-image / chat-video + its frame as
+ * chat-thumb), keys only. Never the public post-* upload: that one is only made for (and used by) a feed / Circle /
+ * Story / Muse post. Same normalising, resizing (EXIF dropped) and diagnostics as uploadShare.
+ */
+async function uploadShareForChat(share: PendingShareMedia): Promise<ChatUploadOutcome> {
+  if (share.video) {
+    const video = normalizeVideoFile(share.video);
+    if (!video) {
+      reportMediaUploadFailure({ surface: "share-target", step: "video_type", code: "invalid", file: share.video });
+      return { ok: false, error: "invalid" };
+    }
+    const [videoResult, thumbnailResult] = await Promise.all([
+      uploadFileDirect(video, "chat-video"),
+      captureVideoFrameDetailed(video).then((captured) => {
+        if (captured.frame) return uploadFileDirect(captured.frame, "chat-thumb");
+        reportMediaUploadFailure({
+          surface: "share-target",
+          step: `frame_capture_${captured.reason ?? "unknown"}`,
+          code: "frame_required",
+          file: video,
+          duration: captured.rawDuration,
+        });
+        return null;
+      }),
+    ]);
+    if (!videoResult.ok) {
+      reportMediaUploadFailure({ surface: "share-target", step: "video_upload", code: videoResult.error, file: video });
+      return { ok: false, error: videoResult.error };
+    }
+    return {
+      ok: true,
+      media: { mediaType: "VIDEO", mediaKey: videoResult.key, mediaThumbnailKey: thumbnailResult?.ok ? thumbnailResult.key : undefined },
+    };
+  }
+  if (share.images.length === 0) return { ok: true, media: { mediaType: "NONE" } };
+  const images = share.images.map(normalizeSharedImage);
+  const uploaded = await Promise.all(images.map((f) => uploadFileDirect(f, "chat-image")));
+  const failedIndex = uploaded.findIndex((u) => !u.ok);
+  const failed = failedIndex >= 0 ? uploaded[failedIndex] : null;
+  if (failed && !failed.ok) {
+    reportMediaUploadFailure({ surface: "share-target", step: "image_upload", code: failed.error, file: images[failedIndex] });
+    return { ok: false, error: failed.error };
+  }
+  return { ok: true, media: { mediaType: "IMAGE", mediaKeys: uploaded.map((u) => (u.ok ? u.key : "")).filter(Boolean) } };
+}
+
+/**
  * Root-mounted (src/app/layout.tsx) for signed-in members only (never a guest preview session), Android and iOS —
  * the incoming half of the Share-target feature: another app's Share sheet ("Share to YuKon3t", e.g. a screenshot or
  * photos from the gallery) launches or resumes this app, the native side stashes it (Android: MainActivity's
@@ -208,7 +259,14 @@ async function uploadShare(share: PendingShareMedia): Promise<UploadOutcome> {
  * posted, moderated by the source, the trust boundary createPost's EMBED branch already established. Any other link
  * can only go to a chat.
  */
-export function ShareTargetGate({ userId }: { userId: string }) {
+export function ShareTargetGate({
+  userId,
+  privateChatMedia = false,
+}: {
+  userId: string;
+  /** The server's CHAT_MEDIA_PRIVATE is `all` and the chat bucket is set up: "Send to friends" uploads privately. */
+  privateChatMedia?: boolean;
+}) {
   const { t, dir, locale } = useShellText();
   // Not being let into a conversation and being blocked read the same: the send didn't go through.
   const publishError = (code: string) =>
@@ -224,6 +282,11 @@ export function ShareTargetGate({ userId }: { userId: string }) {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [videoDurationSeconds, setVideoDurationSeconds] = useState<number | null>(null);
   const uploadCacheRef = useRef<UploadedShareMedia | null>(null);
+  // The private chat-bucket upload for "Send to friends" (separate from the public one above), and the server's own
+  // answer after a send was refused because the switch changed since this page loaded.
+  const chatUploadCacheRef = useRef<UploadedChatShareMedia | null>(null);
+  const [privateChatMediaHint, setPrivateChatMediaHint] = useState<boolean | null>(null);
+  const chatUploadsPrivate = privateChatMediaHint ?? privateChatMedia;
 
   useEffect(() => {
     const platform = Capacitor.getPlatform();
@@ -321,6 +384,7 @@ export function ShareTargetGate({ userId }: { userId: string }) {
     setHeldNotice(false);
     setVideoDurationSeconds(null);
     uploadCacheRef.current = null;
+    chatUploadCacheRef.current = null;
   }
 
   const dialogRef = useDialogFocus<HTMLDivElement>(share !== null, () => {
@@ -491,15 +555,34 @@ export function ShareTargetGate({ userId }: { userId: string }) {
   // The share to every ticked chat at once. Photos go one message each (a message carries one file), the caption with
   // the first; a share without a file sends its text as is (links kept: a link is normal in a DM). The picker shows
   // the outcome; the gate only stays "busy" meanwhile so the dialog can't be dismissed mid-upload.
+  // While new chat media is private (chatUploadsPrivate) the files are uploaded again, privately, for the chats
+  // (uploadShareForChat), never the public post upload.
+  async function ensureChatUploaded(): Promise<ChatUploadOutcome> {
+    if (chatUploadCacheRef.current) return { ok: true, media: chatUploadCacheRef.current };
+    const result = await uploadShareForChat(current);
+    if (result.ok) chatUploadCacheRef.current = result.media;
+    return result;
+  }
+
   async function sendToFriends(conversationIds: string[]): Promise<SendToChatsOutcome> {
     setStatus("busy");
     setErrorText(null);
     try {
-      const uploaded = await ensureUploaded();
-      if (!uploaded.ok) {
-        return { error: "upload", message: byCode(t.shareTarget.uploadErrors, uploaded.error) };
+      const text = hasMedia ? postCaption : (current.text ?? "");
+      let messages;
+      if (chatUploadsPrivate) {
+        const uploaded = await ensureChatUploaded();
+        if (!uploaded.ok) {
+          return { error: "upload", message: byCode(t.shareTarget.uploadErrors, uploaded.error) };
+        }
+        messages = chatMessagesForPrivateShare(uploaded.media, text);
+      } else {
+        const uploaded = await ensureUploaded();
+        if (!uploaded.ok) {
+          return { error: "upload", message: byCode(t.shareTarget.uploadErrors, uploaded.error) };
+        }
+        messages = chatMessagesForShare(uploaded.media, text);
       }
-      const messages = chatMessagesForShare(uploaded.media, hasMedia ? postCaption : (current.text ?? ""));
       const outcomes: ChatSendOutcome[] = [];
       for (const message of messages) {
         const fd = new FormData();
@@ -508,7 +591,16 @@ export function ShareTargetGate({ userId }: { userId: string }) {
         fd.set("mediaType", message.mediaType);
         if (message.mediaUrl) fd.set("mediaUrl", message.mediaUrl);
         if (message.mediaThumbnailUrl) fd.set("mediaThumbnailUrl", message.mediaThumbnailUrl);
+        if (message.mediaKey) fd.set("mediaKey", message.mediaKey);
+        if (message.mediaThumbnailKey) fd.set("mediaThumbnailKey", message.mediaThumbnailKey);
         const result = await sendToConversations(fd);
+        if (result.error === "mode_changed" && "privateMedia" in result) {
+          // The switch changed since this page loaded and the server deleted this upload: the next tap uploads the
+          // way the server now asks for (the picker shows its generic "couldn't send" meanwhile).
+          setPrivateChatMediaHint(result.privateMedia);
+          chatUploadCacheRef.current = null;
+          uploadCacheRef.current = null;
+        }
         if (result.error) {
           // Content-level refusals keep this sheet's own wording; "unavailable"/"rate_limited" are the picker's.
           const own = result.error === "moderation" || result.error === "too_large";

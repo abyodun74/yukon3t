@@ -153,3 +153,55 @@ export function cleanUpDeletedChatMedia(collected: CollectedChatMedia) {
   if (collected.publicUrls.length + collected.chatKeys.length + collected.viewOnceKeys.length === 0) return;
   after(() => deleteCollectedChatMedia(collected));
 }
+
+/**
+ * Account deletion and the "last member leaves" rule (CLAUDE.md "Private chat media", deletion paths): deleting an
+ * account removes its memberships by cascade, so a group whose ONLY member it was would stay behind with nobody in
+ * it, its messages (other people's, sent before they left) and their files kept forever. leaveGroup deletes a group
+ * its last member leaves; this does the same for an account deletion, in two steps:
+ *  1. groupsOnlyMemberOf, BEFORE the account delete: plain groups (never a Collab's chat, which belongs to the collab)
+ *     whose only member is this account;
+ *  2. deleteGroupsLeftEmpty, AFTER it: each of those that now really has no member is deleted with its files
+ *     (collectConversationMedia, then deleteCollectedChatMedia, by the same reference checks). Best effort, never throws.
+ */
+export async function groupsOnlyMemberOf(userId: string): Promise<string[]> {
+  try {
+    const rows = await prisma.conversation.findMany({
+      where: {
+        isGroup: true,
+        collabBoardPost: { is: null },
+        members: { some: { userId }, every: { userId } },
+      },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  } catch (err) {
+    console.error("[chat-media-cleanup] could not look up groups an account deletion leaves empty");
+    void captureError(err, { where: "groupsOnlyMemberOf" });
+    return [];
+  }
+}
+
+export async function deleteGroupsLeftEmpty(conversationIds: readonly string[]): Promise<number> {
+  let deleted = 0;
+  for (const conversationId of conversationIds) {
+    try {
+      const still = await prisma.conversation.findFirst({
+        where: { id: conversationId, isGroup: true, collabBoardPost: { is: null }, members: { none: {} } },
+        select: { id: true },
+      });
+      if (!still) continue;
+      const media = await collectConversationMedia(conversationId);
+      const { count } = await prisma.conversation.deleteMany({
+        where: { id: conversationId, members: { none: {} } },
+      });
+      if (count === 0) continue;
+      deleted += 1;
+      await deleteCollectedChatMedia(media);
+    } catch (err) {
+      console.error("[chat-media-cleanup] an emptied group was not deleted");
+      void captureError(err, { where: "deleteGroupsLeftEmpty" });
+    }
+  }
+  return deleted;
+}

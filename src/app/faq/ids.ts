@@ -142,6 +142,7 @@ export const FAQ_IDS = [
   "send-photo-video-disappears-after",
   "see-photo-chat-full-screen",
   "save-chat-photo-video",
+  "who-can-open-chat-media",
   "when-open-chat-jump-straight",
   "voice-video-calls-work",
   "decline-call-with-message",

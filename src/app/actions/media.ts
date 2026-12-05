@@ -109,10 +109,8 @@ export async function requestUploadUrls(items: { kind: string; contentType: stri
     }),
   );
   await recordUploads(
-    // A chat-bucket key is never recorded: the sweep only looks at the public bucket (UploadRecord.bucket).
-    results.flatMap((r, i) =>
-      r.error === null && r.key && !isChatUploadKind(parsed.data[i].kind) ? [{ key: r.key, kind: parsed.data[i].kind }] : [],
-    ),
+    // Chat-bucket keys are recorded too (bucket "chat"): only the chat sweep looks at those (src/lib/chat-upload-sweep.ts).
+    results.flatMap((r, i) => (r.error === null && r.key ? [{ key: r.key, kind: parsed.data[i].kind }] : [])),
     user.id,
   );
   return { error: null, items: results };
@@ -152,6 +150,7 @@ export async function startMultipartUpload(formData: FormData) {
         contentType: parsed.data.contentType,
         sizeBytes: parsed.data.size,
       });
+      await recordUploads([{ key: started.key, kind: "chat-video" }], user.id);
       return { error: null, ...started, publicUrl: null };
     }
     const started = await createMultipartUpload({

@@ -19,7 +19,7 @@ import { UserLink } from "@/components/user-link";
 import { ConnectionRequestBanner } from "@/components/connection-request-banner";
 import { ScreenshotContextTracker } from "@/components/screenshot-context-tracker";
 import { isChatBucketConfigured, isViewOnceConfigured } from "@/lib/storage";
-import { chatMediaPrivateMode, newChatMediaGoesPrivate } from "@/lib/chat-media-flag";
+import { chatMediaPrivateMode, chatMediaPrivateScope } from "@/lib/chat-media-flag";
 import { HiddenRelock } from "@/components/hidden-relock";
 import { getHiddenPeerIds, isMembershipLocked } from "@/lib/hidden-chats";
 import { hiddenUnlockPath } from "@/lib/hidden-chats-rules";
@@ -323,7 +323,7 @@ export default async function ConversationPage({
           conversationLabel={conversationLabel}
           members={members}
           viewOnceAvailable={!conversation.isGroup && isViewOnceConfigured()}
-          privateMediaInSecretChats={!conversation.isGroup && newChatMediaGoesPrivate(chatMediaPrivateMode(), { secret: true }, isChatBucketConfigured())}
+          privateMediaScope={chatMediaPrivateScope(chatMediaPrivateMode(), isChatBucketConfigured())}
           gifts={giftsProp}
           lostInTranslation={lostInTranslation}
           draftSurvivesReload={!hidden}

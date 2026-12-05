@@ -20,6 +20,9 @@ const checkPrivateChatUpload = vi.fn();
 const deleteOwnedChatUploads = vi.fn();
 const presignChatModerationUrl = vi.fn(async (k: string) => `https://r2.example/${k}?sig=1`);
 let privateRequired = true;
+// CHAT_MEDIA_PRIVATE=all (Phase 3): every chat, not only a secret one.
+let allChats = false;
+let groupChat = false;
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -36,8 +39,9 @@ vi.mock("@/lib/storage", () => ({
   verifyUploadedSize: async () => true,
   keyFromPublicUrl: (url: string) => url.split("/").pop(),
 }));
-vi.mock("@/lib/chat-media-send", () => ({
-  privateChatMediaRequired: (secret: boolean) => privateRequired && secret,
+vi.mock("@/lib/chat-media-send", async (importOriginal) => ({
+  privateKeyShapeRefusal: (await importOriginal<typeof import("@/lib/chat-media-send")>()).privateKeyShapeRefusal,
+  privateChatMediaRequired: (secret: boolean) => privateRequired && (allChats || secret),
   checkPrivateChatUpload: (...a: unknown[]) => checkPrivateChatUpload(...a),
   deleteOwnedChatUploads: (...a: unknown[]) => deleteOwnedChatUploads(...a),
   presignChatModerationUrl: (k: string) => presignChatModerationUrl(k),
@@ -68,10 +72,11 @@ vi.mock("@/lib/prisma", () => {
     conversationMember: { findUnique: async () => ({ hiddenAt: null }) },
     conversation: {
       findUnique: async () => ({
-        isGroup: false,
+        isGroup: groupChat,
         members: [
           { userId: ME, e2eeEnabledAt: secretChat ? new Date() : null },
           { userId: BO, e2eeEnabledAt: secretChat ? new Date() : null },
+          ...(groupChat ? [{ userId: "cthird00000001", e2eeEnabledAt: null }] : []),
         ],
       }),
     },
@@ -103,6 +108,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   secretChat = true;
   privateRequired = true;
+  allChats = false;
+  groupChat = false;
   moderateChatImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   messageCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "cmsg0000000001", ...data }));
   findSent.mockResolvedValue(null);
@@ -189,6 +196,8 @@ describe("sendMessage in a secret chat with private chat media", () => {
   it("a secret chat with a PUBLIC URL (a stale composer) is refused as a mode change, the upload deleted", async () => {
     const r = await sendMessage(form({ mediaType: "IMAGE", mediaUrl: "https://media.example/u/p.jpg" }));
     expect(r.error).toBe("plaintext_in_secret_chat");
+    // The composer is told where this chat's files go now (privateMedia), so its next send uploads the right way.
+    expect(r).toMatchObject({ privateMedia: true });
     expect(deleteOwnedUploads).toHaveBeenCalled();
     expect(messageCreate).not.toHaveBeenCalled();
   });
@@ -197,6 +206,7 @@ describe("sendMessage in a secret chat with private chat media", () => {
     secretChat = false;
     const r = await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }));
     expect(r.error).toBe("not_a_secret_chat");
+    expect(r).toMatchObject({ privateMedia: false });
     expect(deleteOwnedChatUploads).toHaveBeenCalledWith([PHOTO], ME);
     expect(messageCreate).not.toHaveBeenCalled();
   });
@@ -256,5 +266,54 @@ describe("sendMessage with the switch off or in a normal chat: public URLs exact
     const r = await sendMessage(form({ mediaType: "AUDIO", mediaUrl: "https://media.example/u/a.webm" }));
     expect(r.error).toBeNull();
     expect(messageCreate.mock.calls[0][0].data.mediaStorage).toBeUndefined();
+  });
+});
+
+describe("Phase 3, CHAT_MEDIA_PRIVATE=all: every chat's new files are private", () => {
+  beforeEach(() => {
+    allChats = true;
+    secretChat = false;
+  });
+
+  it("a normal 1:1 stores a photo, a video with its frame, and a voice note as PRIVATE keys", async () => {
+    expect((await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }))).error).toBeNull();
+    expect((await sendMessage(form({ mediaType: "VIDEO", mediaKey: VIDEO, mediaThumbnailKey: FRAME }))).error).toBeNull();
+    expect((await sendMessage(form({ mediaType: "AUDIO", mediaKey: NOTE }))).error).toBeNull();
+    const rows = messageCreate.mock.calls.map((c) => c[0].data);
+    expect(rows.map((d) => d.mediaStorage)).toEqual(["PRIVATE", "PRIVATE", "PRIVATE"]);
+    expect(rows.every((d) => d.mediaUrl === undefined && d.mediaThumbnailUrl === undefined)).toBe(true);
+    expect(rows[1]).toMatchObject({ mediaKey: VIDEO, mediaThumbnailKey: FRAME, mediaContentType: "video/mp4" });
+    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
+    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
+  });
+
+  it("a group stores its files as PRIVATE keys too", async () => {
+    groupChat = true;
+    expect((await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }))).error).toBeNull();
+    expect(messageCreate.mock.calls[0][0].data).toMatchObject({ mediaStorage: "PRIVATE", mediaKey: PHOTO });
+  });
+
+  it("a page from before the switch (public URL, any chat) is refused as a mode change with privateMedia, its upload deleted", async () => {
+    for (const group of [false, true]) {
+      groupChat = group;
+      const r = await sendMessage(form({ mediaType: "IMAGE", mediaUrl: "https://media.example/u/p.jpg" }));
+      expect(r).toMatchObject({ error: "plaintext_in_secret_chat", privateMedia: true });
+    }
+    const outbox = await sendMessage(form({ mediaType: "AUDIO", mediaUrl: "https://media.example/u/a.webm" }));
+    expect(outbox).toMatchObject({ error: "plaintext_in_secret_chat", privateMedia: true });
+    expect(deleteOwnedUploads).toHaveBeenCalledTimes(3);
+    expect(messageCreate).not.toHaveBeenCalled();
+  });
+
+  it("a GIF and plain text are untouched by the switch", async () => {
+    expect((await sendMessage(form({ mediaType: "GIF", mediaUrl: "https://media.giphy.com/media/abc/giphy.gif" }))).error).toBeNull();
+    expect((await sendMessage(form({ content: "hello" }))).error).toBeNull();
+    expect(messageCreate.mock.calls.every((c) => c[0].data.mediaStorage === undefined)).toBe(true);
+  });
+
+  it("secret chats stay private as in Phase 2", async () => {
+    secretChat = true;
+    expect((await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }))).error).toBeNull();
+    expect(messageCreate.mock.calls[0][0].data.mediaStorage).toBe("PRIVATE");
   });
 });
