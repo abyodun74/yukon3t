@@ -181,6 +181,7 @@ export const FAQ_IDS = [
   "collab-board",
   "difference-between-public-private-collab",
   "starting-joining-collab-session-work",
+  "collab-session-video-background",
   "schedule-recurring-collaboration-session",
   "add-collaborations-session-own-calendar",
   "share-screen-upload-material-during",

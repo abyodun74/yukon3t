@@ -6,6 +6,8 @@ import { CallFrame } from "@/components/call-frame";
 import { LiveVideoFrame } from "@/components/live-video-frame";
 import { DirectCallFrame } from "@/components/direct-call-frame";
 import { AddCallParticipantSheet } from "@/components/add-call-participant-sheet";
+import { CallBackgroundControl } from "@/components/call-background-control";
+import { initialCallBackgroundSettings } from "@/lib/use-call-background";
 import { groupCallLabel, useCallRoster } from "@/lib/use-call-roster";
 import { useCallSession } from "@/lib/call-session";
 import { shareCollabMaterial, collabMaterialFromAppMessage, type SharedMaterial } from "@/lib/collab-material";
@@ -39,8 +41,11 @@ function captureAlertText(alert: CaptureAlert, t: typeof callsEn.frame.capture) 
  * wrapper's size/position — the underlying <CallFrame>/Daily iframe never
  * unmounts, so the call itself is never interrupted.
  */
-/** `mediaBaseUrl`: the media bucket's public base (R2_PUBLIC_URL), the only place a shared material may come from. */
-export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null }) {
+/**
+ * `mediaBaseUrl`: the media bucket's public base (R2_PUBLIC_URL), the only place a shared material may come from.
+ * `userId`: the signed-in member, whose video background choice (kept per user on this device) a Collab session uses.
+ */
+export function GlobalCallFrame({ mediaBaseUrl, userId }: { mediaBaseUrl: string | null; userId: string }) {
   const { session, minimized, dailyCall, setDailyCall, finishSession, hangUp, minimize, expand, reconnectingRef } = useCallSession();
   const [sharedMaterial, setSharedMaterial] = useState<SharedMaterial | null>(null);
   const [uploadingMaterial, setUploadingMaterial] = useState(false);
@@ -217,6 +222,10 @@ export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null 
             token={session.token}
             type={session.type}
             activeSpeakerMode={session.activeSpeakerMode}
+            // Collab sessions only (call-background.ts): Prebuilt runs Daily's video processor in its own iframe.
+            initialInputSettings={
+              session.collab ? (browser) => initialCallBackgroundSettings(userId, browser, "prebuilt") : undefined
+            }
             onCallObject={setDailyCall}
             onLeave={() => {
               // A leave() that's the first half of an internal reconnect (see
@@ -394,6 +403,10 @@ export function GlobalCallFrame({ mediaBaseUrl }: { mediaBaseUrl: string | null 
             <span className="max-w-[10rem] truncate rounded-md bg-danger/90 px-2 py-1 text-xs text-white">
               {byCode(t.uploadErrors, uploadError)}
             </span>
+          )}
+          {session.collab && (session.renderer ?? "prebuilt") === "prebuilt" && (
+            // Video background (call-background-control.tsx): shown only where Daily can apply one.
+            <CallBackgroundControl call={dailyCall} userId={userId} renderer="prebuilt" tone="call" />
           )}
           {session.collab && (
             <>

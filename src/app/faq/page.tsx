@@ -3584,6 +3584,36 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "collab-session-video-background",
+        q: "Can I blur or change my background in a Collab session?",
+        a: (
+          <>
+            Yes, on a computer. During a Collab session, tap the background
+            button (the picture icon next to Leave session), or
+            &ldquo;Background&rdquo; on the collaboration&apos;s page before
+            you join, and pick None, Light blur, Strong blur or one of
+            YuKon3t&apos;s own backgrounds (plain colours and soft
+            gradients). It changes only your own video. Your choice is
+            remembered on that device for your account and used again the
+            next time you join; if your camera is off, it&apos;s used when you
+            turn the camera on. It needs an up-to-date computer browser
+            (Chrome, Edge, Firefox or Safari): our calling provider, Daily,
+            doesn&apos;t support it in phone or tablet browsers or in the
+            YuKon3t app, so the button doesn&apos;t appear there. The effect
+            is added on your device by Daily&apos;s call software before your
+            video is sent, so the picture of your room isn&apos;t sent
+            anywhere separately: everyone, Daily included, gets only the video
+            with the effect. The first time you turn one on, your browser
+            downloads that effect software from Daily. If an effect can&apos;t
+            be used, it switches off and you see a message; the call carries
+            on (if your camera switched off with it, turn it back on).
+            Effects use more of your computer&apos;s power, so an older
+            computer may get slower. 1:1 calls and live streams don&apos;t
+            have backgrounds yet.
+          </>
+        ),
+      },
+      {
         id: "schedule-recurring-collaboration-session",
         q: "Can I schedule a recurring collaboration session?",
         a: (

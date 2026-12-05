@@ -2,8 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import type {
+  DailyBrowserInfo,
   DailyCall,
   DailyCustomTrayButtons,
+  DailyInputSettings,
   DailyLanguage,
   DailyEventObjectAvailableDevicesUpdated,
   DailyEventObjectCustomButtonClick,
@@ -82,6 +84,7 @@ export function CallFrame({
   onCallObject,
   onRecordingChange,
   activeSpeakerMode,
+  initialInputSettings,
 }: {
   roomUrl: string;
   token: string;
@@ -92,6 +95,11 @@ export function CallFrame({
   onRecordingChange?: (recording: boolean) => void;
   /** Daily defaults to fullscreening whoever's talking; pass false to default to a tiled grid (split screen) instead — used for Go Live so the host and any co-hosts/guests show side by side. */
   activeSpeakerMode?: boolean;
+  /**
+   * Read once, right before join(): this person's own input settings for the session (a Collab session's video
+   * background, see use-call-background.ts), so the first frame sent already has it. Given Daily's browser report.
+   */
+  initialInputSettings?: (browser: DailyBrowserInfo | null) => DailyInputSettings | undefined;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const callRef = useRef<DailyCall | null>(null);
@@ -99,8 +107,10 @@ export function CallFrame({
   const providerLanguage = PROVIDER_LANGUAGE[locale];
   // Read through a ref: the effect below runs once per room and must not re-run (and rejoin) when wording changes.
   const textRef = useRef({ language: providerLanguage, calls: providerLanguage ? calls : callsEn });
+  const initialInputSettingsRef = useRef(initialInputSettings);
   useEffect(() => {
     textRef.current = { language: providerLanguage, calls: providerLanguage ? calls : callsEn };
+    initialInputSettingsRef.current = initialInputSettings;
   });
 
   useEffect(() => {
@@ -325,6 +335,20 @@ export function CallFrame({
       call.on("local-screen-share-started", syncScreenShareButton);
       call.on("local-screen-share-stopped", syncScreenShareButton);
 
+      // Never allowed to stop the join: anything wrong here just means joining without it.
+      let inputSettings: DailyInputSettings | undefined;
+      try {
+        let browser: DailyBrowserInfo | null = null;
+        try {
+          browser = DailyIframe.supportedBrowser();
+        } catch {
+          browser = null;
+        }
+        inputSettings = initialInputSettingsRef.current?.(browser);
+      } catch {
+        inputSettings = undefined;
+      }
+
       call.join({
         url: roomUrl,
         token,
@@ -335,6 +359,7 @@ export function CallFrame({
         // suspected of being why "Go Live"'s grid layout never actually
         // took effect even for the host alone, confirmed live.
         ...(activeSpeakerMode === undefined ? {} : { activeSpeakerMode }),
+        ...(inputSettings ? { inputSettings } : {}),
       });
       onCallObject?.(call);
     });

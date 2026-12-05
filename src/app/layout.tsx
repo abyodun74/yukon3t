@@ -290,7 +290,7 @@ export default async function RootLayout({
             {/* Native app only; renders nothing in a browser. Not session-gated: an "Update required" applies signed out too. */}
             <AppUpdateGate userId={session?.user?.id ?? null} />
             {member && <IncomingCallListener currentUserId={member.id} />}
-            {member && <GlobalCallFrame mediaBaseUrl={process.env.R2_PUBLIC_URL || null} />}
+            {member && <GlobalCallFrame mediaBaseUrl={process.env.R2_PUBLIC_URL || null} userId={member.id} />}
             {/* "Do you want to end current session and answer?" (src/lib/session-switch.ts), above the ring and the call. */}
             {member && <SessionSwitchPrompt />}
             {/* "You unlocked level N together": the two cooperative games' level celebration (src/lib/level-celebration.ts). */}

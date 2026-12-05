@@ -393,6 +393,7 @@ export default async function CollabDetailPage({
           hasSessionRoom={!!collab.roomName}
           title={collab.title}
           conversationId={collab.conversationId}
+          userId={me.id}
           startOptions={
             canModerate && collab.visibility === "PRIVATE"
               ? { candidates: inviteCandidates, circleCandidates }

@@ -18,6 +18,7 @@ import { useGuestPreview } from "@/components/guest-preview";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { markNativePickerInactive, openFilePicker } from "@/lib/native-picker-activity";
 import { Sheet } from "@/components/sheet";
+import { CallBackgroundControl } from "@/components/call-background-control";
 import { MultiSelect } from "@/components/multi-select";
 import { COLLAB_CIRCLE_IDS_MAX, COLLAB_CIRCLE_INVITE_MAX } from "@/lib/collab-circle-invite";
 import { useCollabText } from "@/components/collab-text";
@@ -88,6 +89,7 @@ export function CollabSessionRoom({
   title,
   conversationId,
   startOptions = null,
+  userId,
 }: {
   collabId: string;
   canJoin: boolean;
@@ -105,6 +107,8 @@ export function CollabSessionRoom({
    * candidates as CollabInviteManager. Null for a PUBLIC collab, where Start stays one tap.
    */
   startOptions?: { candidates: Option[]; circleCandidates: Option[] } | null;
+  /** The signed-in member: their video background choice is kept per user on this device (call-background.ts). */
+  userId: string;
 }) {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [joined, setJoined] = useState(false);
@@ -320,7 +324,9 @@ export function CollabSessionRoom({
           )}
         </div>
         {canJoin && !joined && (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {/* Choose a video background before going in; the session's join() applies it (only where supported). */}
+            <CallBackgroundControl call={null} userId={userId} renderer="prebuilt" tone="card" />
             {conversationId && (
               <>
                 <input
