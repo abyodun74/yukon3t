@@ -415,6 +415,22 @@ export const messages: typeof messagesEn = {
       storyReplied: "Respondeu ao seu story. Toque para ver",
       forward: "Encaminhar",
       forwarded: "Encaminhada",
+      // Saving a chat photo/video to the device (chat-media-download-button.tsx).
+      download: {
+        label: "Baixar",
+        photo: "Baixar foto",
+        video: "Baixar vídeo",
+        saving: "Salvando…",
+        saved: "Salvo no seu dispositivo",
+        started: "Download iniciado. Seu navegador mostra o andamento.",
+        shared: "Pronto. Foi para o app que você escolheu, como Salvar em Arquivos.",
+        shareFailed: "Não foi possível salvar este arquivo no seu celular. Tente de novo ou abra a conversa num navegador para baixá-lo.",
+        denied: "Permita que o YuKon3t acesse suas fotos nos Ajustes e tente de novo.",
+        failed: "Não foi possível salvar. Tente de novo.",
+        rateLimited: "Downloads demais. Tente de novo em alguns minutos.",
+        notSaveable: "Isto não pode ser salvo.",
+        unavailable: "Isto não está mais disponível.",
+      },
     },
     receipts: {
       sending: "Enviando",

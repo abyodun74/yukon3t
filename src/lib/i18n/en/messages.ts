@@ -429,6 +429,22 @@ export const messagesEn = {
       storyReplied: "Replied to your story — tap to view",
       forward: "Forward",
       forwarded: "Forwarded",
+      // Saving a chat photo/video to the device (chat-media-download-button.tsx).
+      download: {
+        label: "Download",
+        photo: "Download photo",
+        video: "Download video",
+        saving: "Saving…",
+        saved: "Saved to your device",
+        started: "Download started. Your browser shows its progress.",
+        shared: "Done. It went to the app you picked, such as Save to Files.",
+        shareFailed: "Couldn't save this file on your phone. Try again, or open the chat in a web browser to download it.",
+        denied: "Allow YuKon3t to access your photos in Settings, then try again.",
+        failed: "Couldn't save. Try again.",
+        rateLimited: "Too many downloads. Try again in a few minutes.",
+        notSaveable: "This can't be saved.",
+        unavailable: "This isn't available any more.",
+      },
     },
     receipts: {
       sending: "Sending",

@@ -2720,6 +2720,40 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "save-chat-photo-video",
+        q: "Can I save a photo or video from a chat to my phone?",
+        a: (
+          <>
+            Yes. Tap the download button in the corner of a photo or video in
+            a chat, or Download in the full-screen photo viewer. In the app it
+            goes to your phone&apos;s photos (on Android, in a YuKon3t album);
+            in a browser it downloads like any other file. It&apos;s then on
+            your device, so you can look at it or watch it offline. This works
+            for photos and videos you received and for ones you sent. You can
+            save up to 60 in 10 minutes.
+            <br />
+            <br />
+            Some can&apos;t be saved: view-once photos and videos (our servers
+            refuse them too, not only the app), photos and videos in a secret
+            chat, GIFs, voice notes, deleted messages, messages under review, a
+            video someone sent from Muse (use the Muse&apos;s own Download),
+            chats with someone you&apos;ve blocked or who blocked you, chats
+            you&apos;re no longer in, and a hidden chat while it&apos;s locked.
+            If your phone&apos;s photo library won&apos;t take the file (such
+            as a WebM video on an iPhone), the share sheet opens instead, where
+            you can pick Save to Files or another app.
+            <br />
+            <br />
+            The sender isn&apos;t told when you save something, and YuKon3t
+            doesn&apos;t keep a list of what you saved. It works both ways:
+            anyone who receives a photo or video from you can keep a copy, as
+            with any messaging app, and even where saving isn&apos;t offered, a
+            screenshot or screen recording can&apos;t be stopped. Only send
+            what you&apos;d be comfortable with the other person keeping.
+          </>
+        ),
+      },
+      {
         id: "when-open-chat-jump-straight",
         q: "When I open a chat, does it jump straight to the newest message?",
         a: (

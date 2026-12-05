@@ -25,7 +25,9 @@ describe("Save for a video's original file is server-decided", () => {
   });
 
   it("a chat video message's controls offer download only once allowed", () => {
-    expect(chat).toContain('useOriginalVideoSave({ kind: "message", id: messageId })');
+    // Asked only where the bubble offers downloads at all (chatMediaDownloadOffered: never view-once, secret chats...).
+    expect(chat).toContain('useOriginalVideoSave(downloadOffered ? { kind: "message", id: messageId } : null)');
+    expect(chat).toContain("const saveAllowed = downloadOffered && serverAllowed;");
     expect(chat).toContain('controlsList={saveAllowed ? undefined : "nodownload"}');
     expect(chat).toContain("<ChatVideo");
     // The only <video> with native controls in the thread is ChatVideo's.

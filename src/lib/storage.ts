@@ -17,6 +17,7 @@ import type { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { WRITE_ONCE_PUT_HEADERS } from "@/lib/write-once-upload";
 import { forgetUploadRecords } from "@/lib/upload-records";
+import { attachmentDisposition } from "@/lib/chat-media-download";
 
 // No "avatar": profile pictures never go to the public bucket (they use createAvatarUploadUrl below, see
 // CLAUDE.md "Profile pictures"), so no public presign can be minted for one.
@@ -825,6 +826,43 @@ export async function deletePrivateObject(key: string): Promise<boolean> {
     console.error(`[storage] failed to delete private object ${key}`, err);
     return false;
   }
+}
+
+/**
+ * Size and stored content type of a public-bucket object. `null` means it does not exist; any other failure throws.
+ * For keys the caller already got from our own database row (never a client-supplied URL).
+ */
+export async function headPublicObject(key: string): Promise<{ size: number; contentType: string } | null> {
+  try {
+    const head = await client().send(new HeadObjectCommand({ Bucket: process.env.R2_BUCKET_NAME!, Key: key }));
+    return { size: head.ContentLength ?? 0, contentType: head.ContentType ?? "" };
+  } catch (err) {
+    if (isDefiniteNotFound(err)) return null;
+    throw err;
+  }
+}
+
+/**
+ * A short-lived GET link to one public-bucket object that R2 answers as a download: `Content-Disposition: attachment`
+ * with `fileName`, the given Content-Type, `no-store`. The bytes go from R2 straight to the device (never through this
+ * server, so a large video streams instead of being buffered). The caller must have checked that the viewer may save
+ * this key (src/lib/chat-media-download-server.ts); `fileName` must already be sanitised.
+ */
+export async function presignPublicDownload(
+  key: string,
+  { fileName, contentType, ttlSeconds }: { fileName: string; contentType: string; ttlSeconds: number },
+) {
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      Bucket: process.env.R2_BUCKET_NAME!,
+      Key: key,
+      ResponseContentDisposition: attachmentDisposition(fileName),
+      ResponseContentType: contentType,
+      ResponseCacheControl: "no-store",
+    }),
+    { expiresIn: ttlSeconds },
+  );
 }
 
 export function keyFromPublicUrl(url: string) {

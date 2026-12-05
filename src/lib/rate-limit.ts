@@ -259,6 +259,10 @@ const limiterDefinitions = {
   // never cut off by its own polling.
   museDownload: makeLimiter(20, "10 m"),
   museDownloadPoll: makeLimiter(120, "10 m"),
+  // Saving a chat photo/video to the device (POST /api/chat-media-download, src/lib/chat-media-download-server.ts):
+  // one presigned download link per allowed call, per user. Room to save a whole album someone sent; a bound on a
+  // script pulling a chat's media. Fails open like other reads (the media is already on screen for this viewer).
+  chatMediaDownload: makeLimiter(60, "10 m"),
   // Ambient presence groundwork (actions/ambient.ts). Adding/removing a
   // handful of people is an occasional settings action, not something
   // anyone legitimately does dozens of times a minute.

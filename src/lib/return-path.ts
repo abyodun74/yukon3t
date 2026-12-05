@@ -94,11 +94,48 @@ export function returnPathFromRequestPath(raw: string | null | undefined): strin
   }
 }
 
-/** Where a finished sign-in goes: the safe return path (the query's first, then the cookie's), else Home. */
+/**
+ * Where a finished sign-in goes: the safe return path (the query's first, then the cookie's), else Home. An unsafe
+ * candidate is dropped entirely: it never becomes part of the answer, not even as a query parameter.
+ */
 export function signedInDestination(...candidates: unknown[]): string {
   for (const candidate of candidates) {
     const safe = safeReturnPath(candidate);
     if (safe) return safe;
   }
   return DEFAULT_SIGNED_IN_LANDING;
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * The tiny page /sign-in/continue answers with when its own address has a query string. Netlify's CDN appends the
+ * request's query to a 3xx `Location` that has none of its own (checked 2026-12-04: `?next=//evil.example` came back
+ * as `Location: /home?next=%2F%2Fevil.example`), and there is no switch to turn that off, so a request with a query is
+ * answered with a 200 page that moves on by itself (meta refresh, no script: the CSP needs none) instead of a redirect.
+ * `destination` must already be signedInDestination's answer (a safe same-origin path); it is escaped anyway.
+ * The refresh delay is 0 on purpose: browsers treat a refresh of 1s or less as a redirect that replaces the current
+ * history entry (measured in headless Chrome 2026-12-04: a 0s refresh left no entry, a 2s one added one; WebKit
+ * locks the back list for <= 1s the same way), so this page doesn't stay in Back history. Keep it at 0.
+ * It also cleans up a query this route never asked for: when the emailed link's own Auth.js callback redirects here
+ * without a `next`, Netlify appends that callback's query (which carries the used token and the email address) to the
+ * redirect, and a plain 3xx from here would have carried it on to /home.
+ */
+export function signInContinueDocument(destination: string): string {
+  // A `'` would end the quoted URL inside the refresh value; a safe path never needs a raw one.
+  const target = escapeHtmlAttribute(destination.replace(/'/g, "%27"));
+  return (
+    `<!doctype html><html><head><meta charset="utf-8">` +
+    `<meta name="robots" content="noindex">` +
+    `<meta http-equiv="refresh" content="0; url='${target}'">` +
+    `<title>YuKon3t</title></head>` +
+    `<body><a href="${target}">Continue</a></body></html>`
+  );
 }

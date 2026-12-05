@@ -414,6 +414,22 @@ export const messages: typeof messagesEn = {
       storyReplied: "Amejibu Story yako. Gusa ili kuitazama",
       forward: "Sambaza",
       forwarded: "Imesambazwa",
+      // Saving a chat photo/video to the device (chat-media-download-button.tsx).
+      download: {
+        label: "Pakua",
+        photo: "Pakua picha",
+        video: "Pakua video",
+        saving: "Inahifadhi…",
+        saved: "Imehifadhiwa kwenye kifaa chako",
+        started: "Upakuaji umeanza. Kivinjari chako kinaonyesha maendeleo yake.",
+        shared: "Imekamilika. Faili imeenda kwenye programu uliyochagua, kama Hifadhi kwenye Faili.",
+        shareFailed: "Imeshindwa kuhifadhi faili hii kwenye simu yako. Jaribu tena, au fungua gumzo kwenye kivinjari ili kuipakua.",
+        denied: "Ruhusu YuKon3t kufikia picha zako kwenye Mipangilio, kisha ujaribu tena.",
+        failed: "Imeshindwa kuhifadhi. Jaribu tena.",
+        rateLimited: "Upakuaji mwingi mno. Jaribu tena baada ya dakika chache.",
+        notSaveable: "Hii haiwezi kuhifadhiwa.",
+        unavailable: "Hii haipatikani tena.",
+      },
     },
     receipts: {
       sending: "Inatuma",

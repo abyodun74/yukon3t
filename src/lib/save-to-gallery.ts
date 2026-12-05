@@ -95,6 +95,30 @@ export async function saveMediaToGalleryDetailed(
   }
 }
 
+/**
+ * Opens a link the server made to download as an attachment (a presigned R2 GET carrying
+ * `Content-Disposition: attachment`, e.g. a chat photo/video from /api/chat-media-download). A browser turns it into an
+ * ordinary download named by the server: the file goes straight to disk (no fetch into page memory, so a large video
+ * is fine) and no CORS read of our storage is needed (the public bucket's CORS allows only PUT, SECURITY.md). In an
+ * installed app too old to have the Media / Share plugins, Capacitor hands the external link to the system browser,
+ * which downloads it. True once the browser has been handed the link; whether the download finishes is the browser's
+ * to show (its own download bar or list), and a page can't observe it.
+ */
+export function openAttachmentLink(url: string, fileName: string): boolean {
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveMediaToGallery(url: string, kind: "photo" | "video"): Promise<boolean> {
   return (await saveMediaToGalleryDetailed(url, kind)) === "saved";
 }

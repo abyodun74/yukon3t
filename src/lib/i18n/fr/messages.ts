@@ -418,6 +418,22 @@ export const messages: typeof messagesEn = {
       storyReplied: "A répondu à votre story. Touchez pour la voir",
       forward: "Transférer",
       forwarded: "Transféré",
+      // Saving a chat photo/video to the device (chat-media-download-button.tsx).
+      download: {
+        label: "Télécharger",
+        photo: "Télécharger la photo",
+        video: "Télécharger la vidéo",
+        saving: "Enregistrement…",
+        saved: "Enregistré sur votre appareil",
+        started: "Téléchargement lancé. Votre navigateur en affiche la progression.",
+        shared: "C'est fait. Le fichier est parti vers l'app choisie, par exemple Enregistrer dans Fichiers.",
+        shareFailed: "Impossible d'enregistrer ce fichier sur votre téléphone. Réessayez, ou ouvrez la discussion dans un navigateur web pour le télécharger.",
+        denied: "Autorisez YuKon3t à accéder à vos photos dans les Réglages, puis réessayez.",
+        failed: "Impossible d'enregistrer. Réessayez.",
+        rateLimited: "Trop de téléchargements. Réessayez dans quelques minutes.",
+        notSaveable: "Ceci ne peut pas être enregistré.",
+        unavailable: "Ceci n'est plus disponible.",
+      },
     },
     receipts: {
       sending: "Envoi en cours",

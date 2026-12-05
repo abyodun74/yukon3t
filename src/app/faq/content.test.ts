@@ -74,6 +74,7 @@ describe.each(LANGUAGES)("FAQ in %s", (language) => {
     // The figures these answers promise. A translation that drops or changes one is wrong whatever else it says.
     const figures: Array<[(typeof FAQ_IDS)[number], string[]]> = [
       ["send-photo-video-disappears-after", ["64", "14"]],
+      ["save-chat-photo-video", ["60", "10"]],
       ["hiding-chat", ["4", "8"]],
       ["open-hidden-chat-unhide-one", ["10"]],
       ["forgot-pin-happens-hidden-chats", ["5", "15"]],

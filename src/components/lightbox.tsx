@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { ZoomableImage } from "@/components/zoomable-image";
 import { saveMediaToGallery } from "@/lib/save-to-gallery";
@@ -80,6 +80,7 @@ export function Lightbox({
   blockScreenCapture = false,
   videoMusic,
   videoSave,
+  saveControl,
 }: {
   images?: string[];
   index?: number;
@@ -104,6 +105,12 @@ export function Lightbox({
    * or until then, or on any failure, it has neither.
    */
   videoSave?: VideoSaveTarget;
+  /**
+   * Replaces the default Save button: a chat photo passes its own server-checked Download
+   * (chat-media-download-button.tsx), or `null` for no save control at all (view-once never opens here; a secret
+   * chat's photo, a held or deleted message). Undefined keeps the default.
+   */
+  saveControl?: ReactNode;
 }) {
   const { t } = useShellText();
   useSecureWindow(blockScreenCapture);
@@ -173,7 +180,9 @@ export function Lightbox({
           image/video doesn't carry over when navigating to the next one —
           simpler than resetting state in an effect for the same reason
           ZoomableImage below is keyed on index. */}
-      {currentMediaUrl && !protect && saveOffered && !(video && videoMusic) && <SaveButton key={currentMediaUrl} url={currentMediaUrl} kind={video ? "video" : "photo"} />}
+      {saveControl !== undefined
+        ? !protect && saveControl
+        : currentMediaUrl && !protect && saveOffered && !(video && videoMusic) && <SaveButton key={currentMediaUrl} url={currentMediaUrl} kind={video ? "video" : "photo"} />}
 
       {isGallery && images && index !== undefined && onIndexChange && (
         <>

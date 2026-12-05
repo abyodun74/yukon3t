@@ -412,6 +412,22 @@ export const messages: typeof messagesEn = {
       storyReplied: "رد على قصتك. اضغط للعرض",
       forward: "إعادة توجيه",
       forwarded: "مُعاد توجيهها",
+      // Saving a chat photo/video to the device (chat-media-download-button.tsx).
+      download: {
+        label: "تنزيل",
+        photo: "تنزيل الصورة",
+        video: "تنزيل الفيديو",
+        saving: "جارٍ الحفظ…",
+        saved: "تم الحفظ على جهازك",
+        started: "بدأ التنزيل. يعرض متصفحك تقدّمه.",
+        shared: "تم. أُرسل الملف إلى التطبيق الذي اخترته، مثل «حفظ في الملفات».",
+        shareFailed: "تعذّر حفظ هذا الملف على هاتفك. حاول مرة أخرى، أو افتح المحادثة في متصفح ويب لتنزيله.",
+        denied: "اسمح لـ YuKon3t بالوصول إلى صورك من الإعدادات، ثم حاول مرة أخرى.",
+        failed: "تعذّر الحفظ. حاول مرة أخرى.",
+        rateLimited: "عدد كبير جدًا من التنزيلات. حاول مرة أخرى بعد بضع دقائق.",
+        notSaveable: "لا يمكن حفظ هذا.",
+        unavailable: "لم يعد هذا متاحًا.",
+      },
     },
     receipts: {
       sending: "جارٍ الإرسال",

@@ -287,3 +287,17 @@ describe("when Upstash is unavailable", () => {
     expect(fallback).not.toHaveBeenCalled();
   });
 });
+
+describe("chatMediaDownload (saving chat photos/videos)", () => {
+  it("allows 60 links per 10 minutes per user, then refuses, on its own counter", async () => {
+    const user = `test-chat-media-${Math.random()}`;
+    for (let i = 0; i < 60; i++) expect(await checkRateLimit("chatMediaDownload", user)).toBe(true);
+    expect(await checkRateLimit("chatMediaDownload", user)).toBe(false);
+    expect(await checkRateLimit("chatMediaDownload", `${user}-other`)).toBe(true);
+    expect(await checkRateLimit("museDownload", user)).toBe(true);
+  });
+
+  it("fails open during an Upstash outage, like other reads of media the viewer already has", () => {
+    expect(unavailableBehaviour("chatMediaDownload")).toBe("open");
+  });
+});

@@ -14,8 +14,9 @@ function requestHost(headers: HeaderReader): string | null {
   return forwarded || headers.get("host") || null;
 }
 
-export function isSameOriginUploadRequest(headers: HeaderReader): boolean {
-  if (headers.get(UPLOAD_ROUTE_HEADER) !== "1") return false;
+/** `header` names the custom header to require (another fetch() route, e.g. /api/chat-media-download, has its own). */
+export function isSameOriginUploadRequest(headers: HeaderReader, header: string = UPLOAD_ROUTE_HEADER): boolean {
+  if (headers.get(header) !== "1") return false;
   const origin = headers.get("origin");
   if (origin === null) return true; // same-origin requests may omit it; the custom header already proves no cross-site form
   if (origin === "null") return false;

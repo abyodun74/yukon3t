@@ -290,6 +290,21 @@ export default function PrivacyPage() {
         automatically. Messages from secret (end-to-end encrypted) chats and
         view-once photos and videos can&apos;t be forwarded.
       </p>
+      <p className="mt-2 text-foreground-soft">
+        <b>Saving chat photos and videos.</b> You can save a photo or video
+        from a chat you are in to your device. To do that, the app asks our
+        servers for a short-lived download link (valid for 5 minutes) for
+        that one message, after checking you can still see it; the file then
+        comes straight from our storage provider (Cloudflare R2) to your
+        device. We don&apos;t record which photos or videos you save, and the
+        sender isn&apos;t told; the only thing counted is how many links your
+        account asked for in the last 10 minutes, in a short-lived rate-limit
+        counter. View-once photos and videos, and photos and videos in secret
+        chats, can&apos;t be saved this way. Once saved, the copy on your
+        device is outside YuKon3t: deleting the message, or your account,
+        doesn&apos;t remove it. In the same way, anyone you send a photo or
+        video to can keep a copy.
+      </p>
 
       <p className="mt-2 text-foreground-soft">
         <b>Games.</b> Your progress on the Games page (which puzzles and games

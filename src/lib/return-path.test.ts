@@ -4,6 +4,7 @@ import {
   returnPathFromRequestPath,
   safeReturnPath,
   signedInDestination,
+  signInContinueDocument,
   withReturnPath,
 } from "@/lib/return-path";
 
@@ -151,5 +152,40 @@ describe("signedInDestination", () => {
     expect(signedInDestination("https://evil.example", "/post/b")).toBe("/post/b");
     expect(signedInDestination(null, null)).toBe(DEFAULT_SIGNED_IN_LANDING);
     expect(signedInDestination("//evil.example", "/sign-in")).toBe("/home");
+  });
+});
+
+describe("signedInDestination drops unsafe values entirely (fuzz)", () => {
+  it("answers exactly Home, with no query, for any unsafe candidate", () => {
+    const pieces = ["/", "//", "\\", "evil.example", "%2f", "%5c", "%2e", "..", "javascript:", "@", ":", " ", "?", "#", "&", "next="];
+    let seed = 7;
+    const rand = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let i = 0; i < 500; i++) {
+      let raw = "//";
+      for (let j = 0, n = 1 + rand(6); j < n; j++) raw += pieces[rand(pieces.length)];
+      expect(signedInDestination(raw, null), raw).toBe("/home");
+    }
+  });
+});
+
+describe("signInContinueDocument", () => {
+  it("refreshes to the destination and links to it, escaped", () => {
+    const html = signInContinueDocument("/post/abc?x=1&y=2");
+    expect(html).toContain(`<meta http-equiv="refresh" content="0; url='/post/abc?x=1&amp;y=2'">`);
+    expect(html).toContain(`<a href="/post/abc?x=1&amp;y=2">`);
+    expect(html).not.toContain("<script");
+  });
+
+  it("refreshes after 0s, which browsers treat as a history-replacing redirect (no Back entry)", () => {
+    expect(signInContinueDocument("/home")).toMatch(/http-equiv="refresh" content="0; url=/);
+  });
+
+  it("can't be broken out of by quotes or angle brackets", () => {
+    const html = signInContinueDocument(`/p?a='"><script>x</script>`);
+    expect(html).not.toContain("<script>");
+    expect(html).not.toMatch(/url='[^']*'[^"]/);
   });
 });

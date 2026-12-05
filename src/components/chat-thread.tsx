@@ -29,6 +29,8 @@ import { DictationRecorder, dictationErrorMessage } from "@/components/dictation
 import { UserLink } from "@/components/user-link";
 import { useOriginalVideoSave } from "@/lib/use-original-video-save";
 import { Lightbox } from "@/components/lightbox";
+import { ChatMediaDownloadButton } from "@/components/chat-media-download-button";
+import { chatMediaDownloadOffered } from "@/lib/chat-media-download";
 import { StoryViewer, type StoryData } from "@/components/story-viewer";
 import { PageMediaHold } from "@/components/page-media-hold";
 import { getStory } from "@/app/actions/stories";
@@ -370,30 +372,52 @@ function ViewOnceChip({
   );
 }
 
-// Memoised: ChatThread re-renders on every composer keystroke, and every prop it passes here is kept stable (see
-// shownMessages and the useCallback handlers there), so a bubble re-renders only when its own message changes.
 /**
- * A video message. Its native controls offer their own download only once the server says the original file may be
- * saved (POST /api/video-save, batched): never for a copy of a Muse's video (a Muse sent with "Send to a friend", forwarded on),
- * which leaves the app only as the Muse's branded copy. Until then, and on any failure, no download.
+ * A video message. Its native controls offer their own download, and the bubble its Download button, only once the
+ * server says the original file may be saved (POST /api/video-save, batched): never for a copy of a Muse's video (a
+ * Muse sent with "Send to a friend", forwarded on), which leaves the app only as the Muse's branded copy, and never
+ * where the bubble doesn't offer downloads at all (`downloadOffered`: chatMediaDownloadOffered, e.g. a secret chat).
+ * Until then, and on any failure, neither. The Download button asks the server again on every tap.
  */
-function ChatVideo({ messageId, src, poster, label }: { messageId: string; src: string; poster?: string; label: string }) {
-  const saveAllowed = useOriginalVideoSave({ kind: "message", id: messageId });
+function ChatVideo({
+  messageId,
+  src,
+  poster,
+  label,
+  downloadOffered,
+  onHiddenLocked,
+}: {
+  messageId: string;
+  src: string;
+  poster?: string;
+  label: string;
+  downloadOffered: boolean;
+  onHiddenLocked: () => void;
+}) {
+  const serverAllowed = useOriginalVideoSave(downloadOffered ? { kind: "message", id: messageId } : null);
+  const saveAllowed = downloadOffered && serverAllowed;
   return (
-    <video
-      controls
-      controlsList={saveAllowed ? undefined : "nodownload"}
-      onContextMenu={saveAllowed ? undefined : (e) => e.preventDefault()}
-      preload="metadata"
-      poster={poster}
-      aria-label={label}
-      className="max-h-72 w-full rounded-lg bg-black"
-    >
-      <source src={src} />
-    </video>
+    <div className="relative">
+      <video
+        controls
+        controlsList={saveAllowed ? undefined : "nodownload"}
+        onContextMenu={saveAllowed ? undefined : (e) => e.preventDefault()}
+        preload="metadata"
+        poster={poster}
+        aria-label={label}
+        className="max-h-72 w-full rounded-lg bg-black"
+      >
+        <source src={src} />
+      </video>
+      {saveAllowed && (
+        <ChatMediaDownloadButton messageId={messageId} kind="video" variant="bubble" onHiddenLocked={onHiddenLocked} />
+      )}
+    </div>
   );
 }
 
+// Memoised: ChatThread re-renders on every composer keystroke, and every prop it passes here is kept stable (see
+// shownMessages and the useCallback handlers there), so a bubble re-renders only when its own message changes.
 const MessageBubble = memo(function MessageBubble({
   message,
   mine,
@@ -529,6 +553,17 @@ const MessageBubble = memo(function MessageBubble({
   // Not offered in a secret chat (hidden the same way as "Suggest a correction"), nor on view-once, deleted, held,
   // story or still-sending messages: see canOfferForward / forwardSourceRefusal.
   const forwardable = canOfferForward({ secretActive, wasEncrypted: message.wasEncrypted, sending, message });
+  // "Download" on a photo / video (src/lib/chat-media-download.ts): never view-once, a secret chat, deleted, held or
+  // still sending. The route checks all of it again, and more (membership, hidden-chat lock, blocks, Muse copies).
+  const downloadOffered = chatMediaDownloadOffered({
+    mediaType: message.mediaType,
+    mediaUrl: message.mediaUrl,
+    viewOnce: message.viewOnce,
+    deleted,
+    moderationStatus: message.moderationStatus,
+    sending,
+    secret: secretActive || Boolean(message.wasEncrypted),
+  });
 
   // Swipe-right-to-reply: a plain pointer-drag on the bubble itself, not a
   // library — the gesture is one axis, one direction, and needs to coexist
@@ -911,24 +946,31 @@ const MessageBubble = memo(function MessageBubble({
                   src={message.mediaUrl}
                   poster={message.mediaThumbnailUrl ?? undefined}
                   label={t.videoMessage}
+                  downloadOffered={downloadOffered}
+                  onHiddenLocked={onHiddenLocked}
                 />
               )}
               {message.mediaType === "IMAGE" && message.mediaUrl && (
-                <button
-                  type="button"
-                  onClick={() => setImageOpen(true)}
-                  className="block w-full cursor-zoom-in"
-                  aria-label={t.viewImage}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- R2-hosted user upload, not a local/optimizable asset */}
-                  <img
-                    src={message.mediaUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="max-h-72 w-full rounded-lg object-contain"
-                  />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setImageOpen(true)}
+                    className="block w-full cursor-zoom-in"
+                    aria-label={t.viewImage}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- R2-hosted user upload, not a local/optimizable asset */}
+                    <img
+                      src={message.mediaUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="max-h-72 w-full rounded-lg object-contain"
+                    />
+                  </button>
+                  {downloadOffered && (
+                    <ChatMediaDownloadButton messageId={message.id} kind="photo" variant="bubble" onHiddenLocked={onHiddenLocked} />
+                  )}
+                </div>
               )}
               {message.mediaType === "GIF" && message.mediaUrl && (
                 <button
@@ -954,6 +996,14 @@ const MessageBubble = memo(function MessageBubble({
                   onIndexChange={() => {}}
                   onClose={() => setImageOpen(false)}
                   alt={message.mediaType === "GIF" ? t.gifAlt : t.photoAlt}
+                  // A photo saves through the server-checked Download (or not at all); a GIF keeps the viewer's own Save.
+                  saveControl={
+                    message.mediaType === "IMAGE"
+                      ? downloadOffered
+                        ? <ChatMediaDownloadButton messageId={message.id} kind="photo" variant="viewer" onHiddenLocked={onHiddenLocked} />
+                        : null
+                      : undefined
+                  }
                 />
               )}
               {message.checklist && (

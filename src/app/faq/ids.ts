@@ -141,6 +141,7 @@ export const FAQ_IDS = [
   "play-lost-in-translation",
   "send-photo-video-disappears-after",
   "see-photo-chat-full-screen",
+  "save-chat-photo-video",
   "when-open-chat-jump-straight",
   "voice-video-calls-work",
   "decline-call-with-message",
