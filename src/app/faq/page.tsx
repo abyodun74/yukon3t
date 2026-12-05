@@ -3593,7 +3593,19 @@ const sections: Section[] = [
             &ldquo;Background&rdquo; on the collaboration&apos;s page before
             you join, and pick None, Light blur, Strong blur or one of
             YuKon3t&apos;s own backgrounds (plain colours and soft
-            gradients). It changes only your own video. Your choice is
+            gradients). It changes only your own video. You can also use a
+            photo of your own: tap &ldquo;Choose a photo from this
+            computer&rdquo; under the backgrounds. Your photo doesn&apos;t
+            leave your device: it&apos;s checked, resized to fit the video and
+            saved only on that device for your account (one photo;
+            &ldquo;Change photo&rdquo; replaces it and &ldquo;Remove
+            photo&rdquo; deletes it), it&apos;s never uploaded to YuKon3t or
+            anywhere else, and nobody sees it except as the background of your
+            own video. Saving it again removes its hidden details, such as
+            where it was taken. JPEG, PNG, WebP and HEIC photos up to 15 MB
+            work (HEIC only in browsers that open it, such as Safari); moving
+            pictures and huge images don&apos;t. Signing out on that device
+            deletes the photo and your background choice from it. Your choice is
             remembered on that device for your account and used again the
             next time you join; if your camera is off, it&apos;s used when you
             turn the camera on. It needs an up-to-date computer browser

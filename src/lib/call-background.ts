@@ -4,7 +4,10 @@ import type { DailyInputSettings, DailyInputVideoProcessorSettings } from "@dail
  * Video backgrounds in a call (2026-12-04): None, a light or strong blur, or one of our own backgrounds, applied by
  * Daily's video processor to this person's OWN outgoing camera (`updateInputSettings`, never a remote track).
  * Pure and client-safe; the browser halves are call-background-image.ts (paints a preset), use-call-background.ts
- * (storage, Daily events) and components/call-background-control.tsx (the picker).
+ * (storage, Daily events) and components/call-background-control.tsx (the picker). "Your photo" (a picture the person
+ * picks from their own computer, 2026-12-05) has its rules in call-background-custom.ts (checks, crop, quality) and its
+ * browser halves in call-background-custom-image.ts (decode + re-encode) and call-background-custom-store.ts
+ * (IndexedDB): it is never uploaded, only handed to Daily's processor like our own drawn backgrounds.
  *
  * Where it runs, and why only the Collab session has it today (read before wiring another surface):
  * - Daily 0.91's video processor is Banuba's SDK, a WebAssembly module (BanubaSDK.wasm, downloaded from Daily's own
@@ -40,17 +43,32 @@ export const CALL_BACKGROUND_PRESETS = [
 
 export type CallBackgroundPresetKey = (typeof CALL_BACKGROUND_PRESETS)[number]["key"];
 export type CallBackgroundImageId = `image-${CallBackgroundPresetKey}`;
-export type CallBackgroundId = "none" | "blur-light" | "blur-strong" | CallBackgroundImageId;
+/** "custom": the person's own photo from this device (one per user per device, see call-background-custom.ts). */
+export type CallBackgroundId = "none" | "blur-light" | "blur-strong" | "custom" | CallBackgroundImageId;
 
 export const CALL_BACKGROUND_BLUR_STRENGTH = { "blur-light": 0.5, "blur-strong": 1 } as const;
 
-/** Every option in picker order: None, the two blurs, then the presets. */
+/**
+ * Every option in picker order: None, the two blurs, the person's own photo, then the presets. "custom" is listed
+ * only while a photo is kept on this device (callBackgroundOptions); this full list is what can be stored.
+ */
 export const CALL_BACKGROUND_IDS: readonly CallBackgroundId[] = [
   "none",
   "blur-light",
   "blur-strong",
+  "custom",
   ...CALL_BACKGROUND_PRESETS.map((p) => `image-${p.key}` as CallBackgroundImageId),
 ];
+
+/** The options the picker shows: "Your photo" only when one is kept on this device. */
+export function callBackgroundOptions(hasCustomImage: boolean): readonly CallBackgroundId[] {
+  return hasCustomImage ? CALL_BACKGROUND_IDS : CALL_BACKGROUND_IDS.filter((id) => id !== "custom");
+}
+
+/** A background picture is needed (our drawn ones or the person's photo); blur and None need none. */
+export function needsBackgroundImage(id: CallBackgroundId): boolean {
+  return id === "custom" || id.startsWith("image-");
+}
 
 export function isCallBackgroundId(value: unknown): value is CallBackgroundId {
   return typeof value === "string" && (CALL_BACKGROUND_IDS as readonly string[]).includes(value);
@@ -70,7 +88,10 @@ export function callBackgroundStorageKey(userId: string) {
   return `${CALL_BACKGROUND_STORAGE_PREFIX}${userId}`;
 }
 
-/** Anything that isn't exactly one of today's ids (corrupt, an older id, a removed preset) reads as "none". */
+/**
+ * Anything that isn't exactly one of today's ids (corrupt, an older id, a removed preset) reads as "none". "custom"
+ * is only the choice; the photo itself is in IndexedDB under the same key, and a missing one also means "none".
+ */
 export function parseStoredCallBackground(raw: unknown): CallBackgroundId {
   return isCallBackgroundId(raw) ? raw : "none";
 }
@@ -98,6 +119,17 @@ export function writeStoredCallBackground(
   } catch {
     return false;
   }
+}
+
+/** Whether this device has the person's photo: not read yet, none, or kept. */
+export type CustomBackgroundState = "unknown" | "absent" | "present";
+
+/**
+ * The choice in effect: "Your photo" without a photo kept on this device (deleted, corrupt, never saved, cleared by
+ * the browser) is None. While the photo is still being read it stays "custom" (the picker and join wait for it).
+ */
+export function effectiveCallBackground(stored: CallBackgroundId, custom: CustomBackgroundState): CallBackgroundId {
+  return stored === "custom" && custom === "absent" ? "none" : stored;
 }
 
 // ---- Feature detection ----
@@ -162,7 +194,7 @@ function callBackgroundProcessor(id: CallBackgroundId, image: ArrayBuffer | null
   if (id === "blur-light" || id === "blur-strong") {
     return { type: "background-blur", config: { strength: CALL_BACKGROUND_BLUR_STRENGTH[id] } };
   }
-  if (!presetForId(id) || !image || image.byteLength === 0) return null;
+  if (!needsBackgroundImage(id) || (id !== "custom" && !presetForId(id)) || !image || image.byteLength === 0) return null;
   return { type: "background-image", config: { source: image } };
 }
 
@@ -193,7 +225,7 @@ export function idFromProcessor(
     const strength = processor.config?.strength ?? 1;
     return strength <= 0.75 ? "blur-light" : "blur-strong";
   }
-  if (type === "background-image" && current.startsWith("image-")) return current;
+  if (type === "background-image" && needsBackgroundImage(current)) return current;
   return null;
 }
 
@@ -237,8 +269,12 @@ export function stopOffsets(count: number): number[] {
 // ---- Picker keyboard ----
 
 /** Which option an arrow / Home / End key moves to (wraps round); right-to-left swaps left and right. */
-export function nextCallBackgroundOption(current: CallBackgroundId, key: string, rtl: boolean): CallBackgroundId | undefined {
-  const options = CALL_BACKGROUND_IDS;
+export function nextCallBackgroundOption(
+  current: CallBackgroundId,
+  key: string,
+  rtl: boolean,
+  options: readonly CallBackgroundId[] = CALL_BACKGROUND_IDS,
+): CallBackgroundId | undefined {
   const index = Math.max(0, options.indexOf(current));
   const last = options.length - 1;
   const forward = rtl ? "ArrowLeft" : "ArrowRight";

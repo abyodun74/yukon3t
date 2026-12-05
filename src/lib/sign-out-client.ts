@@ -5,6 +5,7 @@ import { FCM_TOKEN_STORAGE_KEY } from "@/lib/fcm-token-storage";
 import { VOIP_TOKEN_STORAGE_KEY } from "@/lib/voip-token-storage";
 import { clearDraftsForUser } from "@/lib/message-draft-storage";
 import { clearSavedGamesForUser } from "@/lib/games/device-save";
+import { forgetCallBackgroundForUser } from "@/lib/use-call-background";
 import { clearReloadDrafts } from "@/lib/reload-draft-stash";
 import { clearCallAcceptIntent } from "@/lib/stale-call-accept";
 import { resetPostHog } from "@/lib/posthog-client";
@@ -43,6 +44,9 @@ export async function signOutThisDevice(userId: string | null | undefined) {
   if (userId) clearDraftsForUser(userId);
   // And the unfinished Games hub games kept on this device, every game (src/lib/games/device-save.ts).
   if (userId) clearSavedGamesForUser(userId, () => localStorage);
+  // And the Collab video background: the choice (localStorage) and the person's own photo (IndexedDB, the resized
+  // copy kept on this device; call-background-custom-store.ts). Time-capped and never throws.
+  if (userId) await forgetCallBackgroundForUser(userId);
   // And the text a "New version available" reload carried over (reload-draft-stash.ts), plus any Accept carried across
   // one (stale-call-accept.ts): both are this tab's sessionStorage only, and both belong to the account signing out.
   clearReloadDrafts();

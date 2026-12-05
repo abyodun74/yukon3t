@@ -9,10 +9,13 @@ import {
   callBackgroundCss,
   callBackgroundFailure,
   callBackgroundInputSettings,
+  callBackgroundOptions,
   callBackgroundStorageKey,
   callBackgroundSupport,
+  effectiveCallBackground,
   idFromProcessor,
   isCallBackgroundId,
+  needsBackgroundImage,
   isLowPowerDevice,
   linearGradientLine,
   nextCallBackgroundOption,
@@ -50,11 +53,31 @@ const throwing = {
 };
 
 describe("options", () => {
-  it("are None, light blur, strong blur, then every preset, each once", () => {
-    expect(CALL_BACKGROUND_IDS.slice(0, 3)).toEqual(["none", "blur-light", "blur-strong"]);
-    expect(CALL_BACKGROUND_IDS.slice(3)).toEqual(CALL_BACKGROUND_PRESETS.map((p) => `image-${p.key}`));
+  it("are None, light blur, strong blur, your photo, then every preset, each once", () => {
+    expect(CALL_BACKGROUND_IDS.slice(0, 4)).toEqual(["none", "blur-light", "blur-strong", "custom"]);
+    expect(CALL_BACKGROUND_IDS.slice(4)).toEqual(CALL_BACKGROUND_PRESETS.map((p) => `image-${p.key}`));
     expect(new Set(CALL_BACKGROUND_IDS).size).toBe(CALL_BACKGROUND_IDS.length);
     for (const id of CALL_BACKGROUND_IDS) expect(isCallBackgroundId(id)).toBe(true);
+  });
+
+  it("the picker lists your photo only while one is kept on this device, in the same place", () => {
+    expect(callBackgroundOptions(true)).toEqual(CALL_BACKGROUND_IDS);
+    expect(callBackgroundOptions(false)).toEqual(CALL_BACKGROUND_IDS.filter((id) => id !== "custom"));
+    expect(callBackgroundOptions(false)).not.toContain("custom");
+    expect(callBackgroundOptions(true).indexOf("custom")).toBe(3);
+  });
+
+  it("which options need a picture", () => {
+    expect(needsBackgroundImage("custom")).toBe(true);
+    expect(needsBackgroundImage("image-sand")).toBe(true);
+    for (const id of ["none", "blur-light", "blur-strong"] as const) expect(needsBackgroundImage(id)).toBe(false);
+  });
+
+  it("your photo without a photo kept on this device is None (waits while it is being read)", () => {
+    expect(effectiveCallBackground("custom", "absent")).toBe("none");
+    expect(effectiveCallBackground("custom", "unknown")).toBe("custom");
+    expect(effectiveCallBackground("custom", "present")).toBe("custom");
+    expect(effectiveCallBackground("blur-light", "absent")).toBe("blur-light");
   });
 
   it("presets are only our own colours (#rrggbb), never an image URL", () => {
@@ -79,6 +102,9 @@ describe("persistence", () => {
     expect(writeStoredCallBackground(s, "u1", "blur-strong")).toBe(true);
     expect(readStoredCallBackground(s, "u1")).toBe("blur-strong");
     expect(readStoredCallBackground(s, "u2")).toBe("none");
+    writeStoredCallBackground(s, "u1", "custom");
+    expect(s.data.get("yukon3t:callBackground:u1")).toBe("custom");
+    expect(readStoredCallBackground(s, "u1")).toBe("custom");
   });
 
   it("None removes the entry", () => {
@@ -166,6 +192,17 @@ describe("Daily settings", () => {
     }
   });
 
+  it("your photo goes to Daily exactly like our backgrounds: its JPEG bytes as config.source, never a URL", () => {
+    expect(callBackgroundInputSettings("custom", jpeg)).toEqual({
+      video: { processor: { type: "background-image", config: { source: jpeg } } },
+    });
+    expect(callBackgroundInputSettings("custom")).toBeNull();
+    expect(callBackgroundInputSettings("custom", new ArrayBuffer(0))).toBeNull();
+    expect(processorMatches({ video: { processor: { type: "background-image", config: {} } } }, "custom")).toBe(true);
+    expect(processorMatches({ video: { processor: { type: "none" } } }, "custom")).toBe(false);
+    expect(idFromProcessor({ type: "background-image", config: {} }, "custom")).toBe("custom");
+  });
+
   it("a background without its picture is nothing to send (null)", () => {
     expect(callBackgroundInputSettings("image-ocean")).toBeNull();
     expect(callBackgroundInputSettings("image-ocean", new ArrayBuffer(0))).toBeNull();
@@ -241,12 +278,21 @@ describe("keyboard", () => {
     expect(nextCallBackgroundOption("none", "End", false)).toBe(last);
     expect(nextCallBackgroundOption("none", "Enter", false)).toBeUndefined();
   });
+
+  it("moves through the options shown: your photo only when it is listed", () => {
+    expect(nextCallBackgroundOption("blur-strong", "ArrowRight", false)).toBe("custom");
+    expect(nextCallBackgroundOption("blur-strong", "ArrowRight", false, callBackgroundOptions(false))).toBe("image-studio");
+    expect(nextCallBackgroundOption("image-studio", "ArrowLeft", false, callBackgroundOptions(true))).toBe("custom");
+  });
 });
 
 describe("guards", () => {
   const FILES = [
     "src/lib/call-background.ts",
     "src/lib/call-background-image.ts",
+    "src/lib/call-background-custom.ts",
+    "src/lib/call-background-custom-image.ts",
+    "src/lib/call-background-custom-store.ts",
     "src/lib/use-call-background.ts",
     "src/components/call-background-control.tsx",
   ];

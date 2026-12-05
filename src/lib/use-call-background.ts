@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DailyBrowserInfo, DailyCall, DailyEventObjectNonFatalError, DailyInputSettings } from "@daily-co/daily-js";
 import { Capacitor } from "@capacitor/core";
 import {
   callBackgroundFailure,
   callBackgroundInputSettings,
   callBackgroundSupport,
+  effectiveCallBackground,
   idFromProcessor,
   isLowPowerDevice,
   processorMatches,
@@ -15,13 +16,24 @@ import {
   type CallBackgroundId,
   type CallBackgroundSupport,
   type CallRenderer,
+  type CustomBackgroundState,
 } from "@/lib/call-background";
 import { renderCallBackgroundImage } from "@/lib/call-background-image";
+import type { CustomImageRefusal } from "@/lib/call-background-custom";
+import { customBackgroundPreviewUrl, processCustomBackgroundFile } from "@/lib/call-background-custom-image";
+import {
+  clearCallBackgroundFromDevice,
+  deleteCustomBackground,
+  loadCustomBackground,
+  saveCustomBackground,
+} from "@/lib/call-background-custom-store";
 
 /**
  * The browser half of call backgrounds (rules in call-background.ts): the choice kept per user on this device, the
  * support check, and applying it to a Daily call's OWN camera input. Every storage access and every Daily call is
- * guarded: a background that fails is turned off with a message and never ends or breaks the call.
+ * guarded: a background that fails is turned off with a message and never ends or breaks the call. "Your photo" is
+ * read from IndexedDB once per user per page (call-background-custom-store.ts) and kept here in memory, so join()
+ * can carry it synchronously; the picked file is processed in this page and never sent anywhere.
  */
 
 // ---- The stored choice, shared by the pre-join card and the in-call picker ----
@@ -66,6 +78,80 @@ export function useCallBackgroundChoice(userId: string | null): CallBackgroundId
   );
 }
 
+// ---- "Your photo": the processed JPEG, in memory once read from this device ----
+
+// No entry = not read yet; null = none kept on this device.
+const customImages = new Map<string, ArrayBuffer | null>();
+const customLoads = new Map<string, Promise<ArrayBuffer | null>>();
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+export function customBackgroundState(userId: string | null): CustomBackgroundState {
+  if (!userId) return "absent";
+  const image = customImages.get(userId);
+  return image === undefined ? "unknown" : image ? "present" : "absent";
+}
+
+/** Reads this user's photo from IndexedDB once per page; later calls get the copy in memory. Never rejects. */
+export function loadCustomBackgroundOnce(userId: string | null): Promise<ArrayBuffer | null> {
+  if (!userId) return Promise.resolve(null);
+  const known = customImages.get(userId);
+  if (known !== undefined) return Promise.resolve(known);
+  const pending = customLoads.get(userId);
+  if (pending) return pending;
+  const load = loadCustomBackground(userId)
+    .catch(() => null)
+    .then((image) => {
+      customLoads.delete(userId);
+      // A photo picked (or removed) while this read was running wins.
+      if (!customImages.has(userId)) {
+        customImages.set(userId, image);
+        notify();
+      }
+      return customImages.get(userId) ?? null;
+    });
+  customLoads.set(userId, load);
+  return load;
+}
+
+/** Sets (null: removes) this user's photo for this page; the caller keeps the device copy in step. */
+function setCustomImage(userId: string, image: ArrayBuffer | null) {
+  customImages.set(userId, image);
+  notify();
+}
+
+function useCustomBackgroundImage(userId: string | null): ArrayBuffer | null | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => (userId ? customImages.get(userId) : null),
+    () => undefined,
+  );
+}
+
+/**
+ * Sign-out (sign-out-client.ts): this user's choice and photo leave this page's memory, localStorage and IndexedDB.
+ * Never throws; bounded by the IndexedDB time cap.
+ */
+export async function forgetCallBackgroundForUser(userId: string | null | undefined) {
+  if (!userId) return;
+  memory.delete(userId);
+  customImages.delete(userId);
+  customLoads.delete(userId);
+  notify();
+  await clearCallBackgroundFromDevice(userId).catch(() => {});
+}
+
+/** The picture bytes Daily needs for a choice (a fresh copy each time), or null when there are none (yet). */
+function backgroundImageFor(userId: string | null, id: CallBackgroundId): ArrayBuffer | null {
+  if (id === "custom") {
+    const image = userId ? customImages.get(userId) : null;
+    return image ? image.slice(0) : null;
+  }
+  return id.startsWith("image-") ? renderCallBackgroundImage(id) : null;
+}
+
 /** For `join({ inputSettings })`: the stored choice, so the very first frame sent already has it. Undefined = none. */
 export function initialCallBackgroundSettings(
   userId: string | null,
@@ -78,9 +164,10 @@ export function initialCallBackgroundSettings(
     dailySupportsVideoProcessing: browser?.supportsVideoProcessing ?? null,
   });
   if (support !== "supported") return undefined;
-  const id = getCallBackgroundChoice(userId);
+  const id = effectiveCallBackground(getCallBackgroundChoice(userId), customBackgroundState(userId));
   if (id === "none") return undefined;
-  return callBackgroundInputSettings(id, id.startsWith("image-") ? renderCallBackgroundImage(id) : null) ?? undefined;
+  // "Your photo" not read from the device yet: join without it; the joined-meeting check puts it on.
+  return callBackgroundInputSettings(id, backgroundImageFor(userId, id)) ?? undefined;
 }
 
 function isNativeApp() {
@@ -158,8 +245,15 @@ export function useCallBackground({
   userId: string | null;
   enabled: boolean;
 }) {
-  const stored = useCallBackgroundChoice(userId);
+  const storedChoice = useCallBackgroundChoice(userId);
+  const customImage = useCustomBackgroundImage(userId);
+  const customState: CustomBackgroundState =
+    !userId ? "absent" : customImage === undefined ? "unknown" : customImage ? "present" : "absent";
+  const stored = effectiveCallBackground(storedChoice, customState);
   const [status, setStatus] = useState<CallBackgroundStatus>("idle");
+  const [photoStatus, setPhotoStatus] = useState<"idle" | "processing">("idle");
+  const [photoError, setPhotoError] = useState<CustomImageRefusal | null>(null);
+  const [photoNotSaved, setPhotoNotSaved] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   // A change made in the call provider's own menu, shown until the next pick here.
   const [external, setExternal] = useState<CallBackgroundId | null>(null);
@@ -168,6 +262,11 @@ export function useCallBackground({
   useEffect(() => {
     storedRef.current = stored;
   });
+
+  // Read the photo from this device as soon as the picker exists (before join, on the Collab page's card too).
+  useEffect(() => {
+    if (enabled && userId) void loadCustomBackgroundOnce(userId);
+  }, [enabled, userId]);
 
   const fail = useCallback(() => {
     setCallBackgroundChoice(userId, "none");
@@ -191,7 +290,8 @@ export function useCallBackground({
         return;
       }
       setCameraOff(false);
-      const settings = callBackgroundInputSettings(id, id.startsWith("image-") ? renderCallBackgroundImage(id) : null);
+      if (id === "custom") await loadCustomBackgroundOnce(userId);
+      const settings = callBackgroundInputSettings(id, backgroundImageFor(userId, id));
       if (!settings) {
         fail();
         return;
@@ -214,7 +314,7 @@ export function useCallBackground({
         applyingRef.current = false;
       }
     },
-    [call, enabled, fail],
+    [call, enabled, fail, userId],
   );
 
   /** Re-applies the stored choice when Daily's settings differ (joined, camera on, after a rejoin). */
@@ -231,8 +331,14 @@ export function useCallBackground({
     } catch {
       current = null;
     }
-    if (!processorMatches(current, storedRef.current)) await apply(storedRef.current);
-  }, [apply, call, enabled]);
+    let want = storedRef.current;
+    if (want === "custom") {
+      // Still being read from the device: wait for it, and use None if there turns out to be none.
+      const image = await loadCustomBackgroundOnce(userId);
+      if (!image) want = "none";
+    }
+    if (!processorMatches(current, want)) await apply(want);
+  }, [apply, call, enabled, userId]);
 
   useEffect(() => {
     if (!call || !enabled) return;
@@ -273,6 +379,7 @@ export function useCallBackground({
     (id: CallBackgroundId) => {
       setExternal(null);
       setStatus("idle");
+      setPhotoError(null);
       setCallBackgroundChoice(userId, id);
       storedRef.current = id;
       void apply(id);
@@ -280,5 +387,62 @@ export function useCallBackground({
     [apply, userId],
   );
 
-  return { selected: external ?? stored, choose, status, cameraOff: Boolean(call) && cameraOff };
+  /**
+   * A file picked from this computer: processed in this page (never uploaded), kept on this device in place of any
+   * earlier photo, then chosen. A refusal leaves the current choice and photo exactly as they were.
+   */
+  const pickPhoto = useCallback(
+    async (file: File | null | undefined) => {
+      if (!file || !userId) return;
+      setPhotoError(null);
+      setPhotoNotSaved(false);
+      setPhotoStatus("processing");
+      const result = await processCustomBackgroundFile(file);
+      if (!result.ok) {
+        setPhotoStatus("idle");
+        setPhotoError(result.reason);
+        return;
+      }
+      setCustomImage(userId, result.jpeg);
+      const kept = await saveCustomBackground(userId, result.jpeg);
+      setPhotoStatus("idle");
+      choose("custom");
+      setPhotoNotSaved(!kept);
+    },
+    [choose, userId],
+  );
+
+  /** Deletes the photo from this page and this device; if it was in use, the background goes back to None. */
+  const removePhoto = useCallback(async () => {
+    if (!userId) return;
+    setPhotoError(null);
+    setPhotoNotSaved(false);
+    const wasInUse = getCallBackgroundChoice(userId) === "custom";
+    setCustomImage(userId, null);
+    if (wasInUse) choose("none");
+    await deleteCustomBackground(userId);
+  }, [choose, userId]);
+
+  const customPreview = useMemo(() => {
+    if (!customImage) return null;
+    try {
+      return customBackgroundPreviewUrl(customImage);
+    } catch {
+      return null;
+    }
+  }, [customImage]);
+
+  return {
+    selected: external ?? stored,
+    choose,
+    status,
+    cameraOff: Boolean(call) && cameraOff,
+    hasCustom: customState === "present",
+    customPreview,
+    pickPhoto,
+    removePhoto,
+    photoStatus,
+    photoError,
+    photoNotSaved,
+  };
 }

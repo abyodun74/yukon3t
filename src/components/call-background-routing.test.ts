@@ -64,7 +64,7 @@ describe("picker accessibility", () => {
     expect(control).toContain("{name}");
     expect(control).toMatch(/min-h-11/);
     expect(control).toMatch(/h-11 w-11/);
-    expect(control).toContain("nextCallBackgroundOption(selected, e.key, rtl)");
+    expect(control).toContain("nextCallBackgroundOption(selected, e.key, rtl, options)");
   });
 
   it("a Sheet (focus in, Escape, focus back to the button), no animation of its own", () => {
@@ -74,6 +74,20 @@ describe("picker accessibility", () => {
 
   it("failures are announced", () => {
     expect(control).toMatch(/role="alert"[^>]*>\s*\{text\.failed\}/);
+    expect(control).toMatch(/role="alert"[^>]*>\s*\{text\.photoErrors\[photoError\]\}/);
+    expect(control).toMatch(/role="status"[^>]*>\s*\{text\.photoProcessing\}/);
+  });
+
+  it("your photo: its own radio with a thumbnail, Choose / Change / Remove as 44px labelled buttons", () => {
+    expect(control).toContain("callBackgroundOptions(hasCustom)");
+    expect(control).toContain("nextCallBackgroundOption(selected, e.key, rtl, options)");
+    expect(control).toContain('photo={id === "custom" ? customPreview : null}');
+    expect(control).toMatch(/<img src=\{photo\} alt="" className="[^"]*object-cover/);
+    for (const label of ["text.choosePhoto", "text.changePhoto", "text.removePhoto"]) expect(control).toContain(`{${label}}`);
+    expect(control.match(/data-call-background-photo="(choose|change|remove)"[\s\S]{0,400}?min-h-11/g)?.length).toBe(3);
+    expect(control).toContain("aria-label={text.photoInputLabel}");
+    // Focus isn't lost when Remove's own button goes away.
+    expect(control).toContain("chooseButtonRef.current?.focus()");
   });
 });
 
@@ -90,9 +104,28 @@ describe("wording", () => {
     }
   });
 
+  it("every language words every photo refusal and the photo's privacy line", () => {
+    const reasons = ["too_large", "unsupported", "animated", "dimensions", "unreadable", "failed"].sort();
+    for (const locale of SUPPORTED_LOCALES) {
+      const t = DICTIONARIES[locale].calls.background;
+      expect(Object.keys(t.photoErrors).sort(), locale).toEqual(reasons);
+      for (const [key, value] of Object.entries(t.photoErrors)) expect(value.trim(), `${locale} ${key}`).not.toBe("");
+      for (const key of ["choosePhoto", "changePhoto", "removePhoto", "photoInputLabel", "photoProcessing", "photoPrivacy", "photoNotSaved"] as const) {
+        expect(t[key].trim(), `${locale} ${key}`).not.toBe("");
+      }
+      if (locale !== "en") {
+        expect(t.photoPrivacy, locale).not.toBe(DICTIONARIES.en.calls.background.photoPrivacy);
+        expect(t.names.custom, locale).not.toBe(DICTIONARIES.en.calls.background.names.custom);
+      }
+      // The size limit the checks use is the one people are told.
+      expect(t.photoErrors.too_large, locale).toMatch(/15/);
+    }
+  });
+
   it("Spanish speaks to the reader as tú", () => {
     const es = JSON.stringify(DICTIONARIES.es.calls.background);
     expect(es).not.toMatch(/\busted\b|\bsu video\b/i);
     expect(es).toMatch(/\btu video\b/);
+    expect(DICTIONARIES.es.calls.background.photoPrivacy).toMatch(/\bTu foto\b/);
   });
 });

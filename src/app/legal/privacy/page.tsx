@@ -31,7 +31,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Privacy Policy</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 4, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 5, 2026</p>
 
       <p className="mt-4 text-foreground-soft">
         YuKon3t is operated by Motiff Core Holdings, a Delaware company,
@@ -433,7 +433,16 @@ export default function PrivacyPage() {
       <p className="mt-2 text-foreground-soft">
         The app also keeps some device-only preferences in your
         browser&apos;s local storage, such as your Data saver setting, which
-        is saved on that device only. To load faster on slow connections, the
+        is saved on that device only. If you choose a photo of your own as the
+        background of your video in a Collab session (on a computer), the app
+        reads it on your device, makes a smaller copy that fits the video
+        (without the photo&apos;s hidden details, such as where it was taken)
+        and keeps only that copy in your browser&apos;s storage on that device,
+        tied to your account, one photo at a time, together with which
+        background you chose. The photo is never uploaded to us or anyone
+        else; others in the call see it only as the background of your own
+        video. It is deleted from that device when you remove or replace it,
+        or sign out. To load faster on slow connections, the
         app saves a copy of YuKon3t&apos;s own app files (code, fonts and
         icons) and a &ldquo;You&apos;re offline&rdquo; page on your device;
         that copy never includes your messages, posts, photos, profile

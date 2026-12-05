@@ -35,7 +35,8 @@ export function paintCallBackground(ctx: CanvasRenderingContext2D, paint: CallBa
   ctx.fillRect(0, 0, w, h);
 }
 
-function dataUrlBytes(dataUrl: string): ArrayBuffer | null {
+/** The bytes of a canvas's `data:image/jpeg;base64,` URL; null for anything else (a browser that fell back to PNG). */
+export function jpegDataUrlBytes(dataUrl: string): ArrayBuffer | null {
   const comma = dataUrl.indexOf(",");
   if (!dataUrl.startsWith("data:image/jpeg;base64,") || comma < 0) return null;
   const binary = atob(dataUrl.slice(comma + 1));
@@ -57,7 +58,7 @@ export function renderCallBackgroundImage(id: CallBackgroundId): ArrayBuffer | n
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     paintCallBackground(ctx, preset.paint, WIDTH, HEIGHT);
-    const bytes = dataUrlBytes(canvas.toDataURL("image/jpeg", 0.9));
+    const bytes = jpegDataUrlBytes(canvas.toDataURL("image/jpeg", 0.9));
     if (!bytes || bytes.byteLength === 0) return null;
     cache.set(preset.key, bytes);
     return bytes.slice(0);
