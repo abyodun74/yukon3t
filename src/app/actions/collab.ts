@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
+import { cleanUpDeletedChatMedia, collectConversationMedia } from "@/lib/chat-media-cleanup";
 import { collabPostSchema, collabInviteSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { moderateText } from "@/lib/moderation";
@@ -258,12 +259,18 @@ export async function deleteCollabPost(id: string) {
     return { error: "forbidden" as const };
   }
 
+  // The chat's files, collected before its rows go and deleted after (src/lib/chat-media-cleanup.ts).
+  const media = collab.conversationId ? await collectConversationMedia(collab.conversationId) : null;
   await prisma.collabBoardPost.delete({ where: { id } });
   // The collab->conversation FK is SetNull (not cascade), so the group chat
   // would otherwise survive as an orphaned Conversation nobody can reach
   // from the collab anymore — clean it up explicitly instead.
   if (collab.conversationId) {
-    await prisma.conversation.delete({ where: { id: collab.conversationId } }).catch(() => {});
+    const deleted = await prisma.conversation
+      .delete({ where: { id: collab.conversationId } })
+      .then(() => true)
+      .catch(() => false);
+    if (deleted && media) cleanUpDeletedChatMedia(media);
   }
 
   revalidatePath("/collab");

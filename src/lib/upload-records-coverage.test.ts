@@ -46,6 +46,10 @@ const EXCLUDED: Record<string, string> = {
   "UserEncryptionKey.publicKey": "E2EE key material",
   "UserEncryptionKey.wrappedPrivateKey": "E2EE key material",
   "ViewOnceMedia.objectKey": "private view-once bucket key (view-once-final/...), never in the public bucket",
+  "Message.mediaKey":
+    "private chat bucket key (R2_CHAT_BUCKET_NAME), never a public-bucket upload; its own refcount is deleteChatMediaIfUnreferenced (chat-media-cleanup.ts)",
+  "Message.mediaThumbnailKey": "private chat bucket key of a video frame; same as Message.mediaKey",
+  "Message.mediaContentType": "a MIME type recorded at send, not storage",
   "UploadRecord.key": "the upload record itself",
   "GiftItem.assetKey": "static gift art in /public, not an upload",
   "CoinLedgerEntry.idempotencyKey": "request id",

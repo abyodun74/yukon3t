@@ -7,13 +7,17 @@ import { isSecretChat } from "@/lib/e2ee/secret-chat";
 import { isMuseCopy } from "@/lib/video-file-rules";
 import { loadFileSources } from "@/lib/video-file-rules-server";
 import {
+  headChatObject,
   headPublicObject,
+  isChatBucketConfigured,
   isStorageConfigured,
-  keyFromPublicUrl,
+  presignChatGet,
   presignPublicDownload,
 } from "@/lib/storage";
+import { chatMediaTargetFor } from "@/lib/chat-media-target";
 import {
   CHAT_MEDIA_DOWNLOAD_LINK_SECONDS,
+  attachmentDisposition,
   chatMediaFileName,
   chatMediaKind,
   contentTypeMatchesKind,
@@ -29,8 +33,9 @@ import {
  *  - never view-once (`view_once`: its file is in the private bucket and its key is never handed out; the message row
  *    has no URL at all), never a secret chat, never a 1:1 with a block either way or a group message whose sender and
  *    the viewer have a block between them, never a copy of a Muse's video;
- *  - the URL must be one of our own public-bucket objects (keyFromPublicUrl: never a Giphy or any other URL, so this is
- *    no open proxy), and the stored object's type must match the message's kind.
+ *  - the file must be one of our own objects (the shared resolver, src/lib/chat-media-resolve.ts: a public-bucket key
+ *    for a legacy / shared-public-content row, a chat-bucket key for a private one; never a Giphy or any other URL, so
+ *    this is no open proxy), and the stored object's type must match the message's kind.
  * Refusals that would say whether a message exists or who blocked whom are all `unavailable`. Errors fail closed.
  * The answer is a presigned R2 GET (5 min) that downloads as an attachment with a sanitised file name. Nobody is told
  * and nothing is recorded about the download.
@@ -46,6 +51,10 @@ export async function prepareChatMediaDownload(viewerId: string, messageId: stri
       senderId: true,
       mediaType: true,
       mediaUrl: true,
+      mediaThumbnailUrl: true,
+      mediaStorage: true,
+      mediaKey: true,
+      mediaThumbnailKey: true,
       viewOnce: true,
       deletedForEveryoneAt: true,
       deletedForUserIds: true,
@@ -71,7 +80,7 @@ export async function prepareChatMediaDownload(viewerId: string, messageId: stri
   if (message.viewOnce) return { ok: false, error: "view_once" };
 
   const kind = chatMediaKind(message.mediaType);
-  if (!kind || !message.mediaUrl || message.moderationStatus !== "PUBLISHED") {
+  if (!kind || !(message.mediaUrl || message.mediaKey) || message.moderationStatus !== "PUBLISHED") {
     return { ok: false, error: "not_saveable" };
   }
 
@@ -88,11 +97,13 @@ export async function prepareChatMediaDownload(viewerId: string, messageId: stri
     return { ok: false, error: "unavailable" };
   }
 
-  // Only our own stored objects, never a URL from anywhere else.
-  const key = keyFromPublicUrl(message.mediaUrl);
-  if (!key || key.includes("..") || key.startsWith("/")) return { ok: false, error: "not_saveable" };
+  // Only our own stored objects, never a URL from anywhere else (a legacy row's foreign URL, a GIF: not saveable here).
+  const target = chatMediaTargetFor(message, "m");
+  if (target.kind !== "public" && target.kind !== "chat") return { ok: false, error: "not_saveable" };
+  if (target.kind === "chat" && !isChatBucketConfigured()) return { ok: false, error: "not_configured" };
 
-  if (kind === "video") {
+  // A private chat-bucket file is always a chat-native upload, never a Muse copy; a public one may be.
+  if (kind === "video" && target.kind === "public" && message.mediaUrl) {
     // A copy of a Muse's video (shared with "Send to a friend", forwarded on) leaves the app only as the Muse's branded
     // copy (src/lib/original-video-save.ts has the same rule for the player's own download).
     const sources = await loadFileSources([message.mediaUrl]);
@@ -102,15 +113,23 @@ export async function prepareChatMediaDownload(viewerId: string, messageId: stri
   // Counted only once everything else allows it, so refusals don't use anyone's budget.
   if (!(await checkRateLimit("chatMediaDownload", viewerId))) return { ok: false, error: "rate_limited" };
 
-  const head = await headPublicObject(key);
+  const head = target.kind === "chat" ? await headChatObject(target.key) : await headPublicObject(target.key);
   if (!head) return { ok: false, error: "unavailable" };
   if (!contentTypeMatchesKind(head.contentType, kind)) return { ok: false, error: "not_saveable" };
 
   const fileName = chatMediaFileName(kind, head.contentType, message.createdAt);
-  const url = await presignPublicDownload(key, {
-    fileName,
-    contentType: head.contentType,
-    ttlSeconds: CHAT_MEDIA_DOWNLOAD_LINK_SECONDS,
-  });
+  const url =
+    target.kind === "chat"
+      ? await presignChatGet(target.key, {
+          expiresIn: CHAT_MEDIA_DOWNLOAD_LINK_SECONDS,
+          cacheControl: "no-store",
+          disposition: attachmentDisposition(fileName),
+          contentType: head.contentType,
+        })
+      : await presignPublicDownload(target.key, {
+          fileName,
+          contentType: head.contentType,
+          ttlSeconds: CHAT_MEDIA_DOWNLOAD_LINK_SECONDS,
+        });
   return { ok: true, url, fileName, kind };
 }

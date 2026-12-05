@@ -44,7 +44,16 @@ export async function originalVideoSaveAllowed(
           NOT: { deletedForUserIds: { has: viewerId } },
           conversation: { members: { some: { userId: viewerId } } },
         },
-        select: { id: true, conversationId: true, mediaType: true, mediaUrl: true, viewOnce: true, createdAt: true },
+        select: {
+          id: true,
+          conversationId: true,
+          mediaType: true,
+          mediaUrl: true,
+          mediaStorage: true,
+          mediaKey: true,
+          viewOnce: true,
+          createdAt: true,
+        },
       });
       const conversationIds = [...new Set(messages.map((m) => m.conversationId))];
       // The collab-chat block before the hidden-chat lock, as every message read does.
@@ -54,8 +63,14 @@ export async function originalVideoSaveAllowed(
         if (!hidden.has(id) && (await isConversationLocked(viewerId, id))) locked.add(id);
       }
       for (const m of messages) {
-        if (m.mediaType !== "VIDEO" || !m.mediaUrl || m.viewOnce) continue;
+        if (m.mediaType !== "VIDEO" || m.viewOnce) continue;
         if (hidden.has(m.conversationId) || locked.has(m.conversationId)) continue;
+        // A private chat-bucket video (CLAUDE.md "Private chat media") is always a chat-native upload, never a Muse copy.
+        if (m.mediaStorage === "PRIVATE" && m.mediaKey) {
+          result.set(`message:${m.id}`, true);
+          continue;
+        }
+        if (!m.mediaUrl) continue;
         videos.push({ key: `message:${m.id}`, url: m.mediaUrl, createdAt: m.createdAt });
       }
     }

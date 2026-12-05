@@ -31,6 +31,7 @@ import { CHECKLIST_SELECT } from "@/lib/shopping-list";
 import { LIT_CARD_SELECT } from "@/lib/lost-in-translation";
 import { litPairEligible } from "@/lib/lost-in-translation-data";
 import { isAccountVerified } from "@/lib/account-verification";
+import { toClientMessages } from "@/lib/chat-media-client-message";
 
 export default async function ConversationPage({
   params,
@@ -232,7 +233,8 @@ export default async function ConversationPage({
       },
     }),
   ]);
-  const messages = recentMessages.reverse();
+  // Never a raw chat file URL or key in the page: route paths instead (src/lib/chat-media-client-message.ts).
+  const messages = toClientMessages(recentMessages.reverse());
 
   return (
     <ChatOptionsProvider>

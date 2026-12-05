@@ -90,8 +90,18 @@ const stored = (conversationId = CONV) => ({
   mediaType: "AUDIO",
   mediaUrl: AUDIO,
   mediaThumbnailUrl: null,
+  viewOnce: false,
+  moderationStatus: "PUBLISHED",
+  deletedForEveryoneAt: null,
   clientRequestId: KEY,
 });
+
+// What the browser gets back for it: the route path, never the stored file URL (src/lib/chat-media-client-message.ts).
+const answered = () => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { mediaUrl, mediaThumbnailUrl, ...rest } = stored();
+  return { ...rest, mediaSrc: `/api/chat-media/${MSG}/m`, posterSrc: null };
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -113,7 +123,7 @@ describe("sendMessage with a clientRequestId", () => {
   it("answers a repeat with the message already stored: nothing created, notified or deleted", async () => {
     messageFindUnique.mockResolvedValue(stored());
     const result = await sendMessage(voiceNote({ clientRequestId: KEY }));
-    expect(result).toEqual({ error: null, message: stored() });
+    expect(result).toEqual({ error: null, message: answered() });
     expect(messageCreate).not.toHaveBeenCalled();
     expect(afterMessageSent).not.toHaveBeenCalled();
     expect(deleteOwnedUploads).not.toHaveBeenCalled();
@@ -136,7 +146,7 @@ describe("sendMessage with a clientRequestId", () => {
     messageCreate.mockRejectedValue(new UniqueError("unique"));
     messageFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(stored());
     const result = await sendMessage(voiceNote({ clientRequestId: KEY }));
-    expect(result).toEqual({ error: null, message: stored() });
+    expect(result).toEqual({ error: null, message: answered() });
     expect(afterMessageSent).not.toHaveBeenCalled();
   });
 

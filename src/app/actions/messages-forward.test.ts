@@ -171,6 +171,10 @@ describe("forwardMessage: the source", () => {
       mediaType: "NONE",
       mediaUrl: null,
       mediaThumbnailUrl: null,
+      mediaStorage: null,
+      mediaKey: null,
+      mediaThumbnailKey: null,
+      mediaContentType: null,
       moderationStatus: "PUBLISHED",
       forwarded: true,
     });

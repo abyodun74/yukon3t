@@ -3045,6 +3045,19 @@ enum MessageMediaType {
   GIF
 }
 
+// Where a message's media lives (private chat media, CLAUDE.md "Private chat media"; resolver
+// src/lib/chat-media-resolve.ts). NULL on every row written before Phase 2: "unknown, resolve from mediaUrl".
+enum MessageMediaStorage {
+  // mediaUrl is one of our public-bucket URLs. TEMPORARY: gone after the backfill (Phase 4/5).
+  PUBLIC_LEGACY
+  // The file belongs to public content (a Muse/Post/Story shared into the chat); mediaUrl is kept, served via the route.
+  PUBLIC_REF
+  // mediaKey/mediaThumbnailKey are keys in the private chat bucket (R2_CHAT_BUCKET_NAME).
+  PRIVATE
+  // A Giphy GIF; mediaUrl is the Giphy URL.
+  EXTERNAL
+}
+
 model Message {
   id                   String           @id @default(cuid())
   conversationId       String
@@ -3102,6 +3115,16 @@ model Message {
   // double-fired send with the same key answers with the message already stored instead of making a second one.
   clientRequestId String?
 
+  // Private chat media (Phase 0 groundwork, migration 20261218120000_chat_media_private_groundwork; CLAUDE.md "Private
+  // chat media"). All nullable and unwritten until Phase 2, so every existing row and query is unchanged. mediaKey /
+  // mediaThumbnailKey are keys in the private chat bucket (never a URL) and must never reach a browser: client payloads
+  // go through toClientMessage (src/lib/chat-media-client-message.ts), which drops them. mediaContentType is the stored
+  // type checked at send (HEAD), for the route and the player.
+  mediaStorage      MessageMediaStorage?
+  mediaKey          String?
+  mediaThumbnailKey String?
+  mediaContentType  String?
+
   conversation Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User                @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
   story        Story?              @relation(fields: [storyId], references: [id], onDelete: SetNull)
@@ -3133,6 +3156,9 @@ model Message {
   @@index([storyId])
   @@index([mediaUrl])
   @@index([mediaThumbnailUrl])
+  // The key refcount of deleteChatMediaIfUnreferenced (forward copies share one object).
+  @@index([mediaKey])
+  @@index([mediaThumbnailKey])
   @@index([viewOnce, viewOnceOpenedAt])
   @@unique([senderId, clientRequestId])
 }
@@ -3317,6 +3343,11 @@ enum AuditAction {
   // Gift marketplace: an admin granted Y3T Coins (src/app/actions/coins.ts). The target is the person who received them;
   // the reason holds the amount, the ledger entry id and the admin's reason.
   COINS_GRANTED
+  // Private chat media: an admin opened a chat photo/video/voice note of a chat they are not a member of, which the
+  // route allows only for a message with an open report or held FLAGGED (src/lib/chat-media-access.ts). The target is
+  // the message's sender; the reason names the message id and why access was allowed. At most one row per admin and
+  // message per hour.
+  CHAT_MEDIA_ADMIN_VIEWED
 }
 
 model AuditLog {
@@ -3849,6 +3880,9 @@ model UploadRecord {
   createdAt DateTime  @default(now())
   // Set by a dry-run sweep on an unreferenced upload, so the next dry run moves on to newer ones.
   checkedAt DateTime?
+  // Which bucket the key is in: "public" (R2_BUCKET_NAME, every record so far) or "chat" (R2_CHAT_BUCKET_NAME, private
+  // chat media from Phase 2). The sweep only ever looks at "public" records until it learns the chat bucket.
+  bucket    String    @default("public")
 
   @@index([createdAt])
 }

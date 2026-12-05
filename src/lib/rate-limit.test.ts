@@ -288,6 +288,29 @@ describe("when Upstash is unavailable", () => {
   });
 });
 
+describe("chatMediaView / chatMediaResolve (private chat media)", () => {
+  it("chatMediaView allows 1500 loads per hour per user on its own counter", async () => {
+    const user = `test-chat-media-view-${Math.random()}`;
+    for (let i = 0; i < 1500; i++) expect(await checkRateLimit("chatMediaView", user)).toBe(true);
+    expect(await checkRateLimit("chatMediaView", user)).toBe(false);
+    expect(await checkRateLimit("chatMediaView", `${user}-other`)).toBe(true);
+    expect(await checkRateLimit("avatarView", user)).toBe(true);
+    expect(await checkRateLimit("chatMediaDownload", user)).toBe(true);
+  });
+
+  it("chatMediaResolve counts each message asked for (rate), separately from chatMediaView", async () => {
+    const user = `test-chat-media-resolve-${Math.random()}`;
+    for (let i = 0; i < 30; i++) expect(await checkRateLimit("chatMediaResolve", user, { rate: 50 })).toBe(true);
+    expect(await checkRateLimit("chatMediaResolve", user, { rate: 1 })).toBe(false);
+    expect(await checkRateLimit("chatMediaView", user)).toBe(true);
+  });
+
+  it("both fail open during an Upstash outage, like avatarView", () => {
+    expect(unavailableBehaviour("chatMediaView")).toBe("open");
+    expect(unavailableBehaviour("chatMediaResolve")).toBe("open");
+  });
+});
+
 describe("chatMediaDownload (saving chat photos/videos)", () => {
   it("allows 60 links per 10 minutes per user, then refuses, on its own counter", async () => {
     const user = `test-chat-media-${Math.random()}`;

@@ -305,7 +305,13 @@ export async function sweepAbandonedUploads(opts: SweepOptions): Promise<SweepRe
 
   // Delete mode deliberately ignores checkedAt: a dry run's marks can never make delete mode skip, or trust, anything.
   const candidates = await prisma.uploadRecord.findMany({
-    where: { createdAt: { lt: new Date(Date.now() - opts.minAgeMs) }, ...(opts.dryRun ? { checkedAt: null } : {}) },
+    // Public-bucket records only: a "chat" record (private chat media, Phase 2+) is a key in another bucket, which this
+    // sweep's HEAD/delete and URL reference check know nothing about (CLAUDE.md "Private chat media").
+    where: {
+      bucket: "public",
+      createdAt: { lt: new Date(Date.now() - opts.minAgeMs) },
+      ...(opts.dryRun ? { checkedAt: null } : {}),
+    },
     orderBy: { createdAt: "asc" },
     take: opts.limit,
   });

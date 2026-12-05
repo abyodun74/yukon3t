@@ -339,6 +339,13 @@ const limiterDefinitions = {
   // since the browser caches each redirect for ~50 minutes. A busy hour of feed, comments, search and lists stays well
   // under this; a scraper walking every profile doesn't. Over it, avatars fall back to initials, nothing else breaks.
   avatarView: makeLimiter(600, "1 h", "avatarView"),
+  // Private chat media (GET /api/chat-media/<id>/<variant>, per signed-in user): one request per photo / video frame
+  // on screen per 15-minute signing window (the browser reuses the redirect inside it). A long scroll through busy
+  // chats stays well under this; a script walking message ids doesn't. Over it, pictures fall back to the broken-media
+  // state until the window rolls; fails open like avatarView.
+  chatMediaView: makeLimiter(1500, "1 h", "chatMediaView"),
+  // POST /api/chat-media/resolve (video and voice-note links, up to 50 per call): counted per message asked for.
+  chatMediaResolve: makeLimiter(1500, "1 h", "chatMediaResolve"),
   // "Send to a friend" in the share sheets to up to 5 chats at once (sendToConversations, shareMuseToConversations,
   // shareStoryToConversations): per action, on top of messageSend per destination.
   shareToChats: makeLimiter(20, "10 m", "shareToChats"),

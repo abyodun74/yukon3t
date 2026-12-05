@@ -30,7 +30,10 @@ const PAGE_LIMIT_EXEMPT_EXACT_PATHS = new Set([
   "/robots.txt",
   "/sitemap.xml",
 ]);
-const PAGE_LIMIT_EXEMPT_PREFIXES = ["/api/cron/"]; // ~8,000 scheduled calls a day
+// /api/chat-media/: one request per chat photo / video frame on screen (src/app/api/chat-media/), which has its own
+// per-user limiters (chatMediaView, chatMediaResolve); counting each against the page limit too would cost an Upstash
+// command per picture.
+const PAGE_LIMIT_EXEMPT_PREFIXES = ["/api/cron/", "/api/chat-media/"]; // cron: ~8,000 scheduled calls a day
 
 function skipsPageRateLimit(pathname: string): boolean {
   return (
@@ -224,7 +227,10 @@ export async function proxy(request: NextRequest) {
     // blob: is needed for client-side <img>/<video> previews of files the
     // user just picked, before they've been uploaded anywhere.
     `img-src 'self' data: blob: https:${r2PublicHost ? ` ${r2PublicHost}` : ""}`,
-    `media-src 'self' blob:${r2PublicHost ? ` ${r2PublicHost}` : ""}`,
+    // r2ApiHost: private chat media (CLAUDE.md "Private chat media") plays from presigned R2 GETs, which are
+    // path-style on the R2 API host (storage.ts forcePathStyle), and CSP checks a <video>/<audio> load's URL after any
+    // redirect. img-src needs nothing (it already allows https:); connect-src already lists both hosts.
+    `media-src 'self' blob:${r2PublicHost ? ` ${r2PublicHost}` : ""}${r2ApiHost ? ` ${r2ApiHost}` : ""}`,
     "font-src 'self' data:",
     // r2PublicHost is also needed here (not just img-src/media-src) so the
     // browser can fetch() a post's own media as a Blob — used by the

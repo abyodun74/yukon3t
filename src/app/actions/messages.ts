@@ -28,6 +28,8 @@ import { MEDIA_LIMITS, verifyUploadedSize, keyFromPublicUrl } from "@/lib/storag
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
 import { checkVideoThumbnail } from "@/lib/video-thumbnail-check";
 import { deleteMediaIfUnreferenced } from "@/lib/media-cleanup";
+import { collectConversationMedia, cleanUpDeletedChatMedia, deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
+import { toClientMessage, toClientMessages } from "@/lib/chat-media-client-message";
 import { getBlockedEitherWayIds, isBlockedEitherWay, isBlockedWithAny } from "@/lib/blocks";
 import { isSecretChat, checkSecretSend, withoutSecretChats } from "@/lib/e2ee/secret-chat";
 import { isEncryptedContent } from "@/lib/e2ee/constants";
@@ -59,6 +61,7 @@ import {
 } from "@/lib/group-chat-rules";
 
 const REACTION_SELECT = { emoji: true, userId: true } as const;
+
 const CORRECTION_INCLUDE = { author: { select: { id: true, name: true } } } as const;
 // Only meaningful for messages sent via replyToStory — story stays populated
 // as long as the Story row itself hasn't expired/been swept by the cron
@@ -316,7 +319,10 @@ export async function leaveGroup(conversationId: string) {
   });
 
   if (remainingMembers.length === 0) {
+    // The last member left: the chat and its messages go, and with them their files (collected first).
+    const media = await collectConversationMedia(conversationId);
     await prisma.conversation.delete({ where: { id: conversationId } });
+    cleanUpDeletedChatMedia(media);
   } else if (conversation.createdById === user.id) {
     // Creator-only actions (rename, discoverability, join-request approval)
     // all gate on createdById — leaving it pointed at someone no longer in
@@ -358,6 +364,8 @@ export async function deleteGroupChat(conversationId: string) {
     return { error: "not_found" as const };
   }
 
+  // Its files, collected before the rows go and deleted once the delete committed (src/lib/chat-media-cleanup.ts).
+  const media = await collectConversationMedia(conversationId);
   if (isAdminOverride) {
     // A site admin removing someone else's group is a moderation action: recorded in the AuditLog against the
     // group's creator (or the admin, if the creator's account is gone), in the same transaction as the delete.
@@ -376,6 +384,7 @@ export async function deleteGroupChat(conversationId: string) {
   } else {
     await prisma.conversation.delete({ where: { id: conversationId } });
   }
+  cleanUpDeletedChatMedia(media);
 
   revalidatePath("/messages");
   revalidatePath("/admin/groups");
@@ -519,7 +528,10 @@ export async function deleteConversation(conversationId: string) {
     return { error: "not_found" as const };
   }
 
+  // Its files, collected before the rows go and deleted once the delete committed (src/lib/chat-media-cleanup.ts).
+  const media = await collectConversationMedia(conversationId);
   await prisma.conversation.delete({ where: { id: conversationId } });
+  cleanUpDeletedChatMedia(media);
 
   revalidatePath("/messages");
   revalidatePath("/admin/moderation");
@@ -618,7 +630,7 @@ export async function sendMessage(formData: FormData) {
     if (existing.conversationId !== conversationId) return { error: "invalid" as const };
     const unused = uploadedUrls.filter((url) => url !== existing.mediaUrl && url !== existing.mediaThumbnailUrl);
     if (unused.length > 0) await deleteOwnedUploads(unused, user.id);
-    return { error: null, message: existing };
+    return { error: null, message: toClientMessage(existing) };
   }
   if (clientRequestId) {
     const existing = await findSentMessageForRequest(user.id, clientRequestId);
@@ -759,7 +771,8 @@ export async function sendMessage(formData: FormData) {
     mediaType,
   });
   revalidatePath(`/messages/${conversationId}`);
-  return { error: null, message };
+  // The browser gets route paths, never the stored file URL (src/lib/chat-media-client-message.ts).
+  return { error: null, message: toClientMessage(message) };
 }
 
 /** How far before a member's lastReadAt getConversationMessages still looks for unmarked messages (see there). */
@@ -885,7 +898,8 @@ export async function getConversationMessages(conversationId: string) {
     }),
   ]);
 
-  return { error: null, messages: recentMessages.reverse(), conversation };
+  // Route paths instead of stored file URLs (src/lib/chat-media-client-message.ts).
+  return { error: null, messages: toClientMessages(recentMessages.reverse()), conversation };
 }
 
 /** Hides this message for the caller only — the other participant still sees it normally. */
@@ -976,7 +990,7 @@ export async function editMessage(messageId: string, formData: FormData) {
 
   await publishEvent(REALTIME_CHANNELS.conversation(message.conversationId), "changed");
   revalidatePath(`/messages/${message.conversationId}`);
-  return { error: null, message: updated };
+  return { error: null, message: toClientMessage(updated) };
 }
 
 /**
@@ -1144,6 +1158,10 @@ export async function deleteMessageForEveryone(messageId: string) {
         mediaType: "NONE",
         mediaUrl: null,
         mediaThumbnailUrl: null,
+        mediaStorage: null,
+        mediaKey: null,
+        mediaThumbnailKey: null,
+        mediaContentType: null,
       },
     }),
     // Reactions/corrections point at content that no longer exists — leaving
@@ -1162,6 +1180,8 @@ export async function deleteMessageForEveryone(messageId: string) {
   // A voice/video note's actual file otherwise keeps sitting in R2 forever,
   // unreferenced — same cleanup discipline as deletePost's media handling.
   await deleteMediaIfUnreferenced([message.mediaUrl, message.mediaThumbnailUrl]);
+  // A private chat-bucket file (Phase 2+): kept while a forward copy still references the key.
+  await deleteChatMediaIfUnreferenced([message.mediaKey, message.mediaThumbnailKey].filter((k): k is string => Boolean(k)));
   // A view-once file is in the private bucket, with its key in ViewOnceMedia rather than on the row. If this delete
   // fails the sweep-view-once cron picks it up (it takes anything whose message was deleted for everyone).
   if (message.viewOnce) {
@@ -1310,6 +1330,10 @@ export async function forwardMessage(messageId: string, conversationIds: string[
       mediaType: true,
       mediaUrl: true,
       mediaThumbnailUrl: true,
+      mediaStorage: true,
+      mediaKey: true,
+      mediaThumbnailKey: true,
+      mediaContentType: true,
       moderationStatus: true,
       deletedForEveryoneAt: true,
       deletedForUserIds: true,

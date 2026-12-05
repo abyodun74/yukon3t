@@ -15,6 +15,12 @@ export type ForwardSource = {
   mediaType: MediaType;
   mediaUrl: string | null;
   mediaThumbnailUrl: string | null;
+  // Private chat media (CLAUDE.md "Private chat media"): a private file has keys and no URL. A forward copies the same
+  // object reference (no re-key); access is decided per message by the destination's membership.
+  mediaStorage?: "PUBLIC_LEGACY" | "PUBLIC_REF" | "PRIVATE" | "EXTERNAL" | null;
+  mediaKey?: string | null;
+  mediaThumbnailKey?: string | null;
+  mediaContentType?: string | null;
   moderationStatus: "PUBLISHED" | "FLAGGED" | "REMOVED";
   deletedForEveryoneAt: Date | null;
   viewOnce: boolean;
@@ -45,7 +51,7 @@ export function forwardSourceRefusal(source: ForwardSource): "not_forwardable" |
   if (source.hasChecklist) return "not_forwardable";
   if (source.hasGameCard) return "not_forwardable";
   if (isEncryptedContent(source.content)) return "not_forwardable";
-  if (source.mediaType !== "NONE" && !source.mediaUrl) return "not_forwardable";
+  if (source.mediaType !== "NONE" && !source.mediaUrl && !source.mediaKey) return "not_forwardable";
   if (source.mediaType === "NONE" && source.content.trim() === "") return "not_forwardable";
   return null;
 }
@@ -88,7 +94,10 @@ export function uniqueForwardTargets(ids: readonly string[]): string[] {
  * The new message is the forwarder's own, marked `forwarded` so the bubble can say so, and nothing else.
  */
 export function forwardedMessageData(
-  source: Pick<ForwardSource, "content" | "mediaType" | "mediaUrl" | "mediaThumbnailUrl">,
+  source: Pick<
+    ForwardSource,
+    "content" | "mediaType" | "mediaUrl" | "mediaThumbnailUrl" | "mediaStorage" | "mediaKey" | "mediaThumbnailKey" | "mediaContentType"
+  >,
   params: { conversationId: string; senderId: string },
 ) {
   return {
@@ -98,6 +107,10 @@ export function forwardedMessageData(
     mediaType: source.mediaType,
     mediaUrl: source.mediaType === "NONE" ? null : source.mediaUrl,
     mediaThumbnailUrl: source.mediaType === "VIDEO" ? source.mediaThumbnailUrl : null,
+    mediaStorage: source.mediaType === "NONE" ? null : (source.mediaStorage ?? null),
+    mediaKey: source.mediaType === "NONE" ? null : (source.mediaKey ?? null),
+    mediaThumbnailKey: source.mediaType === "VIDEO" ? (source.mediaThumbnailKey ?? null) : null,
+    mediaContentType: source.mediaType === "NONE" ? null : (source.mediaContentType ?? null),
     moderationStatus: "PUBLISHED" as const,
     forwarded: true,
   };

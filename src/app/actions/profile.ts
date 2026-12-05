@@ -32,6 +32,7 @@ import { captchaErrorCode } from "@/lib/turnstile-shared";
 import { getHiddenState, isHiddenUnlocked } from "@/lib/hidden-chats";
 import type { HiddenState } from "@/lib/hidden-chats-rules";
 import { absoluteAvatarUrl } from "@/lib/avatar-storage";
+import { exportSentMessage } from "@/lib/chat-media-export";
 import { loadGiftExport } from "@/lib/gift-export";
 import { loadLiveInviteExport } from "@/lib/live-invite-export";
 import { loadStoryLikeExport } from "@/lib/story-like-export";
@@ -574,6 +575,9 @@ export async function exportMyData(proof?: unknown) {
   if (!data) {
     return { error: null, data: JSON.stringify(data, null, 2) };
   }
+  // Sent photos, videos and voice notes: links to the chat-media route (open while signed in and still in that chat),
+  // never the stored file URL or storage key (src/lib/chat-media-export.ts).
+  const exported = { ...data, sentMessages: data.sentMessages.map((m) => exportSentMessage(m)) };
   // Gifts sent and received, owned items, showcase, settings, self-declared occasions and challenges: the user's own,
   // only as the app shows them to them (src/lib/gift-export.ts), with the same hidden-chat rule and nobody blocked
   // either way named. Exact selects there; nothing from the gift tables rides on the `include` above.
@@ -593,7 +597,7 @@ export async function exportMyData(proof?: unknown) {
   if (hidden.conversationIds.length === 0 && hidden.peerIds.length === 0) {
     return {
       error: null,
-      data: JSON.stringify({ ...data, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGroupMatches, gameGhosts }, null, 2),
+      data: JSON.stringify({ ...exported, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGroupMatches, gameGhosts }, null, 2),
     };
   }
 
@@ -619,7 +623,7 @@ export async function exportMyData(proof?: unknown) {
   );
   return {
     error: null,
-    data: JSON.stringify({ ...data, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGroupMatches, gameGhosts }, null, 2),
+    data: JSON.stringify({ ...exported, reportsFiled, giftsAndChallenges, liveStageInvites, storyLikes, gameMatches, gameGroupMatches, gameGhosts }, null, 2),
   };
 }
 

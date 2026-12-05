@@ -962,3 +962,129 @@ export async function deleteAvatarObject(key: string): Promise<boolean> {
     return false;
   }
 }
+
+// --- Private chat-media bucket (non-view-once chat photos, videos, frames, voice notes; CLAUDE.md "Private chat
+// media") -----
+// A FOURTH bucket: not the view-once one (its required 15-day lifecycle rule would delete chat history), not the avatar
+// one (different lifecycle, prefixes and blast radius). Same account and credentials, NO public domain and r2.dev off;
+// the only way to its bytes is a presigned GET minted here, for a viewer the chat-media route has authorised
+// (src/lib/chat-media-access.ts). Phase 0/1: nothing writes to it yet (CHAT_MEDIA_PRIVATE=off). Every function is a
+// clear `not_configured` error (or a false / no-op for the best-effort ones) while R2_CHAT_BUCKET_NAME is unset.
+
+export function isChatBucketConfigured() {
+  return Boolean(
+    process.env.R2_ACCOUNT_ID &&
+      process.env.R2_ACCESS_KEY_ID &&
+      process.env.R2_SECRET_ACCESS_KEY &&
+      process.env.R2_CHAT_BUCKET_NAME,
+  );
+}
+
+function chatBucket() {
+  if (!isChatBucketConfigured()) throw new Error("not_configured");
+  return process.env.R2_CHAT_BUCKET_NAME!;
+}
+
+/**
+ * The namespaces a browser uploads chat media into: `chat/<uploaderId>/<uuid>.<ext>` (photo, video, voice note) and
+ * `chat-thumb/<uploaderId>/<uuid>.<ext>` (a video's still frame; never the public `video-thumb` kind, which posts
+ * share). The backfill's `legacy/<original key>` copies are written server-side only and never accepted from a client.
+ */
+export type ChatObjectPurpose = "chat" | "chat-thumb";
+
+/** `${purpose}/${uploaderId}/${uuid}.${ext}`: server-generated, unguessable, uploader in the path (ownership checks). */
+export function chatObjectKey(purpose: ChatObjectPurpose, userId: string, ext: string) {
+  return `${purpose}/${userId}/${randomUUID()}.${ext}`;
+}
+
+/** A client-supplied chat key must pass this before any R2 call is made for it (same shape rule as isPrivateKeyOwnedBy). */
+export function isChatKeyOwnedBy(key: string, purpose: ChatObjectPurpose, ownerId: string) {
+  const parts = key.split("/");
+  return parts.length === 3 && parts[0] === purpose && parts[1] === ownerId && /^[0-9a-f-]{36}\.[a-z0-9]+$/.test(parts[2]);
+}
+
+/**
+ * A write-once presigned PUT into the chat bucket (same `If-None-Match: *` signing as createUploadUrl, so the URL can't
+ * replace the file after it was checked and moderated). Returns the key only, never a URL: chat objects have none.
+ * The caller validates the content type and picks the extension. 6h for a video (slow 2 GB uploads), 5 min otherwise.
+ */
+export async function createChatUploadUrl({
+  purpose,
+  userId,
+  contentType,
+  ext,
+  video,
+}: {
+  purpose: ChatObjectPurpose;
+  userId: string;
+  contentType: string;
+  ext: string;
+  video: boolean;
+}) {
+  const bucket = chatBucket();
+  const key = chatObjectKey(purpose, userId, ext);
+  const uploadUrl = await getSignedUrl(
+    client(),
+    new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, IfNoneMatch: "*" }),
+    { expiresIn: video ? 21_600 : 300, unhoistableHeaders: new Set(["if-none-match"]) },
+  );
+  return { uploadUrl, key, headers: { ...WRITE_ONCE_PUT_HEADERS } };
+}
+
+/**
+ * A presigned GET for one chat-bucket object. `signingDate` lets the route sign as of the start of its window so the
+ * URL is the same for the whole window (src/lib/chat-media-links.ts); `cacheControl` is what R2 answers the bytes with;
+ * `disposition`/`contentType` turn it into a download (the Download button). Never call this without an authorisation
+ * decision for the viewer (src/lib/chat-media-access.ts).
+ */
+export async function presignChatGet(
+  key: string,
+  {
+    expiresIn,
+    signingDate,
+    cacheControl,
+    disposition,
+    contentType,
+  }: { expiresIn: number; signingDate?: Date; cacheControl: string; disposition?: string; contentType?: string },
+) {
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      Bucket: chatBucket(),
+      Key: key,
+      ResponseCacheControl: cacheControl,
+      ...(disposition ? { ResponseContentDisposition: disposition } : {}),
+      ...(contentType ? { ResponseContentType: contentType } : {}),
+    }),
+    { expiresIn, ...(signingDate ? { signingDate } : {}) },
+  );
+}
+
+/** Size, type and ETag of a chat-bucket object; null if it definitely does not exist. Any other failure throws. */
+export async function headChatObject(key: string): Promise<{ size: number; contentType: string; etag: string } | null> {
+  const bucket = chatBucket();
+  try {
+    const head = await client().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return { size: head.ContentLength ?? 0, contentType: head.ContentType ?? "", etag: head.ETag ?? "" };
+  } catch (err) {
+    if (isDefiniteNotFound(err)) return null;
+    throw err;
+  }
+}
+
+/**
+ * Deletes a chat-bucket object; true only when R2 confirmed it (an already-gone key counts), then its upload record is
+ * forgotten. Never throws; false while the bucket isn't configured. Callers decide WHETHER to delete through
+ * deleteChatMediaIfUnreferenced (src/lib/chat-media-cleanup.ts), never directly from a client-supplied key.
+ */
+export async function deleteChatObject(key: string): Promise<boolean> {
+  if (!isChatBucketConfigured()) return false;
+  try {
+    await client().send(new DeleteObjectCommand({ Bucket: process.env.R2_CHAT_BUCKET_NAME!, Key: key }));
+  } catch (err) {
+    console.error("[storage] failed to delete a chat-bucket object", err);
+    return false;
+  }
+  await forgetUploadRecords([key]);
+  return true;
+}

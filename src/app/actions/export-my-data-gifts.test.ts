@@ -47,7 +47,7 @@ vi.mock("@/lib/prisma", () => ({
             equippedBadgeItem: null,
           };
         }
-        return { id: ME, name: "Me", avatarUrl: null, reportsFiled: [] };
+        return { id: ME, name: "Me", avatarUrl: null, reportsFiled: [], sentMessages: [] };
       },
     },
     block: { findMany: async () => blocks },

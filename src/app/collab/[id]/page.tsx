@@ -37,6 +37,7 @@ import { vocabName } from "@/lib/i18n/language-names";
 import { aroundPlaceholder, plural } from "@/lib/i18n/locales";
 import { getDictionary, getLocale } from "@/lib/i18n/server";
 import { CHECKLIST_SELECT } from "@/lib/shopping-list";
+import { toClientMessages } from "@/lib/chat-media-client-message";
 
 export default async function CollabDetailPage({
   params,
@@ -247,7 +248,8 @@ export default async function CollabDetailPage({
         },
       })
     : [];
-  const messages = recentMessages.reverse();
+  // Never a raw chat file URL or key in the page: route paths instead (src/lib/chat-media-client-message.ts).
+  const messages = toClientMessages(recentMessages.reverse());
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">

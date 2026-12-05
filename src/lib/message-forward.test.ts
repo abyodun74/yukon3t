@@ -78,11 +78,36 @@ describe("forwardedMessageData", () => {
       mediaType: "VIDEO",
       mediaUrl: "https://r2/v.mp4",
       mediaThumbnailUrl: "https://r2/v.jpg",
+      // A legacy source has no private-media fields; the copy says so explicitly.
+      mediaStorage: null,
+      mediaKey: null,
+      mediaThumbnailKey: null,
+      mediaContentType: null,
       moderationStatus: "PUBLISHED",
       forwarded: true,
     });
     expect(JSON.stringify(data)).not.toContain("original-author");
     expect(JSON.stringify(data)).not.toContain("source-chat");
+  });
+
+  it("copies a private file's keys (same object, no re-key), and only the frame key for a video", () => {
+    const priv = {
+      ...text,
+      mediaType: "IMAGE" as const,
+      mediaUrl: null,
+      mediaThumbnailUrl: null,
+      mediaStorage: "PRIVATE" as const,
+      mediaKey: "chat/u1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg",
+      mediaThumbnailKey: "chat-thumb/u1/stray.jpg",
+      mediaContentType: "image/jpeg",
+    };
+    expect(forwardSourceRefusal({ ...priv, deletedForEveryoneAt: null, moderationStatus: "PUBLISHED", viewOnce: false, storyId: null })).toBeNull();
+    expect(forwardedMessageData(priv, { conversationId: "d", senderId: "me" })).toMatchObject({
+      mediaStorage: "PRIVATE",
+      mediaKey: priv.mediaKey,
+      mediaThumbnailKey: null,
+      mediaContentType: "image/jpeg",
+    });
   });
 
   it("drops a stray thumbnail on a non-video and the url on text", () => {

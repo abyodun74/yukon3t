@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { isEncryptedContent } from "@/lib/e2ee/constants";
 import { embedPublicUrl } from "@/lib/video-embed";
+import { clientMediaSources } from "@/lib/chat-media-client-message";
 import type { ReportTargetType } from "@/lib/report-target";
 
 // What the moderation queue shows for each open report: the reported thing itself (its text, a media preview, a
@@ -245,15 +246,21 @@ export async function loadReportedContent(
     }
     if (message.viewOnce) notes.push("View-once photo/video: the file is never kept for moderators.");
     const links: ReportedContent["links"] = [];
-    if (message.mediaUrl) links.push({ label: `Attachment (${message.mediaType})`, href: message.mediaUrl });
+    // Never the stored file URL: the chat-media route, which lets an admin open a reported (or held) message's media
+    // without being in the chat and records an audit row (src/lib/chat-media-access.ts). A held message keeps its
+    // link here (clientMediaSources would hide it from chat members).
+    const media = clientMediaSources({
+      ...message,
+      moderationStatus: message.moderationStatus === "FLAGGED" ? "PUBLISHED" : message.moderationStatus,
+    });
+    if (media.mediaSrc) links.push({ label: `Attachment (${message.mediaType})`, href: media.mediaSrc });
     out.set(reportedContentKey({ targetType: "MESSAGE", targetId: message.id }), {
       exists: true,
       author: message.sender,
       text,
       notes,
       imageUrl:
-        message.mediaThumbnailUrl ??
-        (message.mediaType === "IMAGE" || message.mediaType === "GIF" ? message.mediaUrl : null),
+        media.posterSrc ?? (message.mediaType === "IMAGE" || message.mediaType === "GIF" ? media.mediaSrc : null),
       mediaLabel: message.mediaType === "NONE" ? null : message.mediaType,
       links,
       href: null,

@@ -106,7 +106,10 @@ async function decode(blob: Blob): Promise<{ source: CanvasImageSource; width: n
  * `<img>` (no Origin) has no CORS header and reusing it fails the fetch.
  */
 async function fetchAsPng(src: string): Promise<Blob> {
-  const res = await fetch(src, { mode: "cors", cache: "no-store", credentials: "omit" });
+  // credentials "same-origin": a chat photo is a same-origin /api/chat-media/ path (CLAUDE.md "Private chat media")
+  // that needs the session cookie; its 302 target (the public bucket today, the private chat bucket later) is
+  // cross-origin, so no cookie goes there and the bucket's GET CORS still applies exactly as before.
+  const res = await fetch(src, { mode: "cors", cache: "no-store", credentials: "same-origin" });
   if (!res.ok) throw new Error(`image_fetch_${res.status}`);
   const blob = await res.blob();
   if (!blob.type.startsWith("image/")) throw new Error("not_an_image");

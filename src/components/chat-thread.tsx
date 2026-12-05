@@ -28,6 +28,7 @@ import { MediaPickerButton } from "@/components/media-picker-button";
 import { DictationRecorder, dictationErrorMessage } from "@/components/dictation-recorder";
 import { UserLink } from "@/components/user-link";
 import { useOriginalVideoSave } from "@/lib/use-original-video-save";
+import { useChatMediaSource } from "@/lib/use-chat-media-source";
 import { Lightbox } from "@/components/lightbox";
 import { ChatMediaDownloadButton } from "@/components/chat-media-download-button";
 import { chatMediaDownloadOffered } from "@/lib/chat-media-download";
@@ -138,8 +139,12 @@ type MessageData = {
   senderId: string;
   content: string;
   mediaType: MessageMediaType;
-  mediaUrl: string | null;
-  mediaThumbnailUrl: string | null;
+  // What the bubble loads (src/lib/chat-media-client-message.ts): `/api/chat-media/<id>/m` for a photo, video or voice
+  // note (the route checks the viewer on every load), the Giphy URL for a GIF, a `blob:` preview while sending, else
+  // null. Never a storage URL or key: the server strips those before a message reaches the browser.
+  mediaSrc: string | null;
+  // A video's still frame, `/api/chat-media/<id>/t`, else null.
+  posterSrc: string | null;
   moderationStatus: "PUBLISHED" | "FLAGGED" | "REMOVED";
   deliveredAt: Date | null;
   readAt: Date | null;
@@ -173,7 +178,7 @@ type MessageData = {
   // A Lost in Translation game card (src/lib/lost-in-translation.ts): the bubble shows LostInTranslationCard instead of
   // `content`, which is only its one-line stand-in for previews.
   lostInTranslationGame?: LitCardData | null;
-  // A "for your eyes only" photo/video: mediaUrl is always null (the file is in the private bucket and is fetched
+  // A "for your eyes only" photo/video: mediaSrc is always null (the file is in the private bucket and is fetched
   // once, through ViewOnceViewer), mediaType says which it is, and these say what the chip shows.
   viewOnce: boolean;
   viewOnceOpenedAt: Date | null;
@@ -396,9 +401,14 @@ function ChatVideo({
 }) {
   const serverAllowed = useOriginalVideoSave(downloadOffered ? { kind: "message", id: messageId } : null);
   const saveAllowed = downloadOffered && serverAllowed;
+  // A /api/chat-media/ path plays through a fetched, re-minted link (src/lib/use-chat-media-source.ts); the poster is a
+  // plain same-origin image load through the route.
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const playable = useChatMediaSource(src, videoRef);
   return (
     <div className="relative">
       <video
+        ref={videoRef}
         controls
         controlsList={saveAllowed ? undefined : "nodownload"}
         onContextMenu={saveAllowed ? undefined : (e) => e.preventDefault()}
@@ -406,13 +416,30 @@ function ChatVideo({
         poster={poster}
         aria-label={label}
         className="max-h-72 w-full rounded-lg bg-black"
-      >
-        <source src={src} />
-      </video>
+        src={playable.src}
+        onError={playable.onError}
+      />
       {saveAllowed && (
         <ChatMediaDownloadButton messageId={messageId} kind="video" variant="bubble" onHiddenLocked={onHiddenLocked} />
       )}
     </div>
+  );
+}
+
+/** A voice note: like ChatVideo, a /api/chat-media/ path plays through a fetched, re-minted link. */
+function ChatAudio({ src, label }: { src: string; label: string }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const playable = useChatMediaSource(src, audioRef);
+  return (
+    <audio
+      ref={audioRef}
+      controls
+      preload="metadata"
+      aria-label={label}
+      className="h-10 w-56 max-w-full"
+      src={playable.src}
+      onError={playable.onError}
+    />
   );
 }
 
@@ -552,12 +579,18 @@ const MessageBubble = memo(function MessageBubble({
   const myCorrection = message.corrections.find((c) => c.authorId === currentUserId);
   // Not offered in a secret chat (hidden the same way as "Suggest a correction"), nor on view-once, deleted, held,
   // story or still-sending messages: see canOfferForward / forwardSourceRefusal.
-  const forwardable = canOfferForward({ secretActive, wasEncrypted: message.wasEncrypted, sending, message });
+  // The forward rules ask whether the message has its file; the bubble only knows it by its route path.
+  const forwardable = canOfferForward({
+    secretActive,
+    wasEncrypted: message.wasEncrypted,
+    sending,
+    message: { ...message, mediaUrl: message.mediaSrc, mediaThumbnailUrl: message.posterSrc },
+  });
   // "Download" on a photo / video (src/lib/chat-media-download.ts): never view-once, a secret chat, deleted, held or
   // still sending. The route checks all of it again, and more (membership, hidden-chat lock, blocks, Muse copies).
   const downloadOffered = chatMediaDownloadOffered({
     mediaType: message.mediaType,
-    mediaUrl: message.mediaUrl,
+    mediaUrl: message.mediaSrc,
     viewOnce: message.viewOnce,
     deleted,
     moderationStatus: message.moderationStatus,
@@ -937,20 +970,18 @@ const MessageBubble = memo(function MessageBubble({
               {message.viewOnce && (
                 <ViewOnceChip message={message} mine={mine} sending={sending} onOpen={() => setViewOnceOpen(true)} />
               )}
-              {message.mediaType === "AUDIO" && message.mediaUrl && (
-                <audio controls preload="metadata" aria-label={t.voiceNote} className="h-10 w-56 max-w-full" src={message.mediaUrl} />
-              )}
-              {message.mediaType === "VIDEO" && message.mediaUrl && (
+              {message.mediaType === "AUDIO" && message.mediaSrc && <ChatAudio src={message.mediaSrc} label={t.voiceNote} />}
+              {message.mediaType === "VIDEO" && message.mediaSrc && (
                 <ChatVideo
                   messageId={message.id}
-                  src={message.mediaUrl}
-                  poster={message.mediaThumbnailUrl ?? undefined}
+                  src={message.mediaSrc}
+                  poster={message.posterSrc ?? undefined}
                   label={t.videoMessage}
                   downloadOffered={downloadOffered}
                   onHiddenLocked={onHiddenLocked}
                 />
               )}
-              {message.mediaType === "IMAGE" && message.mediaUrl && (
+              {message.mediaType === "IMAGE" && message.mediaSrc && (
                 <div className="relative">
                   <button
                     type="button"
@@ -960,7 +991,7 @@ const MessageBubble = memo(function MessageBubble({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- R2-hosted user upload, not a local/optimizable asset */}
                     <img
-                      src={message.mediaUrl}
+                      src={message.mediaSrc}
                       alt=""
                       loading="lazy"
                       decoding="async"
@@ -972,7 +1003,7 @@ const MessageBubble = memo(function MessageBubble({
                   )}
                 </div>
               )}
-              {message.mediaType === "GIF" && message.mediaUrl && (
+              {message.mediaType === "GIF" && message.mediaSrc && (
                 <button
                   type="button"
                   onClick={() => setImageOpen(true)}
@@ -981,7 +1012,7 @@ const MessageBubble = memo(function MessageBubble({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- Giphy-hosted GIF, not a local/optimizable asset */}
                   <img
-                    src={message.mediaUrl}
+                    src={message.mediaSrc}
                     alt=""
                     loading="lazy"
                     decoding="async"
@@ -989,9 +1020,9 @@ const MessageBubble = memo(function MessageBubble({
                   />
                 </button>
               )}
-              {imageOpen && message.mediaUrl && (
+              {imageOpen && message.mediaSrc && (
                 <Lightbox
-                  images={[message.mediaUrl]}
+                  images={[message.mediaSrc]}
                   index={0}
                   onIndexChange={() => {}}
                   onClose={() => setImageOpen(false)}
@@ -1916,7 +1947,7 @@ export function ChatThread({
     id: string;
     content: string;
     mediaType: MessageMediaType;
-    mediaUrl: string | null;
+    mediaSrc: string | null;
     replyTo: MessageData | null;
   }): MessageData {
     return {
@@ -1924,8 +1955,8 @@ export function ChatThread({
       senderId: currentUserId,
       content: params.content,
       mediaType: params.mediaType,
-      mediaUrl: params.mediaUrl,
-      mediaThumbnailUrl: null,
+      mediaSrc: params.mediaSrc,
+      posterSrc: null,
       moderationStatus: "PUBLISHED",
       deliveredAt: null,
       readAt: null,
@@ -1993,7 +2024,7 @@ export function ChatThread({
           id: optimisticId,
           content: "",
           mediaType: video ? "VIDEO" : "IMAGE",
-          mediaUrl: null,
+          mediaSrc: null,
           replyTo,
         }),
         viewOnce: true,
@@ -2117,7 +2148,7 @@ export function ChatThread({
       id: optimisticId,
       content: text,
       mediaType: image ? "IMAGE" : "NONE",
-      mediaUrl: optimisticImageUrl,
+      mediaSrc: optimisticImageUrl,
       replyTo,
     });
     setMessages((prev) => [
