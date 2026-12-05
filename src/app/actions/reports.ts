@@ -101,6 +101,7 @@ export async function resolveReport(formData: FormData) {
   // with no audit record, or a report marked resolved with the enforcement
   // action it describes never having happened.
   let removedMediaUrls: string[] = [];
+  let removedChatKeys: string[] = [];
   let touchedUserId: string | null = null;
 
   // Whom the report is about is re-read from the target as it is now (author/sender/creator, or the profile), not
@@ -141,6 +142,7 @@ export async function resolveReport(formData: FormData) {
           },
         });
         removedMediaUrls = removed.mediaUrlsToDelete;
+        removedChatKeys = removed.chatKeysToDelete ?? [];
         touchedUserId = removed.authorId;
       }
     } else if (accusedId) {
@@ -170,8 +172,8 @@ export async function resolveReport(formData: FormData) {
     }
   });
 
-  if (removedMediaUrls.length > 0) {
-    await cleanUpModeratedMedia(removedMediaUrls);
+  if (removedMediaUrls.length > 0 || removedChatKeys.length > 0) {
+    await cleanUpModeratedMedia(removedMediaUrls, removedChatKeys);
   }
   if (touchedUserId) {
     await recomputeTrustScore(touchedUserId);
@@ -371,7 +373,7 @@ export async function removeFlaggedContent(formData: FormData) {
   });
 
   if (removed) {
-    await cleanUpModeratedMedia(removed.mediaUrlsToDelete);
+    await cleanUpModeratedMedia(removed.mediaUrlsToDelete, removed.chatKeysToDelete ?? []);
     await recomputeTrustScore(removed.authorId);
   }
 

@@ -48,7 +48,12 @@ export type UploadKind =
   // allowlist/size caps as the ad-image/ad-video kinds (same "one piece of
   // promotional-ish media" shape), not post-grade's gif/multi-photo needs.
   | "announcement-image"
-  | "announcement-video";
+  | "announcement-video"
+  // Private chat bucket kinds (Phase 2, CHAT_MEDIA_PRIVATE): never a public URL, see isChatUploadKind below.
+  | "chat-image"
+  | "chat-video"
+  | "chat-audio"
+  | "chat-thumb";
 
 const CONTENT_TYPE_ALLOWLIST: Record<UploadKind, Record<string, string>> = {
   // gif here (not on circle-cover/story-image/ad-image, nor profile pictures) matches
@@ -74,6 +79,12 @@ const CONTENT_TYPE_ALLOWLIST: Record<UploadKind, Record<string, string>> = {
   // picker). Every video kind below accepts .mov for the same reason.
   "message-video": { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" },
   "message-image": { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" },
+  // The private chat bucket's kinds take exactly the types their public message counterparts take (a chat photo,
+  // video, voice note or video frame is the same file either way; only where it is stored differs).
+  "chat-image": { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" },
+  "chat-video": { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" },
+  "chat-audio": { "audio/webm": "webm" },
+  "chat-thumb": { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
   "story-image": { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
   "ambient-image": { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
   "story-video": { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" },
@@ -115,6 +126,10 @@ export const MEDIA_LIMITS: Record<UploadKind, number> = {
   "message-audio": 5 * 1024 * 1024,
   "message-video": MAX_VIDEO_BYTES,
   "message-image": 25 * 1024 * 1024,
+  "chat-image": 25 * 1024 * 1024,
+  "chat-video": MAX_VIDEO_BYTES,
+  "chat-audio": 5 * 1024 * 1024,
+  "chat-thumb": 3 * 1024 * 1024,
   "circle-cover": 12 * 1024 * 1024,
   "story-image": 25 * 1024 * 1024,
   "ambient-image": 25 * 1024 * 1024,
@@ -154,7 +169,16 @@ const VIDEO_KINDS: ReadonlySet<UploadKind> = new Set([
   "comment-video",
   "muse-video",
   "announcement-video",
+  "chat-video",
 ]);
+
+/** The kinds that go to the private chat bucket (R2_CHAT_BUCKET_NAME) instead of the public one. */
+export type ChatUploadKind = "chat-image" | "chat-video" | "chat-audio" | "chat-thumb";
+const CHAT_UPLOAD_KINDS: ReadonlySet<string> = new Set(["chat-image", "chat-video", "chat-audio", "chat-thumb"]);
+
+export function isChatUploadKind(kind: string): kind is ChatUploadKind {
+  return CHAT_UPLOAD_KINDS.has(kind);
+}
 
 // Matches post-composer.tsx's MAX_UPLOAD_VIDEO_SECONDS — the ceiling for a
 // picked-from-device post video. Recording (MAX_RECORD_VIDEO_SECONDS) stays
@@ -268,6 +292,8 @@ export async function createUploadUrl({
   if (!isStorageConfigured()) {
     throw new Error("not_configured");
   }
+  // A chat-bucket kind has no public URL: it only goes through createChatUploadUrl (storage's chat section).
+  if (isChatUploadKind(kind)) throw new Error("invalid_content_type");
   const ext = validateContentType(kind, contentType);
   if (!ext) {
     throw new Error("invalid_content_type");
@@ -315,6 +341,7 @@ export async function uploadBuffer({
   if (!isStorageConfigured()) {
     throw new Error("not_configured");
   }
+  if (isChatUploadKind(kind)) throw new Error("invalid_content_type");
   const ext = validateContentType(kind, contentType);
   if (!ext) {
     throw new Error("invalid_content_type");
@@ -556,6 +583,7 @@ export async function createMultipartUpload({
   sizeBytes: number;
 }) {
   if (!isStorageConfigured()) throw new Error("not_configured");
+  if (isChatUploadKind(kind)) throw new Error("invalid_content_type"); // createChatMultipartUpload
   const ext = validateContentType(kind, contentType);
   if (!ext || !isVideoKind(kind)) throw new Error("invalid_content_type");
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MEDIA_LIMITS[kind]) throw new Error("invalid_size");
@@ -601,6 +629,8 @@ export async function createSinglePartUpload({
   sizeBytes: number;
 }) {
   if (!isStorageConfigured()) throw new Error("not_configured");
+  // The native uploader is the post composer's; chat has no native picker path (CLAUDE.md "Private chat media").
+  if (isChatUploadKind(kind)) throw new Error("invalid_content_type");
   const ext = validateContentType(kind, contentType);
   if (!ext || !isVideoKind(kind)) throw new Error("invalid_content_type");
   if (!Number.isFinite(sizeBytes) || sizeBytes < 0 || sizeBytes > MEDIA_LIMITS[kind]) throw new Error("invalid_size");
@@ -968,7 +998,7 @@ export async function deleteAvatarObject(key: string): Promise<boolean> {
 // A FOURTH bucket: not the view-once one (its required 15-day lifecycle rule would delete chat history), not the avatar
 // one (different lifecycle, prefixes and blast radius). Same account and credentials, NO public domain and r2.dev off;
 // the only way to its bytes is a presigned GET minted here, for a viewer the chat-media route has authorised
-// (src/lib/chat-media-access.ts). Phase 0/1: nothing writes to it yet (CHAT_MEDIA_PRIVATE=off). Every function is a
+// (src/lib/chat-media-access.ts). Phase 0/1: nothing wrote to it (Phase 2: only while CHAT_MEDIA_PRIVATE allows it for the chat). Every function is a
 // clear `not_configured` error (or a false / no-op for the best-effort ones) while R2_CHAT_BUCKET_NAME is unset.
 
 export function isChatBucketConfigured() {
@@ -1087,4 +1117,79 @@ export async function deleteChatObject(key: string): Promise<boolean> {
   }
   await forgetUploadRecords([key]);
   return true;
+}
+
+/**
+ * A multipart (>= 32 MB) video upload into the chat bucket: the same parallel, resumable parts as the public bucket's
+ * (createMultipartUpload), key `chat/<uploaderId>/<uuid>.<ext>`, returns the key only, never a URL.
+ */
+export async function createChatMultipartUpload({
+  userId,
+  contentType,
+  sizeBytes,
+}: {
+  userId: string;
+  contentType: string;
+  sizeBytes: number;
+}) {
+  const bucket = chatBucket();
+  const ext = validateContentType("chat-video", contentType);
+  if (!ext) throw new Error("invalid_content_type");
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MEDIA_LIMITS["chat-video"]) throw new Error("invalid_size");
+
+  const key = chatObjectKey("chat", userId, ext);
+  const created = await client().send(new CreateMultipartUploadCommand({ Bucket: bucket, Key: key, ContentType: contentType }));
+  const uploadId = created.UploadId;
+  if (!uploadId) throw new Error("multipart_start_failed");
+
+  const partCount = multipartPartCount(sizeBytes);
+  const partUrls = await Promise.all(
+    Array.from({ length: partCount }, (_, i) =>
+      getSignedUrl(client(), new UploadPartCommand({ Bucket: bucket, Key: key, UploadId: uploadId, PartNumber: i + 1 }), {
+        expiresIn: 21_600,
+      }),
+    ),
+  );
+  return { key, uploadId, partSize: MULTIPART_PART_BYTES, partUrls };
+}
+
+/** completeMultipartUpload for the chat bucket: part ETags from R2's own list, size cap of chat-video, aborts on failure. */
+export async function completeChatMultipartUpload({ key, uploadId, partCount }: { key: string; uploadId: string; partCount: number }) {
+  const bucket = chatBucket();
+  const c = client();
+  const parts: { PartNumber: number; ETag: string; Size: number }[] = [];
+  let marker: string | undefined;
+  for (;;) {
+    const page = await c.send(new ListPartsCommand({ Bucket: bucket, Key: key, UploadId: uploadId, PartNumberMarker: marker }));
+    for (const p of page.Parts ?? []) {
+      if (p.PartNumber && p.ETag) parts.push({ PartNumber: p.PartNumber, ETag: p.ETag, Size: p.Size ?? 0 });
+    }
+    if (!page.IsTruncated) break;
+    marker = page.NextPartNumberMarker;
+    if (!marker) break;
+  }
+  parts.sort((a, b) => a.PartNumber - b.PartNumber);
+
+  const total = parts.reduce((sum, p) => sum + p.Size, 0);
+  const complete = parts.length === partCount && parts.every((p, i) => p.PartNumber === i + 1);
+  if (!complete || total <= 0 || total > MEDIA_LIMITS["chat-video"]) {
+    await c.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId: uploadId })).catch(() => {});
+    throw new Error(complete ? "invalid_size" : "incomplete_parts");
+  }
+  await c.send(
+    new CompleteMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.PartNumber, ETag: p.ETag })) },
+    }),
+  );
+}
+
+/** Best-effort: discards a chat-bucket multipart upload the browser gave up on. */
+export async function abortChatMultipartUpload({ key, uploadId }: { key: string; uploadId: string }) {
+  if (!isChatBucketConfigured()) return;
+  await client()
+    .send(new AbortMultipartUploadCommand({ Bucket: process.env.R2_CHAT_BUCKET_NAME!, Key: key, UploadId: uploadId }))
+    .catch((err) => console.error("[storage] failed to abort a chat-bucket multipart upload", err));
 }

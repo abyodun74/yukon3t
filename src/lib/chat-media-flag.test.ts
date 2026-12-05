@@ -36,7 +36,9 @@ describe("CHAT_MEDIA_PRIVATE parsing", () => {
     expect(newChatMediaGoesPrivate("off", { secret: true }, true)).toBe(false);
     expect(newChatMediaGoesPrivate("secret", { secret: false }, true)).toBe(false);
     expect(newChatMediaGoesPrivate("secret", { secret: true }, true)).toBe(true);
-    expect(newChatMediaGoesPrivate("all", { secret: false }, true)).toBe(true);
+    // Phase 3 (all chats) is not built: `all` behaves like `secret` for now.
+    expect(newChatMediaGoesPrivate("all", { secret: false }, true)).toBe(false);
+    expect(newChatMediaGoesPrivate("all", { secret: true }, true)).toBe(true);
     expect(newChatMediaGoesPrivate("all", { secret: true }, false)).toBe(false);
   });
 

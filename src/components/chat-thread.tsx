@@ -1389,6 +1389,7 @@ export function ChatThread({
   conversationLabel,
   members: initialMembers,
   viewOnceAvailable = false,
+  privateMediaInSecretChats = false,
   gifts,
   lostInTranslation = false,
   draftSurvivesReload = false,
@@ -1401,6 +1402,12 @@ export function ChatThread({
   members: MemberData[];
   /** A 1:1 chat on a deployment whose private bucket is set up: the composer offers "View once" on a photo or video. */
   viewOnceAvailable?: boolean;
+  /**
+   * The server's CHAT_MEDIA_PRIVATE switch covers secret chats and the private chat bucket is configured: while this
+   * chat is secret, new photos, videos and voice notes are uploaded there and sent as keys. sendMessage decides again
+   * on every send (a mismatch answers like a plaintext send into a secret chat).
+   */
+  privateMediaInSecretChats?: boolean;
   /**
    * Digital gifts (src/lib/gifts.ts), from the page: `enabled` when giftsEnabledFor is on for the viewer (gift cards
    * render), `recipient` when a gift can also be sent from here (a 1:1 whose other member has gifts on too).
@@ -1813,25 +1820,39 @@ export function ChatThread({
     return () => clearTimeout(timer);
   }, [messages]);
 
+  /**
+   * What a send carries for its file: a public-bucket URL as always, or, in a secret chat while the server's switch
+   * covers it (privateMedia), keys of files uploaded to the private chat bucket (never a URL: there is none).
+   */
+  type UploadedMedia = {
+    mediaUrl?: string;
+    mediaThumbnailUrl?: string;
+    mediaKey?: string;
+    mediaThumbnailKey?: string;
+  };
+
+  /** Whether this chat's new files go to the private chat bucket right now (see privateMediaInSecretChats). */
+  const privateMedia = privateMediaInSecretChats && secret.active;
+
   async function uploadPendingMedia(): Promise<
     | { error: string }
     | { mediaType: "NONE" }
-    | { mediaType: "VIDEO"; mediaUrl: string; mediaThumbnailUrl?: string }
-    | { mediaType: "IMAGE"; mediaUrl: string }
+    | ({ mediaType: "VIDEO" } & UploadedMedia)
+    | ({ mediaType: "IMAGE" } & UploadedMedia)
     | { mediaType: "GIF"; mediaUrl: string }
   > {
     if (pendingGif) {
       return { mediaType: "GIF", mediaUrl: pendingGif };
     }
     if (pendingImage) {
-      const result = await uploadFileDirect(pendingImage, "message-image");
+      const result = await uploadFileDirect(pendingImage, privateMedia ? "chat-image" : "message-image");
       if (!result.ok) return { error: result.error };
-      return { mediaType: "IMAGE", mediaUrl: result.publicUrl };
+      return { mediaType: "IMAGE", ...(privateMedia ? { mediaKey: result.key } : { mediaUrl: result.publicUrl }) };
     }
     if (pendingVideo) {
       const result = await uploadMessageVideo(pendingVideo);
       if (!result.ok) return { error: result.error };
-      return { mediaType: "VIDEO", mediaUrl: result.mediaUrl, mediaThumbnailUrl: result.mediaThumbnailUrl };
+      return { mediaType: "VIDEO", ...result.media };
     }
     return { mediaType: "NONE" };
   }
@@ -1839,19 +1860,26 @@ export function ChatThread({
   /** A chat video and its still frame (which sendMessage requires, for the chat image check). */
   async function uploadMessageVideo(
     file: File,
-  ): Promise<{ ok: true; mediaUrl: string; mediaThumbnailUrl?: string } | { ok: false; error: string }> {
+  ): Promise<{ ok: true; media: UploadedMedia } | { ok: false; error: string }> {
     // Same reasoning as the post composer: frame capture reads the local
     // file directly, so it can run concurrently with the video upload
     // instead of waiting on it first.
+    const priv = privateMedia;
     const [videoResult, thumbnailResult] = await Promise.all([
-      uploadFileDirect(file, "message-video"),
-      captureVideoFrameFromFile(file).then((frame) => (frame ? uploadFileDirect(frame, "video-thumb") : null)),
+      uploadFileDirect(file, priv ? "chat-video" : "message-video"),
+      captureVideoFrameFromFile(file).then((frame) =>
+        frame ? uploadFileDirect(frame, priv ? "chat-thumb" : "video-thumb") : null,
+      ),
     ]);
     if (!videoResult.ok) return { ok: false, error: videoResult.error };
     return {
       ok: true,
-      mediaUrl: videoResult.publicUrl,
-      mediaThumbnailUrl: thumbnailResult?.ok ? thumbnailResult.publicUrl : undefined,
+      media: priv
+        ? { mediaKey: videoResult.key, mediaThumbnailKey: thumbnailResult?.ok ? thumbnailResult.key : undefined }
+        : {
+            mediaUrl: videoResult.publicUrl,
+            mediaThumbnailUrl: thumbnailResult?.ok ? thumbnailResult.publicUrl : undefined,
+          },
     };
   }
 
@@ -1894,11 +1922,11 @@ export function ChatThread({
       if (!uploaded) {
         try {
           if (item.kind === "AUDIO") {
-            const result = await uploadFileDirect(item.file, "message-audio");
-            uploaded = result.ok ? { mediaUrl: result.publicUrl } : null;
+            const result = await uploadFileDirect(item.file, privateMedia ? "chat-audio" : "message-audio");
+            uploaded = result.ok ? (privateMedia ? { mediaKey: result.key } : { mediaUrl: result.publicUrl }) : null;
           } else {
             const result = await uploadMessageVideo(item.file);
-            uploaded = result.ok ? { mediaUrl: result.mediaUrl, mediaThumbnailUrl: result.mediaThumbnailUrl } : null;
+            uploaded = result.ok ? result.media : null;
           }
         } catch {
           uploaded = null;
@@ -1910,8 +1938,10 @@ export function ChatThread({
       fd.set("conversationId", item.conversationId);
       fd.set("content", "");
       fd.set("mediaType", item.kind);
-      fd.set("mediaUrl", uploaded.mediaUrl);
+      if (uploaded.mediaUrl) fd.set("mediaUrl", uploaded.mediaUrl);
       if (uploaded.mediaThumbnailUrl) fd.set("mediaThumbnailUrl", uploaded.mediaThumbnailUrl);
+      if (uploaded.mediaKey) fd.set("mediaKey", uploaded.mediaKey);
+      if (uploaded.mediaThumbnailKey) fd.set("mediaThumbnailKey", uploaded.mediaThumbnailKey);
       if (item.replyToMessageId) fd.set("replyToMessageId", item.replyToMessageId);
       fd.set("clientRequestId", item.id);
       let result;
@@ -2198,9 +2228,15 @@ export function ChatThread({
       fd.set("conversationId", conversationId);
       fd.set("content", wireContent);
       fd.set("mediaType", media.mediaType);
-      if (media.mediaType !== "NONE") fd.set("mediaUrl", media.mediaUrl);
-      if (media.mediaType === "VIDEO" && media.mediaThumbnailUrl) {
-        fd.set("mediaThumbnailUrl", media.mediaThumbnailUrl);
+      if (media.mediaType !== "NONE") {
+        if (media.mediaUrl) fd.set("mediaUrl", media.mediaUrl);
+        if (media.mediaType === "VIDEO" || media.mediaType === "IMAGE") {
+          if (media.mediaKey) fd.set("mediaKey", media.mediaKey);
+        }
+      }
+      if (media.mediaType === "VIDEO") {
+        if (media.mediaThumbnailUrl) fd.set("mediaThumbnailUrl", media.mediaThumbnailUrl);
+        if (media.mediaThumbnailKey) fd.set("mediaThumbnailKey", media.mediaThumbnailKey);
       }
       if (replyTo) fd.set("replyToMessageId", replyTo.id);
       if (checklist) fd.set("checklist", JSON.stringify({ title: checklist.title, items: checklist.items }));

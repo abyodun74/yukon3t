@@ -10,6 +10,7 @@ const deleteMediaIfUnreferenced = vi.fn();
 const deleteOwnedObject = vi.fn();
 const deleteStoredAvatar = vi.fn();
 const circleFindMany = vi.fn();
+const deleteChatMediaIfUnreferenced = vi.fn();
 
 const rows = {
   posts: [{ mediaUrls: [`${R2}/post-image/${ME}/p.jpg`], videoUrl: null, videoThumbnailUrl: null }],
@@ -22,6 +23,7 @@ const rows = {
 };
 
 vi.mock("@/lib/media-cleanup", () => ({ deleteMediaIfUnreferenced: (u: unknown) => deleteMediaIfUnreferenced(u) }));
+vi.mock("@/lib/chat-media-cleanup", () => ({ deleteChatMediaIfUnreferenced: (k: unknown) => deleteChatMediaIfUnreferenced(k) }));
 vi.mock("@/lib/avatar-storage", () => ({ deleteStoredAvatar: (...a: unknown[]) => deleteStoredAvatar(...a) }));
 vi.mock("@/lib/storage", () => ({
   keyFromPublicUrl: (url: string) => (url.startsWith(R2) ? url.slice(R2.length + 1) : null),
@@ -44,6 +46,25 @@ const { collectAccountMedia, deleteAccountMedia } = await import("@/lib/account-
 beforeEach(() => {
   vi.clearAllMocks();
   circleFindMany.mockResolvedValue([]);
+});
+
+describe("account media cleanup: private chat files", () => {
+  it("collects the sender's chat-bucket keys and deletes them only through the key reference check", async () => {
+    const saved = rows.messages;
+    rows.messages = [
+      { mediaUrl: null, mediaThumbnailUrl: null, mediaKey: `chat/${ME}/a.mp4`, mediaThumbnailKey: `chat-thumb/${ME}/a.jpg` },
+      { mediaUrl: null, mediaThumbnailUrl: null, mediaKey: `chat/${ME}/a.mp4`, mediaThumbnailKey: null },
+      { mediaUrl: null, mediaThumbnailUrl: null, mediaKey: "chat/../x", mediaThumbnailKey: null },
+    ] as unknown as typeof rows.messages;
+    try {
+      const media = await collectAccountMedia(ME, null);
+      expect(media.chatKeys).toEqual([`chat/${ME}/a.mp4`, `chat-thumb/${ME}/a.jpg`]);
+      await deleteAccountMedia(ME, media);
+      expect(deleteChatMediaIfUnreferenced).toHaveBeenCalledWith(media.chatKeys);
+    } finally {
+      rows.messages = saved;
+    }
+  });
 });
 
 describe("account media cleanup", () => {

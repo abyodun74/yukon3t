@@ -190,7 +190,7 @@ describe("every delete path forgets the records of the files it deleted", () => 
   });
 
   it("account cleanup", async () => {
-    await deleteAccountMedia("u1", { urls: [`${BASE}/muse-video/u1/m.mp4`], circleCovers: [], avatarUrl: null });
+    await deleteAccountMedia("u1", { urls: [`${BASE}/muse-video/u1/m.mp4`], circleCovers: [], avatarUrl: null, chatKeys: [] });
     expect(forgotten()).toEqual(["muse-video/u1/m.mp4"]);
   });
 

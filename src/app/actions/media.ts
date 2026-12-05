@@ -26,7 +26,17 @@ import {
   headAvatarObject,
   presignAvatarGet,
   publicUrlForKey,
+  isChatUploadKind,
+  isChatBucketConfigured,
+  isChatKeyOwnedBy,
+  createChatUploadUrl,
+  createChatMultipartUpload,
+  completeChatMultipartUpload,
+  abortChatMultipartUpload,
+  validateContentType,
 } from "@/lib/storage";
+import { chatMediaPrivateMode } from "@/lib/chat-media-flag";
+import { deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
 import {
   requestUploadBatchSchema,
   startMultipartSchema,
@@ -75,6 +85,22 @@ export async function requestUploadUrls(items: { kind: string; contentType: stri
   const results = await Promise.all(
     parsed.data.map(async ({ kind, contentType }) => {
       try {
+        // A private chat-bucket file: a key only, never a URL (Phase 2). Refused while the switch is off or the
+        // bucket isn't configured, so nothing can be parked there before the owner turns it on.
+        if (isChatUploadKind(kind)) {
+          if (!chatUploadsAllowed()) return { error: "not_configured" as const };
+          const ext = validateContentType(kind, contentType);
+          if (!ext) return { error: "invalid" as const };
+          const purpose = kind === "chat-thumb" ? "chat-thumb" : "chat";
+          const { uploadUrl, key, headers } = await createChatUploadUrl({
+            purpose,
+            userId: user.id,
+            contentType,
+            ext,
+            video: kind === "chat-video",
+          });
+          return { error: null, uploadUrl, key, headers };
+        }
         const { uploadUrl, publicUrl, key, headers } = await createUploadUrl({ kind, contentType, userId: user.id });
         return { error: null, uploadUrl, publicUrl, key, headers };
       } catch {
@@ -83,10 +109,18 @@ export async function requestUploadUrls(items: { kind: string; contentType: stri
     }),
   );
   await recordUploads(
-    results.flatMap((r, i) => (r.error === null && r.key ? [{ key: r.key, kind: parsed.data[i].kind }] : [])),
+    // A chat-bucket key is never recorded: the sweep only looks at the public bucket (UploadRecord.bucket).
+    results.flatMap((r, i) =>
+      r.error === null && r.key && !isChatUploadKind(parsed.data[i].kind) ? [{ key: r.key, kind: parsed.data[i].kind }] : [],
+    ),
     user.id,
   );
   return { error: null, items: results };
+}
+
+/** Whether chat-bucket uploads may be minted at all: the switch isn't off and the bucket is configured. */
+function chatUploadsAllowed() {
+  return chatMediaPrivateMode() !== "off" && isChatBucketConfigured();
 }
 
 /** Starts a multipart video upload — see createMultipartUpload in storage.ts for why and how. */
@@ -110,6 +144,16 @@ export async function startMultipartUpload(formData: FormData) {
   }
 
   try {
+    if (isChatUploadKind(parsed.data.kind)) {
+      // Only a chat video is ever multipart; the other chat kinds are single PUTs.
+      if (parsed.data.kind !== "chat-video" || !chatUploadsAllowed()) return { error: "invalid" as const };
+      const started = await createChatMultipartUpload({
+        userId: user.id,
+        contentType: parsed.data.contentType,
+        sizeBytes: parsed.data.size,
+      });
+      return { error: null, ...started, publicUrl: null };
+    }
     const started = await createMultipartUpload({
       kind: parsed.data.kind,
       contentType: parsed.data.contentType,
@@ -175,6 +219,11 @@ export async function completeMultipartUpload(formData: FormData) {
   }
 
   try {
+    if (parsed.data.key.startsWith("chat/")) {
+      if (!isChatKeyOwnedBy(parsed.data.key, "chat", user.id)) return { error: "invalid" as const };
+      await completeChatMultipartUpload(parsed.data);
+      return { error: null };
+    }
     await completeMultipart(parsed.data);
     return { error: null };
   } catch {
@@ -189,6 +238,11 @@ export async function abortMultipartUpload(formData: FormData) {
   const parsed = multipartRefSchema.safeParse({ key: formData.get("key"), uploadId: formData.get("uploadId") });
   if (!parsed.success || !keyBelongsToOwner(parsed.data.key, user.id)) {
     return { error: "invalid" as const };
+  }
+  if (parsed.data.key.startsWith("chat/")) {
+    if (!isChatKeyOwnedBy(parsed.data.key, "chat", user.id)) return { error: "invalid" as const };
+    await abortChatMultipartUpload(parsed.data);
+    return { error: null };
   }
   await abortMultipart(parsed.data);
   return { error: null };
@@ -224,6 +278,12 @@ export async function discardUploads(keys: string[]) {
   if (!Array.isArray(keys) || keys.length === 0 || keys.length > 12) {
     return { error: "invalid" as const };
   }
+  // Private chat-bucket keys (Phase 2): the same "your own, and no message uses it" rule, by key.
+  const chatKeys = keys.filter(
+    (k): k is string =>
+      typeof k === "string" && k.length < 500 && (isChatKeyOwnedBy(k, "chat", user.id) || isChatKeyOwnedBy(k, "chat-thumb", user.id)),
+  );
+  if (chatKeys.length > 0) await deleteChatMediaIfUnreferenced(chatKeys);
   const owned = [
     ...new Set(
       keys.filter(

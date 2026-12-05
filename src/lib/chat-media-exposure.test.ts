@@ -45,7 +45,8 @@ describe("chat media never reaches a browser as a stored URL or key", () => {
     const thread = read("src/components/chat-thread.tsx");
     expect(thread).not.toMatch(/\bmessage\.media(Url|ThumbnailUrl)\b/);
     expect(thread).not.toMatch(/\bm\.media(Url|ThumbnailUrl)\b/);
-    expect(thread).not.toMatch(/\bmediaKey\b|\bmediaThumbnailKey\b/);
+    // The composer holds the keys of files the sender has just uploaded (to send them); a stored row's key never appears.
+    expect(thread).not.toMatch(/\b(message|m|row)\.media(Thumbnail)?Key\b/);
     // The bubble's own type has no storage fields (only the story preview, a later pass, keeps its own).
     const type = thread.slice(thread.indexOf("type MessageData = {"), thread.indexOf("type CorrectionData"));
     const outsideStory = type.replace(/story: \{[\s\S]*?\} \| null;/, "");

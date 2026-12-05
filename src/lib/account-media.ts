@@ -4,6 +4,7 @@ import { keyFromPublicUrl } from "@/lib/storage";
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
 import { isOwnedUploadKey } from "@/lib/media-keys";
 import { deleteStoredAvatar } from "@/lib/avatar-storage";
+import { deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
 
 // Account deletion (deleteMyAccount) cascades the rows, but the files behind them used to stay in the public bucket,
 // reachable by URL, forever: an upload already referenced has no UploadRecord left, so the sweep never sees it (audit
@@ -11,7 +12,9 @@ import { deleteStoredAvatar } from "@/lib/avatar-storage";
 // every user-facing delete uses: a file another account still uses (their Story or Muse made from this person's post,
 // a forwarded message) stays.
 
-export type AccountMedia = { urls: string[]; circleCovers: string[]; avatarUrl: string | null };
+// `chatKeys`: files in the private chat bucket (Phase 2) behind the account's messages; deleted only while no message
+// (a forward copy in someone else's chat) still references the key.
+export type AccountMedia = { urls: string[]; circleCovers: string[]; avatarUrl: string | null; chatKeys: string[] };
 
 const CHUNK = 200;
 
@@ -23,8 +26,8 @@ export async function collectAccountMedia(userId: string, avatarUrl: string | nu
       select: { audioUrl: true, videoUrl: true, videoThumbnailUrl: true },
     }),
     prisma.message.findMany({
-      where: { senderId: userId, mediaUrl: { not: null } },
-      select: { mediaUrl: true, mediaThumbnailUrl: true },
+      where: { senderId: userId, OR: [{ mediaUrl: { not: null } }, { mediaKey: { not: null } }] },
+      select: { mediaUrl: true, mediaThumbnailUrl: true, mediaKey: true, mediaThumbnailKey: true },
     }),
     prisma.story.findMany({
       where: { authorId: userId },
@@ -50,7 +53,10 @@ export async function collectAccountMedia(userId: string, avatarUrl: string | nu
       const key = u ? keyFromPublicUrl(u) : null;
       return key !== null && isOwnedUploadKey(key, "circle-cover", userId);
     });
-  return { urls: [...new Set(urls)], circleCovers: [...new Set(circleCovers)], avatarUrl };
+  const chatKeys = messages
+    .flatMap((m) => [m.mediaKey, m.mediaThumbnailKey])
+    .filter((k): k is string => Boolean(k) && !(k as string).includes(".."));
+  return { urls: [...new Set(urls)], circleCovers: [...new Set(circleCovers)], avatarUrl, chatKeys: [...new Set(chatKeys)] };
 }
 
 /** Run only after the account row (and its cascades) is gone. Best effort: never throws. */
@@ -58,6 +64,9 @@ export async function deleteAccountMedia(userId: string, media: AccountMedia) {
   try {
     for (let i = 0; i < media.urls.length; i += CHUNK) {
       await deleteMediaIfUnreferenced(media.urls.slice(i, i + CHUNK));
+    }
+    for (let i = 0; i < media.chatKeys.length; i += CHUNK) {
+      await deleteChatMediaIfUnreferenced(media.chatKeys.slice(i, i + CHUNK));
     }
     if (media.circleCovers.length > 0) {
       const stillUsed = await prisma.circle.findMany({

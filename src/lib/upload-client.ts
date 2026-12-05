@@ -37,6 +37,8 @@ export type UploadFailureStep = "read" | "presign" | "put" | "multipart" | "exce
 /** Where an upload in progress is (diagnostics only: a lease-timeout report says where its uploads were). */
 export type UploadStage = "read" | "resize" | "presign" | "put" | "multipart";
 
+// `publicUrl` is "" for a private chat-bucket kind (chat-image/-video/-audio/-thumb): such a file has no URL, `key` is
+// what the composer sends (sendMessage mediaKey / mediaThumbnailKey).
 export type ClientUploadResult =
   | { ok: true; publicUrl: string; key: string }
   | { ok: false; error: string; step?: UploadFailureStep };
@@ -46,7 +48,7 @@ export type ClientUploadResult =
 // or chat bubble — never full sensor resolution. Video/audio kinds are
 // deliberately excluded; resizing those is a different problem entirely.
 // (Profile pictures are resized by AvatarUpload itself, see uploadPrivateAvatar.)
-const RESIZABLE_KINDS: UploadKind[] = ["post-image", "message-image", "circle-cover", "ambient-image"];
+const RESIZABLE_KINDS: UploadKind[] = ["post-image", "message-image", "chat-image", "circle-cover", "ambient-image"];
 
 const MAX_IMAGE_DIMENSION = 1920;
 const IMAGE_RESIZE_QUALITY = 0.85;
@@ -260,7 +262,12 @@ const VIDEO_KINDS: ReadonlySet<UploadKind> = new Set([
   "story-video",
   "ad-video",
   "muse-video",
+  "chat-video",
 ]);
+/** A kind that goes to the private chat bucket: no public URL, the key is the handle (storage.ts isChatUploadKind). */
+function isChatBucketKind(kind: UploadKind): boolean {
+  return kind === "chat-image" || kind === "chat-video" || kind === "chat-audio" || kind === "chat-thumb";
+}
 // 3, not 2: a photo PUT is cheap to resend (same presigned URL, same key) and
 // a single retry wasn't enough to ride out a weak-signal patch or a Wi-Fi to
 // cellular handoff.
@@ -434,7 +441,8 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
     return null;
   }
   if (started.error || !("uploadId" in started)) return null;
-  const { key, uploadId, partSize, partUrls, publicUrl } = started;
+  const { key, uploadId, partSize, partUrls } = started;
+  const publicUrl = started.publicUrl ?? "";
 
   const ref = new FormData();
   ref.set("key", key);
@@ -573,7 +581,8 @@ async function uploadToStorage(
   } catch (err) {
     return { ok: false, error: looksLikeStaleServerActionError(err) ? "stale_deployment" : "network", step: "presign" };
   }
-  if (result.error || !result.uploadUrl || !result.publicUrl || !result.key || !result.headers) {
+  const privateKind = isChatBucketKind(kind);
+  if (result.error || !result.uploadUrl || (!privateKind && !result.publicUrl) || !result.key || !result.headers) {
     return { ok: false, error: result.error ?? "invalid", step: "presign" };
   }
   // Narrowed into their own const bindings — a closure over the `let
@@ -581,7 +590,8 @@ async function uploadToStorage(
   // guard just above (a real gap, not just noise: RequestUploadUrlFn's
   // return type isn't the discriminated union requestUploadUrl's own
   // inferred type is, so the two behave differently here).
-  const { uploadUrl, publicUrl, key, headers: signedHeaders } = result;
+  const { uploadUrl, key, headers: signedHeaders } = result;
+  const publicUrl = result.publicUrl ?? "";
 
   // Android WebView (confirmed on the installed app, not just theorized —
   // see the investigation this comment came out of) can hand back a

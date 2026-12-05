@@ -26,7 +26,8 @@ export type OutboxFailure =
   | "mode_changed"
   | "other";
 
-export type OutboxUpload = { mediaUrl: string; mediaThumbnailUrl?: string };
+// A public-bucket URL, or (a secret chat, private chat media) keys of files in the private chat bucket.
+export type OutboxUpload = { mediaUrl?: string; mediaThumbnailUrl?: string; mediaKey?: string; mediaThumbnailKey?: string };
 
 export type OutboxItem<F = File> = {
   /** The recording's id; also sendMessage's clientRequestId. */

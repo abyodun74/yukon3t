@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma, type TransactionClient } from "@/lib/prisma";
 import { deleteMediaIfUnreferenced } from "@/lib/media-cleanup";
+import { deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
 import { countPublishedInThread } from "@/lib/comment-count";
 import { revokeGiftSend } from "@/lib/gift-revoke";
 import { cancelChallengeInTx } from "@/lib/challenge-revoke";
@@ -37,7 +38,7 @@ export async function removeModeratedContent(
   targetType: ModeratableTargetType,
   targetId: string,
   tx: TransactionClient = prisma,
-): Promise<{ authorId: string; mediaUrlsToDelete: string[] } | null> {
+): Promise<{ authorId: string; mediaUrlsToDelete: string[]; chatKeysToDelete?: string[] } | null> {
   switch (targetType) {
     case "POST": {
       const post = await tx.post.findUnique({ where: { id: targetId } });
@@ -115,14 +116,24 @@ export async function removeModeratedContent(
       // and the reference-checked cleanup below would never delete the file.
       await tx.message.update({
         where: { id: targetId },
-        data: { moderationStatus: "REMOVED", mediaUrl: null, mediaThumbnailUrl: null },
+        data: {
+          moderationStatus: "REMOVED",
+          mediaUrl: null,
+          mediaThumbnailUrl: null,
+          // A private chat file (Phase 2): its keys are cleared for the same reason, then the object is deleted.
+          mediaStorage: null,
+          mediaKey: null,
+          mediaThumbnailKey: null,
+          mediaContentType: null,
+        },
       });
       const mediaUrlsToDelete = [message.mediaUrl, message.mediaThumbnailUrl].filter(
         (url): url is string => Boolean(url),
       );
+      const chatKeysToDelete = [message.mediaKey, message.mediaThumbnailKey].filter((k): k is string => Boolean(k));
 
       revalidatePath(`/messages/${message.conversationId}`);
-      return { authorId: message.senderId, mediaUrlsToDelete };
+      return { authorId: message.senderId, mediaUrlsToDelete, chatKeysToDelete };
     }
     case "CIRCLE": {
       const circle = await tx.circle.findUnique({ where: { id: targetId } });
@@ -195,6 +206,7 @@ export async function removeModeratedContent(
  * Story or Muse, a forwarded message) points at the original's file, and removing the copy used to delete the
  * original author's media too (audit M2).
  */
-export async function cleanUpModeratedMedia(mediaUrlsToDelete: string[]) {
+export async function cleanUpModeratedMedia(mediaUrlsToDelete: string[], chatKeysToDelete: string[] = []) {
   await deleteMediaIfUnreferenced(mediaUrlsToDelete);
+  await deleteChatMediaIfUnreferenced(chatKeysToDelete);
 }

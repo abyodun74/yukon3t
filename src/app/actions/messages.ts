@@ -28,6 +28,12 @@ import { MEDIA_LIMITS, verifyUploadedSize, keyFromPublicUrl } from "@/lib/storag
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
 import { checkVideoThumbnail } from "@/lib/video-thumbnail-check";
 import { deleteMediaIfUnreferenced } from "@/lib/media-cleanup";
+import {
+  checkPrivateChatUpload,
+  deleteOwnedChatUploads,
+  presignChatModerationUrl,
+  privateChatMediaRequired,
+} from "@/lib/chat-media-send";
 import { collectConversationMedia, cleanUpDeletedChatMedia, deleteChatMediaIfUnreferenced } from "@/lib/chat-media-cleanup";
 import { toClientMessage, toClientMessages } from "@/lib/chat-media-client-message";
 import { getBlockedEitherWayIds, isBlockedEitherWay, isBlockedWithAny } from "@/lib/blocks";
@@ -574,12 +580,31 @@ export async function sendMessage(formData: FormData) {
     mediaType: formData.get("mediaType") || "NONE",
     mediaUrl: formData.get("mediaUrl") || undefined,
     mediaThumbnailUrl: formData.get("mediaThumbnailUrl") || undefined,
+    mediaKey: formData.get("mediaKey") || undefined,
+    mediaThumbnailKey: formData.get("mediaThumbnailKey") || undefined,
     replyToMessageId: formData.get("replyToMessageId") || undefined,
   });
   if (!parsed.success || !parsed.data.conversationId) {
     return { error: "invalid" as const };
   }
-  const { conversationId, mediaType, mediaUrl, mediaThumbnailUrl, replyToMessageId } = parsed.data;
+  const { conversationId, mediaType, mediaUrl, mediaThumbnailUrl, mediaKey, mediaThumbnailKey, replyToMessageId } = parsed.data;
+  // A file is either a public-bucket URL or a private chat-bucket key, never both, and only on a photo/video/voice note.
+  const hasKeys = Boolean(mediaKey || mediaThumbnailKey);
+  if (
+    hasKeys &&
+    ((mediaUrl || mediaThumbnailUrl) ||
+      mediaType === "NONE" ||
+      mediaType === "GIF" ||
+      !mediaKey ||
+      (mediaType === "VIDEO" ? !mediaThumbnailKey : Boolean(mediaThumbnailKey)))
+  ) {
+    // A lone key set can't be told from a malformed request; whatever was uploaded is the caller's to lose.
+    await deleteOwnedChatUploads([mediaKey, mediaThumbnailKey], user.id);
+    if (mediaType === "VIDEO" && mediaKey && !mediaThumbnailKey && !mediaUrl && !mediaThumbnailUrl) {
+      return { error: "frame_required" as const };
+    }
+    return { error: "invalid" as const };
+  }
   let { content } = parsed.data;
   const clientRequestId = parseClientRequestId(formData.get("clientRequestId"));
 
@@ -621,7 +646,11 @@ export async function sendMessage(formData: FormData) {
     ...(mediaType !== "NONE" && mediaUrl ? [mediaUrl] : []),
     ...(mediaType === "VIDEO" && mediaThumbnailUrl ? [mediaThumbnailUrl] : []),
   ];
-  const cleanupUploads = () => deleteOwnedUploads(uploadedUrls, user.id);
+  const uploadedKeys = hasKeys ? [mediaKey, ...(mediaType === "VIDEO" ? [mediaThumbnailKey] : [])] : [];
+  const cleanupUploads = async () => {
+    await deleteOwnedUploads(uploadedUrls, user.id);
+    if (uploadedKeys.length > 0) await deleteOwnedChatUploads(uploadedKeys, user.id);
+  };
 
   // A repeat of a send that already went through (a retry after a lost answer, a double fire): that message is the
   // answer. Checked before anything else can refuse, so the repeat can never be told "blocked" or "moderation" for a
@@ -630,6 +659,8 @@ export async function sendMessage(formData: FormData) {
     if (existing.conversationId !== conversationId) return { error: "invalid" as const };
     const unused = uploadedUrls.filter((url) => url !== existing.mediaUrl && url !== existing.mediaThumbnailUrl);
     if (unused.length > 0) await deleteOwnedUploads(unused, user.id);
+    const unusedKeys = uploadedKeys.filter((k) => k !== existing.mediaKey && k !== existing.mediaThumbnailKey);
+    if (unusedKeys.length > 0) await deleteOwnedChatUploads(unusedKeys, user.id);
     return { error: null, message: toClientMessage(existing) };
   }
   if (clientRequestId) {
@@ -682,7 +713,40 @@ export async function sendMessage(formData: FormData) {
     await cleanupUploads();
     return { error: secretGate };
   }
-  if (mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE") {
+  // Where this chat's new media goes (CHAT_MEDIA_PRIVATE, src/lib/chat-media-flag.ts): into the private chat bucket as
+  // keys when the switch covers this chat (Phase 2: a secret chat), else the public bucket as URLs, exactly as before.
+  // The server decides on every send; a page that disagrees (the chat just turned secret, or the switch changed) gets
+  // the same "chat mode changed" answer a plaintext send into a secret chat gets, and re-reads the chat's state.
+  let privateFiles: { contentType: string } | null = null;
+  const isFileMessage = mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE";
+  if (isFileMessage || hasKeys) {
+    const mustBePrivate = privateChatMediaRequired(secret);
+    if (mustBePrivate && !hasKeys && isFileMessage) {
+      await cleanupUploads();
+      return { error: "plaintext_in_secret_chat" as const };
+    }
+    if (!mustBePrivate && hasKeys) {
+      await cleanupUploads();
+      return { error: "not_a_secret_chat" as const };
+    }
+  }
+  if (hasKeys && mediaKey) {
+    const kind = mediaType as "AUDIO" | "VIDEO" | "IMAGE";
+    const main = await checkPrivateChatUpload({ key: mediaKey, purpose: "chat", mediaType: kind, ownerId: user.id });
+    if (!main.ok) {
+      await cleanupUploads();
+      return { error: main.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
+    }
+    privateFiles = { contentType: main.contentType };
+    // A video's still frame: required, the sender's own `chat-thumb/` upload, size-capped (like checkVideoThumbnail).
+    if (mediaType === "VIDEO" && mediaThumbnailKey) {
+      const thumb = await checkPrivateChatUpload({ key: mediaThumbnailKey, purpose: "chat-thumb", mediaType: "FRAME", ownerId: user.id });
+      if (!thumb.ok) {
+        await cleanupUploads();
+        return { error: thumb.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
+      }
+    }
+  } else if (mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE") {
     const key = mediaUrl ? keyFromPublicUrl(mediaUrl) : null;
     const maxBytes =
       mediaType === "AUDIO"
@@ -720,7 +784,10 @@ export async function sendMessage(formData: FormData) {
   // minors, explicit sexual content), and a flagged one is refused with its upload deleted. Never in a secret chat's
   // text (there is none to read); a voice note has no frame to check, the accepted gap SECURITY.md describes.
   if (mediaType === "VIDEO" || mediaType === "IMAGE") {
-    const imageUrl = mediaType === "VIDEO" ? mediaThumbnailUrl : mediaUrl;
+    // A private file is checked through a 5-minute presigned GET of the object (the moderation API fetches it); never
+    // a stored or returned URL.
+    const privateKey = mediaType === "VIDEO" ? mediaThumbnailKey : mediaKey;
+    const imageUrl = privateKey ? await presignChatModerationUrl(privateKey) : mediaType === "VIDEO" ? mediaThumbnailUrl : mediaUrl;
     const modResult = imageUrl ? await moderateChatImage(imageUrl) : { allowed: true, flaggedCategories: [] };
     if (!modResult.allowed) {
       await cleanupUploads();
@@ -738,6 +805,14 @@ export async function sendMessage(formData: FormData) {
         mediaType,
         mediaUrl: mediaType !== "NONE" ? mediaUrl : undefined,
         mediaThumbnailUrl: mediaType === "VIDEO" ? mediaThumbnailUrl : undefined,
+        ...(privateFiles
+          ? {
+              mediaStorage: "PRIVATE" as const,
+              mediaKey,
+              mediaThumbnailKey: mediaType === "VIDEO" ? mediaThumbnailKey : undefined,
+              mediaContentType: privateFiles.contentType,
+            }
+          : {}),
         replyToMessageId,
         clientRequestId,
         checklist: checklist

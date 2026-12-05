@@ -766,8 +766,12 @@ const uploadKindValues = [
   "muse-audio",
 ] as const;
 
+// Private chat-bucket kinds (Phase 2): accepted by the presign and multipart routes, never by the native video upload.
+const chatUploadKindValues = ["chat-image", "chat-video", "chat-audio", "chat-thumb"] as const;
+const anyUploadKindValues = [...uploadKindValues, ...chatUploadKindValues] as const;
+
 export const requestUploadSchema = z.object({
-  kind: z.enum(uploadKindValues),
+  kind: z.enum(anyUploadKindValues),
   contentType: z.string().trim().min(1).max(100),
 });
 
@@ -777,13 +781,14 @@ export const requestUploadBatchSchema = z
   .max(12);
 
 export const startMultipartSchema = z.object({
-  kind: z.enum(uploadKindValues),
+  kind: z.enum(anyUploadKindValues),
   contentType: z.string().trim().min(1).max(100),
   size: z.coerce.number().int().positive(),
 });
 
 /** Like startMultipartSchema, but the size is the device's report and may be 0 (unknown): see createSinglePartUpload. */
 export const startNativeVideoUploadSchema = startMultipartSchema.extend({
+  kind: z.enum(uploadKindValues),
   size: z.coerce.number().int().min(0),
 });
 
@@ -989,6 +994,9 @@ export const messageSchema = z
     mediaType: z.enum(["NONE", "AUDIO", "VIDEO", "IMAGE", "GIF"]).optional().default("NONE"),
     mediaUrl: z.string().url().optional(),
     mediaThumbnailUrl: z.string().url().optional(),
+    // A file in the private chat bucket (Phase 2): keys, never URLs. sendMessage decides which form the chat takes.
+    mediaKey: z.string().max(200).optional(),
+    mediaThumbnailKey: z.string().max(200).optional(),
     replyToMessageId: z.string().cuid().optional(),
   })
   // A message needs text or a voice/video/photo attachment — never neither.

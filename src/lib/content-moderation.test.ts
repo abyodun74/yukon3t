@@ -8,7 +8,9 @@ const deleteMediaIfUnreferenced = vi.fn();
 const messageUpdate = vi.fn();
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const deleteChatMediaIfUnreferenced = vi.fn();
 vi.mock("@/lib/media-cleanup", () => ({ deleteMediaIfUnreferenced: (u: unknown) => deleteMediaIfUnreferenced(u) }));
+vi.mock("@/lib/chat-media-cleanup", () => ({ deleteChatMediaIfUnreferenced: (k: unknown) => deleteChatMediaIfUnreferenced(k) }));
 vi.mock("@/lib/comment-count", () => ({ countPublishedInThread: async () => 0 }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
@@ -48,12 +50,43 @@ describe("removeModeratedContent", () => {
     const result = await removeModeratedContent("MESSAGE", "cmsg", tx as never);
     expect(messageUpdate).toHaveBeenCalledWith({
       where: { id: "cmsg" },
-      data: { moderationStatus: "REMOVED", mediaUrl: null, mediaThumbnailUrl: null },
+      data: {
+        moderationStatus: "REMOVED",
+        mediaUrl: null,
+        mediaThumbnailUrl: null,
+        mediaStorage: null,
+        mediaKey: null,
+        mediaThumbnailKey: null,
+        mediaContentType: null,
+      },
     });
     expect(result).toEqual({
       authorId: "csender",
       mediaUrlsToDelete: [`${R2}/message-video/csender/v.mp4`, `${R2}/video-thumb/csender/t.jpg`],
+      chatKeysToDelete: [],
     });
+  });
+
+  it("a removed private chat message returns its keys to delete (and clears them from the row)", async () => {
+    const tx = {
+      message: {
+        findUnique: async () => ({
+          id: "cmsg",
+          conversationId: "cconv",
+          senderId: "csender",
+          mediaUrl: null,
+          mediaThumbnailUrl: null,
+          mediaKey: "chat/csender/a.mp4",
+          mediaThumbnailKey: "chat-thumb/csender/a.jpg",
+        }),
+        update: (a: unknown) => messageUpdate(a),
+      },
+    };
+    const result = await removeModeratedContent("MESSAGE", "cmsg", tx as never);
+    expect(result?.chatKeysToDelete).toEqual(["chat/csender/a.mp4", "chat-thumb/csender/a.jpg"]);
+    expect(messageUpdate.mock.calls[0][0].data).toMatchObject({ mediaKey: null, mediaThumbnailKey: null, mediaStorage: null });
+    await cleanUpModeratedMedia([], result!.chatKeysToDelete!);
+    expect(deleteChatMediaIfUnreferenced).toHaveBeenCalledWith(["chat/csender/a.mp4", "chat-thumb/csender/a.jpg"]);
   });
 
   it("returns URLs (not keys) for a removed Muse", async () => {
