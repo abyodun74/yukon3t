@@ -73,6 +73,7 @@ public class CallForegroundService extends Service {
     private static final String EXTRA_LABEL = "label";
     private static final String EXTRA_IS_VIDEO = "isVideo";
     private static final String EXTRA_CAN_REPLY = "canReply";
+    private static final String EXTRA_RING_MS = "ringMs";
 
     // Which of the two notifications (they're mutually exclusive in
     // practice — a call is either ringing or answered, never both) is
@@ -85,7 +86,7 @@ public class CallForegroundService extends Service {
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable timeoutRunnable = this::stopSelfCleanly;
+    private final Runnable timeoutRunnable = this::onRingTimedOut;
     private MediaPlayer ringtonePlayer;
     private String activeCallId;
     private Mode mode = Mode.NONE;
@@ -99,6 +100,9 @@ public class CallForegroundService extends Service {
     // cancelled, or overwrite a "Missed call" one posted under the same id.
     private static final Object NOTIFICATION_LOCK = new Object();
     private static String ringingCallId;
+    // The call whose "Missed call" notification is up under notificationId(callId): a call_cancelled that FCM delivers
+    // after the missed_call (they are separate messages, order not guaranteed) must not take it away.
+    private static String missedCallId;
     private static String ringingCallerName;
     private static boolean ringingIsVideo;
     private static boolean ringingCanReply;
@@ -106,14 +110,25 @@ public class CallForegroundService extends Service {
     private static String activeLabel;
     private static boolean activeIsVideo;
 
-    /** Only IncomingRing calls this: it decides whether the native ring is the ring UI right now. */
-    static void startRinging(Context context, String callId, String callerName, boolean isVideo, boolean canReply) {
+    /**
+     * Only IncomingRing calls this: it decides whether the native ring is the ring UI right now. `ringMs`: how long it
+     * may sound, what is left of the call's ring window (IncomingRingState.ringRemainingMs).
+     */
+    static void startRinging(
+        Context context,
+        String callId,
+        String callerName,
+        boolean isVideo,
+        boolean canReply,
+        long ringMs
+    ) {
         Intent intent = new Intent(context, CallForegroundService.class)
             .setAction(ACTION_START_RINGING)
             .putExtra(EXTRA_CALL_ID, callId)
             .putExtra(EXTRA_CALLER_NAME, callerName)
             .putExtra(EXTRA_IS_VIDEO, isVideo)
-            .putExtra(EXTRA_CAN_REPLY, canReply);
+            .putExtra(EXTRA_CAN_REPLY, canReply)
+            .putExtra(EXTRA_RING_MS, ringMs);
         ContextCompat.startForegroundService(context, intent);
     }
 
@@ -153,6 +168,8 @@ public class CallForegroundService extends Service {
     static void cancelRingingNotification(Context context, String callId) {
         synchronized (NOTIFICATION_LOCK) {
             if (callId.equals(ringingCallId)) ringingCallId = null;
+            // Already replaced by this call's "Missed call" notification (same id): leave that one up.
+            if (callId.equals(missedCallId)) return;
             NotificationManagerCompat.from(context).cancel(notificationId(callId));
         }
     }
@@ -216,6 +233,7 @@ public class CallForegroundService extends Service {
 
         synchronized (NOTIFICATION_LOCK) {
             if (callId.equals(ringingCallId)) ringingCallId = null;
+            missedCallId = callId;
             NotificationManagerCompat.from(context).notify(notificationId(callId), builder.build());
         }
     }
@@ -321,6 +339,9 @@ public class CallForegroundService extends Service {
             // taken over this same service instance.
             if (mode == Mode.RINGING && (activeCallId == null || activeCallId.equals(callId))) {
                 stopSelfCleanly();
+            } else if (mode == Mode.NONE) {
+                // Started only to deliver this stop (nothing was ringing): don't stay running idle.
+                stopSelf();
             }
             return START_NOT_STICKY;
         }
@@ -328,6 +349,8 @@ public class CallForegroundService extends Service {
         if (ACTION_STOP_ACTIVE_CALL.equals(action)) {
             if (mode == Mode.ACTIVE_CALL) {
                 stopSelfCleanly();
+            } else if (mode == Mode.NONE) {
+                stopSelf();
             }
             // The call is over: no later notification needs its picture.
             CallAvatarLoader.clear();
@@ -391,8 +414,12 @@ public class CallForegroundService extends Service {
         showRingingNotification(callId, shownName, isVideo, canReply);
         startRingtone();
 
+        // What is left of this call's ring window (a ring raised late stops when the call's window does), never more
+        // than RING_TIMEOUT_MS; older senders without the extra get the full window.
+        long ringMs = intent.getLongExtra(EXTRA_RING_MS, RING_TIMEOUT_MS);
+        ringMs = Math.max(1_000L, Math.min(ringMs, RING_TIMEOUT_MS));
         handler.removeCallbacks(timeoutRunnable);
-        handler.postDelayed(timeoutRunnable, RING_TIMEOUT_MS);
+        handler.postDelayed(timeoutRunnable, ringMs);
 
         return START_NOT_STICKY;
     }
@@ -656,6 +683,21 @@ public class CallForegroundService extends Service {
         }
         ringtonePlayer.release();
         ringtonePlayer = null;
+    }
+
+    /**
+     * Nobody answered within the ring window. Besides the foreground copy (removed with the service), the copy posted
+     * under the call's own id (ongoing, with Decline / Message / Accept) goes too: it used to stay until a
+     * call_cancelled or missed_call push arrived, and with the phone offline it stayed for good. A "Missed call"
+     * notification already posted under that id is left alone (cancelRingingNotification).
+     */
+    private void onRingTimedOut() {
+        if (mode == Mode.RINGING && activeCallId != null) {
+            String callId = activeCallId;
+            cancelRingingNotification(this, callId);
+            IncomingRing.resolved(callId);
+        }
+        stopSelfCleanly();
     }
 
     private void stopSelfCleanly() {

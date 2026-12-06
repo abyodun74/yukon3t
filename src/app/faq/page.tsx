@@ -2864,8 +2864,9 @@ const sections: Section[] = [
             If your chat with the caller is a secret chat, they still see the
             reply on the call screen, but no chat message is sent, because
             YuKon3t can&apos;t write into a secret chat. Decline, Message and
-            Accept each take one tap; Message opens the quick replies, and
-            picking one sends it. In a web browser, the call&apos;s notification
+            Accept each take one tap, and the quick replies sit right under
+            them: one tap on a reply declines the call and sends it. Message
+            shows them all and lets you write your own. In a web browser, the call&apos;s notification
             closes as soon as YuKon3t&apos;s own incoming-call screen appears. On
             an iPhone, the iPhone&apos;s call banner keeps ringing alongside
             YuKon3t&apos;s while the app is open: answering or declining on

@@ -152,6 +152,16 @@ final class IncomingRingState {
         return canReply;
     }
 
+    /**
+     * How much longer the native ring may sound if it is raised now: what is left of RING_WINDOW_MS since the ring
+     * arrived (0 when nothing rings). A ring raised late (the app left at second 50, the claim grace running out) stops
+     * when the call's own window does, not RING_WINDOW_MS after it was raised.
+     */
+    synchronized long ringRemainingMs(long nowMs) {
+        if (!isRinging(nowMs)) return 0;
+        return RING_WINDOW_MS - (nowMs - receivedAtMs);
+    }
+
     private boolean matches(String id) {
         return id != null && id.equals(callId);
     }

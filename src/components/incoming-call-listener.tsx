@@ -31,9 +31,9 @@ import { answeredCallLabel, callLabel, isPrivateCaller } from "@/lib/call-names"
 import { aroundPlaceholder } from "@/lib/i18n/locales";
 import { UserAvatar } from "@/components/user-link";
 import { OverlayPortal, useOverlayZ } from "@/components/overlay-root";
-import { CallQuickReplyPicker } from "@/components/call-quick-reply-picker";
+import { CallQuickReplyChips, CallQuickReplyPicker } from "@/components/call-quick-reply-picker";
 import { offersQuickReply, type CallQuickReplyChoice } from "@/lib/call-quick-reply";
-import { inAppRingOnScreen, systemRingFor, systemRingGivesWay } from "@/lib/incoming-call-surface";
+import { inAppRingOnScreen, inAppRingtoneAudible, systemRingFor, systemRingGivesWay } from "@/lib/incoming-call-surface";
 import { closeCallPushNotifications, usePageVisible } from "@/lib/system-ring-client";
 import { claimIncomingRingInApp, releaseIncomingRingInApp } from "@/lib/call-foreground-native";
 import { sessionSwitch, useHasOngoingSession, useSessionSwitchState } from "@/lib/session-switch-instance";
@@ -367,7 +367,11 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
       : null;
   // A stale-build reload would lose the question (and, while leaving, the answer that follows it).
   useReloadHold("call", promptedCallId !== null);
+  // Android: quiet while the app is out of sight, where the native ring takes over (incoming-call-surface.ts).
+  const pageVisible = usePageVisible();
+  const ringtoneAudible = inAppRingtoneAudible({ ring: systemRingFor(Capacitor.getPlatform()), pageVisible });
   const ringingId =
+    ringtoneAudible &&
     incoming &&
     incoming.id !== answeringId &&
     incoming.id !== replyPickerId &&
@@ -692,7 +696,6 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     incoming && incoming.id !== activeCall?.callId && incoming.id !== answeringId && incoming.id !== replyingId
       ? incoming.id
       : null;
-  const pageVisible = usePageVisible();
   const onScreenCallId = inAppRingOnScreen({ cardCallId, pageVisible });
   // A call is ringing: find out now (in the background, never in the way of Accept) whether this page is a build
   // behind, so an Accept that then can't be sent recovers at once (stale-build-client.ts).
@@ -911,6 +914,11 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
             {incoming.type === "VIDEO" ? <Video size={16} /> : <Phone size={16} />} {t.accept}
           </button>
         </div>
+      )}
+      {/* The replies right on the card: one tap declines and sends it (Message still opens the full list with a reply
+          of your own). */}
+      {canReply && !repliesOpen && (
+        <CallQuickReplyChips text={calls.quickReply} onPick={(reply) => void sendReply(reply)} />
       )}
     </div>
     </OverlayPortal>

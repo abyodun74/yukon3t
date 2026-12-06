@@ -148,6 +148,25 @@
             android:value="yk_alerts" />
     </application>
 
+    <!-- Package visibility (targetSdk 30+): without these, Capacitor's
+         BridgeWebChromeClient.showImageCapturePicker / showVideoCapturePicker
+         get null from resolveActivity(ACTION_IMAGE_CAPTURE / ACTION_VIDEO_CAPTURE),
+         log "Media capture intent could not be launched. Falling back to
+         default file picker." and every "Take a photo" / record input opens
+         the photo picker instead of the camera (seen 2026-12-06 on an API 34
+         emulator with this build; file_paths.xml's camera_capture entry is
+         the other half). Declaring the two intents needs no permission and
+         no Play Console declaration (it is not QUERY_ALL_PACKAGES). Guarded
+         by src/lib/camera-capture-guard.test.ts. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

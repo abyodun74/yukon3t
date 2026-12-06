@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, Send } from "lucide-react";
 import type { callsEn } from "@/lib/i18n/en/calls";
 import {
@@ -98,6 +98,46 @@ export function CallQuickReplyPicker({
           <Send size={16} className="rtl:-scale-x-100" aria-hidden />
         </button>
       </form>
+    </div>
+  );
+}
+
+/**
+ * The preset replies right on the incoming-call card, under Decline / Message / Accept: one row (scrolls sideways when
+ * it doesn't fit, so the card never grows taller in a longer language), each reply ONE tap that declines the call and
+ * sends it (IncomingCallListener's sendReply, the same path as the full list). Every reply says what a tap does to a
+ * screen reader ("Decline and send this reply"). Marked data-no-tab-swipe so scrolling the row never switches tabs.
+ */
+export function CallQuickReplyChips({
+  text,
+  onPick,
+}: {
+  text: (typeof callsEn)["quickReply"];
+  onPick: (choice: CallQuickReplyChoice) => void;
+}) {
+  const hintId = useId();
+  return (
+    <div role="group" aria-label={text.title} className="mt-3 w-[min(20rem,calc(100vw-4rem))]">
+      <span id={hintId} hidden>
+        {text.sendLabel}
+      </span>
+      <ul
+        data-no-tab-swipe
+        className="flex gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {CALL_QUICK_REPLY_PRESET_IDS.map((id) => (
+          <li key={id} className="shrink-0">
+            <button
+              type="button"
+              onClick={() => onPick({ kind: "preset", presetId: id })}
+              aria-describedby={hintId}
+              className="min-h-11 whitespace-nowrap rounded-full border border-line px-3 py-2 text-sm hover:border-accent hover:text-accent"
+            >
+              {text.presets[id]}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

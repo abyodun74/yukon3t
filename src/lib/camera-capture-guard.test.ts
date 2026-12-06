@@ -8,7 +8,10 @@ import { describe, expect, it } from "vitest";
 //  1. the input's accept list contains the literal "image/*" (or "video/*") - Capacitor's exact-string check;
 //  2. Capacitor can get a FileProvider URI for the photo file it creates in getExternalFilesDir(Pictures), i.e. the
 //     app's file_paths.xml covers that folder. Narrowing file_paths.xml to two cache folders (Android 1.28) broke this
-//     for every composer at once (FileProvider.getUriForFile threw, Capacitor fell back to the picker).
+//     for every composer at once (FileProvider.getUriForFile threw, Capacitor fell back to the picker);
+//  3. the camera app is visible to this app (Android 11+ package visibility): the manifest's <queries> lists
+//     ACTION_IMAGE_CAPTURE / ACTION_VIDEO_CAPTURE, or Capacitor's resolveActivity check gets null and falls back to the
+//     picker ("Media capture intent could not be launched", seen on an API 34 emulator 2026-12-06).
 
 const FILE_PATHS = "android/app/src/main/res/xml/file_paths.xml";
 const CAPACITOR_CHROME_CLIENT =
@@ -49,6 +52,18 @@ describe("Android camera capture (FileProvider)", () => {
     expect(paths).not.toMatch(/path="\.?\/?"/);
     const entries = paths.match(/<[a-z-]+-path\b[^>]*>/g) ?? [];
     expect(entries).toHaveLength(3);
+  });
+
+  it("the manifest makes the camera apps visible to Capacitor's resolveActivity check (package visibility)", () => {
+    const manifest = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8").replace(/<!--[\s\S]*?-->/g, "");
+    const queries = manifest.match(/<queries>[\s\S]*?<\/queries>/)?.[0] ?? "";
+    expect(queries).toContain('<action android:name="android.media.action.IMAGE_CAPTURE" />');
+    expect(queries).toContain('<action android:name="android.media.action.VIDEO_CAPTURE" />');
+    if (!existsSync(CAPACITOR_CHROME_CLIENT)) return;
+    // Why it matters: Capacitor only launches the camera when this resolves.
+    expect(readFileSync(CAPACITOR_CHROME_CLIENT, "utf8")).toContain(
+      "takePictureIntent.resolveActivity(bridge.getActivity().getPackageManager()) == null",
+    );
   });
 
   it("the provider's authority is <applicationId>.fileprovider, the name Capacitor asks for", () => {

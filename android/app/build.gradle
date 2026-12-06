@@ -236,8 +236,16 @@ android {
         // committed since 31: clearing the ring when a call is answered or
         // declined in-app, and flushing cookies on pause. No new permission,
         // no new Play Console declaration.
-        versionCode 32
-        versionName "1.29"
+        // 33: "Take a photo" opens the camera again (file_paths.xml camera_capture
+        // entry, lost in 31, plus manifest <queries> for IMAGE_CAPTURE /
+        // VIDEO_CAPTURE so Capacitor can see the camera app) and one incoming-call ring at a time
+        // (IncomingRingState/IncomingRing: the in-app card is the ring while the
+        // app is open, the notification with Decline / Message / Accept while it
+        // is not; the ring stops at the end of the call's own window and its
+        // notification no longer outlives it). No new permission, no new Play
+        // Console declaration.
+        versionCode 33
+        versionName "1.30"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

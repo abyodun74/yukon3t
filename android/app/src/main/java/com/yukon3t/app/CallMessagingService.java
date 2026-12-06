@@ -141,6 +141,9 @@ public class CallMessagingService extends FirebaseMessagingService {
                 // profile), see src/lib/missed-call.ts.
                 data.get("url")
             );
+            // The server sends call_cancelled before missed_call, but FCM does not promise the order: the ring
+            // (ringtone + the foreground copy of the notification) stops here too rather than waiting for it.
+            CallForegroundService.stopRinging(this, callId);
         }
     }
 

@@ -66,12 +66,15 @@ final class IncomingRing {
         if (callId == null) return;
         try {
             if (step == IncomingRingState.Step.RAISE) {
+                long remainingMs = STATE.ringRemainingMs(now());
+                if (remainingMs <= 0) return;
                 CallForegroundService.startRinging(
                     app,
                     callId,
                     STATE.ringCallerName(),
                     STATE.ringIsVideo(),
-                    STATE.ringCanReply()
+                    STATE.ringCanReply(),
+                    remainingMs
                 );
             } else if (step == IncomingRingState.Step.SILENCE) {
                 CallForegroundService.cancelRingingNotification(app, callId);

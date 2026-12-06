@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   callPushTag,
   inAppRingOnScreen,
+  inAppRingtoneAudible,
   systemRingFor,
   systemRingGivesWay,
 } from "@/lib/incoming-call-surface";
@@ -29,6 +30,24 @@ describe("inAppRingOnScreen (should the system ring give way?)", () => {
   it("leaves it alone with no card (answering, replying, in a call, nothing ringing)", () => {
     expect(inAppRingOnScreen({ cardCallId: null, pageVisible: true })).toBeNull();
     expect(inAppRingOnScreen({ cardCallId: null, pageVisible: false })).toBeNull();
+  });
+});
+
+describe("inAppRingtoneAudible (never two rings at once)", () => {
+  it("is quiet on Android while the page is out of sight, where the native ring is the ring", () => {
+    expect(inAppRingtoneAudible({ ring: "androidRing", pageVisible: false })).toBe(false);
+    expect(inAppRingtoneAudible({ ring: "androidRing", pageVisible: true })).toBe(true);
+  });
+
+  it("plays as before in a browser tab and on iOS", () => {
+    expect(inAppRingtoneAudible({ ring: "browserNotification", pageVisible: false })).toBe(true);
+    expect(inAppRingtoneAudible({ ring: "callKit", pageVisible: false })).toBe(true);
+    expect(inAppRingtoneAudible({ ring: "callKit", pageVisible: true })).toBe(true);
+  });
+
+  it("is what gates the card's ringtone in IncomingCallListener", () => {
+    const listener = readFileSync(join(process.cwd(), "src/components/incoming-call-listener.tsx"), "utf8");
+    expect(listener).toMatch(/inAppRingtoneAudible\(\{ ring: systemRingFor\(Capacitor\.getPlatform\(\)\), pageVisible \}\)/);
   });
 });
 
@@ -105,6 +124,25 @@ describe("one in-app incoming-call card", () => {
       .map(({ path }) => path.replace(/\\/g, "/"));
     expect(users).toHaveLength(1);
     expect(users[0]).toMatch(/src\/components\/incoming-call-listener\.tsx$/);
+  });
+
+  it("draws the one-tap reply row only inside the incoming-call card, wired to the same decline-and-send path", () => {
+    const users = files
+      .filter(({ text }) => /<CallQuickReplyChips\b/.test(text))
+      .map(({ path }) => path.replace(/\\/g, "/"));
+    expect(users).toHaveLength(1);
+    expect(users[0]).toMatch(/src\/components\/incoming-call-listener\.tsx$/);
+    const listener = files.find(({ path }) => /incoming-call-listener\.tsx$/.test(path))!.text;
+    // Only where Message is offered (1:1, not a "Private call"), not while the full list is open, and a tap goes
+    // through sendReply -> declineWithReply like a reply picked from the list.
+    expect(listener).toMatch(
+      /\{canReply && !repliesOpen && \(\s*<CallQuickReplyChips text=\{calls\.quickReply\} onPick=\{\(reply\) => void sendReply\(reply\)\} \/>/,
+    );
+    const chips = readFileSync(join(SRC, "components/call-quick-reply-picker.tsx"), "utf8");
+    const row = chips.slice(chips.indexOf("export function CallQuickReplyChips"));
+    expect(row).toMatch(/data-no-tab-swipe/);
+    expect(row).toMatch(/aria-describedby=\{hintId\}/);
+    expect(row).toMatch(/CALL_QUICK_REPLY_PRESET_IDS\.map/);
   });
 
   it("renders a single card (one portal) per listener", () => {

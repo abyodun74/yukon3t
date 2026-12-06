@@ -40,6 +40,16 @@ export function systemRingGivesWay(ring: SystemRing): boolean {
   return ring !== "callKit";
 }
 
+/**
+ * Whether the card's own ringtone may sound. On Android it stops whenever the page is out of sight (the app left, the
+ * screen locked or turned off): the WebView keeps running there, so the page's ringtone would otherwise sound on top
+ * of the native ring that takes over once the app is left, two different rings at once. Elsewhere it plays as before
+ * (a browser tab behind another window still rings; iOS suspends a page in the background on its own).
+ */
+export function inAppRingtoneAudible(input: { ring: SystemRing; pageVisible: boolean }): boolean {
+  return input.ring !== "androidRing" || input.pageVisible;
+}
+
 /** The web push tag of a call's ring (public/sw.js shows it under this tag), so the page can close it. */
 export function callPushTag(callId: string): string {
   return `call-${callId}`;
