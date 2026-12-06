@@ -419,6 +419,20 @@ const PART_CONCURRENCY = 4;
 const PART_ATTEMPTS = 6;
 
 /**
+ * How long one part's PUT may take before it counts as stalled and is re-sent. Up to PART_CONCURRENCY parts are in
+ * flight at once and share the phone's one uplink, so each gets only its share of the worst-case floor
+ * (WORST_CASE_BYTES_PER_SECOND): the budget is the bytes of every part in flight, not one part's. Budgeting one part as
+ * if it had the whole floor to itself (the old attemptTimeoutMs(part)) gave a 16 MB part ~56s, so on any uplink under
+ * ~9.6 Mbps (4 x 16 MB in 56s; most mobile data) every part in flight was aborted just before finishing and re-sent
+ * from zero, again and again: a video of a minute or more (~100 MB+ from an Android camera, 7+ parts) crawled or
+ * failed after all PART_ATTEMPTS, while a short one (one PUT, below MULTIPART_MIN_BYTES) went straight through.
+ */
+export function multipartPartTimeoutMs(partBytes: number, partCount: number): number {
+  const inFlight = Math.max(1, Math.min(PART_CONCURRENCY, partCount));
+  return attemptTimeoutMs(partBytes * inFlight);
+}
+
+/**
  * Uploads `file` as a multipart upload. Returns null when multipart couldn't even be started (the caller then falls
  * back to the ordinary single PUT), otherwise the final result. Never throws.
  */
@@ -458,7 +472,11 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
       try {
         await withRetry(
           async () => {
-            const res = await fetchWithTimeout(partUrls[index], { method: "PUT", body: blob }, attemptTimeoutMs(blob.size));
+            const res = await fetchWithTimeout(
+              partUrls[index],
+              { method: "PUT", body: blob },
+              multipartPartTimeoutMs(partSize, partUrls.length),
+            );
             if (!res.ok) throw new Error(`part_${index + 1}_${res.status}`);
           },
           PART_ATTEMPTS,
@@ -687,6 +705,11 @@ type EagerEntry = {
   stage: UploadStage | "queued" | "done" | "failed";
   thumbStage: UploadStage | "frame" | "done" | "failed" | null;
 };
+/** A video's still frame goes where the video goes: a private chat video's frame into the chat bucket, else public. */
+export function thumbKindFor(videoKind: UploadKind): "chat-thumb" | "video-thumb" {
+  return videoKind === "chat-video" ? "chat-thumb" : "video-thumb";
+}
+
 // A WeakMap keyed by the picked File: an entry lives exactly as long as something still holds that File.
 const eagerUploads = new WeakMap<File, EagerEntry>();
 
@@ -715,7 +738,7 @@ function startEntry(
   } else if (withThumb) {
     entry.thumbStage = "frame";
     entry.thumb = captureVideoFrameFromFile(file)
-      .then((frame) => (frame ? uploadNow(frame, "video-thumb", undefined, (s) => (entry.thumbStage = s)) : null))
+      .then((frame) => (frame ? uploadNow(frame, thumbKindFor(kind), undefined, (s) => (entry.thumbStage = s)) : null))
       .then((r) => {
         entry.thumbStage = r?.ok ? "done" : "failed";
         return r;

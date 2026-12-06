@@ -19,10 +19,30 @@ describe("composer", () => {
       ["chat-image", "message-image"],
       ["chat-video", "message-video"],
       ["chat-audio", "message-audio"],
-      ["chat-thumb", "video-thumb"],
     ]) {
       expect(thread).toMatch(new RegExp(`privateMedia \\? "${priv}" : "${pub}"|priv \\? "${priv}" : "${pub}"`));
     }
+    // A video's frame follows its video's kind inside upload-client.ts (chat-video -> chat-thumb).
+    expect(uploadClient).toContain('return videoKind === "chat-video" ? "chat-thumb" : "video-thumb";');
+    expect(thread).toContain('await uploadVideoWithThumb(file, priv ? "chat-video" : "message-video");');
+  });
+
+  it("starts the attachment's upload when it is picked (never for view-once), with the same kinds", () => {
+    expect(thread).toContain("useEagerUploads(eagerItems);");
+    const memo = thread.slice(thread.indexOf("const eagerItems = useMemo("), thread.indexOf("useEagerUploads(eagerItems);"));
+    expect(memo).toMatch(/viewOnceOn\s*\?\s*\[\]/);
+    expect(memo).toContain('privateMedia ? ("chat-image" as const) : ("message-image" as const)');
+    expect(memo).toContain('privateMedia ? ("chat-video" as const) : ("message-video" as const), withThumb: true');
+  });
+
+  it("a send takes the upload in the same tick, before the composer is cleared (or the upload would be discarded)", () => {
+    const send = thread.slice(thread.indexOf("function handleSend(list?"), thread.indexOf("function pickImage("));
+    const take = send.indexOf("uploadPendingMedia()");
+    expect(take).toBeGreaterThan(0);
+    expect(take).toBeLessThan(send.indexOf("setPendingVideo(null);"));
+    expect(take).toBeLessThan(send.indexOf("startTransition("));
+    expect(send).toContain("const media = await mediaUpload;");
+    expect(send.match(/uploadPendingMedia\(/g)?.length).toBe(1);
   });
 
   it("sends keys as mediaKey / mediaThumbnailKey and URLs as before, in both the composer and the outbox", () => {

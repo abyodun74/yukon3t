@@ -37,7 +37,8 @@ import { StoryViewer, type StoryData } from "@/components/story-viewer";
 import { PageMediaHold } from "@/components/page-media-hold";
 import { getStory } from "@/app/actions/stories";
 import type { EmbedProvider } from "@/lib/video-embed";
-import { uploadFileDirect, uploadViewOnceMedia, captureVideoFrameFromFile, resizeImageFile } from "@/lib/upload-client";
+import { uploadFileDirect, uploadVideoWithThumb, uploadViewOnceMedia, resizeImageFile } from "@/lib/upload-client";
+import { useEagerUploads } from "@/lib/use-eager-uploads";
 import { sendViewOnceMessage } from "@/app/actions/view-once";
 import { ViewOnceViewer } from "@/components/view-once-viewer";
 import { VIEW_ONCE_MAX_VIDEO_BYTES, viewOnceLabel, viewOnceState } from "@/lib/view-once";
@@ -1844,6 +1845,23 @@ export function ChatThread({
     privateMediaHint && privateMediaHint.secretActive === secret.active
       ? privateMediaHint.value
       : composerUsesPrivateMedia(privateMediaScope, secret.active);
+  // The attached photo/video starts uploading the moment it is picked (like the post composer), not on Send: a long
+  // video's transfer overlaps the time spent writing a caption and reaching for Send. Removing or replacing it (or
+  // leaving the chat) deletes that upload (discardUpload); a send takes it synchronously in handleSend before the
+  // composer is cleared. Never for a view-once file: that one goes to its own bucket, only on Send.
+  const eagerItems = useMemo(
+    () =>
+      viewOnceOn
+        ? []
+        : [
+            ...(pendingImage ? [{ file: pendingImage, kind: privateMedia ? ("chat-image" as const) : ("message-image" as const) }] : []),
+            ...(pendingVideo
+              ? [{ file: pendingVideo, kind: privateMedia ? ("chat-video" as const) : ("message-video" as const), withThumb: true }]
+              : []),
+          ],
+    [viewOnceOn, pendingImage, pendingVideo, privateMedia],
+  );
+  useEagerUploads(eagerItems);
   function notePrivateMediaHint(result: { privateMedia?: unknown }) {
     if (typeof result.privateMedia === "boolean") {
       setPrivateMediaHint({ secretActive: secret.active, value: result.privateMedia });
@@ -1877,16 +1895,10 @@ export function ChatThread({
   async function uploadMessageVideo(
     file: File,
   ): Promise<{ ok: true; media: UploadedMedia } | { ok: false; error: string }> {
-    // Same reasoning as the post composer: frame capture reads the local
-    // file directly, so it can run concurrently with the video upload
-    // instead of waiting on it first.
+    // The still frame is captured from the local file and uploaded alongside the video, not after it. Picks up the upload useEagerUploads started when the video was attached (the frame's kind follows the video's:
+    // thumbKindFor in upload-client.ts, chat-thumb for chat-video), or starts it now (a recording).
     const priv = privateMedia;
-    const [videoResult, thumbnailResult] = await Promise.all([
-      uploadFileDirect(file, priv ? "chat-video" : "message-video"),
-      captureVideoFrameFromFile(file).then((frame) =>
-        frame ? uploadFileDirect(frame, priv ? "chat-thumb" : "video-thumb") : null,
-      ),
-    ]);
+    const [videoResult, thumbnailResult] = await uploadVideoWithThumb(file, priv ? "chat-video" : "message-video");
     if (!videoResult.ok) return { ok: false, error: videoResult.error };
     return {
       ok: true,
@@ -2160,6 +2172,12 @@ export function ChatThread({
       }
     }
     const replyTo = fromList ? null : replyTarget;
+    // Takes the attachment's upload (already running since it was picked, see useEagerUploads above) NOW, in this tick:
+    // clearing the composer below makes useEagerUploads discard any upload no send has taken, and a secret chat's text
+    // is encrypted (async) before the upload would otherwise be awaited. uploadPendingMedia never rejects.
+    const mediaUpload = fromList
+      ? Promise.resolve({ mediaType: "NONE" } as const)
+      : uploadPendingMedia().catch(() => ({ error: "upload_failed" }) as const);
     if (!fromList) {
       setContent("");
       setPendingVideo(null);
@@ -2235,8 +2253,8 @@ export function ChatThread({
           return;
         }
       }
-      // uploadPendingMedia reads the composer's own attachments, which a list send never takes.
-      const media = fromList ? ({ mediaType: "NONE" } as const) : await uploadPendingMedia();
+      // A list send never takes the composer's attachments (mediaUpload is NONE for it).
+      const media = await mediaUpload;
       if ("error" in media) {
         setError(t.errors.send);
         restoreDraft();

@@ -725,19 +725,23 @@ export async function sendMessage(formData: FormData) {
   }
   if (hasKeys && mediaKey) {
     const kind = mediaType as "AUDIO" | "VIDEO" | "IMAGE";
-    const main = await checkPrivateChatUpload({ key: mediaKey, purpose: "chat", mediaType: kind, ownerId: user.id });
+    // The file and a video's still frame are checked side by side (two independent HEADs, one round trip instead of
+    // two); both must pass, and the file's refusal is reported first, as before.
+    const [main, thumb] = await Promise.all([
+      checkPrivateChatUpload({ key: mediaKey, purpose: "chat", mediaType: kind, ownerId: user.id }),
+      // A video's still frame: required, the sender's own `chat-thumb/` upload, size-capped (like checkVideoThumbnail).
+      mediaType === "VIDEO" && mediaThumbnailKey
+        ? checkPrivateChatUpload({ key: mediaThumbnailKey, purpose: "chat-thumb", mediaType: "FRAME", ownerId: user.id })
+        : null,
+    ]);
     if (!main.ok) {
       await cleanupUploads();
       return { error: main.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
     }
     privateFiles = { contentType: main.contentType };
-    // A video's still frame: required, the sender's own `chat-thumb/` upload, size-capped (like checkVideoThumbnail).
-    if (mediaType === "VIDEO" && mediaThumbnailKey) {
-      const thumb = await checkPrivateChatUpload({ key: mediaThumbnailKey, purpose: "chat-thumb", mediaType: "FRAME", ownerId: user.id });
-      if (!thumb.ok) {
-        await cleanupUploads();
-        return { error: thumb.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
-      }
+    if (thumb && !thumb.ok) {
+      await cleanupUploads();
+      return { error: thumb.reason === "invalid" ? ("invalid" as const) : ("too_large" as const) };
     }
   } else if (mediaType === "AUDIO" || mediaType === "VIDEO" || mediaType === "IMAGE") {
     const key = mediaUrl ? keyFromPublicUrl(mediaUrl) : null;

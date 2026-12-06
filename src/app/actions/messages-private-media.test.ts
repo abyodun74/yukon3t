@@ -185,6 +185,39 @@ describe("sendMessage in a secret chat with private chat media", () => {
     expect((await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }))).error).toBe("invalid");
   });
 
+  it("checks a video and its frame side by side (one storage round trip), and still needs both to pass", async () => {
+    const started: string[] = [];
+    const release: Array<() => void> = [];
+    checkPrivateChatUpload.mockImplementation(({ key }: { key: string }) => {
+      started.push(key);
+      return new Promise((resolve) =>
+        release.push(() => resolve({ ok: true, contentType: key.endsWith(".mp4") ? "video/mp4" : "image/jpeg", size: 10 })),
+      );
+    });
+    const sending = sendMessage(form({ mediaType: "VIDEO", mediaKey: VIDEO, mediaThumbnailKey: FRAME }));
+    await vi.waitFor(() => expect(started).toEqual([VIDEO, FRAME])); // both HEADs in flight before either answered
+    release.forEach((r) => r());
+    expect((await sending).error).toBeNull();
+    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
+
+    // A frame refused while the video passes: no message, both uploads deleted, the frame's reason.
+    checkPrivateChatUpload.mockImplementation(async ({ key }: { key: string }) =>
+      key === FRAME ? { ok: false, reason: "too_large" } : { ok: true, contentType: "video/mp4", size: 10 },
+    );
+    const r = await sendMessage(form({ mediaType: "VIDEO", mediaKey: VIDEO, mediaThumbnailKey: FRAME }));
+    expect(r.error).toBe("too_large");
+    expect(deleteOwnedChatUploads).toHaveBeenCalledWith([VIDEO, FRAME], ME);
+    expect(messageCreate).toHaveBeenCalledTimes(1);
+
+    // Both refused: the video's refusal is the one reported (as when they ran one after the other).
+    checkPrivateChatUpload.mockImplementation(async ({ key }: { key: string }) =>
+      key === FRAME ? { ok: false, reason: "too_large" } : { ok: false, reason: "invalid" },
+    );
+    expect((await sendMessage(form({ mediaType: "VIDEO", mediaKey: VIDEO, mediaThumbnailKey: FRAME }))).error).toBe("invalid");
+    expect(messageCreate).toHaveBeenCalledTimes(1);
+    expect(moderateChatImage).toHaveBeenCalledTimes(1); // nothing refused is ever moderated
+  });
+
   it("refuses a flagged photo with its object deleted", async () => {
     moderateChatImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual"] });
     const r = await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }));

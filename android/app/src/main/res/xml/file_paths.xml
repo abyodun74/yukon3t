@@ -1,13 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What ${applicationId}.fileprovider may expose (only through a grant this
-     app issues): the two cache subdirectories it shares files out of, and
-     nothing else. src/lib/native-share.ts downloads into cache/share-out/ for
-     @capacitor/share; ImageClipboardPlugin writes cache/clipboard-images/.
+     app issues): the two cache subdirectories it shares files out of, the
+     camera's output folder, and nothing else. src/lib/native-share.ts
+     downloads into cache/share-out/ for @capacitor/share;
+     ImageClipboardPlugin writes cache/clipboard-images/.
      This used to be the whole cache dir (which also holds the WebView's HTTP
      cache) plus the whole external storage root. ShareReceiverPlugin accepts
-     this provider's URIs back in only from these same two directories
-     (ShareUriPolicy.OWN_PROVIDER_ALLOWED_DIRS). -->
+     this provider's URIs back in only from the two cache directories
+     (ShareUriPolicy.OWN_PROVIDER_ALLOWED_DIRS), never from camera_capture.
+
+     camera_capture: every "Take a photo" (<input type="file" capture>) in the
+     app. Capacitor's BridgeWebChromeClient.showImageCapturePicker creates the
+     photo file in getExternalFilesDir(Environment.DIRECTORY_PICTURES) (this
+     app's own Android/data/<package>/files/Pictures/) and asks THIS provider
+     for its URI to hand to the camera app as EXTRA_OUTPUT. Without this entry
+     FileProvider.getUriForFile throws, Capacitor logs "Unable to create
+     temporary media capture file" and silently opens the file/gallery picker
+     instead of the camera (broken from Android 1.28, when this file was
+     narrowed, until this entry). Guarded by src/lib/camera-capture-guard.test.ts. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="share_out" path="share-out/" />
     <cache-path name="clipboard_images" path="clipboard-images/" />
+    <external-files-path name="camera_capture" path="Pictures/" />
 </paths>
