@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Camera, Check, Circle as RecordIcon, Download, Eye, Home, Send, Smile, UserPlus, Users, X } from "lucide-react";
 import { useCallSession } from "@/lib/call-session";
 import { sessionSwitch } from "@/lib/session-switch-instance";
+import { leaveLiveRoom } from "@/lib/live-leave-navigation";
 import { useGuestPreview } from "@/components/guest-preview";
 import {
   joinLiveStream,
@@ -850,13 +851,29 @@ export function LiveStreamRoom({
     // Left to accept a stage invite on another live stream (session-switch.ts): the person stays on that stream's
     // page, where the invite is being answered, instead of being sent Home.
     const forInvite = sessionSwitch.isLeavingFor("liveInvite");
-    if (isHost) {
-      await endLiveStream(liveStreamId);
-    } else {
-      await leaveLiveStream(liveStreamId);
+    try {
+      if (isHost) {
+        await endLiveStream(liveStreamId);
+      } else {
+        await leaveLiveStream(liveStreamId);
+      }
+    } catch (err) {
+      // The session is already over on this device; a failed server call must not leave the person on a dead room.
+      // The server catches up (end-inactive-streams cron, viewer rows expire).
+      console.error("leave/end live stream failed:", err);
     }
     setActive(null);
-    if (!forInvite) router.push("/home");
+    if (!forInvite) leaveRoomOnce();
+  }
+
+  // Shows the page the room was opened from (a step back) or Home (a replace of the room): never a pushed duplicate
+  // (src/lib/live-leave-navigation.ts). Once per room visit however many leave paths (Leave, End, an ejected guest,
+  // the error screen's button) get here; cleared when a new session starts.
+  const leftRoomRef = useRef(false);
+  function leaveRoomOnce() {
+    if (leftRoomRef.current) return;
+    leftRoomRef.current = true;
+    leaveLiveRoom(router);
   }
 
   // Hands the fullscreen/minimizable UI off to the root-mounted
@@ -867,6 +884,7 @@ export function LiveStreamRoom({
   // DOM-nested inside it.
   useEffect(() => {
     if (!active) return;
+    leftRoomRef.current = false;
     startSession({
       key: `live:${liveStreamId}`,
       roomUrl: active.roomUrl,
@@ -1085,7 +1103,7 @@ export function LiveStreamRoom({
           )}
           <button
             type="button"
-            onClick={() => router.push("/home")}
+            onClick={leaveRoomOnce}
             className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:border-accent hover:text-accent"
           >
             {t.backHome}

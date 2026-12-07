@@ -68,7 +68,7 @@ describe("live stage invites ask first", () => {
   });
   it("a live stream left for an invite elsewhere doesn't send the person Home", () => {
     expect(room).toMatch(/const forInvite = sessionSwitch\.isLeavingFor\("liveInvite"\);/);
-    expect(room).toMatch(/if \(!forInvite\) router\.push\("\/home"\);/);
+    expect(room).toMatch(/if \(!forInvite\) leaveRoomOnce\(\);/);
   });
 });
 
