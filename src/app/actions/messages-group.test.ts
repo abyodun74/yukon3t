@@ -241,7 +241,7 @@ describe("respondToJoinRequest", () => {
 describe("deleteGroupChat", () => {
   it("writes an AuditLog row when a site admin deletes someone else's group", async () => {
     caller = { id: ADMIN, isAdmin: true };
-    await deleteGroupChat(GROUP);
+    expect(await deleteGroupChat(GROUP)).toEqual({ finishedAt: "/messages" });
     expect(auditCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({ targetId: ME, action: "CONTENT_REMOVED", performedBy: ADMIN }),
     });
@@ -249,7 +249,7 @@ describe("deleteGroupChat", () => {
   });
 
   it("writes none when the creator deletes their own group", async () => {
-    await deleteGroupChat(GROUP);
+    expect(await deleteGroupChat(GROUP)).toEqual({ finishedAt: "/messages" });
     expect(auditCreate).not.toHaveBeenCalled();
     expect(conversationDelete).toHaveBeenCalledTimes(1);
   });

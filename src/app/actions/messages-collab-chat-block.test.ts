@@ -381,12 +381,13 @@ describe("message actions on a collab chat hidden by a block with its author", (
 
   it("still lets a site admin delete it from /admin/groups (moderation, not a member-facing surface)", async () => {
     as(ADMIN, true);
-    await expect(actions.deleteGroupChat(CHAT)).rejects.toThrow("REDIRECT:/messages");
+    // Done: answers where to finish (the client steps back to the inbox or replaces), no redirect.
+    expect(await actions.deleteGroupChat(CHAT)).toEqual({ finishedAt: "/messages" });
     expect(writes.mock.calls.map(([what]) => what)).toContain("conversation.delete");
   });
 
   it("don't gate leaveGroup server-side (like leaveCollab; no UI entry point for them): only their own membership goes", async () => {
-    await expect(actions.leaveGroup(CHAT)).rejects.toThrow("REDIRECT:/messages");
+    expect(await actions.leaveGroup(CHAT)).toEqual({ finishedAt: "/messages" });
     const deletes = writes.mock.calls.filter(([what]) => what === "conversationMember.deleteMany");
     expect(deletes).toHaveLength(1);
     expect(deletes[0][1]).toEqual({ where: { conversationId: CHAT, userId: PA } });

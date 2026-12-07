@@ -298,8 +298,12 @@ export async function setGroupDiscoverable(conversationId: string, discoverable:
  * on the collab group-chat block rule (collabChatHiddenFor), like leaveCollab: it only deletes the caller's own
  * membership and tells them nothing about the chat. There is no UI entry point to it for someone the collab's chat is
  * hidden from (the thread page, where the Leave button is, 404s for them).
+ *
+ * Done, it answers `{ finishedAt: "/messages" }` instead of redirecting: a group opened from the inbox steps BACK to it
+ * (LeaveGroupButton -> finishFormAt, src/lib/finish-navigation.ts), where a redirect, even a replace, would leave
+ * [/messages, /messages]; opened any other way (a deep link, a notification) the client replaces, like the old redirect.
  */
-export async function leaveGroup(conversationId: string) {
+export async function leaveGroup(conversationId: string): Promise<{ error: "not_found" } | { finishedAt: "/messages" }> {
   const user = await requireVerifiedUser();
 
   const conversation = await prisma.conversation.findUnique({ where: { id: conversationId } });
@@ -333,7 +337,7 @@ export async function leaveGroup(conversationId: string) {
   }
 
   revalidatePath("/messages");
-  redirect("/messages", RedirectType.replace);
+  return { finishedAt: "/messages" as const };
 }
 
 /**
@@ -345,8 +349,14 @@ export async function leaveGroup(conversationId: string) {
  * reachable both from inside the group itself (creator) and from
  * /admin/groups (any admin, for policy violations/spam — same
  * isAdminOverride pattern as deleteCircle in actions/circles.ts).
+ *
+ * A finished delete answers `{ finishedAt: "/messages" }` instead of redirecting, like leaveGroup: from a group opened
+ * from the inbox the client steps BACK to it (DeleteGroupButton -> finishFormAt), from anywhere else (/admin/groups, a
+ * deep link) it replaces with /messages, exactly like the old redirect. Refusals still answer `{ error }`.
  */
-export async function deleteGroupChat(conversationId: string) {
+export async function deleteGroupChat(
+  conversationId: string,
+): Promise<{ error: "not_found" | "forbidden" } | { finishedAt: "/messages" }> {
   const user = await requireVerifiedUser();
 
   const conversation = await prisma.conversation.findUnique({ where: { id: conversationId } });
@@ -387,7 +397,7 @@ export async function deleteGroupChat(conversationId: string) {
 
   revalidatePath("/messages");
   revalidatePath("/admin/groups");
-  redirect("/messages", RedirectType.replace);
+  return { finishedAt: "/messages" as const };
 }
 
 /** Requests to join a group via its shared thread link — the creator approves/declines it. */

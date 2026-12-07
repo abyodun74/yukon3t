@@ -297,6 +297,46 @@ describe("history stacks left by every finishing call site", () => {
     });
   });
 
+  describe("leaveGroup / deleteGroupChat from the group's thread (finishedAt = /messages)", () => {
+    it("opened from the inbox: [/messages, group] -> [/messages], refreshed", () => {
+      const t = tab("/home");
+      t.router.push("/messages");
+      t.router.push("/messages/g1");
+      t.finish("/messages");
+      expect(t.stack()).toEqual(["/home", "/messages"]);
+      expect(t.router.refresh).toHaveBeenCalledTimes(1);
+      expect(t.router.replace).not.toHaveBeenCalled();
+    });
+    it("the inbox reached with a query (a filter or tab) still counts as the inbox", () => {
+      const t = tab("/messages?tab=groups");
+      t.router.push("/messages/g1");
+      t.finish("/messages");
+      expect(t.stack()).toEqual(["/messages?tab=groups"]);
+    });
+    it("deep link / push tap with nothing behind: [group] -> [/messages]", () => {
+      const t = tab("/messages/g1");
+      t.finish("/messages");
+      expect(t.stack()).toEqual(["/messages"]);
+    });
+    it("opened from a notification or Discover groups: replaced, as the old redirect did", () => {
+      const t = tab("/notifications");
+      t.router.push("/messages/g1");
+      t.finish("/messages");
+      expect(t.stack()).toEqual(["/notifications", "/messages"]);
+      const d = tab("/messages");
+      d.router.push("/messages/discover");
+      d.router.push("/messages/g1");
+      d.finish("/messages");
+      expect(d.stack()).toEqual(["/messages", "/messages/discover", "/messages"]);
+    });
+    it("a site admin deleting from /admin/groups: replaced with /messages, as before", () => {
+      const t = tab("/admin");
+      t.router.push("/admin/groups");
+      t.finish("/messages");
+      expect(t.stack()).toEqual(["/admin", "/messages"]);
+    });
+  });
+
   it("why every call site holds a ref: a second answer for a sub-circle would step back past the main Circle", () => {
     const t = tab("/circles");
     t.router.push("/circles/main");

@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { deleteGroupChat } from "@/app/actions/messages";
 import { useMessagesText } from "@/components/messages-text";
+import { finishFormAt } from "@/lib/finish-navigation";
 
 /**
  * Creator or site admin: deletes the whole group, for every member —
@@ -26,8 +28,26 @@ export function DeleteGroupButton({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [isPending, startTransition] = useTransition();
+  // Set once a delete has answered "done": a second answer (double tap) must not step back a second time.
+  const finishedRef = useRef(false);
+  const [finishing, setFinishing] = useState(false);
+  const router = useRouter();
   // English on /admin/groups, which has no MessagesTextProvider above it.
   const t = useMessagesText().t.group;
+
+  // deleteGroupChat answers `{ finishedAt: "/messages" }`: a group opened from the inbox steps back to it rather than
+  // stacking the inbox twice; anything else (/admin/groups, a deep link) replaces with /messages, as the old redirect
+  // did (src/lib/back-navigation.ts, decideFinishNavigation). Errors answer nothing here, as before.
+  function remove() {
+    if (finishedRef.current) return;
+    startTransition(async () => {
+      const result = await deleteGroupChat(conversationId);
+      if (!result || !("finishedAt" in result) || finishedRef.current) return;
+      finishedRef.current = true;
+      setFinishing(true);
+      finishFormAt(router, result.finishedAt);
+    });
+  }
 
   if (confirming) {
     return (
@@ -37,7 +57,7 @@ export function DeleteGroupButton({
         </span>
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || finishing}
           onClick={() => setConfirming(false)}
           className="rounded px-1.5 py-0.5 font-medium hover:bg-line disabled:opacity-50"
         >
@@ -45,12 +65,8 @@ export function DeleteGroupButton({
         </button>
         <button
           type="button"
-          disabled={isPending}
-          onClick={() =>
-            startTransition(async () => {
-              await deleteGroupChat(conversationId);
-            })
-          }
+          disabled={isPending || finishing}
+          onClick={remove}
           className="rounded bg-danger px-1.5 py-0.5 font-medium text-white transition-transform active:scale-95 disabled:opacity-50"
         >
           {t.deleteAction}

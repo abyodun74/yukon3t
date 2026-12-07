@@ -291,11 +291,37 @@ describe("source guards", () => {
     expect(delCollab.indexOf('return { error: "forbidden" as const };')).toBeLessThan(delCollab.indexOf("prisma.collabBoardPost.delete("));
   });
 
+  it("leaveGroup and deleteGroupChat answer /messages instead of redirecting; checks and media cleanup unchanged", () => {
+    const leave = body("src/app/actions/messages.ts", "leaveGroup");
+    expect(leave).not.toMatch(/\bredirect\(/);
+    expect(leave.trimEnd().endsWith('return { finishedAt: "/messages" as const };')).toBe(true);
+    expect(leave).toContain('return { error: "not_found" as const };');
+    // Only the caller's own membership goes; the chat (and then its files) only once nobody is left.
+    expect(leave.indexOf("prisma.conversationMember.deleteMany(")).toBeLessThan(leave.indexOf("remainingMembers.length === 0"));
+    expect(leave.indexOf("collectConversationMedia(")).toBeLessThan(leave.indexOf("prisma.conversation.delete("));
+    expect(leave.indexOf("prisma.conversation.delete(")).toBeLessThan(leave.indexOf("cleanUpDeletedChatMedia(media)"));
+
+    const del = body("src/app/actions/messages.ts", "deleteGroupChat");
+    expect(del).not.toMatch(/\bredirect\(/);
+    expect(del.trimEnd().endsWith('return { finishedAt: "/messages" as const };')).toBe(true);
+    // Creator or site admin, then the collab-chat block check, all before the files are collected and the rows go.
+    const forbidden = del.indexOf('return { error: "forbidden" as const };');
+    const hidden = del.indexOf("collabChatHiddenFor(user.id, conversationId)");
+    const collect = del.indexOf("collectConversationMedia(");
+    expect(forbidden).toBeGreaterThan(-1);
+    expect(forbidden).toBeLessThan(hidden);
+    expect(hidden).toBeLessThan(collect);
+    expect(collect).toBeLessThan(del.indexOf("prisma.conversation.delete("));
+    expect(del.lastIndexOf("prisma.conversation.delete(")).toBeLessThan(del.indexOf("cleanUpDeletedChatMedia(media)"));
+  });
+
   it("their clients step back through finishFormAt, once, and stay disabled meanwhile", () => {
     const clients: Array<[string, string]> = [
       ["src/components/delete-circle-button.tsx", "finishFormAt(router, result.finishedAt)"],
       ["src/components/delete-collab-button.tsx", "finishFormAt(router, result.finishedAt)"],
       ["src/components/collab-edit-form.tsx", "finishFormAt(router, result.finishedAt)"],
+      ["src/components/leave-group-button.tsx", "finishFormAt(router, result.finishedAt)"],
+      ["src/components/delete-group-button.tsx", "finishFormAt(router, result.finishedAt)"],
       // Client-only finishes of the same shape (no Server Action redirect involved).
       ["src/components/circle-membership-button.tsx", 'finishFormAt(router, "/circles")'],
       ["src/components/circle-invite-response.tsx", 'finishFormAt(router, "/circles")'],
@@ -306,7 +332,7 @@ describe("source guards", () => {
       expect(src, file).toContain(call);
       expect(src, file).toContain("finishedRef.current = true;");
       expect(/\|\| finishing\}|finishing=\{finishing\}/.test(src), file).toBe(true);
-      expect(src, file).not.toMatch(/router\.replace\("\/(circles|collab)"\)/);
+      expect(src, file).not.toMatch(/router\.replace\("\/(circles|collab|messages)"\)/);
     }
     const edit = read("src/app/collab/[id]/edit/page.tsx");
     expect(edit).toContain("<CollabEditForm collabId={id}");

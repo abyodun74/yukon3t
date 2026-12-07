@@ -57,10 +57,12 @@ vi.mock("@/lib/prisma", () => {
 });
 
 const { deleteGroupChat, deleteConversation, leaveGroup } = await import("./messages");
+const { redirect } = await import("next/navigation");
 const { deleteCollabPost } = await import("./collab");
 
 beforeEach(() => {
   order.length = 0;
+  vi.mocked(redirect).mockClear();
   caller = { id: ME, isAdmin: false };
   remaining = [];
   deleteFails = false;
@@ -68,14 +70,17 @@ beforeEach(() => {
 
 describe("whole-chat deletes clean up the chat's files", () => {
   it("deleteGroupChat (creator): collect, delete, then clean up", async () => {
-    await deleteGroupChat(GROUP);
+    // Finishes with an answer for the client (step back to the inbox or replace), never a redirect.
+    expect(await deleteGroupChat(GROUP)).toEqual({ finishedAt: "/messages" });
     expect(order).toEqual([`collect:${GROUP}`, `delete:${GROUP}`, "cleanup:true"]);
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   it("deleteGroupChat (admin moderation, in a transaction with the audit row): same order", async () => {
     caller = { id: "cad00000000001", isAdmin: true };
-    await deleteGroupChat(GROUP);
+    expect(await deleteGroupChat(GROUP)).toEqual({ finishedAt: "/messages" });
     expect(order).toEqual([`collect:${GROUP}`, `delete:${GROUP}`, "cleanup:true"]);
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   it("deleteConversation (admin): same order", async () => {
@@ -85,12 +90,13 @@ describe("whole-chat deletes clean up the chat's files", () => {
   });
 
   it("the last member leaving deletes the chat and its files; anyone else leaving deletes nothing", async () => {
-    await leaveGroup(GROUP);
+    expect(await leaveGroup(GROUP)).toEqual({ finishedAt: "/messages" });
     expect(order).toEqual([`collect:${GROUP}`, `delete:${GROUP}`, "cleanup:true"]);
     order.length = 0;
     remaining = [{ userId: "cbo00000000001" }];
-    await leaveGroup(GROUP);
+    expect(await leaveGroup(GROUP)).toEqual({ finishedAt: "/messages" });
     expect(order).toEqual([]);
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   it("a failed delete never cleans up (the rows, and so the files, are still there)", async () => {
