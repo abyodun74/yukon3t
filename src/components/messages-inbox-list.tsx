@@ -11,6 +11,7 @@ import { useUiText } from "@/components/ui-text";
 import type { messagesEn } from "@/lib/i18n/en/messages";
 import { format } from "@/lib/i18n/locales";
 import type { MessageMediaType as MediaType } from "@/generated/prisma/enums";
+import { useJustHiddenChats, withoutJustHidden } from "@/lib/just-hidden-chats";
 
 export type InboxItem = {
   id: string;
@@ -79,11 +80,24 @@ function LastMessagePreview({
   );
 }
 
-export function MessagesInboxList({ items }: { items: InboxItem[] }) {
+export function MessagesInboxList({
+  items: listed,
+  listedAt,
+}: {
+  items: InboxItem[];
+  /**
+   * The visible inbox only (messages/page.tsx): the server's clock reading taken before the list's query started. A
+   * chat hidden in this tab after that is left out in this very render (src/lib/just-hidden-chats.ts), so a list
+   * older than the hide can never show it, even for a frame. The hidden area's list passes nothing.
+   */
+  listedAt?: number;
+}) {
   const [query, setQuery] = useState("");
   const { locale, t: messages } = useMessagesText();
   const t = messages.inbox;
   const { t: ui } = useUiText();
+  const justHidden = useJustHiddenChats();
+  const items = useMemo(() => withoutJustHidden(listed, listedAt, justHidden), [listed, listedAt, justHidden]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

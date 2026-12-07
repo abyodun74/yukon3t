@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Settings } from "lucide-react";
 import { updateChannel, deleteChannel, addChannelMember, removeChannelMember } from "@/app/actions/channels";
@@ -10,6 +10,7 @@ import { useCirclesText } from "@/components/circles-text";
 import { CircleMembersLoadMore } from "@/components/circle-members-load-more";
 import { useCircleMemberPages } from "@/components/use-circle-member-pages";
 import { aroundPlaceholder, byCode } from "@/lib/i18n/locales";
+import { finishFormAt } from "@/lib/finish-navigation";
 import type { CircleMemberPage } from "@/lib/circle-members";
 
 export function ChannelSettingsModal({
@@ -28,6 +29,8 @@ export function ChannelSettingsModal({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Set once the delete answered: the page then leaves exactly once (a second answer would step back past the Circle).
+  const finishedRef = useRef(false);
   const router = useRouter();
   const t = useCirclesText().t.channels;
   // "#general" is one unit whatever direction the sentence around it runs in.
@@ -194,9 +197,15 @@ export function ChannelSettingsModal({
                       setConfirmingDelete(false);
                       return;
                     }
+                    if (finishedRef.current) return;
+                    finishedRef.current = true;
                     setOpen(false);
-                    router.replace(`/circles/${circleSlug}`);
-                    router.refresh();
+                    // Channels are `?channel=` views of the Circle's one path. The deleted channel's URL is replaced
+                    // with the Circle's bare URL first (its default channel), so it never stays in history; only when
+                    // the entry behind is exactly that bare URL (exactQuery: another channel's view is a different
+                    // page) does it then step back onto it: [..., Circle, ?channel=x] -> [..., Circle] instead of
+                    // [..., Circle, Circle]. Behind it another channel / anything else: [..., other, Circle].
+                    finishFormAt(router, `/circles/${circleSlug}`, window, { replaceFirst: true, exactQuery: true });
                   })
                 }
                 className="rounded-md bg-danger px-2.5 py-1 font-medium text-white disabled:opacity-50"

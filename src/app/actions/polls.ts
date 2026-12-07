@@ -52,7 +52,6 @@ type PollError =
   | "invalid"
   | "not_found"
   | "forbidden"
-  | "moderation"
   | "closed"
   | "collab_closed"
   | "too_few"

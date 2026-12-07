@@ -144,8 +144,6 @@ export const shell: typeof shellEn = {
       "one: Kipengee # hakikuweza kujumuishwa (ni kikubwa mno au si aina ya picha au video inayotumika). | other: Vipengee # havikuweza kujumuishwa (ni vikubwa mno au si aina ya picha au video inayotumika).",
     posting: "Inachapisha…",
     posted: "Imechapishwa!",
-    postHeld: "Chapisho lako limehifadhiwa na linasubiri ukaguzi wa timu yetu kabla wengine hawajaliona. Huhitaji kulipakia tena.",
-    museHeld: "Muse yako imechapishwa, lakini inasubiri ukaguzi kabla wengine hawajaiona.",
     toStory: "Ongeza kwenye Story yako",
     toMuse: "Chapisha kwenye Muse",
     toFeed: "Chapisha kwenye mtiririko",

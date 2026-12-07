@@ -62,7 +62,6 @@ type OrganizerError =
   | "invalid"
   | "not_found"
   | "forbidden"
-  | "moderation"
   | "cancelled"
   | "too_late"
   | "too_early"

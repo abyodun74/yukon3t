@@ -108,10 +108,17 @@ export async function hideConversation(conversationId: string) {
     data: { hiddenAt: new Date() },
   });
   if (count === 0) return { error: "not_a_member" as const };
+  // Read after the write committed: any inbox list started at or after this moment already leaves the chat out, so
+  // the client hides it from every OLDER list it may still render (src/lib/just-hidden-chats.ts, same server clock as
+  // the inbox page's `listedAt`).
+  const hiddenAt = Date.now();
 
   await notifyBadgeChange(user.id);
+  // Besides refreshing the inbox for later visits, this is what makes Next 16 drop the tab's back/forward cache and
+  // prefetch cache before this action's promise resolves in the browser (server-action-reducer.js), so stepping back
+  // to the inbox afterwards can't restore a copy that still lists this chat. Keep it (chat-options-menu.tsx).
   revalidatePath("/messages");
-  return { error: null };
+  return { error: null, hiddenAt };
 }
 
 export async function unhideConversation(conversationId: string) {

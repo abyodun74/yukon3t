@@ -125,15 +125,31 @@ function comparablePath(path: string): string {
  * only way to leave the history as [..., target]: a Server Action redirect can only push or replace, and a replace
  * would leave [..., target, target], so the next Back lands on the same page again. Anything else (a deep link or
  * reload with nothing in-app behind it, opened from some other page) REPLACEs the form with `target`, so Back never
- * returns to the finished form. Query and fragment are ignored when comparing (`#sub-circles`, `?tab=`).
+ * returns to the finished form. Query and fragment are ignored when comparing (`#sub-circles`, `?tab=`), unless
+ * `exactQuery` is set: then the query must match too (a Circle's channels are `?channel=` views of one path, so a
+ * different channel's entry is a different page; deleting a channel only steps back onto the Circle's bare URL).
  */
 export function decideFinishNavigation(input: {
   inAppDepth: number;
   previousPath: string | null;
   target: string;
+  exactQuery?: boolean;
 }): BackControlDecision {
-  if (input.inAppDepth > 0 && input.previousPath && comparablePath(input.previousPath) === comparablePath(input.target)) {
+  if (input.inAppDepth > 0 && input.previousPath && sameFinishPage(input.previousPath, input.target, input.exactQuery === true)) {
     return { kind: "history" };
   }
   return { kind: "replace", path: input.target };
+}
+
+/** The query string of an in-app path, without `?` and fragment ("" when there is none). */
+function queryOf(path: string): string {
+  const q = path.indexOf("?");
+  if (q === -1) return "";
+  return path.slice(q + 1).split("#", 1)[0];
+}
+
+/** Whether two in-app paths show the same page for decideFinishNavigation (query compared only with `exactQuery`). */
+export function sameFinishPage(a: string, b: string, exactQuery: boolean): boolean {
+  if (comparablePath(a) !== comparablePath(b)) return false;
+  return !exactQuery || queryOf(a) === queryOf(b);
 }

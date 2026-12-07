@@ -144,8 +144,6 @@ export const shell: typeof shellEn = {
       "one: Não foi possível incluir um item (grande demais ou de um tipo de foto ou vídeo não compatível). | other: Não foi possível incluir # itens (grandes demais ou de um tipo de foto ou vídeo não compatível).",
     posting: "Publicando…",
     posted: "Publicado!",
-    postHeld: "Sua publicação foi salva e está aguardando uma revisão da nossa equipe antes que outras pessoas possam vê-la. Não é preciso enviá-la de novo.",
-    museHeld: "O teu Muse foi publicado, mas está à espera de uma revisão antes de os outros o poderem ver.",
     toStory: "Adicionar ao seu story",
     toMuse: "Publicar no Muse",
     toFeed: "Publicar no feed",

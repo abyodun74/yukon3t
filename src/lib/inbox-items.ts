@@ -13,6 +13,14 @@ import { collabChatVisibleWhere } from "@/lib/collab-visibility";
  * has a collab's group chat whose author is blocked either way with the user (collabChatVisibleWhere, in the same
  * query: no extra lookup, nothing per row); the membership row is untouched, so it comes back when the block is lifted.
  */
+/**
+ * The server clock reading the visible inbox is stamped with, taken before getInboxItems runs (src/lib/just-hidden-chats.ts:
+ * compared with hideConversation's `hiddenAt`, same clock, so a list started before a hide never shows that chat).
+ */
+export function inboxListedAt(): number {
+  return Date.now();
+}
+
 export async function getInboxItems(
   userId: string,
   which: "visible" | "hidden",

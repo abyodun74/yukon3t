@@ -144,8 +144,6 @@ export const shell: typeof shellEn = {
       "one: Non è stato possibile includere un elemento (è troppo grande o non è un tipo di foto o video supportato). | other: Non è stato possibile includere # elementi (sono troppo grandi o non sono un tipo di foto o video supportato).",
     posting: "Pubblicazione…",
     posted: "Pubblicato!",
-    postHeld: "Il tuo post è stato salvato ed è in attesa di revisione da parte del nostro team prima che altri possano vederlo. Non serve ricaricarlo.",
-    museHeld: "Il tuo Muse è stato pubblicato, ma è in attesa di una revisione prima che gli altri possano vederlo.",
     toStory: "Aggiungi alla tua storia",
     toMuse: "Pubblica su Muse",
     toFeed: "Pubblica nel feed",

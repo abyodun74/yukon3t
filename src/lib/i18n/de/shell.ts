@@ -144,8 +144,6 @@ export const shell: typeof shellEn = {
       "one: Ein Element konnte nicht einbezogen werden (es ist zu groß oder kein unterstützter Foto- oder Videotyp). | other: # Elemente konnten nicht einbezogen werden (sie sind zu groß oder kein unterstützter Foto- oder Videotyp).",
     posting: "Wird gepostet…",
     posted: "Gepostet!",
-    postHeld: "Dein Beitrag wurde gespeichert und wartet auf die Prüfung durch unser Team, bevor andere ihn sehen können. Du musst ihn nicht noch einmal hochladen.",
-    museHeld: "Dein Muse wurde gepostet, wartet aber auf eine Prüfung, bevor andere ihn sehen können.",
     toStory: "Zu deiner Story hinzufügen",
     toMuse: "Auf Muse posten",
     toFeed: "Im Feed posten",

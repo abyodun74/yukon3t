@@ -351,3 +351,113 @@ describe("source guards", () => {
     expect(all.map(({ file }) => path.relative(root, file).replaceAll("\\", "/"))).toEqual(["src/components/capacitor-bridge.tsx"]);
   });
 });
+
+describe("decideFinishNavigation with exactQuery (delete channel: channels are ?channel= views of one path)", () => {
+  const target = "/circles/club";
+  it("steps back only onto the Circle's bare URL", () => {
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: "/circles/club", target, exactQuery: true })).toEqual({ kind: "history" });
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: "/circles/club/", target, exactQuery: true })).toEqual({ kind: "history" });
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: "/circles/club#top", target, exactQuery: true })).toEqual({ kind: "history" });
+  });
+  it("another channel's view (or the default named explicitly) is a different page: replace", () => {
+    for (const previousPath of ["/circles/club?channel=a", "/circles/club?channel=general", "/circles/club?story=s1"]) {
+      expect(decideFinishNavigation({ inAppDepth: 2, previousPath, target, exactQuery: true })).toEqual({ kind: "replace", path: target });
+      // Without it the query was ignored, which is how a step back could land on another channel's view.
+      expect(decideFinishNavigation({ inAppDepth: 2, previousPath, target })).toEqual({ kind: "history" });
+    }
+  });
+  it("nothing behind still replaces", () => {
+    expect(decideFinishNavigation({ inAppDepth: 0, previousPath: target, target, exactQuery: true })).toEqual({ kind: "replace", path: target });
+  });
+});
+
+describe("Hide chat and delete channel (source guards)", () => {
+  const fnBody = (file: string, fn: string) => {
+    const src = read(file);
+    const start = src.indexOf(`export async function ${fn}(`);
+    expect(start, `${file}#${fn}`).toBeGreaterThan(-1);
+    return src.slice(start, src.indexOf("\n}\n", start));
+  };
+
+  it("Hide chat: marks the chat hidden in the tab, then replaces first and steps back; never a bare replace any more", () => {
+    const src = read("src/components/chat-options-menu.tsx");
+    const mark = src.indexOf("markChatHidden(conversationId, result.hiddenAt);");
+    const finish = src.indexOf('finishFormAt(router, "/messages", window, { replaceFirst: true });');
+    expect(mark).toBeGreaterThan(-1);
+    expect(finish).toBeGreaterThan(mark);
+    // The mark and the navigation come only after a successful answer (an error or no_pin returns first).
+    expect(src.indexOf("if (result.error) {")).toBeLessThan(mark);
+    expect(src).toContain("if (hidingRef.current) return;");
+    expect(src).not.toContain('router.replace("/messages")');
+    // PIN-lock redirects stay replaces (unhide when the unlock expired, like chat-thread.tsx).
+    expect(src).toContain("router.replace(hiddenUnlockPath(conversationId))");
+    expect(src).not.toMatch(/router\.push\(hiddenUnlockPath/);
+    expect(src).toContain("if (!result.error) forgetChatHidden(conversationId);");
+    for (const file of ["src/components/chat-thread.tsx", "src/components/hidden-chats-panel.tsx"]) {
+      expect(read(file), file).not.toMatch(/router\.push\((hiddenUnlockPath|next\b)/);
+    }
+  });
+
+  it("hideConversation keeps its checks and the revalidation that drops Next's cached inbox, and answers hiddenAt after the write", () => {
+    const body = fnBody("src/app/actions/hidden-chats.ts", "hideConversation");
+    const auth = body.indexOf("requireVerifiedUser()");
+    const noPin = body.indexOf('return { error: "no_pin" as const };');
+    const write = body.indexOf("prisma.conversationMember.updateMany(");
+    const notMember = body.indexOf('return { error: "not_a_member" as const };');
+    const at = body.indexOf("const hiddenAt = Date.now();");
+    const revalidate = body.indexOf('revalidatePath("/messages");');
+    expect(auth).toBeGreaterThan(-1);
+    expect(auth).toBeLessThan(noPin);
+    expect(noPin).toBeLessThan(write);
+    expect(write).toBeLessThan(notMember);
+    expect(notMember).toBeLessThan(at);
+    expect(at).toBeLessThan(revalidate);
+    expect(body.trimEnd().endsWith("return { error: null, hiddenAt };")).toBe(true);
+    const unhide = fnBody("src/app/actions/hidden-chats.ts", "unhideConversation");
+    expect(unhide.indexOf('return { error: "hidden_locked" as const };')).toBeLessThan(unhide.indexOf("prisma.conversationMember.updateMany("));
+  });
+
+  it("the visible inbox stamps its list before querying and filters just-hidden chats in render; the hidden area doesn't", () => {
+    const page = read("src/app/messages/page.tsx");
+    expect(page.indexOf("const listedAt = inboxListedAt();")).toBeGreaterThan(-1);
+    expect(page.indexOf("const listedAt = inboxListedAt();")).toBeLessThan(page.indexOf("await getInboxItems("));
+    expect(page).toContain("<MessagesInboxList items={items} listedAt={listedAt} />");
+    const list = read("src/components/messages-inbox-list.tsx");
+    expect(list).toContain("withoutJustHidden(listed, listedAt, justHidden)");
+    expect(read("src/components/hidden-chats-panel.tsx")).toContain("<MessagesInboxList items={items} />");
+  });
+
+  it("delete channel: replace first, exact query, once", () => {
+    const src = read("src/components/channel-settings-modal.tsx");
+    expect(src).toContain("finishFormAt(router, `/circles/${circleSlug}`, window, { replaceFirst: true, exactQuery: true });");
+    expect(src).toContain("finishedRef.current = true;");
+    expect(src).not.toMatch(/router\.replace\(`\/circles\//);
+  });
+
+  it("the admin announcement edit leaves through finishFormAt (no [list, edit, list])", () => {
+    const src = read("src/components/create-announcement-form.tsx");
+    expect(src).toContain('finishFormAt(router, "/admin/announcements");');
+    expect(src).not.toContain('router.push("/admin/announcements")');
+    expect(src).toContain("finishedRef.current = true;");
+  });
+
+  // The privacy argument for stepping back to the inbox after a hide relies on these Next 16.4 internals as well as on
+  // just-hidden-chats.ts. If a Next upgrade changes them, re-check chat-options-menu.tsx's reasoning before updating this.
+  it("Next still drops the back/forward cache on a revalidating Server Action before its promise resolves", () => {
+    const next = (rel: string) => read(path.join("node_modules/next/dist", rel));
+    const reducer = next("client/components/router-reducer/reducers/server-action-reducer.js");
+    const cb = reducer.indexOf("revalidationKind, actionResult");
+    expect(cb).toBeGreaterThan(-1);
+    const invalidate = reducer.indexOf("(0, _bfcache.invalidateBfCache)();", cb);
+    const prefetch = reducer.indexOf("(0, _cache.invalidateEntirePrefetchCache)(", cb);
+    const resolve = reducer.indexOf("resolve(actionResult);", cb);
+    expect(invalidate).toBeGreaterThan(cb);
+    expect(prefetch).toBeGreaterThan(invalidate);
+    expect(resolve).toBeGreaterThan(prefetch);
+    // revalidatePath marks the action as revalidating static and dynamic data (both caches dropped).
+    const revalidate = next("server/web/spec-extension/revalidate.js");
+    expect(revalidate).toContain("store.pathWasRevalidated = _actionrevalidationkind.ActionDidRevalidateStaticAndDynamic;");
+    // An entry written before that drop is treated as expired from then on (a back step refetches it).
+    expect(next("client/components/segment-cache/cache-map.js")).toContain("value.version < currentCacheVersion");
+  });
+});

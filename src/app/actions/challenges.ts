@@ -58,7 +58,6 @@ export type ChallengeError =
   | "forbidden"
   | "too_new"
   | "rate_limited"
-  | "moderation"
   | "title_required"
   | "title_too_long"
   | "description_too_long"

@@ -265,7 +265,6 @@ export type GiftIntentResult =
         | "unavailable"
         | "adult_only"
         | "not_accepting"
-        | "moderation"
         | "hidden_locked"
         | "not_in_stream"
         | "gift_unavailable";
@@ -493,7 +492,6 @@ export type FreeGiftResult =
         | "unavailable"
         | "adult_only"
         | "not_accepting"
-        | "moderation"
         | "hidden_locked"
         | "not_found"
         | "already_thanked";

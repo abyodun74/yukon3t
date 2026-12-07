@@ -27,8 +27,7 @@ const CLAIM_STALE_MS = 10 * 60 * 1000;
 // almost entirely network-bound poll loop, not CPU-bound, so several
 // concurrently cost roughly the same wall-clock time as one — it just means
 // a burst of "Record & Post" recordings makes progress in parallel instead
-// of queuing strictly behind whichever is oldest. Matches
-// moderate-long-videos' BATCH_SIZE.
+// of queuing strictly behind whichever is oldest.
 const BATCH_SIZE = 3;
 
 // Ceiling on how long this tick actively polls a single recording's progress

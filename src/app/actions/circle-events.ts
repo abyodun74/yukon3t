@@ -54,7 +54,6 @@ type EventError =
   | "invalid"
   | "not_found"
   | "forbidden"
-  | "moderation"
   | "too_many"
   | "taken"
   | "past_event"

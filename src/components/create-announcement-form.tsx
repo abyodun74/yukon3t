@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { finishFormAt } from "@/lib/finish-navigation";
 import { Camera, Upload, Video, X } from "lucide-react";
 import { createAnnouncement, updateAnnouncement } from "@/app/actions/announcements";
 import { uploadFileDirect, captureVideoFrameFromFile, resizeImageFile, withRetry } from "@/lib/upload-client";
@@ -97,6 +98,18 @@ function AnnouncementForm({ editing }: { editing: EditableAnnouncement | null })
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // Edit only: set once Save succeeded or Cancel was tapped, so the page leaves exactly once (a second step back would
+  // go past the list) and nothing is saved again meanwhile.
+  const finishedRef = useRef(false);
+  const [finishing, setFinishing] = useState(false);
+  // Back to the list this edit page was opened from: a step back when the entry behind is the list (no [list, edit,
+  // list] with the edit form left in Back history), else a replace (src/lib/finish-navigation.ts).
+  function leaveEdit() {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setFinishing(true);
+    finishFormAt(router, "/admin/announcements");
+  }
   // A newly picked file (on an edit: replaces the current attachment).
   const [file, setFile] = useState<File | null>(null);
   const [mediaType, setMediaType] = useState<MediaType | null>(null);
@@ -189,6 +202,7 @@ function AnnouncementForm({ editing }: { editing: EditableAnnouncement | null })
   }
 
   function handleSubmit(formData: FormData) {
+    if (finishedRef.current) return;
     setError(null);
     setSaved(false);
     // A half-filled, over-long or partially drafted language is refused before anything is uploaded (the server
@@ -240,10 +254,10 @@ function AnnouncementForm({ editing }: { editing: EditableAnnouncement | null })
         return;
       }
       if (editing) {
-        // Back to the list, which shows the saved text (the action revalidated it).
+        // Back to the list, which shows the saved text (the action revalidated it; the step back refreshes it).
         setSaved(true);
         setDrafted([]);
-        router.push("/admin/announcements");
+        leaveEdit();
         return;
       }
       formRef.current?.reset();
@@ -455,7 +469,7 @@ function AnnouncementForm({ editing }: { editing: EditableAnnouncement | null })
       <div className="flex items-center gap-3">
         <button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || finishing}
           className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-50"
         >
           {editing ? (isPending ? "Saving..." : "Save changes") : isPending ? "Posting..." : "Post announcement"}
@@ -463,8 +477,8 @@ function AnnouncementForm({ editing }: { editing: EditableAnnouncement | null })
         {editing && (
           <button
             type="button"
-            onClick={() => router.push("/admin/announcements")}
-            disabled={isPending}
+            onClick={leaveEdit}
+            disabled={isPending || finishing}
             className="text-sm text-foreground-soft hover:text-accent disabled:opacity-50"
           >
             Cancel
