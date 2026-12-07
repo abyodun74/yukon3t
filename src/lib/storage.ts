@@ -1221,6 +1221,16 @@ export async function uploadChatStream({
   await upload.done();
 }
 
+/**
+ * Phase 4 back-fill only (scripts/migrate-chat-media-private.ts): a server-side copy of one public-bucket object into
+ * the chat bucket. Reads the source, never modifies or deletes it. Throws on failure. Keys come from our own database
+ * rows (never a client); `destinationKey` is `legacy/<sourceKey>` (src/lib/chat-media-backfill.ts).
+ */
+export async function copyPublicObjectToChat(sourceKey: string, destinationKey: string) {
+  const source = `${process.env.R2_BUCKET_NAME!}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`;
+  await client().send(new CopyObjectCommand({ Bucket: chatBucket(), Key: destinationKey, CopySource: source }));
+}
+
 /** Best-effort: discards a chat-bucket multipart upload the browser gave up on. */
 export async function abortChatMultipartUpload({ key, uploadId }: { key: string; uploadId: string }) {
   if (!isChatBucketConfigured()) return;

@@ -75,3 +75,4 @@ deno.lock
 
 # Written by the 2026-10-19 avatar backfill (user ids + avatar URLs), read by scripts/delete-public-avatars.ts: never commit it
 avatar-migration-map*.json
+chat-media-migration-map*.jsonl
