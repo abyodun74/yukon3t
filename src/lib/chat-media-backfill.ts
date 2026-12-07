@@ -160,3 +160,29 @@ export function formatBytes(n: number): string {
 export function applyEnabled(argv: string[], env: Record<string, string | undefined>): boolean {
   return argv.includes("--apply") && env.CHAT_MEDIA_BACKFILL_APPLY === "1";
 }
+
+/**
+ * The paging loop of the script, pure: reads pages of `batch` rows after the last id until a short or empty page, so
+ * every candidate is visited once (a page of exactly `batch` rows always triggers one more read). `onPage` may stop
+ * early by returning false.
+ */
+export async function scanPages<T extends { id: string }>(
+  readPage: (cursor: string | undefined, take: number) => Promise<T[]>,
+  batch: number,
+  onPage: (rows: T[]) => Promise<boolean | void>,
+  startCursor?: string,
+): Promise<{ pages: number; rows: number }> {
+  let cursor = startCursor;
+  let pages = 0;
+  let rows = 0;
+  for (;;) {
+    const page = await readPage(cursor, batch);
+    if (page.length === 0) break;
+    pages += 1;
+    rows += page.length;
+    cursor = page[page.length - 1].id;
+    if ((await onPage(page)) === false) break;
+    if (page.length < batch) break;
+  }
+  return { pages, rows };
+}

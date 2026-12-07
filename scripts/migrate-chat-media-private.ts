@@ -34,6 +34,7 @@ import {
   alreadyCopied,
   applyEnabled,
   classifyChat,
+  scanPages,
   estimateSeconds,
   formatBytes,
   formatDuration,
@@ -116,14 +117,29 @@ function chatTypeOf(row: Row): BackfillChatType {
 
 // ---- small helpers ----
 
+// First few DISTINCT storage errors (name, HTTP status, message with the key/URL parts removed), for the report.
+const errorSamples = new Map<string, number>();
+function describeError(err: unknown): string {
+  const e = err as { name?: unknown; message?: unknown; $metadata?: { httpStatusCode?: unknown } } | null;
+  const name = typeof e?.name === "string" ? e.name : "Error";
+  const status = e?.$metadata?.httpStatusCode ?? "no-http-status";
+  const msg = (typeof e?.message === "string" ? e.message : "").replace(/https?:\/\/\S+/g, "<url>").replace(/\s+/g, " ").slice(0, 120);
+  return `${name} (HTTP ${status})${msg ? `: ${msg}` : ""}`;
+}
+function noteStorageError(err: unknown) {
+  const d = describeError(err);
+  errorSamples.set(d, (errorSamples.get(d) ?? 0) + 1);
+}
+
 const headCache = new Map<string, ObjectHead | "error">();
 async function headSource(key: string): Promise<ObjectHead | "error"> {
   if (headCache.has(key)) return headCache.get(key)!;
   let result: ObjectHead | "error";
   try {
     result = await headPublicObject(key);
-  } catch {
+  } catch (err) {
     result = "error";
+    noteStorageError(err);
   }
   headCache.set(key, result);
   return result;
@@ -202,6 +218,28 @@ async function convertRow(row: Row, plan: Extract<RowPlan, { ok: true }>, mapFil
   return { status: "converted" };
 }
 
+// Dry-run startup check: HEAD one public object that must exist (the newest Post image) so a bad bucket name,
+// credentials or R2_PUBLIC_URL shows up as ONE clear line instead of every object looking "unreachable". Read only.
+async function selfTest() {
+  const name = process.env.R2_BUCKET_NAME ?? "";
+  console.log(`Self-test: R2_BUCKET_NAME ${name ? `set (length ${name.length}, starts "${name.slice(0, 3)}")` : "NOT set"}; R2_PUBLIC_URL ${process.env.R2_PUBLIC_URL ? "set" : "NOT set"}.`);
+  const posts = await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return tx.post.findMany({ where: { mediaType: "IMAGE" }, orderBy: { createdAt: "desc" }, take: 5, select: { mediaUrls: true } });
+  });
+  const key = posts.flatMap((p) => p.mediaUrls).map((u) => keyFromPublicUrl(u)).find((k): k is string => Boolean(k));
+  if (!key) {
+    console.log("Self-test: no recent Post image under R2_PUBLIC_URL found to check.");
+    return;
+  }
+  try {
+    const h = await headPublicObject(key);
+    console.log(h ? `Self-test: HEAD of a known-good public object OK (${h.size} bytes).` : "Self-test: FAILED, a known-good public object answered 404 (wrong R2_BUCKET_NAME or R2_PUBLIC_URL?).");
+  } catch (err) {
+    console.log(`Self-test: FAILED with ${describeError(err)}`);
+  }
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const apply = applyEnabled(argv, process.env);
@@ -211,7 +249,7 @@ async function main() {
   const batch = posInt(argValue(argv, "--batch"), 50, 200);
   const limit = posInt(argValue(argv, "--limit"), apply ? 50 : Infinity, 1_000_000);
   const mapFile = argValue(argv, "--map") ?? "./chat-media-migration-map.jsonl";
-  let cursor = argValue(argv, "--since");
+  const cursor = argValue(argv, "--since");
 
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL must be set.");
   if (!isStorageConfigured()) throw new Error("R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET_NAME / R2_PUBLIC_URL must be set.");
@@ -225,22 +263,20 @@ async function main() {
   }
   console.log(`${apply ? "EXECUTE" : "DRY RUN (writes nothing)"} against database host ${host}. Chat bucket ${chatConfigured ? "configured" : "NOT configured (destination checks skipped)"}.`);
 
+  if (!apply) await selfTest();
   const byChatKind = new Map<string, number>();
   const skipReasons = new Map<string, number>();
   const outcomes = new Map<string, number>();
   const failures: { id: string; reason: string }[] = [];
-  const seenObjects = new Map<string, { size: number; reachable: boolean; copied: boolean }>();
+  const seenObjects = new Map<string, { size: number; reachable: boolean; copied: boolean; notFound: boolean }>();
   let rowsSeen = 0;
   let attempted = 0;
   let totalBytes = 0;
   let lastId: string | undefined = cursor;
 
-  scan: for (;;) {
-    const page = await readPage(apply, cursor, batch);
-    if (page.length === 0) break;
+  const scanStats = await scanPages((c, take) => readPage(apply, c, take), batch, async (page) => {
     const planned: { row: Row; plan: Extract<RowPlan, { ok: true }> }[] = [];
     for (const row of page) {
-      cursor = row.id;
       rowsSeen += 1;
       const plan = planRow(row, keyFromPublicUrl);
       if (!plan.ok) {
@@ -262,18 +298,19 @@ async function main() {
           const d = await headDest(o.destKey);
           copied = d !== "error" && alreadyCopied(h as ObjectHead, d);
         }
-        seenObjects.set(o.sourceKey, { size, reachable, copied });
+        seenObjects.set(o.sourceKey, { size, reachable, copied, notFound: h === null });
         if (reachable) totalBytes += size;
       });
       for (const { row, plan } of planned) {
         const all = [plan.main, ...(plan.thumb ? [plan.thumb] : [])];
-        const bad = all.some((o) => !seenObjects.get(o.sourceKey)?.reachable);
-        if (bad) bump(skipReasons, "unreachable_or_missing_object");
+        const seen = all.map((o) => seenObjects.get(o.sourceKey));
+        if (seen.some((o) => o?.notFound)) bump(skipReasons, "object_not_found");
+        else if (seen.some((o) => !o?.reachable)) bump(skipReasons, "storage_error");
         else bump(byChatKind, `${chatTypeOf(row)} / ${row.mediaType}`);
       }
     } else {
       for (const { row, plan } of planned) {
-        if (attempted >= limit) break scan;
+        if (attempted >= limit) return false;
         attempted += 1;
         let outcome: RowOutcome;
         try {
@@ -287,19 +324,24 @@ async function main() {
         lastId = row.id;
       }
       console.log(`  page done: ${attempted} attempted so far, last id ${lastId}`);
-      if (attempted >= limit) break;
+      if (attempted >= limit) return false;
     }
-    if (page.length < batch) break;
-  }
+    return true;
+  }, cursor);
 
   if (!apply) {
     const distinct = [...seenObjects.values()];
     const reachable = distinct.filter((o) => o.reachable);
     const toCopy = reachable.filter((o) => !o.copied);
     const toCopyBytes = toCopy.reduce((n, o) => n + o.size, 0);
-    console.log(`\nCandidate rows scanned (NULL / PUBLIC_LEGACY, IMAGE/VIDEO/AUDIO, not view-once): ${rowsSeen}`);
+    console.log(`\nPages read: ${scanStats.pages} (batch ${batch}).`);
+    console.log(`Candidate rows scanned (NULL / PUBLIC_LEGACY, IMAGE/VIDEO/AUDIO, not view-once): ${rowsSeen}`);
     printTable("Rows that would be converted, by chat type / media kind (all objects reachable):", byChatKind);
     printTable("Rows that would be left alone, by reason:", skipReasons);
+    if (errorSamples.size) {
+      console.log("\nFirst distinct storage errors (count):");
+      for (const [d, n] of [...errorSamples.entries()].slice(0, 3)) console.log(`  ${n} x ${d}`);
+    }
     console.log(
       `\nDistinct public objects referenced: ${distinct.length} (${distinct.length - reachable.length} unreachable or missing)` +
         `\nTotal size of reachable objects: ${formatBytes(totalBytes)}` +

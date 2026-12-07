@@ -7,6 +7,7 @@ import {
   legacyChatKey,
   planRow,
   rowUpdate,
+  scanPages,
   verifyCopy,
   type BackfillRow,
 } from "@/lib/chat-media-backfill";
@@ -111,5 +112,30 @@ describe("applyEnabled", () => {
     expect(applyEnabled(["--apply"], { CHAT_MEDIA_BACKFILL_APPLY: "true" })).toBe(false);
     expect(applyEnabled([], { CHAT_MEDIA_BACKFILL_APPLY: "1" })).toBe(false);
     expect(applyEnabled(["--apply"], { CHAT_MEDIA_BACKFILL_APPLY: "1" })).toBe(true);
+  });
+});
+
+describe("scanPages", () => {
+  const make = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${String(i).padStart(4, "0")}` }));
+  const reader = (all: { id: string }[]) => async (cursor: string | undefined, take: number) =>
+    all.filter((r) => cursor === undefined || r.id > cursor).slice(0, take);
+
+  it("visits every row, not just the first page", async () => {
+    for (const n of [0, 1, 49, 50, 51, 100, 120]) {
+      const seen: string[] = [];
+      const res = await scanPages(reader(make(n)), 50, async (rows) => void seen.push(...rows.map((r) => r.id)));
+      expect(seen).toEqual(make(n).map((r) => r.id));
+      expect(res.rows).toBe(n);
+    }
+  });
+  it("reads one more page after a full one, and stops early when asked", async () => {
+    const res = await scanPages(reader(make(100)), 50, async () => {});
+    expect(res.pages).toBe(2);
+    const early = await scanPages(reader(make(120)), 50, async () => false);
+    expect(early.pages).toBe(1);
+  });
+  it("resumes after a start cursor", async () => {
+    const res = await scanPages(reader(make(120)), 50, async () => {}, "m0099");
+    expect(res.rows).toBe(20);
   });
 });
