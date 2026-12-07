@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { getPasswordHash, isPasswordResetRequired, requireUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { activeWidgetTokensOf } from "@/lib/ambient-access";
@@ -140,7 +140,7 @@ export async function updateProfile(formData: FormData) {
   });
 
   if (!parsed.success) {
-    redirect(`/u/${user.id}?error=invalid`);
+    redirect(`/u/${user.id}?error=invalid`, RedirectType.replace);
   }
 
   const { name, bio, country, languages, interests, openToIntents } = parsed.data;
@@ -161,7 +161,7 @@ export async function updateProfile(formData: FormData) {
 
   await recomputeTrustScore(user.id);
   revalidatePath(`/u/${user.id}`);
-  redirect(`/u/${user.id}?saved=1`);
+  redirect(`/u/${user.id}?saved=1`, RedirectType.replace);
 }
 
 export async function updatePrivacy(formData: FormData) {
@@ -177,14 +177,14 @@ export async function updatePrivacy(formData: FormData) {
   });
 
   if (!parsed.success) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   // HIDDEN ("invisible to everyone") is admin-only — the Settings UI only
   // renders that option for admins, but a crafted form POST could still
   // submit it, so re-check here rather than trusting the client.
   if (parsed.data.postsVisibility === "HIDDEN" && !user.isAdmin) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   await prisma.user.update({
@@ -193,7 +193,7 @@ export async function updatePrivacy(formData: FormData) {
   });
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 export async function updateRingtone(formData: FormData) {
@@ -201,7 +201,7 @@ export async function updateRingtone(formData: FormData) {
   const parsed = ringtoneSchema.safeParse({ ringtone: formData.get("ringtone") });
 
   if (!parsed.success) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   await prisma.user.update({
@@ -210,7 +210,7 @@ export async function updateRingtone(formData: FormData) {
   });
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 /**
@@ -227,7 +227,7 @@ export async function updateNotificationAlerts(formData: FormData) {
   });
 
   if (!parsed.success) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   await prisma.user.update({
@@ -236,7 +236,7 @@ export async function updateNotificationAlerts(formData: FormData) {
   });
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 /** Settings -> Language: translate other people's posts, comments and messages automatically (src/lib/translation.ts). */
@@ -245,7 +245,7 @@ export async function updateAutoTranslate(formData: FormData) {
   const parsed = autoTranslateSchema.safeParse({ autoTranslate: formData.get("autoTranslate") === "on" });
 
   if (!parsed.success) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   await prisma.user.update({
@@ -255,21 +255,21 @@ export async function updateAutoTranslate(formData: FormData) {
 
   // The root layout hands the setting to every page (ContentTranslationProvider), so refresh it everywhere.
   revalidatePath("/", "layout");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 export async function setPassword(formData: FormData) {
   const user = await requireUser();
   // A demo account's password comes from APP_REVIEW_DEMO_PASSWORD only (fixAppReviewDemoAccount).
   if (user.isAppReviewDemo) {
-    redirect(`/settings?error=${APP_REVIEW_DEMO_REFUSED}`);
+    redirect(`/settings?error=${APP_REVIEW_DEMO_REFUSED}`, RedirectType.replace);
   }
   const parsed = setPasswordSchema.safeParse({
     password: formData.get("password"),
     currentPassword: formData.get("currentPassword") || undefined,
   });
   if (!parsed.success) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   // A password change is a credential-issuance event, not a profile edit —
@@ -282,19 +282,19 @@ export async function setPassword(formData: FormData) {
   if (currentPasswordHash) {
     const allowed = await checkRateLimit("passwordLogin", user.id);
     if (!allowed) {
-      redirect("/settings?error=rate_limited");
+      redirect("/settings?error=rate_limited", RedirectType.replace);
     }
     const currentValid =
       parsed.data.currentPassword && (await verifyPassword(parsed.data.currentPassword, currentPasswordHash));
     if (!currentValid) {
-      redirect("/settings?error=current_password_invalid");
+      redirect("/settings?error=current_password_invalid", RedirectType.replace);
     }
     // A forced reset exists to retire the old password, so it can't be chosen again.
     if (
       (await isPasswordResetRequired(user.id)) &&
       (await verifyPassword(parsed.data.password, currentPasswordHash))
     ) {
-      redirect("/settings?error=same_password");
+      redirect("/settings?error=same_password", RedirectType.replace);
     }
 
     // New/unrecognized-device step-up — the current password proves account
@@ -310,7 +310,7 @@ export async function setPassword(formData: FormData) {
     if (evaluation.status === "unrecognized" && deviceId) {
       const sendAllowed = await checkRateLimit("deviceChallengeSend", `devchallenge:send:${user.id}`);
       if (!sendAllowed) {
-        redirect("/settings?error=rate_limited");
+        redirect("/settings?error=rate_limited", RedirectType.replace);
       }
       const newPasswordHash = await hashPassword(parsed.data.password);
       const label = await getDeviceLabel();
@@ -338,11 +338,11 @@ export async function setPassword(formData: FormData) {
   if (!username) {
     const usernameResult = usernameSchema.safeParse(formData.get("username"));
     if (!usernameResult.success) {
-      redirect("/settings?error=invalid");
+      redirect("/settings?error=invalid", RedirectType.replace);
     }
     const taken = await prisma.user.findUnique({ where: { username: usernameResult.data } });
     if (taken) {
-      redirect("/settings?error=username_taken");
+      redirect("/settings?error=username_taken", RedirectType.replace);
     }
     username = usernameResult.data;
   }
@@ -361,33 +361,33 @@ export async function setPassword(formData: FormData) {
   await prisma.ambientWidgetToken.updateMany(activeWidgetTokensOf(user.id));
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 /** Completes a password change that setPassword above paused on for an unrecognized device. */
 export async function confirmPasswordChangeDeviceChallenge(formData: FormData) {
   const user = await requireUser();
   if (user.isAppReviewDemo) {
-    redirect(`/settings?error=${APP_REVIEW_DEMO_REFUSED}`);
+    redirect(`/settings?error=${APP_REVIEW_DEMO_REFUSED}`, RedirectType.replace);
   }
   const challengeId = String(formData.get("challengeId") ?? "");
   const code = String(formData.get("code") ?? "").trim();
 
   const botCheck = await passesBotGate(formData, await getClientIp(), "confirmPasswordChangeDeviceChallenge");
   if (!botCheck.ok) {
-    redirect(`/settings/verify-device?challengeId=${encodeURIComponent(challengeId)}&error=${captchaErrorCode(botCheck.reason)}`);
+    redirect(`/settings/verify-device?challengeId=${encodeURIComponent(challengeId)}&error=${captchaErrorCode(botCheck.reason)}`, RedirectType.replace);
   }
   const allowed = await checkRateLimit("deviceChallengeCheck", `devchallenge:${user.id}`);
   if (!allowed) {
-    redirect(`/settings/verify-device?challengeId=${challengeId}&error=rate_limited`);
+    redirect(`/settings/verify-device?challengeId=${challengeId}&error=rate_limited`, RedirectType.replace);
   }
 
   const result = await verifyDeviceChallenge(challengeId, user.id, code);
   if (!result.ok) {
-    redirect(`/settings/verify-device?challengeId=${challengeId}&error=${result.error}`);
+    redirect(`/settings/verify-device?challengeId=${challengeId}&error=${result.error}`, RedirectType.replace);
   }
   if (result.challenge.purpose !== "PASSWORD_CHANGE" || !result.challenge.newPasswordHash) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   await prisma.user.update({
@@ -402,7 +402,7 @@ export async function confirmPasswordChangeDeviceChallenge(formData: FormData) {
   await trustDevice(user.id, result.challenge.deviceId, await getDeviceLabel());
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 export async function resendPasswordChangeDeviceChallenge(formData: FormData) {
@@ -411,7 +411,7 @@ export async function resendPasswordChangeDeviceChallenge(formData: FormData) {
 
   const botCheck = await passesBotGate(formData, await getClientIp(), "resendPasswordChangeDeviceChallenge");
   if (!botCheck.ok) {
-    redirect(`/settings/verify-device?challengeId=${encodeURIComponent(challengeId)}&error=${captchaErrorCode(botCheck.reason)}`);
+    redirect(`/settings/verify-device?challengeId=${encodeURIComponent(challengeId)}&error=${captchaErrorCode(botCheck.reason)}`, RedirectType.replace);
   }
 
   const existing = await prisma.securityChallenge.findUnique({ where: { id: challengeId } });
@@ -421,12 +421,12 @@ export async function resendPasswordChangeDeviceChallenge(formData: FormData) {
     existing.purpose !== "PASSWORD_CHANGE" ||
     !existing.newPasswordHash
   ) {
-    redirect("/settings?error=invalid");
+    redirect("/settings?error=invalid", RedirectType.replace);
   }
 
   const allowed = await checkRateLimit("deviceChallengeSend", `devchallenge:send:${user.id}`);
   if (!allowed) {
-    redirect(`/settings/verify-device?challengeId=${challengeId}&error=rate_limited`);
+    redirect(`/settings/verify-device?challengeId=${challengeId}&error=rate_limited`, RedirectType.replace);
   }
 
   const label = await getDeviceLabel();
@@ -439,7 +439,7 @@ export async function resendPasswordChangeDeviceChallenge(formData: FormData) {
     locale: DEFAULT_LOCALE,
     newPasswordHash: existing.newPasswordHash,
   });
-  redirect(`/settings/verify-device?challengeId=${challenge.id}&sent=1`);
+  redirect(`/settings/verify-device?challengeId=${challenge.id}&sent=1`, RedirectType.replace);
 }
 
 /**

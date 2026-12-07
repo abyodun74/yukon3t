@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -22,7 +22,7 @@ export async function grantCoinsAction(formData: FormData) {
     reason: formData.get("reason"),
     formId: formData.get("formId"),
   });
-  if (!parsed.success) redirect("/admin/coins?error=invalid");
+  if (!parsed.success) redirect("/admin/coins?error=invalid", RedirectType.replace);
   const { recipient, amount, reason, formId } = parsed.data;
   const handle = recipient.replace(/^@/, "");
   // Exact match only, never a fuzzy one for a grant: a user id first, then the username exactly as stored, then the email
@@ -33,19 +33,19 @@ export async function grantCoinsAction(formData: FormData) {
     (await prisma.user.findUnique({ where: { id: handle }, select })) ??
     (await prisma.user.findUnique({ where: { username: handle }, select })) ??
     (handle.includes("@") ? await prisma.user.findUnique({ where: { email: handle.toLowerCase() }, select }) : null);
-  if (!target || target.isGuestPreview || target.status !== "ACTIVE") redirect("/admin/coins?error=recipient");
-  if (grantRefusal(amount, await getCoinBalance(target.id)) === "balance_cap") redirect("/admin/coins?error=balance_cap");
+  if (!target || target.isGuestPreview || target.status !== "ACTIVE") redirect("/admin/coins?error=recipient", RedirectType.replace);
+  if (grantRefusal(amount, await getCoinBalance(target.id)) === "balance_cap") redirect("/admin/coins?error=balance_cap", RedirectType.replace);
 
   const outcome = await grantCoins({ adminId: admin.id, userId: target.id, amount, reason, formId });
   revalidatePath("/admin/coins");
   switch (outcome.outcome) {
     case "granted":
-      redirect(`/admin/coins?granted=${amount}`);
+      redirect(`/admin/coins?granted=${amount}`, RedirectType.replace);
     case "duplicate":
-      redirect("/admin/coins?duplicate=1");
+      redirect("/admin/coins?duplicate=1", RedirectType.replace);
     case "balance_cap":
-      redirect("/admin/coins?error=balance_cap");
+      redirect("/admin/coins?error=balance_cap", RedirectType.replace);
     default:
-      redirect("/admin/coins?error=invalid");
+      redirect("/admin/coins?error=invalid", RedirectType.replace);
   }
 }

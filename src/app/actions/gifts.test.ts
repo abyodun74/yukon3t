@@ -38,7 +38,7 @@ const redirect = vi.fn((url: string) => {
 });
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: (url: string) => redirect(url) }));
 vi.mock("@/lib/auth-guards", () => ({
   requireVerifiedUser: async () => user,
   requireUser: async () => user,

@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +24,7 @@ export async function createCollabPost(formData: FormData) {
 
   const allowed = await checkRateLimit("postCreate", user.id);
   if (!allowed) {
-    redirect("/collab/new?error=rate_limited");
+    redirect("/collab/new?error=rate_limited", RedirectType.replace);
   }
 
   const parsed = collabPostSchema.safeParse({
@@ -41,7 +41,7 @@ export async function createCollabPost(formData: FormData) {
   });
   if (!parsed.success) {
     // Names which inputs failed (allowlisted) so the form can take the person straight to them.
-    redirect(collabInvalidPath(collabFieldsFromIssues(parsed.error.issues)));
+    redirect(collabInvalidPath(collabFieldsFromIssues(parsed.error.issues)), RedirectType.replace);
   }
   const {
     title,
@@ -68,7 +68,7 @@ export async function createCollabPost(formData: FormData) {
     validInviteeIds = [...new Set(inviteeIds.filter((id) => acceptedConnectionIds.has(id)))];
     if (circleIds.length > 0) {
       if (!(await checkRateLimit("collabCircleInvite", user.id))) {
-        redirect("/collab/new?error=rate_limited");
+        redirect("/collab/new?error=rate_limited", RedirectType.replace);
       }
       const expanded = await expandCircleInvites(user.id, circleIds, {
         participantIds: [],
@@ -76,12 +76,12 @@ export async function createCollabPost(formData: FormData) {
         alsoInvitingIds: validInviteeIds,
       });
       if (expanded.error) {
-        redirect(expanded.error === "too_large" ? "/collab/new?error=too_large" : collabInvalidPath(["inviteeIds"]));
+        redirect(expanded.error === "too_large" ? "/collab/new?error=too_large" : collabInvalidPath(["inviteeIds"]), RedirectType.replace);
       }
       validInviteeIds = [...validInviteeIds, ...expanded.inviteeIds];
     }
     if (validInviteeIds.length === 0) {
-      redirect(collabInvalidPath(["inviteeIds"]));
+      redirect(collabInvalidPath(["inviteeIds"]), RedirectType.replace);
     }
   }
 
@@ -157,7 +157,7 @@ export async function createCollabPost(formData: FormData) {
   }
 
   revalidatePath("/collab");
-  redirect(`/collab/${post.id}`);
+  redirect(`/collab/${post.id}`, RedirectType.replace);
 }
 
 /**
@@ -173,16 +173,16 @@ export async function updateCollabPost(id: string, formData: FormData) {
   const collab = await prisma.collabBoardPost.findUnique({ where: { id } });
   // Blocked either way with the author: the collab doesn't exist for this co-admin (lib/collab-visibility.ts).
   if (!collab || (await collabHiddenFromViewer(collab, user.id))) {
-    redirect("/collab");
+    redirect("/collab", RedirectType.replace);
   }
   const membership = await getCollabMembership(id, user.id);
   if (!isCollabAdmin(collab, membership, user)) {
-    redirect(`/collab/${id}`);
+    redirect(`/collab/${id}`, RedirectType.replace);
   }
 
   const allowed = await checkRateLimit("collabModerate", user.id);
   if (!allowed) {
-    redirect(`/collab/${id}/edit?error=rate_limited`);
+    redirect(`/collab/${id}/edit?error=rate_limited`, RedirectType.replace);
   }
 
   const parsed = collabPostSchema.safeParse({
@@ -195,7 +195,7 @@ export async function updateCollabPost(id: string, formData: FormData) {
     scheduleTime: formData.get("scheduleTime") || undefined,
   });
   if (!parsed.success) {
-    redirect(`/collab/${id}/edit?error=invalid`);
+    redirect(`/collab/${id}/edit?error=invalid`, RedirectType.replace);
   }
   const { title, description, type, worldwide, countries, scheduleDays, scheduleTime } = parsed.data;
   const nextSessionAt = scheduleTime ? nextOccurrence(scheduleDays, scheduleTime, new Date()) : null;
@@ -223,7 +223,7 @@ export async function updateCollabPost(id: string, formData: FormData) {
 
   revalidatePath("/collab");
   revalidatePath(`/collab/${id}`);
-  redirect(`/collab/${id}`);
+  redirect(`/collab/${id}`, RedirectType.replace);
 }
 
 export async function closeCollabPost(id: string) {
@@ -263,7 +263,7 @@ export async function deleteCollabPost(id: string) {
   }
 
   revalidatePath("/collab");
-  redirect("/collab");
+  redirect("/collab", RedirectType.replace);
 }
 
 /** Adds `userId` to a collab's participants + group chat and notifies the author/co-admins — the shared tail end of an instant join, an approved CollabJoinRequest, and an accepted CollabInvite. */

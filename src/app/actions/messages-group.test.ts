@@ -38,7 +38,7 @@ const conversationDelete = vi.fn((a: unknown) => a);
 const isBlocked = (a: string, b: string) => blocks.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => caller }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => !limited }));
 vi.mock("@/lib/moderation", () => ({ moderateText: vi.fn(), moderateMedia: vi.fn() }));

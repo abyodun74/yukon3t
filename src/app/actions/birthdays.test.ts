@@ -21,7 +21,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkRateLimit(...a) }));
-vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: (url: string) => redirect(url) }));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidatePath(path) }));
 vi.mock("@/lib/birthday-wish-server", () => ({ sendBirthdayWishAs: vi.fn() }));
 vi.mock("@/lib/i18n/server", () => ({ getDictionary: vi.fn() }));

@@ -58,6 +58,7 @@ function collabRow(id: string) {
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  RedirectType: { push: "push", replace: "replace" },
   redirect: (to: string) => {
     throw new Error(`REDIRECT:${to}`);
   },

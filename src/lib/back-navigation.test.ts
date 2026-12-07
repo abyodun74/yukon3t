@@ -173,6 +173,49 @@ describe("source guards", () => {
     expect(src).not.toContain("window.history.length");
   });
 
+  // A redirect() in a Server Action PUSHES by default (Next 16). One that finishes, creates or deletes something, or
+  // sends an error back to the same form, must replace, or Back returns to the filled-in form / a deleted page.
+  // Deliberate pushes are listed here: the sign-in / sign-up / verify flows, the guest /try flow, onboarding, the
+  // external checkout, and the step from Settings into the password-change device check.
+  it("Server Action redirects replace unless they are a listed deliberate push", () => {
+    const keepPushFiles = new Set(["password-auth.ts", "apple-auth.ts", "guest-preview.ts"]);
+    const keepPushCalls: Record<string, string[]> = {
+      "ads.ts": ["redirect(checkoutUrl)"],
+      "profile.ts": [
+        'redirect("/discover")',
+        "redirect(onboardingErrorPath(",
+        "redirect(postOnboardingDestination(",
+        "redirect(`/settings/verify-device?challengeId=${challenge.id}`)",
+      ],
+    };
+    const dir = path.join(root, "src/app/actions");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    const offenders: string[] = [];
+    let replaced = 0;
+    for (const name of files) {
+      if (keepPushFiles.has(name)) continue;
+      const lines = readFileSync(path.join(dir, name), "utf8").split("\n");
+      lines.forEach((line, i) => {
+        const code = line.trim();
+        if (!/\bredirect\(/.test(code) || code.startsWith("import ") || code.startsWith("//") || code.startsWith("*")) return;
+        if (code.includes("RedirectType.replace")) {
+          replaced += 1;
+          return;
+        }
+        if ((keepPushCalls[name] ?? []).some((call) => code.includes(call))) return;
+        offenders.push(`${name}:${i + 1}: ${code}`);
+      });
+    }
+    expect(offenders).toEqual([]);
+    // The guard is reading the files it should (Circle / Collab / group chat / Settings forms).
+    expect(replaced).toBeGreaterThan(50);
+    for (const name of ["circles.ts", "collab.ts", "messages.ts"]) {
+      const src = readFileSync(path.join(dir, name), "utf8");
+      expect(src, name).toContain('import { redirect, RedirectType } from "next/navigation";');
+      expect(src, name).not.toMatch(/redirect\([^;]*,\s*"replace"\)/);
+    }
+  });
+
   it("the Android back listener is attached web-side and uses the shared rule", () => {
     const src = read("src/components/capacitor-bridge.tsx");
     expect(src).toContain('App.addListener("backButton"');

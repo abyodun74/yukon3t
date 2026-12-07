@@ -10,6 +10,7 @@ const userUpdate = vi.fn();
 
 class Redirect extends Error {}
 vi.mock("next/navigation", () => ({
+  RedirectType: { push: "push", replace: "replace" },
   redirect: (to: string) => {
     throw new Redirect(to);
   },

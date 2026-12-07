@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser, requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -22,7 +22,7 @@ export async function updateBirthdaySharing(formData: FormData) {
   const user = await requireUser();
   const parsed = birthdaySharingSchema.safeParse({ audience: formData.get("audience") });
   if (!parsed.success) {
-    redirect("/settings?error=other");
+    redirect("/settings?error=other", RedirectType.replace);
   }
   const audience = parsed.data.audience;
   // Keeping the choice already stored is always fine (an under-18 account starts on BOTH like everyone, and it only
@@ -32,7 +32,7 @@ export async function updateBirthdaySharing(formData: FormData) {
     audience !== user.birthdayAudience &&
     !canShareBirthday(user.birthDate, new Date())
   ) {
-    redirect("/settings?error=birthday_unavailable");
+    redirect("/settings?error=birthday_unavailable", RedirectType.replace);
   }
 
   await prisma.user.update({
@@ -42,7 +42,7 @@ export async function updateBirthdaySharing(formData: FormData) {
   });
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 /**
@@ -60,10 +60,10 @@ export async function updateBirthdaySharing(formData: FormData) {
 export async function setBirthDateOnce(formData: FormData) {
   const user = await requireUser();
   if (!(await checkRateLimit("birthDateSet", user.id))) {
-    redirect("/settings?error=rate_limited");
+    redirect("/settings?error=rate_limited", RedirectType.replace);
   }
   if (user.birthDate !== null) {
-    redirect("/settings?error=birth_date_already_set");
+    redirect("/settings?error=birth_date_already_set", RedirectType.replace);
   }
   const parsed = birthDateOnceSchema.safeParse({
     birthDate: formData.get("birthDate"),
@@ -77,7 +77,7 @@ export async function setBirthDateOnce(formData: FormData) {
         : issue?.message === "underage"
           ? "birth_date_underage"
           : "birth_date_invalid";
-    redirect(`/settings?error=${code}`);
+    redirect(`/settings?error=${code}`, RedirectType.replace);
   }
   const { birthDate } = parsed.data;
 
@@ -89,11 +89,11 @@ export async function setBirthDateOnce(formData: FormData) {
     },
   });
   if (count === 0) {
-    redirect("/settings?error=birth_date_already_set");
+    redirect("/settings?error=birth_date_already_set", RedirectType.replace);
   }
 
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 /**

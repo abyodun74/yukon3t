@@ -13,7 +13,7 @@ let remaining: { userId: string }[] = [];
 let deleteFails = false;
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => caller }));
 vi.mock("@/lib/collab-chat-visibility-server", () => ({
   collabChatHiddenFor: async () => false,

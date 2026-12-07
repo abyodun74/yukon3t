@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser, requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -856,12 +856,12 @@ export async function unequipGift(kind: "FRAME" | "BADGE"): Promise<{ error: "di
 /** Settings -> Gifts: who may send this person a gift (EVERYONE / CONNECTIONS / NOBODY). */
 export async function updateGiftsFrom(formData: FormData) {
   const user = await requireUser();
-  if (!giftsEnabledFor(user)) redirect("/settings?error=other");
+  if (!giftsEnabledFor(user)) redirect("/settings?error=other", RedirectType.replace);
   const parsed = giftsFromSchema.safeParse({ giftsFrom: formData.get("giftsFrom") });
-  if (!parsed.success) redirect("/settings?error=invalid");
+  if (!parsed.success) redirect("/settings?error=invalid", RedirectType.replace);
   await prisma.user.update({ where: { id: user.id }, data: { giftsFrom: parsed.data.giftsFrom }, select: { id: true } });
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 export type GiftChatCard = {
@@ -985,19 +985,19 @@ export async function getGiftOccasionChip(
 /** Settings -> Gifts: the connection-anniversary opt-in and the Culture occasion prompts switch. */
 export async function updateGiftOccasionSettings(formData: FormData) {
   const user = await requireUser();
-  if (!giftsEnabledFor(user)) redirect("/settings?error=other");
+  if (!giftsEnabledFor(user)) redirect("/settings?error=other", RedirectType.replace);
   const parsed = giftOccasionSettingsSchema.safeParse({
     anniversaryOptIn: formData.get("anniversaryOptIn") === "on",
     cultureOccasions: formData.get("cultureOccasions") === "on",
   });
-  if (!parsed.success) redirect("/settings?error=invalid");
+  if (!parsed.success) redirect("/settings?error=invalid", RedirectType.replace);
   await prisma.user.update({
     where: { id: user.id },
     data: { giftAnniversaryOptIn: parsed.data.anniversaryOptIn, giftCultureOccasions: parsed.data.cultureOccasions },
     select: { id: true },
   });
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 /**
@@ -1007,10 +1007,10 @@ export async function updateGiftOccasionSettings(formData: FormData) {
  */
 export async function declareGiftOccasion(formData: FormData) {
   const user = await requireVerifiedUser();
-  if (!giftsEnabledFor(user)) redirect("/settings?error=other");
+  if (!giftsEnabledFor(user)) redirect("/settings?error=other", RedirectType.replace);
   const kind = giftSelfOccasionKindSchema.safeParse(formData.get("kind"));
-  if (!kind.success) redirect("/settings?error=invalid");
-  if (!(await checkRateLimit("giftOccasionDeclare", user.id))) redirect("/settings?error=rate_limited");
+  if (!kind.success) redirect("/settings?error=invalid", RedirectType.replace);
+  if (!(await checkRateLimit("giftOccasionDeclare", user.id))) redirect("/settings?error=rate_limited", RedirectType.replace);
   const now = new Date();
   const outcome = await prisma.$transaction(async (tx) => {
     // One declaration at a time per person, so two quick taps can't both pass the 30-day check.
@@ -1026,21 +1026,21 @@ export async function declareGiftOccasion(formData: FormData) {
     return "ok" as const;
   });
   revalidatePath("/settings");
-  redirect(outcome === "ok" ? "/settings?saved=1" : "/settings?error=occasion_too_soon");
+  redirect(outcome === "ok" ? "/settings?saved=1" : "/settings?error=occasion_too_soon", RedirectType.replace);
 }
 
 /** Settings -> Gifts -> My occasions: take a declaration down (it still counts toward the 30 days). */
 export async function removeGiftOccasion(formData: FormData) {
   const user = await requireVerifiedUser();
-  if (!giftsEnabledFor(user)) redirect("/settings?error=other");
+  if (!giftsEnabledFor(user)) redirect("/settings?error=other", RedirectType.replace);
   const kind = giftSelfOccasionKindSchema.safeParse(formData.get("kind"));
-  if (!kind.success) redirect("/settings?error=invalid");
+  if (!kind.success) redirect("/settings?error=invalid", RedirectType.replace);
   await prisma.giftSelfOccasion.updateMany({
     where: { userId: user.id, kind: kind.data, removedAt: null },
     data: { removedAt: new Date() },
   });
   revalidatePath("/settings");
-  redirect("/settings?saved=1");
+  redirect("/settings?saved=1", RedirectType.replace);
 }
 
 export type ShowcaseResult = { error: "disabled" | "not_owned" | "full" | "rate_limited" | null };

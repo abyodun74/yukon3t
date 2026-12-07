@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser, requireVerifiedUser, requireVerifiedViewer, requireViewer } from "@/lib/auth-guards";
 import { prisma, type TransactionClient } from "@/lib/prisma";
@@ -113,7 +113,7 @@ export async function createCircle(formData: FormData) {
   if (parentIdInput) {
     const parentCheck = checkSubCircleParent(parent, user.id);
     if (parentCheck !== "ok") {
-      redirect("/circles/new?error=invalid_parent");
+      redirect("/circles/new?error=invalid_parent", RedirectType.replace);
     }
   }
   // Errors go back to the same form (with its parent), not a blank new one.
@@ -129,8 +129,8 @@ export async function createCircle(formData: FormData) {
 
   // Where a finished create (or a duplicate of one) lands.
   const finishAt = (target: { slug: string }): never => {
-    if (parent) redirect(`/circles/${parent.slug}`);
-    redirect(`/circles/${target.slug}`);
+    if (parent) redirect(`/circles/${parent.slug}`, RedirectType.replace);
+    redirect(`/circles/${target.slug}`, RedirectType.replace);
   };
 
   // A double-tap / retry of a submit that already created the Circle resolves
@@ -145,11 +145,11 @@ export async function createCircle(formData: FormData) {
 
   const allowed = await checkRateLimit(parent ? "subCircleCreate" : "circleCreate", user.id);
   if (!allowed) {
-    redirect(formPath("rate_limited"));
+    redirect(formPath("rate_limited"), RedirectType.replace);
   }
 
   if (!parsed.success) {
-    redirect(formPath("invalid"));
+    redirect(formPath("invalid"), RedirectType.replace);
   }
   const { name, description, category } = parsed.data;
   const visibility = parent ? subCircleVisibility(parent.visibility, parsed.data.visibility) : parsed.data.visibility;
@@ -240,9 +240,9 @@ export async function createCircle(formData: FormData) {
     // Back to the main Circle (where the new sub-circle now appears), so the
     // owner can keep adding more, not off to the one they just made.
     revalidatePath(`/circles/${parent.slug}`);
-    redirect(`/circles/${parent.slug}`);
+    redirect(`/circles/${parent.slug}`, RedirectType.replace);
   }
-  redirect(`/circles/${circle.slug}`);
+  redirect(`/circles/${circle.slug}`, RedirectType.replace);
 }
 
 /**
@@ -776,9 +776,9 @@ export async function deleteCircle(circleId: string) {
   if (circle.parent) {
     // A sub-circle: back to the main Circle it belonged to, not the list.
     revalidatePath(`/circles/${circle.parent.slug}`);
-    redirect(`/circles/${circle.parent.slug}`);
+    redirect(`/circles/${circle.parent.slug}`, RedirectType.replace);
   }
-  redirect("/circles");
+  redirect("/circles", RedirectType.replace);
 }
 
 /**

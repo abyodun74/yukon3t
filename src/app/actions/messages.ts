@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
@@ -118,7 +118,7 @@ export async function createGroupChat(formData: FormData) {
 
   const allowed = await checkRateLimit("groupChatCreate", user.id);
   if (!allowed) {
-    redirect("/messages/new?error=rate_limited");
+    redirect("/messages/new?error=rate_limited", RedirectType.replace);
   }
 
   const parsed = groupChatSchema.safeParse({
@@ -127,7 +127,7 @@ export async function createGroupChat(formData: FormData) {
     discoverable: formData.get("discoverable") === "on",
   });
   if (!parsed.success) {
-    redirect("/messages/new?error=invalid");
+    redirect("/messages/new?error=invalid", RedirectType.replace);
   }
   const { name, memberIds, discoverable } = parsed.data;
 
@@ -143,11 +143,11 @@ export async function createGroupChat(formData: FormData) {
     },
   });
   if (acceptedCount !== memberIds.length) {
-    redirect("/messages/new?error=invalid");
+    redirect("/messages/new?error=invalid", RedirectType.replace);
   }
   // Every member an ACTIVE account, nobody blocked either way with anyone else in the new group.
   if (!(await canJoinGroup(memberIds, [user.id]))) {
-    redirect("/messages/new?error=invalid");
+    redirect("/messages/new?error=invalid", RedirectType.replace);
   }
 
   const conversation = await prisma.conversation.create({
@@ -179,7 +179,7 @@ export async function createGroupChat(formData: FormData) {
   revalidatePath("/messages");
   // Replace, not push (the default in a Server Action): Back from the new group goes to where the form was opened from,
   // not to the filled-in form again (lib/back-navigation.ts). Same for leaving / deleting a group below.
-  redirect(`/messages/${conversation.id}`, "replace");
+  redirect(`/messages/${conversation.id}`, RedirectType.replace);
 }
 
 /** Creator-only: adds more of the caller's accepted connections to an existing group. */
@@ -333,7 +333,7 @@ export async function leaveGroup(conversationId: string) {
   }
 
   revalidatePath("/messages");
-  redirect("/messages", "replace");
+  redirect("/messages", RedirectType.replace);
 }
 
 /**
@@ -387,7 +387,7 @@ export async function deleteGroupChat(conversationId: string) {
 
   revalidatePath("/messages");
   revalidatePath("/admin/groups");
-  redirect("/messages", "replace");
+  redirect("/messages", RedirectType.replace);
 }
 
 /** Requests to join a group via its shared thread link — the creator approves/declines it. */
