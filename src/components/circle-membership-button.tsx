@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { joinCircle, leaveCircle } from "@/app/actions/circles";
 import { useCirclesText } from "@/components/circles-text";
+import { finishFormAt } from "@/lib/finish-navigation";
 
 /**
  * Join / Leave / Accept invite. With a standing invite (PUBLIC or PRIVATE Circle) the button reads "Accept invite" and
@@ -28,6 +29,9 @@ export function CircleMembershipButton({
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Set once leaving a PRIVATE Circle is done: a second tap must not step back (or replace) a second time.
+  const finishedRef = useRef(false);
+  const [finishing, setFinishing] = useState(false);
   const router = useRouter();
   const t = useCirclesText().t.membership;
 
@@ -45,15 +49,21 @@ export function CircleMembershipButton({
     <div className="flex flex-col items-end gap-1">
       <button data-guest-block
         type="button"
-        disabled={isPending}
-        onClick={() =>
+        disabled={isPending || finishing}
+        onClick={() => {
+          if (finishedRef.current) return;
           startTransition(async () => {
             setError(null);
             if (isMember) {
               await leaveCircle(circleId);
-              // A PRIVATE Circle no longer exists for someone who just left it: its page would now be a 404.
+              // A PRIVATE Circle no longer exists for someone who just left it: its page would now be a 404. Back to the
+              // Circles list: a step back when the Circle was opened from it (a replace would leave [/circles, /circles]),
+              // else a replace (src/lib/back-navigation.ts, decideFinishNavigation).
               if (visibility === "PRIVATE") {
-                router.replace("/circles");
+                if (finishedRef.current) return;
+                finishedRef.current = true;
+                setFinishing(true);
+                finishFormAt(router, "/circles");
                 return;
               }
             } else {
@@ -74,8 +84,8 @@ export function CircleMembershipButton({
               }
             }
             router.refresh();
-          })
-        }
+          });
+        }}
         className="rounded-lg border border-line px-4 py-1.5 text-sm font-medium hover:border-accent hover:text-accent disabled:opacity-50"
       >
         {isMember ? t.leave : hasPendingInvite ? t.acceptInvite : t.join}

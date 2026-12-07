@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { respondToCollabInvite } from "@/app/actions/collab";
 import { useCollabText } from "@/components/collab-text";
+import { finishFormAt } from "@/lib/finish-navigation";
 import { aroundPlaceholder } from "@/lib/i18n/locales";
 
 /** Shown to an invitee who hasn't yet responded to a PRIVATE collab's CollabInvite — this is their only way in. */
@@ -19,6 +20,9 @@ export function CollabInviteResponse({
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Set once a decline is done: a second tap must not step back (or replace) a second time.
+  const finishedRef = useRef(false);
+  const [finishing, setFinishing] = useState(false);
   const router = useRouter();
   const t = useCollabText().t.inviteResponse;
   const [before, after] = aroundPlaceholder(t.text, "name");
@@ -34,7 +38,7 @@ export function CollabInviteResponse({
       <div className="mt-3 flex gap-2">
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || finishing}
           onClick={() =>
             startTransition(async () => {
               setError(null);
@@ -56,8 +60,9 @@ export function CollabInviteResponse({
         </button>
         <button
           type="button"
-          disabled={isPending}
-          onClick={() =>
+          disabled={isPending || finishing}
+          onClick={() => {
+            if (finishedRef.current) return;
             startTransition(async () => {
               setError(null);
               const result = await respondToCollabInvite(inviteId, false);
@@ -66,9 +71,14 @@ export function CollabInviteResponse({
                 if (result.error === "not_found") router.refresh();
                 return;
               }
-              router.replace("/collab");
-            })
-          }
+              // Back to the Collab list: a step back when the Collab was opened from it (a replace would leave
+              // [/collab, /collab]), else a replace (src/lib/back-navigation.ts, decideFinishNavigation).
+              if (finishedRef.current) return;
+              finishedRef.current = true;
+              setFinishing(true);
+              finishFormAt(router, "/collab");
+            });
+          }}
           className="rounded-lg border border-line px-4 py-2.5 text-sm disabled:opacity-50"
         >
           {t.decline}

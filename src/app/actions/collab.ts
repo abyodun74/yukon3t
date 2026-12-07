@@ -166,8 +166,13 @@ export async function createCollabPost(formData: FormData) {
  * joined or a session has started — there's no lifecycle lock on this data,
  * unlike a chat message). Refreshes the embedding
  * exactly like createCollabPost, since the text is changing.
+ *
+ * A saved edit answers `{ finishedAt: "/collab/<id>" }` instead of redirecting: the edit page is opened from that
+ * Collab, and only the client can step BACK to it (CollabEditForm -> finishFormAt, src/lib/finish-navigation.ts). A
+ * redirect, even a replace, would leave [Collab, Collab]. Every refusal and `?error=` return still redirects with a
+ * replace, as before.
  */
-export async function updateCollabPost(id: string, formData: FormData) {
+export async function updateCollabPost(id: string, formData: FormData): Promise<{ finishedAt: string }> {
   const user = await requireVerifiedUser();
 
   const collab = await prisma.collabBoardPost.findUnique({ where: { id } });
@@ -223,7 +228,7 @@ export async function updateCollabPost(id: string, formData: FormData) {
 
   revalidatePath("/collab");
   revalidatePath(`/collab/${id}`);
-  redirect(`/collab/${id}`, RedirectType.replace);
+  return { finishedAt: `/collab/${id}` };
 }
 
 export async function closeCollabPost(id: string) {
@@ -236,8 +241,15 @@ export async function closeCollabPost(id: string) {
   revalidatePath(`/collab/${id}`);
 }
 
-/** Author or admin: deletes the collab outright — cascades its participants, session presence, and chat. Admins need this to clear out duplicate/spam collabs that aren't theirs, same as deleteCircle. */
-export async function deleteCollabPost(id: string) {
+/**
+ * Author or admin: deletes the collab outright — cascades its participants, session presence, and chat. Admins need
+ * this to clear out duplicate/spam collabs that aren't theirs, same as deleteCircle.
+ *
+ * A finished delete answers `{ finishedAt: "/collab" }` instead of redirecting, like deleteCircle: a Collab opened from
+ * the list steps BACK to it (DeleteCollabButton -> finishFormAt), where a redirect would leave [/collab, /collab];
+ * from anywhere else (a deep link, the admin page) the client replaces, exactly like the old redirect.
+ */
+export async function deleteCollabPost(id: string): Promise<{ error: "not_found" | "forbidden" } | { finishedAt: string }> {
   const user = await requireVerifiedUser();
 
   const collab = await prisma.collabBoardPost.findUnique({ where: { id } });
@@ -263,7 +275,7 @@ export async function deleteCollabPost(id: string) {
   }
 
   revalidatePath("/collab");
-  redirect("/collab", RedirectType.replace);
+  return { finishedAt: "/collab" };
 }
 
 /** Adds `userId` to a collab's participants + group chat and notifies the author/co-admins — the shared tail end of an instant join, an approved CollabJoinRequest, and an accepted CollabInvite. */

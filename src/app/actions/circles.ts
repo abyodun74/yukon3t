@@ -760,8 +760,17 @@ export async function leaveCircle(circleId: string) {
   revalidatePath("/circles");
 }
 
-/** Owner or admin: deletes the Circle outright — cascades its posts and memberships. Admins need this to clear out duplicate/spam Circles that aren't theirs to own. */
-export async function deleteCircle(circleId: string) {
+/**
+ * Owner or admin: deletes the Circle outright — cascades its posts and memberships. Admins need this to clear out
+ * duplicate/spam Circles that aren't theirs to own.
+ *
+ * A finished delete answers `{ finishedAt }` (the main Circle for a sub-circle, else the Circles list) instead of
+ * redirecting: the Circle's page is usually opened from exactly that page, and only the client can step BACK to it
+ * (finishFormAt, src/lib/finish-navigation.ts). A redirect, even a replace, would leave it twice in history
+ * ([main, sub] -> [main, main], [/circles, X] -> [/circles, /circles]). Opened from anywhere else (a deep link, the
+ * admin page) the client replaces, exactly like the old redirect. Errors return as before.
+ */
+export async function deleteCircle(circleId: string): Promise<{ error: "not_found" | "forbidden" } | { finishedAt: string }> {
   const user = await requireVerifiedUser();
 
   const circle = await prisma.circle.findUnique({
@@ -783,9 +792,9 @@ export async function deleteCircle(circleId: string) {
   if (circle.parent) {
     // A sub-circle: back to the main Circle it belonged to, not the list.
     revalidatePath(`/circles/${circle.parent.slug}`);
-    redirect(`/circles/${circle.parent.slug}`, RedirectType.replace);
+    return { finishedAt: `/circles/${circle.parent.slug}` };
   }
-  redirect("/circles", RedirectType.replace);
+  return { finishedAt: "/circles" };
 }
 
 /**

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { respondToCircleInvite } from "@/app/actions/circles";
 import { useCirclesText } from "@/components/circles-text";
+import { finishFormAt } from "@/lib/finish-navigation";
 import { aroundPlaceholder } from "@/lib/i18n/locales";
 
 /**
@@ -21,11 +22,15 @@ export function CircleInviteResponse({
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Set once a PRIVATE decline is done: a second tap must not step back (or replace) a second time.
+  const finishedRef = useRef(false);
+  const [finishing, setFinishing] = useState(false);
   const router = useRouter();
   const t = useCirclesText().t.inviteResponse;
   const [before, after] = aroundPlaceholder(t.text, "name");
 
   function respond(accept: boolean) {
+    if (finishedRef.current) return;
     startTransition(async () => {
       setError(null);
       const result = await respondToCircleInvite(inviteId, accept);
@@ -48,8 +53,16 @@ export function CircleInviteResponse({
       }
       // Declined a PRIVATE Circle's invite: the Circle no longer exists for them (lib/circle-visibility.ts), so back to
       // the Circles list. A PUBLIC one stays open to them (they can still join it any time); only the prompt goes.
-      if (accept || visibility === "PUBLIC") router.refresh();
-      else router.replace("/circles");
+      // The list: a step back when the Circle was opened from it (a replace would leave [/circles, /circles]), else a
+      // replace (src/lib/back-navigation.ts, decideFinishNavigation).
+      if (accept || visibility === "PUBLIC") {
+        router.refresh();
+        return;
+      }
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      setFinishing(true);
+      finishFormAt(router, "/circles");
     });
   }
 
@@ -63,7 +76,7 @@ export function CircleInviteResponse({
       <div className="mt-3 flex gap-2">
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || finishing}
           onClick={() => respond(true)}
           className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink disabled:opacity-50"
         >
@@ -71,7 +84,7 @@ export function CircleInviteResponse({
         </button>
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || finishing}
           onClick={() => respond(false)}
           className="rounded-lg border border-line px-4 py-2.5 text-sm disabled:opacity-50"
         >

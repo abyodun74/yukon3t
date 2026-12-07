@@ -255,6 +255,66 @@ describe("source guards", () => {
     expect(finish).toContain("decideFinishNavigation(");
   });
 
+  // Same duplicate as the sub-circle create: a page that finishes on the page it was usually opened from.
+  const body = (file: string, fn: string) => {
+    const src = read(file);
+    const start = src.indexOf(`export async function ${fn}(`);
+    expect(start, `${file}#${fn}`).toBeGreaterThan(-1);
+    return src.slice(start, src.indexOf("\n}\n", start));
+  };
+
+  it("deleteCircle, updateCollabPost and deleteCollabPost answer where they finished instead of redirecting there", () => {
+    const delCircle = body("src/app/actions/circles.ts", "deleteCircle");
+    expect(delCircle).toContain("return { finishedAt: `/circles/${circle.parent.slug}` };");
+    expect(delCircle).toContain('return { finishedAt: "/circles" };');
+    expect(delCircle).not.toMatch(/\bredirect\(/);
+    // Authorization untouched: owner or site admin only, before anything is deleted.
+    expect(delCircle.indexOf('return { error: "forbidden" as const };')).toBeLessThan(delCircle.indexOf("prisma.circle.delete("));
+
+    const update = body("src/app/actions/collab.ts", "updateCollabPost");
+    expect(update).toContain("return { finishedAt: `/collab/${id}` };");
+    expect(update.trimEnd().endsWith("return { finishedAt: `/collab/${id}` };")).toBe(true);
+    // Refusals and ?error= returns still redirect with a replace (a new page or the same form, never a duplicate).
+    for (const kept of [
+      'redirect("/collab", RedirectType.replace);',
+      "redirect(`/collab/${id}`, RedirectType.replace);",
+      "redirect(`/collab/${id}/edit?error=rate_limited`, RedirectType.replace);",
+      "redirect(`/collab/${id}/edit?error=invalid`, RedirectType.replace);",
+    ]) {
+      expect(update).toContain(kept);
+    }
+    expect(update.indexOf("isCollabAdmin(")).toBeLessThan(update.indexOf("prisma.collabBoardPost.update("));
+
+    const delCollab = body("src/app/actions/collab.ts", "deleteCollabPost");
+    expect(delCollab).toContain('return { finishedAt: "/collab" };');
+    expect(delCollab).not.toMatch(/\bredirect\(/);
+    expect(delCollab.indexOf('return { error: "forbidden" as const };')).toBeLessThan(delCollab.indexOf("prisma.collabBoardPost.delete("));
+  });
+
+  it("their clients step back through finishFormAt, once, and stay disabled meanwhile", () => {
+    const clients: Array<[string, string]> = [
+      ["src/components/delete-circle-button.tsx", "finishFormAt(router, result.finishedAt)"],
+      ["src/components/delete-collab-button.tsx", "finishFormAt(router, result.finishedAt)"],
+      ["src/components/collab-edit-form.tsx", "finishFormAt(router, result.finishedAt)"],
+      // Client-only finishes of the same shape (no Server Action redirect involved).
+      ["src/components/circle-membership-button.tsx", 'finishFormAt(router, "/circles")'],
+      ["src/components/circle-invite-response.tsx", 'finishFormAt(router, "/circles")'],
+      ["src/components/collab-invite-response.tsx", 'finishFormAt(router, "/collab")'],
+    ];
+    for (const [file, call] of clients) {
+      const src = read(file);
+      expect(src, file).toContain(call);
+      expect(src, file).toContain("finishedRef.current = true;");
+      expect(/\|\| finishing\}|finishing=\{finishing\}/.test(src), file).toBe(true);
+      expect(src, file).not.toMatch(/router\.replace\("\/(circles|collab)"\)/);
+    }
+    const edit = read("src/app/collab/[id]/edit/page.tsx");
+    expect(edit).toContain("<CollabEditForm collabId={id}");
+    expect(edit).not.toContain("updateCollabPost.bind(");
+    expect(read("src/components/collab-edit-form.tsx")).toContain("action={submit}");
+    expect(read("src/components/collab-submit-button.tsx")).toContain("disabled={pending || finishing}");
+  });
+
   it("the Android back listener is attached web-side and uses the shared rule", () => {
     const src = read("src/components/capacitor-bridge.tsx");
     expect(src).toContain('App.addListener("backButton"');

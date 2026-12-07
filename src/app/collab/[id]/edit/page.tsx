@@ -1,13 +1,12 @@
 import { notFound, redirect } from "next/navigation";
 import { getOnboardedUserOrRedirect } from "@/lib/page-guards";
 import { prisma } from "@/lib/prisma";
-import { updateCollabPost } from "@/app/actions/collab";
 import { isCollabAdmin, getCollabMembership } from "@/lib/collab-permissions";
 import { collabHiddenFromViewer } from "@/lib/collab-visibility-server";
 import { BackButton } from "@/components/back-button";
 import { CollabCountriesField } from "@/components/collab-countries-field";
+import { CollabEditForm } from "@/components/collab-edit-form";
 import { CollabScheduleField } from "@/components/collab-schedule-field";
-import { CollabSubmitButton } from "@/components/collab-submit-button";
 import { MultiSelect } from "@/components/multi-select";
 import { COLLAB_TYPES } from "@/lib/collab-types";
 import { vocabName } from "@/lib/i18n/language-names";
@@ -56,7 +55,7 @@ export default async function EditCollabPostPage({
         </p>
       )}
 
-      <form action={updateCollabPost.bind(null, id)} className="mt-6 space-y-4">
+      <CollabEditForm collabId={id} label={t.save} pendingLabel={t.saving}>
         <div>
           <label htmlFor="collab-edit-title" className="block text-sm font-medium">
             {t.title}
@@ -103,8 +102,7 @@ export default async function EditCollabPostPage({
             className="mt-1 w-full rounded-lg border border-line bg-surface px-4 py-2.5 text-sm outline-none focus:border-accent"
           />
         </div>
-        <CollabSubmitButton label={t.save} pendingLabel={t.saving} />
-      </form>
+      </CollabEditForm>
     </div>
   );
 }
