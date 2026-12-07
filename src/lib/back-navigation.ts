@@ -109,3 +109,31 @@ export function decideBackControl(input: { inAppDepth: number; fallbackHref: str
   if (input.inAppDepth > 0) return { kind: "history" };
   return { kind: "replace", path: input.fallbackHref };
 }
+
+function comparablePath(path: string): string {
+  const p = normalizePath(path);
+  try {
+    return decodeURI(p);
+  } catch {
+    return p;
+  }
+}
+
+/**
+ * A form that is done (a sub-circle created from its main Circle) and wants to show `target`. When `target` is the
+ * page the form was opened from (the entry right behind it, `previousPath` from nav-depth.ts), going BACK to it is the
+ * only way to leave the history as [..., target]: a Server Action redirect can only push or replace, and a replace
+ * would leave [..., target, target], so the next Back lands on the same page again. Anything else (a deep link or
+ * reload with nothing in-app behind it, opened from some other page) REPLACEs the form with `target`, so Back never
+ * returns to the finished form. Query and fragment are ignored when comparing (`#sub-circles`, `?tab=`).
+ */
+export function decideFinishNavigation(input: {
+  inAppDepth: number;
+  previousPath: string | null;
+  target: string;
+}): BackControlDecision {
+  if (input.inAppDepth > 0 && input.previousPath && comparablePath(input.previousPath) === comparablePath(input.target)) {
+    return { kind: "history" };
+  }
+  return { kind: "replace", path: input.target };
+}

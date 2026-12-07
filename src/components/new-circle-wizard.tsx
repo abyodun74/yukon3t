@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useRouter } from "next/navigation";
 import { createCircle } from "@/app/actions/circles";
+import { finishFormAt } from "@/lib/finish-navigation";
 import { MultiSelect } from "@/components/multi-select";
 import { useCirclesText } from "@/components/circles-text";
 import type { circlesEn } from "@/lib/i18n/en/circles";
@@ -59,6 +61,10 @@ export function NewCircleWizard({
   const [step, setStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  // Set once a submit has answered "done": a second answer (double submit, retry) must not step back a second time.
+  const finishedRef = useRef(false);
+  const [finishing, setFinishing] = useState(false);
+  const router = useRouter();
   const { t: circles } = useCirclesText();
   const t = circles.create;
 
@@ -73,13 +79,25 @@ export function NewCircleWizard({
     setStep((s) => Math.min(4, s + 1));
   }
 
+  // A top-level Circle and every error redirect (replace) from the action itself; a sub-circle answers where it
+  // finished, which is the main Circle this form was opened from: finishFormAt steps back to it rather than stacking
+  // it twice (src/lib/back-navigation.ts, decideFinishNavigation).
+  async function submit(formData: FormData) {
+    if (finishedRef.current) return;
+    const result = await createCircle(formData);
+    if (!result?.finishedAt || finishedRef.current) return;
+    finishedRef.current = true;
+    setFinishing(true);
+    finishFormAt(router, result.finishedAt);
+  }
+
   function goBack() {
     setError(null);
     setStep((s) => Math.max(1, s - 1));
   }
 
   return (
-    <form ref={formRef} action={createCircle} className="mt-6 space-y-4">
+    <form ref={formRef} action={submit} className="mt-6 space-y-4">
       {parentId && <input type="hidden" name="parentId" value={parentId} />}
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-foreground-soft">
         {STEPS.map((key, i) => {
@@ -204,7 +222,7 @@ export function NewCircleWizard({
             {t.next}
           </button>
         ) : (
-          <CreateSubmitButton key="create" label={parentId ? t.submitSub : t.submit} />
+          <CreateSubmitButton key="create" label={parentId ? t.submitSub : t.submit} finishing={finishing} />
         )}
       </div>
     </form>
@@ -213,16 +231,17 @@ export function NewCircleWizard({
 
 /**
  * Disables itself the instant the action starts (useFormStatus flips on
- * submit) so a double-tap can't submit twice. Still a single type="submit"
+ * submit) so a double-tap can't submit twice, and stays disabled once a
+ * sub-circle submit finished while the step back to the main Circle lands. Still a single type="submit"
  * button under key="create": the distinct keys above are what stop the Next
  * click from submitting, and that must stay.
  */
-function CreateSubmitButton({ label }: { label: string }) {
+function CreateSubmitButton({ label, finishing }: { label: string; finishing: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || finishing}
       className="ms-auto rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-accent-ink disabled:opacity-50"
     >
       {label}

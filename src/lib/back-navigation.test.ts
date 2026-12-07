@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   decideBackControl,
+  decideFinishNavigation,
   decideHardwareBack,
   footerTabRoots,
   isFlowPath,
@@ -149,6 +150,29 @@ describe("decideBackControl", () => {
   });
 });
 
+describe("decideFinishNavigation (a finished form showing the page it was opened from)", () => {
+  const target = "/circles/book-club";
+  it("steps back when the entry behind the form is the target (sub-circle created from its main Circle)", () => {
+    expect(decideFinishNavigation({ inAppDepth: 3, previousPath: "/circles/book-club", target })).toEqual({ kind: "history" });
+    // Query / fragment / trailing slash on either side don't matter.
+    expect(decideFinishNavigation({ inAppDepth: 1, previousPath: "/circles/book-club?tab=members", target })).toEqual({ kind: "history" });
+    expect(decideFinishNavigation({ inAppDepth: 1, previousPath: "/circles/book-club/#sub-circles", target })).toEqual({ kind: "history" });
+    expect(decideFinishNavigation({ inAppDepth: 1, previousPath: "/circles/caf%C3%A9", target: "/circles/café" })).toEqual({ kind: "history" });
+  });
+  it("replaces when nothing in-app is behind the form (deep link, fresh load)", () => {
+    expect(decideFinishNavigation({ inAppDepth: 0, previousPath: null, target })).toEqual({ kind: "replace", path: target });
+    // A stale origin on a depth-0 entry is never trusted.
+    expect(decideFinishNavigation({ inAppDepth: 0, previousPath: target, target })).toEqual({ kind: "replace", path: target });
+  });
+  it("replaces when the form was opened from somewhere else", () => {
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: "/circles", target })).toEqual({ kind: "replace", path: target });
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: "/circles/book-club-2", target })).toEqual({ kind: "replace", path: target });
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: null, target })).toEqual({ kind: "replace", path: target });
+    // A malformed escape doesn't throw.
+    expect(decideFinishNavigation({ inAppDepth: 2, previousPath: "/circles/%E0%A4%A", target })).toEqual({ kind: "replace", path: target });
+  });
+});
+
 // App code only (src/generated is Prisma's client, huge and irrelevant here). Read once for both guards.
 let appSources: Array<{ file: string; src: string }> | null = null;
 function sources() {
@@ -214,6 +238,21 @@ describe("source guards", () => {
       expect(src, name).toContain('import { redirect, RedirectType } from "next/navigation";');
       expect(src, name).not.toMatch(/redirect\([^;]*,\s*"replace"\)/);
     }
+  });
+
+  it("a sub-circle create returns to its main Circle by stepping back, never by a redirect", () => {
+    const action = read("src/app/actions/circles.ts");
+    const start = action.indexOf("export async function createCircle(");
+    const body = action.slice(start, action.indexOf("\n}\n", start));
+    // The only parent-page destination is the answer the client acts on; no redirect to the parent page.
+    expect(body).toContain("return { finishedAt: `/circles/${parent.slug}` };");
+    expect(body).not.toMatch(/redirect\(`\/circles\/\$\{parent\.slug\}`/);
+    const wizard = read("src/components/new-circle-wizard.tsx");
+    expect(wizard).toContain("action={submit}");
+    expect(wizard).toContain("finishFormAt(router, result.finishedAt)");
+    expect(wizard).not.toContain("action={createCircle}");
+    const finish = read("src/lib/finish-navigation.ts");
+    expect(finish).toContain("decideFinishNavigation(");
   });
 
   it("the Android back listener is attached web-side and uses the shared rule", () => {

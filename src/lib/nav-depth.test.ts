@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_DEPTH_KEY, currentNavDepth, installNavDepthTracking } from "./nav-depth";
+import { NAV_DEPTH_KEY, NAV_PREV_KEY, currentNavDepth, installNavDepthTracking, previousNavPath } from "./nav-depth";
 
 /** A minimal session history with the same push/replace/back semantics as a browser's (forward entries truncated on push). */
 function fakeHistory() {
@@ -20,8 +20,11 @@ function fakeHistory() {
     back() {
       if (index > 0) index--;
     },
+    get url() {
+      return entries[index].url;
+    },
   };
-  return history as unknown as History & { back(): void };
+  return history as unknown as History & { back(): void; readonly url: string };
 }
 
 /** How Next's app router writes entries: a fresh object with only its own keys. */
@@ -98,5 +101,55 @@ describe("nav depth", () => {
     expect(currentNavDepth({ state: { [NAV_DEPTH_KEY]: "2" } } as unknown as History)).toBe(0);
     expect(currentNavDepth({ state: { [NAV_DEPTH_KEY]: 1.5 } } as History)).toBe(0);
     expect(currentNavDepth(undefined)).toBe(0);
+  });
+
+  it("records the page each entry was pushed from, keeps it across replaces and restores it on back", () => {
+    const h = fakeHistory();
+    const uninstall = installNavDepthTracking(h, () => h.url);
+    h.replaceState(nextState(), "", "/circles/main");
+    expect(previousNavPath(h)).toBeNull();
+
+    // Main Circle -> "New sub-circle" form.
+    h.pushState(nextState(), "", "/circles/new?parent=main");
+    expect(previousNavPath(h)).toBe("/circles/main");
+    // ?error= return (replace) and a reload (state kept) still know where the form came from.
+    h.replaceState(nextState(), "", "/circles/new?parent=main&error=invalid");
+    expect(previousNavPath(h)).toBe("/circles/main");
+    expect(currentNavDepth(h)).toBe(1);
+
+    h.pushState(nextState(), "", "/circles/other");
+    expect(previousNavPath(h)).toBe("/circles/new?parent=main&error=invalid");
+    h.back();
+    expect(previousNavPath(h)).toBe("/circles/main");
+    h.back();
+    expect(previousNavPath(h)).toBeNull();
+    uninstall();
+  });
+
+  it("never carries a copied entry's origin into a new one", () => {
+    const h = fakeHistory();
+    const uninstall = installNavDepthTracking(h, () => null);
+    h.replaceState({ ...nextState(), [NAV_PREV_KEY]: "/stale" }, "", "/home");
+    expect(previousNavPath(h)).toBeNull();
+    h.pushState({ ...nextState(), [NAV_PREV_KEY]: "/stale" }, "", "/home");
+    expect(previousNavPath(h)).toBeNull();
+    uninstall();
+  });
+
+  it("a throwing location read still pushes, with no origin", () => {
+    const h = fakeHistory();
+    const uninstall = installNavDepthTracking(h, () => {
+      throw new Error("no location");
+    });
+    h.pushState(nextState(), "", "/a");
+    expect(currentNavDepth(h)).toBe(1);
+    expect(previousNavPath(h)).toBeNull();
+    uninstall();
+  });
+
+  it("ignores a malformed stored origin", () => {
+    expect(previousNavPath({ state: { [NAV_PREV_KEY]: "https://evil.example/x" } } as History)).toBeNull();
+    expect(previousNavPath({ state: { [NAV_PREV_KEY]: 5 } } as History)).toBeNull();
+    expect(previousNavPath(undefined)).toBeNull();
   });
 });

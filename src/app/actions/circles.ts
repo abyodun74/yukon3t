@@ -97,7 +97,15 @@ async function findRecentDuplicate(
   return found && isRecentDuplicateCircle(found, { userId, name, parentId }, now) ? found : null;
 }
 
-export async function createCircle(formData: FormData) {
+/**
+ * A sub-circle created from its main Circle answers `{ finishedAt: "/circles/<main>" }` instead of redirecting: the
+ * form was opened from that page, and only the client can step BACK to it (finishFormAt, src/lib/finish-navigation.ts).
+ * A redirect, even a replace, would leave the main Circle twice in history. A top-level Circle and every error still
+ * redirect with a replace ([..., /circles, new Circle], no form entry).
+ */
+export type CreateCircleResult = { finishedAt: string };
+
+export async function createCircle(formData: FormData): Promise<CreateCircleResult> {
   const user = await requireVerifiedUser();
 
   // Optional: creating a sub-circle under an existing main Circle (see
@@ -128,8 +136,8 @@ export async function createCircle(formData: FormData) {
   });
 
   // Where a finished create (or a duplicate of one) lands.
-  const finishAt = (target: { slug: string }): never => {
-    if (parent) redirect(`/circles/${parent.slug}`, RedirectType.replace);
+  const finishAt = (target: { slug: string }): CreateCircleResult => {
+    if (parent) return { finishedAt: `/circles/${parent.slug}` };
     redirect(`/circles/${target.slug}`, RedirectType.replace);
   };
 
@@ -140,7 +148,7 @@ export async function createCircle(formData: FormData) {
   // re-checks under a lock for the truly concurrent case.
   if (parsed.success) {
     const earlier = await findRecentDuplicate(prisma, user.id, parsed.data.name, parent?.id ?? null);
-    if (earlier) finishAt(earlier);
+    if (earlier) return finishAt(earlier);
   }
 
   const allowed = await checkRateLimit(parent ? "subCircleCreate" : "circleCreate", user.id);
@@ -204,7 +212,7 @@ export async function createCircle(formData: FormData) {
   const circle = result.circle;
   // Already created by the other submit, which did the embedding, analytics
   // and notifications: don't repeat them.
-  if (!result.created) finishAt(circle);
+  if (!result.created) return finishAt(circle);
 
   await updateCircleEmbedding(circle.id, { name, description, category });
   await track("CIRCLE_CREATED", user.id, { circleId: circle.id });
@@ -240,9 +248,8 @@ export async function createCircle(formData: FormData) {
     // Back to the main Circle (where the new sub-circle now appears), so the
     // owner can keep adding more, not off to the one they just made.
     revalidatePath(`/circles/${parent.slug}`);
-    redirect(`/circles/${parent.slug}`, RedirectType.replace);
   }
-  redirect(`/circles/${circle.slug}`, RedirectType.replace);
+  return finishAt(circle);
 }
 
 /**
