@@ -2875,12 +2875,14 @@ const sections: Section[] = [
             instead. The iPhone&apos;s call screen has only Accept
             and Decline (Apple&apos;s call screen can&apos;t show other
             buttons): open YuKon3t while it rings to reply with a message. On
-            Android, the incoming-call notification has Accept and Decline and
-            can still ring on top of YuKon3t while the app is open; a newer
-            version of the app, which isn&apos;t out yet, adds Message to that
-            notification (it opens YuKon3t straight on the quick replies, and
-            the call keeps ringing until you pick one) and stops it from
-            ringing while YuKon3t is open.
+            Android, the incoming-call notification has Decline, Message and
+            Accept, and it doesn&apos;t ring on top of YuKon3t while the app
+            is open, so you hear one ring. Message opens YuKon3t straight on
+            the quick replies, and the call keeps ringing until you pick one.
+            This is rolling out gradually with the latest Android update, so
+            you may not have it yet: update YuKon3t from Google Play to get
+            it. Until you do, the notification only has Accept and Decline
+            and can still ring on top of the app.
           </>
         ),
       },
