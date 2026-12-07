@@ -5,7 +5,6 @@ import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { repostSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { notifySubscribers } from "@/lib/notify-subscribers";
 import { canViewPost, isMembersOnlyPost } from "@/lib/post-visibility";
@@ -87,13 +86,6 @@ export async function repost(formData: FormData) {
     revalidatePath(`/u/${root.authorId}`);
     revalidatePath(`/post/${rootId}`);
     return { error: null, reposted: false };
-  }
-
-  if (caption) {
-    const modResult = await moderateText(caption);
-    if (!modResult.allowed) {
-      return { error: "moderation" };
-    }
   }
 
   try {

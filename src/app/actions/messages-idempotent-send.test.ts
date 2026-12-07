@@ -25,10 +25,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
 vi.mock("@/lib/moderation", () => ({
-  moderateText: vi.fn(),
-  moderateMedia: vi.fn(),
-  moderateImage: vi.fn(),
-  moderateChatImage: async () => ({ allowed: true, flaggedCategories: [] }),
+  moderateImage: async () => ({ allowed: true, flaggedCategories: [] }),
 }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: { "message-image": 1, "message-video": 1, "message-audio": 1 },

@@ -51,18 +51,15 @@ export const NOTIFICATION_VERB: Record<NotificationType, string> = {
   VOICE_CHANNEL_INVITE_ACCEPTED: "accepted your voice channel invite",
   MISSED_CALL: "called you",
   SCREENSHOT_TAKEN: "took a screenshot",
-  // Legacy only: the moderate-long-videos cron no longer auto-removes a
-  // flagged long video (it now holds for admin review instead — see
-  // VIDEO_FLAGGED_FOR_REVIEW below, and that route's own comment), so
-  // nothing creates a new row of this type anymore. Kept so a notification
+  // Legacy only: nothing creates a row of this type any more (the automatic
+  // video reviews that did were removed). Kept so a notification
   // row from before that change still renders correctly. Every existing
   // row of this type already has Notification.message set with the
   // specific violation type(s), which notification-row.tsx prefers over
   // this generic fallback text.
   VIDEO_MODERATION_FAILED: "A video you posted was removed for violating our content guidelines",
-  // Same violation-type(s)-in-Notification.message convention as
-  // VIDEO_MODERATION_FAILED above, just worded for "on hold," not "gone" —
-  // see that cron's "flagged" branch (moderate-long-videos/route.ts).
+  // Legacy only, like VIDEO_MODERATION_FAILED above: written by the removed
+  // long-video review (moderate-long-videos cron) before 2026-12-07.
   VIDEO_FLAGGED_FOR_REVIEW: "A video you posted was flagged by our automated review and is on hold pending a closer look",
   // Sent to every admin, actor is whoever submitted it (see
   // submitAppFeedback in actions/review-prompt.ts) — Notification.message

@@ -4,7 +4,7 @@ import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { messageSchema, shareToChatsSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateChatImage } from "@/lib/moderation";
+import { moderateImage } from "@/lib/moderation";
 import { MEDIA_LIMITS, verifyUploadedSize, keyFromPublicUrl } from "@/lib/storage";
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
 import { checkVideoThumbnail } from "@/lib/video-thumbnail-check";
@@ -146,13 +146,13 @@ export async function sendToConversations(formData: FormData) {
     }
   }
 
-  // Same rule as sendMessage: the text is chat text and is not scanned automatically; only the picture (a photo, or a
-  // video's still frame) is checked, against the chat media categories, and a flagged one is refused.
+  // Same rule as sendMessage: the text is not checked; only the picture (a photo, or a video's still frame) is checked
+  // for child sexual abuse material (`sexual/minors`), and a flagged one is refused.
   if (mediaType === "VIDEO" || mediaType === "IMAGE") {
     // A private file through a 5-minute presigned GET (never stored or returned), like sendMessage.
     const privateKey = mediaType === "VIDEO" ? mediaThumbnailKey : mediaKey;
     const imageUrl = privateKey ? await presignChatModerationUrl(privateKey) : mediaType === "VIDEO" ? mediaThumbnailUrl : mediaUrl;
-    if (imageUrl && !(await moderateChatImage(imageUrl)).allowed) {
+    if (imageUrl && !(await moderateImage(imageUrl)).allowed) {
       await cleanupUploads();
       return { error: "moderation" as const };
     }
@@ -292,7 +292,7 @@ export async function shareMuseToConversations(museId: string, conversationIds: 
  * the same generic "unavailable" a send that reached no chat answers, before any chat is touched, and nothing about it
  * (name, picture) can be put into a chat by a crafted request. The browser sends ids only; the message is built here
  * (circleShareMessage: the Circle's name and its public link, nothing a non-member can't already see) and is never
- * free text, so there is nothing new to moderate (the name passed moderateText when the Circle was created or
+ * free text, so there is nothing new to check (the name was set when the Circle was created or
  * renamed). Every destination is checked on its own (sendToEachChat: member, hidden-chat lock, blocks either way,
  * active peer, never a secret chat, `messageSend` per copy) and written only through createNonE2eeMessage, with the
  * usual notifications (afterMessageSent). Answers counts only.

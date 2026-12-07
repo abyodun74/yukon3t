@@ -48,7 +48,6 @@ import {
   addOptimisticPost,
   removeOptimisticPost,
   markOptimisticPostError,
-  markOptimisticPostHeld,
 } from "@/lib/optimistic-posts-store";
 import { GifPickerButton } from "@/components/gif-picker-button";
 import { EmojiTypeSuggestions } from "@/components/emoji-type-suggestions";
@@ -97,12 +96,8 @@ const MAX_RECORD_VIDEO_SECONDS = 60;
 // Picking an existing file can go up to an hour. Kept in sync with
 // storage.ts's MAX_VIDEO_DURATION_SECONDS (duplicated locally rather than
 // imported — storage.ts pulls in the server-only @aws-sdk/client-s3 SDK and
-// can't be bundled into a "use client" component). Anything over
-// VIDEO_INSTANT_PUBLISH_MAX_SECONDS still uploads fine, but publishes
-// hidden pending review instead of going out immediately — see
-// videoNeedsHold in actions/circles.ts.
+// can't be bundled into a "use client" component).
 const MAX_UPLOAD_VIDEO_SECONDS = 3600;
-const VIDEO_INSTANT_PUBLISH_MAX_SECONDS = 600;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 
@@ -179,11 +174,6 @@ export function PostComposer({
     t.composer.errors.videoTooLongMinutes,
     t.composer.errors.videoTooLongSeconds,
   );
-  const reviewHold = inMinutesOrSeconds(
-    VIDEO_INSTANT_PUBLISH_MAX_SECONDS,
-    t.composer.reviewHoldMinutes,
-    t.composer.reviewHoldSeconds,
-  );
   const [images, setImages] = useState<File[]>([]);
   const [urlImages, setUrlImages] = useState<string[]>([]);
   const [video, setVideo] = useState<File | null>(null);
@@ -217,8 +207,6 @@ export function PostComposer({
   const [pendingGif, setPendingGif] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "error" | "uploading">("idle");
   const [errorText, setErrorText] = useState<string | null>(null);
-  // A neutral note after a successful submit: the automated screen held the post for a review (createPost `held`).
-  const [noticeText, setNoticeText] = useState<string | null>(null);
   const [showRecorder, setShowRecorder] = useState(false);
   const [isEvent, setIsEvent] = useState(false);
   const [eventAt, setEventAt] = useState("");
@@ -655,9 +643,7 @@ export function PostComposer({
         setErrorText(videoTooLong);
         return null;
       }
-      // Sent along with the post so the server can route anything over
-      // Hive's 60s scan limit to manual review instead of publishing it
-      // unmoderated — see videoNeedsManualReview in actions/circles.ts.
+      // Sent along with the post, which stores it with the video.
       setVideoDurationSeconds(Math.round(duration));
       return current;
     });
@@ -860,7 +846,7 @@ export function PostComposer({
    * failure is returned for the caller to report.
    *
    * `optimisticId`, when set, means the composer already reset its own fields and handed a placeholder to
-   * optimistic-posts-store the moment Post was tapped, so a success or a held post reports through that placeholder.
+   * optimistic-posts-store the moment Post was tapped, so a success reports through that placeholder.
    * Absent for confirmDeviceCode's resubmission and for a Circle post or an event, where the composer itself is still
    * the thing to update.
    */
@@ -868,7 +854,7 @@ export function PostComposer({
     answer: CreateAnswer,
     fd: FormData,
     optimisticId?: string,
-  ): AttemptBodyResult<"posted" | "held" | "device"> {
+  ): AttemptBodyResult<"posted" | "device"> {
     if (answer.kind === "device") {
       // Held, not failed — don't clear the draft or the uploaded media
       // reference. The composer switches to a small inline code-entry
@@ -887,16 +873,8 @@ export function PostComposer({
     if (answer.kind === "error") {
       return { ok: false, failure: { step: "create", code: answer.code, outcome: answer.outcome } };
     }
-    // Stored, but hidden until an admin looks at it: say so instead of a silent "posted" (or, as before this,
-    // a refusal), so the person knows it isn't lost and doesn't need re-uploading.
-    if (answer.held) {
-      if (optimisticId) markOptimisticPostHeld(optimisticId, t.composer.heldForReview);
-      else setNoticeText(t.composer.heldForReview);
-      announce(t.composer.heldForReview);
-    } else {
-      if (optimisticId) removeOptimisticPost(optimisticId);
-      announce(t.composer.posted);
-    }
+    if (optimisticId) removeOptimisticPost(optimisticId);
+    announce(t.composer.posted);
     setStatus("idle");
     setErrorText(null);
     setFailureAdvice(null);
@@ -922,7 +900,7 @@ export function PostComposer({
     formRef.current?.reset();
     setAudienceChanged(false);
     router.refresh();
-    return { ok: true, value: answer.held ? "held" : "posted" };
+    return { ok: true, value: "posted" };
   }
 
   /**
@@ -1143,7 +1121,6 @@ export function PostComposer({
         }
         setErrorText(null);
         setFailureAdvice(null);
-        setNoticeText(null);
 
         startTransition(async () => {
           const result = await attempts().execute(ticket, ({ signal, setPhase }) => uploadAndSubmit(signal, setPhase));
@@ -1153,7 +1130,7 @@ export function PostComposer({
         async function uploadAndSubmit(
           signal: AbortSignal,
           setPhase: (phase: string | (() => string)) => void,
-        ): Promise<AttemptBodyResult<"posted" | "held" | "device">> {
+        ): Promise<AttemptBodyResult<"posted" | "device">> {
           // Diagnostics only: a lease timeout reports where the uploads were (upload-put, frame-capture, ...).
           setPhase(() => {
             const p = pendingUploadPhase(files);
@@ -1404,11 +1381,6 @@ export function PostComposer({
               <X size={14} />
             </button>
           </div>
-          {videoDurationSeconds !== null && videoDurationSeconds > VIDEO_INSTANT_PUBLISH_MAX_SECONDS && (
-            <p className="mt-1 text-foreground-soft">
-              {reviewHold}
-            </p>
-          )}
         </div>
       )}
 
@@ -1431,12 +1403,6 @@ export function PostComposer({
               <X size={14} />
             </button>
           </div>
-          {nativeVideoUpload.videoDurationSeconds !== undefined &&
-            nativeVideoUpload.videoDurationSeconds > VIDEO_INSTANT_PUBLISH_MAX_SECONDS && (
-              <p className="mt-1 text-foreground-soft">
-                {reviewHold}
-              </p>
-            )}
         </div>
       )}
 
@@ -1840,9 +1806,6 @@ export function PostComposer({
           >
             <Mic size={16} />
           </button>
-          <p className="ms-1 hidden text-xs text-foreground-soft sm:inline">
-            {t.composer.prescreened}
-          </p>
         </div>
         <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {/* Meaningless inside a Circle — membership there is already the
@@ -1891,12 +1854,6 @@ export function PostComposer({
           }}
           onDone={() => setShowDictation(false)}
         />
-      )}
-
-      {noticeText && status !== "error" && (
-        <p role="status" className="mt-1 text-xs text-foreground-soft">
-          {noticeText}
-        </p>
       )}
 
       {status === "error" && errorText && (

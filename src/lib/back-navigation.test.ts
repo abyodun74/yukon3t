@@ -1,0 +1,185 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  decideBackControl,
+  decideHardwareBack,
+  footerTabRoots,
+  isFlowPath,
+  isFooterTabRoot,
+  normalizePath,
+  parentPathFor,
+} from "./back-navigation";
+
+const ME = "me123";
+const root = path.resolve(__dirname, "../..");
+const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === "generated" || name === "node_modules") continue;
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) walk(full, out);
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(full);
+  }
+  return out;
+}
+
+describe("footer tabs", () => {
+  it("match nav.tsx's bottom tab bar, in order", () => {
+    const src = read("src/components/nav.tsx");
+    const block = src.slice(src.indexOf("function bottomTabs"), src.indexOf("export function Nav"));
+    const hrefs = [...block.matchAll(/href: (?:"([^"]+)"|`([^`]+)`)/g)].map((m) => (m[1] ?? m[2]).replace("${userId}", ME));
+    expect(hrefs).toEqual(footerTabRoots(ME));
+  });
+
+  it("recognises roots with a query, fragment or trailing slash", () => {
+    expect(isFooterTabRoot("/home?onboarded=1", ME)).toBe(true);
+    expect(isFooterTabRoot("/messages/", ME)).toBe(true);
+    expect(isFooterTabRoot(`/u/${ME}#posts`, ME)).toBe(true);
+    expect(isFooterTabRoot("/u/someone-else", ME)).toBe(false);
+    expect(isFooterTabRoot("/discover", ME)).toBe(false);
+  });
+});
+
+describe("normalizePath", () => {
+  it("strips query, fragment and trailing slashes", () => {
+    expect(normalizePath("/a/b/?x=1#y")).toBe("/a/b");
+    expect(normalizePath("/")).toBe("/");
+    expect(normalizePath("")).toBe("/");
+    expect(normalizePath("?x")).toBe("/");
+  });
+});
+
+describe("parentPathFor", () => {
+  const cases: Array<[string, string]> = [
+    ["/messages/abc", "/messages"],
+    ["/messages/hidden", "/messages"],
+    ["/messages/new", "/messages"],
+    ["/circles/my-circle", "/circles"],
+    ["/circles/new", "/circles"],
+    ["/collab/c1", "/collab"],
+    ["/collab/c1/edit", "/collab/c1"],
+    ["/collab/new", "/collab"],
+    ["/muse/m1", "/muse"],
+    [`/u/${ME}/subscribers`, `/u/${ME}`],
+    ["/u/other", "/home"],
+    ["/u/other/subscribing", "/u/other"],
+    ["/settings/ambient", "/settings"],
+    ["/settings", "/home"],
+    ["/gift-marketplace/flowers", "/gift-marketplace"],
+    ["/gift-marketplace", "/home"],
+    ["/post/p1", "/home"],
+    ["/live/l1", "/home"],
+    ["/discover", "/home"],
+    ["/connections", "/home"],
+    ["/notifications", "/home"],
+    ["/legal/privacy", "/home"],
+  ];
+  it.each(cases)("%s -> %s", (from, to) => {
+    expect(parentPathFor(from, ME)).toBe(to);
+  });
+
+  it("repeated steps always reach a footer tab, never looping", () => {
+    const starts = [
+      ...cases.map(([from]) => from),
+      "/a/b/c/d",
+      "/collab/x/y/z",
+      "/u/other/x/y",
+      "/messages/x/y",
+      "/settings/a/b",
+      "/search?q=1",
+      "/whats-new",
+    ];
+    for (const start of starts) {
+      let at = start;
+      const seen = new Set<string>();
+      for (let i = 0; i < 10 && !isFooterTabRoot(at, ME); i++) {
+        expect(seen.has(at), `${start} loops at ${at}`).toBe(false);
+        seen.add(at);
+        const next = parentPathFor(at, ME);
+        expect(normalizePath(next), `${start}: ${at} -> itself`).not.toBe(normalizePath(at));
+        at = next;
+      }
+      expect(isFooterTabRoot(at, ME), `${start} ended at ${at}`).toBe(true);
+    }
+  });
+});
+
+describe("decideHardwareBack", () => {
+  const base = { canGoBack: false, path: "/messages/abc", userId: ME, overlayOpen: false };
+
+  it("uses history whenever the WebView can go back (unchanged behaviour)", () => {
+    expect(decideHardwareBack({ ...base, canGoBack: true })).toEqual({ kind: "history" });
+    expect(decideHardwareBack({ ...base, canGoBack: true, path: "/home" })).toEqual({ kind: "history" });
+    expect(decideHardwareBack({ ...base, canGoBack: true, userId: null })).toEqual({ kind: "history" });
+    expect(decideHardwareBack({ ...base, canGoBack: true, overlayOpen: true })).toEqual({ kind: "history" });
+  });
+
+  it("with nothing behind a deep page, steps up to its parent with a replace", () => {
+    expect(decideHardwareBack(base)).toEqual({ kind: "replace", path: "/messages" });
+    expect(decideHardwareBack({ ...base, path: "/post/p1" })).toEqual({ kind: "replace", path: "/home" });
+    expect(decideHardwareBack({ ...base, path: "/collab/c1/edit" })).toEqual({ kind: "replace", path: "/collab/c1" });
+  });
+
+  it("does nothing on a footer tab root with nothing behind it (as before)", () => {
+    for (const tab of footerTabRoots(ME)) {
+      expect(decideHardwareBack({ ...base, path: tab })).toEqual({ kind: "none" });
+    }
+  });
+
+  it("leaves signed-out visitors, flows and open overlays alone", () => {
+    expect(decideHardwareBack({ ...base, userId: null })).toEqual({ kind: "none" });
+    expect(decideHardwareBack({ ...base, overlayOpen: true })).toEqual({ kind: "none" });
+    for (const flow of ["/sign-in", "/sign-up", "/onboarding", "/verify-email", "/reset-password", "/forgot-password", "/try", "/"]) {
+      expect(isFlowPath(flow)).toBe(true);
+      expect(decideHardwareBack({ ...base, path: flow })).toEqual({ kind: "none" });
+    }
+    expect(isFlowPath("/sign-in-elsewhere")).toBe(false);
+  });
+});
+
+describe("decideBackControl", () => {
+  it("goes back through in-app history when there is any", () => {
+    expect(decideBackControl({ inAppDepth: 1, fallbackHref: "/messages" })).toEqual({ kind: "history" });
+    expect(decideBackControl({ inAppDepth: 7, fallbackHref: "/home" })).toEqual({ kind: "history" });
+  });
+  it("otherwise replaces with the page's parent", () => {
+    expect(decideBackControl({ inAppDepth: 0, fallbackHref: "/messages" })).toEqual({ kind: "replace", path: "/messages" });
+  });
+});
+
+// App code only (src/generated is Prisma's client, huge and irrelevant here). Read once for both guards.
+let appSources: Array<{ file: string; src: string }> | null = null;
+function sources() {
+  appSources ??= ["src/app", "src/components", "src/lib"].flatMap((dir) =>
+    walk(path.join(root, dir)).map((file) => ({ file, src: readFileSync(file, "utf8") })),
+  );
+  return appSources;
+}
+
+describe("source guards", () => {
+  it("no BackButton pins a fixed destination any more (it must step back through history first)", () => {
+    for (const { file, src } of sources()) {
+      expect(/<BackButton\s[^>]*\bhref=/.test(src), path.relative(root, file)).toBe(false);
+    }
+  });
+
+  it("BackButton decides through the shared rule and replaces on fallback", () => {
+    const src = read("src/components/back-button.tsx");
+    expect(src).toContain("decideBackControl(");
+    expect(src).toContain("currentNavDepth()");
+    expect(src).toContain("router.replace(decision.path)");
+    expect(src).not.toContain("window.history.length");
+  });
+
+  it("the Android back listener is attached web-side and uses the shared rule", () => {
+    const src = read("src/components/capacitor-bridge.tsx");
+    expect(src).toContain('App.addListener("backButton"');
+    expect(src).toContain("decideHardwareBack(");
+    expect(src).toContain('import "@/lib/nav-depth";');
+    // Only one listener app-wide: two would each act on one press.
+    const all = sources().filter(({ src: s }) => s.includes('addListener("backButton"'));
+    expect(all.map(({ file }) => path.relative(root, file).replaceAll("\\", "/"))).toEqual(["src/components/capacitor-bridge.tsx"]);
+  });
+});

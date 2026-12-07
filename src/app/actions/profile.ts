@@ -16,8 +16,6 @@ import {
 } from "@/lib/validations";
 import { hashPassword, verifyPassword } from "@/lib/passwords";
 import { recomputeTrustScore } from "@/lib/trust";
-import { moderateText } from "@/lib/moderation";
-import { profileTextToModerate } from "@/lib/profile-moderation";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { updateUserEmbedding } from "@/lib/embeddings";
 import { revalidatePath } from "next/cache";
@@ -83,15 +81,6 @@ export async function completeOnboarding(formData: FormData) {
   const { name, bio, country, languages, interests, openToIntents } = parsed.data;
   const birthDate = parsedBirthDate?.success ? parsedBirthDate.data : null;
 
-  // The display name is shown everywhere (and in pushes), so a new one goes through the same gate as the bio.
-  const onboardingText = profileTextToModerate(name, user.name, bio);
-  if (onboardingText) {
-    const modResult = await moderateText(onboardingText);
-    if (!modResult.allowed) {
-      redirect(onboardingErrorPath("moderation", formData.get("next")));
-    }
-  }
-
   const profile = prisma.user.update({
     where: { id: user.id },
     data: {
@@ -155,14 +144,6 @@ export async function updateProfile(formData: FormData) {
   }
 
   const { name, bio, country, languages, interests, openToIntents } = parsed.data;
-
-  const profileText = profileTextToModerate(name, user.name, bio);
-  if (profileText) {
-    const modResult = await moderateText(profileText);
-    if (!modResult.allowed) {
-      redirect(`/u/${user.id}?error=moderation`);
-    }
-  }
 
   await prisma.user.update({
     where: { id: user.id },

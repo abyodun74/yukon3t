@@ -558,16 +558,9 @@ async function FlaggedContentSection({ limit }: SectionProps) {
           select: { id: true, content: true, postId: true, videoUrl: true, author: { select: { name: true } } },
         }),
       ),
-      // A Muse over HIVE_VIDEO_MODERATION_MAX_SECONDS (60s) publishes FLAGGED
-      // pending the moderate-long-videos cron's Cloudflare Stream + OpenAI
-      // pipeline (see createMuse, actions/muse.ts) — that cron runs every
-      // minute and normally clears this within a few, so most rows here are
-      // just in-flight, not stuck. Still worth a real queue (this used to have
-      // none at all, unlike Post/Comment above): a review whose
-      // automated verdict never lands — a crashed tick, a Cloudflare/OpenAI
-      // outage — had no way for an admin to see or rescue it, and its author
-      // had no way to see it either; "Posted!" would show client-side, then
-      // the Muse would just never appear, with nothing telling anyone why.
+      // Muses held by the automatic checks that existed before 2026-12-07 (the
+      // long-video review, the video scan, the screen at posting). Nothing new
+      // is held any more; these wait for an admin's Publish or Remove.
       limit(() =>
         prisma.muse.findMany({
           where: { moderationStatus: "FLAGGED" },
@@ -579,7 +572,6 @@ async function FlaggedContentSection({ limit }: SectionProps) {
             videoUrl: true,
             videoDurationSeconds: true,
             createdAt: true,
-            videoLongReviewClaimedAt: true,
             author: { select: { name: true } },
           },
         }),
@@ -598,7 +590,7 @@ async function FlaggedContentSection({ limit }: SectionProps) {
   const flaggedCount = flaggedPosts.length + flaggedComments.length + flaggedMuses.length;
 
   // Why each held photo/video post or Muse was held: the audit row createPost /
-  // createMuse wrote, which names it (AuditLog rows point at the author).
+  // createMuse wrote before 2026-12-07, which names it (AuditLog rows point at the author).
   const oldestHeld = [flaggedPosts[0]?.createdAt, flaggedMuses[0]?.createdAt]
     .filter((d): d is Date => d instanceof Date)
     .sort((a, b) => a.getTime() - b.getTime())[0];
@@ -631,9 +623,9 @@ async function FlaggedContentSection({ limit }: SectionProps) {
     }),
   );
 
-  // Videos the automatic scan (moderate-videos cron, Hive's VLM) held: it couldn't process the file after every retry
-  // (src/lib/video-scan-retry.ts), its verdict was unsure, or it flagged the video. Held for a decision here, never
-  // deleted unreviewed. Looked up only for the items listed above.
+  // Videos the removed automatic scan (the moderate-videos cron, Hive's VLM) held before 2026-12-07: it couldn't process
+  // the file, its verdict was unsure, or it flagged the video. Held for a decision here, never deleted unreviewed.
+  // Looked up only for the items listed above.
   const scanHoldMarkers = [
     ...flaggedPosts.filter((p) => p.videoUrl).map((p) => `(${videoScanHoldKey("post", p.id)}, VIDEO)`),
     ...flaggedComments.filter((c) => c.videoUrl).map((c) => `(${videoScanHoldKey("comment", c.id)}, VIDEO)`),
@@ -681,9 +673,11 @@ async function FlaggedContentSection({ limit }: SectionProps) {
         Flagged content ({flaggedCount})
       </h2>
       <p className="mt-1 text-xs text-foreground-soft">
-        Held back automatically — no one has reported these. They failed our
-        content screen, or the automatic video scan flagged the video, was unsure
-        about it, or couldn&apos;t process the file. Review and publish or remove.
+        Held back by the automatic checks that ran before 7 December 2026 (the
+        content screen at posting, the video scan, the long-video review). No
+        one reported these, and nothing new is held any more: content now
+        appears at once and is reviewed only when reported. Review and publish
+        or remove what is left.
       </p>
       <div className="mt-3 space-y-3">
         {flaggedPosts.map((post) => {
@@ -761,9 +755,7 @@ async function FlaggedContentSection({ limit }: SectionProps) {
                 <VideoScanHold hold={scanHold} videoUrl={muse.videoUrl} />
               ) : (
                 <p className="mt-1 text-xs text-foreground-soft">
-                  {muse.videoLongReviewClaimedAt
-                    ? "Automated review in progress — only publish/remove manually if this has sat here a while."
-                    : "Not currently being reviewed automatically — safe to resolve now."}
+                  Held by the long-video review, which no longer runs. Safe to resolve now.
                 </p>
               )}
               <FlaggedContentActions contentType="MUSE" contentId={muse.id} />
@@ -785,9 +777,9 @@ const VIDEO_SCAN_HOLD_NOTES: Record<VideoScanHoldType, string> = {
 };
 
 /**
- * A video the automatic scan (Hive's VLM, moderate-videos cron) held: it couldn't process the file after every retry
- * (with the scan's diagnostic), its verdict was unsure, or it flagged the video (with the model's reason). Hidden and
- * held here, never deleted automatically.
+ * A video the removed automatic scan (Hive's VLM, moderate-videos cron) held before 2026-12-07: it couldn't process the
+ * file (with the scan's diagnostic), its verdict was unsure, or it flagged the video (with the model's reason). Hidden
+ * and held here, never deleted automatically.
  */
 function VideoScanHold({
   hold,

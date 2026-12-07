@@ -1,6 +1,6 @@
 // Netlify Scheduled Function — pings the real Next.js route handler
 // (src/app/api/cron/convert-mov-videos/route.ts) on a timer, same thin-fetch
-// pattern as moderate-long-videos.mts. That route re-encodes through
+// pattern as expire-stories.mts. That route re-encodes through
 // Cloudflare Stream to H.264 MP4 for two reasons sharing one pipeline: a
 // QuickTime .mov (an iPhone's HEVC capture, which only Safari/hardware-HEVC
 // setups can play) needs converting for compatibility, and every Muse video

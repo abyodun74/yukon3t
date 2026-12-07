@@ -226,6 +226,39 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "floating-button-back-to-top",
+        q: "How do I get back to the top of a long page?",
+        a: (
+          <>
+            Use the round floating button in the bottom corner. Pages that
+            have one (Home, Messages, Circles, a Circle you can post in,
+            Connections and your own profile) show it as a shortcut, such as
+            + for a new post. Once you&apos;ve scrolled about a screen down,
+            it turns into an up arrow: tap it to go straight back to the top.
+            Closer to the top it&apos;s the shortcut again. With Reduce Motion
+            turned on in your device&apos;s settings, it jumps to the top
+            instead of scrolling.
+          </>
+        ),
+      },
+      {
+        id: "go-back-previous-page",
+        q: "How do I go back to the page I came from?",
+        a: (
+          <>
+            Tap Back at the top of the page, or on Android use the
+            phone&apos;s Back button or back gesture. Each Back returns to the
+            page you were on before, one step at a time, back to the tabs in
+            the bottom bar (Home, Circles, Collab, Muse, Messages, Profile). If
+            a page was opened straight from a notification or a link, with
+            nothing to go back to, Back takes you up to the section it belongs
+            to instead, for example from a chat to Messages. On iPhone, use
+            Back at the top of the page. In a browser, the browser&apos;s own
+            back button goes back through the pages you visited.
+          </>
+        ),
+      },
+      {
         id: "difference-between-home-discover-connections",
         q: "What's the difference between Home, Discover, and Connections?",
         a: (
@@ -1285,8 +1318,8 @@ const sections: Section[] = [
             comes back). You can change or remove it later by editing the
             post. Every background is chosen so text stays easy to read in
             light and dark mode, and links in the text are underlined in the
-            same color. The text is screened, shown and can be reported
-            exactly like any other post.
+            same color. The text is shown and can be reported exactly like
+            any other post.
           </>
         ),
       },
@@ -1342,34 +1375,26 @@ const sections: Section[] = [
       },
       {
         id: "was-photo-video-rejected",
-        q: "Why was my photo or video rejected, or held for review?",
+        q: "Is what I post checked before it appears? Why was my photo or video rejected?",
         a: (
           <>
-            Every upload is screened automatically before it&apos;s visible
-            to anyone else, for four things only, all against our{" "}
+            Content isn&apos;t checked before it appears: posts, comments,
+            Stories, Muse videos, profiles and chats go up straight away. If
+            someone reports something, our moderators review it against our{" "}
             <a href="/legal/guidelines" className="text-accent hover:underline">
               Community Guidelines
-            </a>
-            : explicit sexual content, sexual content involving minors,
-            graphic violence or promotion of violence, and hate content or
-            hate symbols. Swimwear, swearing and other non-explicit content
-            aren&apos;t flagged. When the screen flags a photo or video post
-            or a Muse video, it is saved but hidden from everyone except you,
-            and our moderators review it: they either publish it as you
-            posted it or remove it. You see a note that it&apos;s waiting for
-            review, and you don&apos;t need to upload it again. Its caption
-            can&apos;t be edited while it&apos;s waiting for review. Nothing
-            held is deleted automatically: it waits for a moderator. Every
-            video is also checked in full shortly after it&apos;s posted: an AI
-            model from our moderation provider reviews frames taken from
-            across the whole video for the same four things. If it finds one,
-            or can&apos;t tell because the picture is too unclear, or can&apos;t
-            process the video at all, the video is hidden the same way until
-            a moderator has looked at it. The one exception is suspected
-            sexual content involving minors: that upload is rejected and
-            deleted straight away and never kept for review. If an upload
-            fails because of a problem on our side, the app says so, and you
-            can simply try again.
+            </a>{" "}
+            and can remove it. The one automatic check is for child sexual
+            abuse material: photos, and one still frame of each video, are
+            checked for sexual content involving minors when you upload them,
+            and an upload that is flagged is rejected and deleted straight
+            away, never kept. That check looks at pictures only, so it
+            can&apos;t catch everything; please report anything that breaks
+            our rules. Posts and videos held for review by the automatic
+            checks we used before December 7, 2026 stay hidden until a
+            moderator publishes or removes them. If an upload fails because of
+            a problem on our side, the app says so, and you can simply try
+            again.
           </>
         ),
       },
@@ -1916,10 +1941,10 @@ const sections: Section[] = [
             it finishes processing: to the Home Feed for an
             &ldquo;Everyone&rdquo; stream, or into the same Circle if you
             scoped the stream to one. There&apos;s nothing to upload
-            afterwards. It isn&apos;t instant — it goes through exactly the
-            same automated review as any other video you post, so give it a
-            few minutes; if the review flags it, we tell you instead of
-            posting it. Which button you tapped is fixed for that recording,
+            afterwards. It isn&apos;t instant: processing can take a few
+            minutes. A still frame of the recording gets the same automatic
+            check for child sexual abuse material as any video you post; if
+            it is flagged, we tell you instead of posting it. Which button you tapped is fixed for that recording,
             so start a new one if you change your mind. This option
             isn&apos;t offered for a stream you started with one specific
             person — that stream is private between the two of you, and a
@@ -2222,10 +2247,7 @@ const sections: Section[] = [
             the &ldquo;+&rdquo; on your own profile picture (on Home or your
             profile) and choose &ldquo;Muse.&rdquo; Choose a
             video (up to 5 minutes), optionally add a caption, and post —
-            that&apos;s it, no extra screens. A longer video (over about a
-            minute) goes through an extra automated safety review before it
-            becomes visible to others, which can take a little longer than a
-            shorter clip. You can also choose &ldquo;Custom audio&rdquo;
+            that&apos;s it, no extra screens. You can also choose &ldquo;Custom audio&rdquo;
             before posting to attach a separate sound file that entirely
             replaces the video&apos;s own audio (TikTok&apos;s &ldquo;add
             sound&rdquo; idea) — pick &ldquo;Original sound&rdquo; (the
@@ -2470,8 +2492,7 @@ const sections: Section[] = [
             Muse&apos;s creator can delete any comment or reply on their
             Muse; deleting a comment deletes its replies too. Comments and
             replies from accounts you&apos;ve blocked (or that blocked you),
-            or that are no longer active, aren&apos;t shown, and text our
-            automated screen flags isn&apos;t posted. Muse comments can&apos;t
+            or that are no longer active, aren&apos;t shown. Muse comments can&apos;t
             be edited; to report one, report the person who wrote it.
           </>
         ),
@@ -2716,8 +2737,8 @@ const sections: Section[] = [
             our moderators if it&apos;s reported. Photos (and one still
             frame of each video) are checked automatically when sent, like
             any photo or video in a chat (for sexual content involving minors
-            and explicit sexual content), and you can still report and block
-            the sender.
+            only; if that check can&apos;t run, the message isn&apos;t sent),
+            and you can still report and block the sender.
           </>
         ),
       },
@@ -3181,7 +3202,8 @@ const sections: Section[] = [
             shares that one message&apos;s text with our moderators, so they
             can review it. We can&apos;t independently verify it, so a report
             only contains what you choose to send. Photos and videos in
-            secret chats are still checked automatically, as in any chat.
+            secret chats still get the automatic check for child sexual abuse
+            material, as in any chat.
             You can turn secret chat off at any time under &ldquo;Chat
             privacy&rdquo;.
           </>
@@ -4084,10 +4106,9 @@ const sections: Section[] = [
             <br />
             Under Settings → Gifts you choose <strong>who can send me gifts</strong>:
             Everyone, My connections (the starting setting) or Nobody. You can
-            add an optional note of up to 140 characters to a gift you send. The
-            note is checked by our automated moderation before anything is sent,
-            and a note that breaks our Community Guidelines is refused, so the
-            gift isn&apos;t sent until you change it.
+            add an optional note of up to 140 characters to a gift you send. Our
+            Community Guidelines apply to the note like anything else, and a
+            reported gift can be removed by our moderators.
           </>
         ),
       },
@@ -4780,7 +4801,7 @@ export default async function FaqPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14">
       <JsonLd data={structuredData} />
-      <BackButton href={session?.user ? "/home" : "/"} />
+      <BackButton fallbackHref={session?.user ? "/home" : "/"} />
       <h1 className="font-display text-3xl font-semibold">{translated?.heading ?? heading}</h1>
       <p className="mt-2 text-sm text-foreground-soft">
         {translated?.intro ?? (

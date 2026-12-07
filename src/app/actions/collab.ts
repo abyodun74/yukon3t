@@ -7,7 +7,6 @@ import { prisma } from "@/lib/prisma";
 import { cleanUpDeletedChatMedia, collectConversationMedia } from "@/lib/chat-media-cleanup";
 import { collabPostSchema, collabInviteSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { isCollabAdmin, getCollabMembership } from "@/lib/collab-permissions";
 import { updateCollabEmbedding } from "@/lib/embeddings";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
@@ -84,11 +83,6 @@ export async function createCollabPost(formData: FormData) {
     if (validInviteeIds.length === 0) {
       redirect(collabInvalidPath(["inviteeIds"]));
     }
-  }
-
-  const modResult = await moderateText(`${title}\n${description}`);
-  if (!modResult.allowed) {
-    redirect("/collab/new?error=moderation");
   }
 
   // Every collab gets a group chat from the start (for in-session text/
@@ -170,7 +164,7 @@ export async function createCollabPost(formData: FormData) {
  * Author or co-admin: edits a collab's title/type/description/countries in
  * place after it's been posted (and regardless of whether anyone has already
  * joined or a session has started — there's no lifecycle lock on this data,
- * unlike a chat message). Re-runs moderation and refreshes the embedding
+ * unlike a chat message). Refreshes the embedding
  * exactly like createCollabPost, since the text is changing.
  */
 export async function updateCollabPost(id: string, formData: FormData) {
@@ -205,11 +199,6 @@ export async function updateCollabPost(id: string, formData: FormData) {
   }
   const { title, description, type, worldwide, countries, scheduleDays, scheduleTime } = parsed.data;
   const nextSessionAt = scheduleTime ? nextOccurrence(scheduleDays, scheduleTime, new Date()) : null;
-
-  const modResult = await moderateText(`${title}\n${description}`);
-  if (!modResult.allowed) {
-    redirect(`/collab/${id}/edit?error=moderation`);
-  }
 
   await prisma.collabBoardPost.update({
     where: { id },

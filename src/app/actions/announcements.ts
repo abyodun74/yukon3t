@@ -87,7 +87,7 @@ export async function createAnnouncement(formData: FormData) {
       await cleanupUploads();
       return { error: "too_large" as const };
     }
-    // No moderateMedia call here, unlike createAdCampaign/createStory — this
+    // No image check here, unlike createAdCampaign/createStory — this
     // is admin-authored content, the same trust level that already reviews
     // everything else in the moderation queue, and the announcement's own
     // title/body text has never gone through moderation either.

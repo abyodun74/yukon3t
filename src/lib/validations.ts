@@ -704,11 +704,8 @@ export const postSchema = z
     videoUrl: z.string().url().optional(),
     videoThumbnailUrl: z.string().url().optional(),
     // Client-probed video duration — not a security boundary (nothing stops
-    // a client from lying), just the signal createPost uses to decide
-    // whether this video is short enough for Hive's automated scan or needs
-    // to route to the long-form review pipeline instead. A lowballed value
-    // only risks under-flagging a video that pipeline would then also just
-    // fail/skip on, so there's no exploitable upside to lying here.
+    // a client from lying); it is stored and shown with the video, nothing
+    // more.
     // Rounded rather than required to already be a whole number — the web
     // upload path's own <video>.duration probe always sends a rounded
     // value, but the native Android picker's durationMs/1000.0 didn't, and

@@ -4,7 +4,7 @@
 // the row this advances, and requestLiveStreamRecordingPost
 // (actions/live-streams.ts) for where one comes from.
 //
-// Written in the same philosophy as video-review.ts: one call does one step
+// One call does one step
 // (in_progress) or reaches a terminal outcome (done/flagged/terminal error),
 // and what to do next is re-derived from live external state (Daily's own
 // recording status, Cloudflare's own readiness) plus which of the row's
@@ -14,18 +14,17 @@
 // that one call's API work. The process-live-stream-recordings cron loops it
 // per row within its own poll budget.
 //
-// Unlike video-review.ts (a pure function over external state, whose caller
-// owns all persistence), this owns the row itself: every step persists its
+// This owns the row itself: every step persists its
 // own progress and the terminal outcomes write status DONE/FAILED and notify
 // the host here. The cron only owns the claim and its own time budget.
 //
 // Order of steps, each a no-op once already satisfied:
 //   a. Daily finished the recording → stream-copy it into R2
 //   b. hand that R2 copy to Cloudflare Stream
-//   c. capture a thumbnail frame into R2 *before* (d) deletes the Stream copy
-//   d. the exact same long-video moderation review every other video post
-//      goes through (advanceLongVideoReview, unmodified)
-//   e. on a clean verdict, create the Post
+//   c. capture a thumbnail frame into R2, then delete the Stream copy
+//   d. check that frame for child sexual abuse material (moderateImage, the
+//      same `sexual/minors`-only check every video post's frame gets) and
+//      create the Post. Nothing else is checked (reviewed only if reported).
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -33,8 +32,7 @@ import { prisma } from "@/lib/prisma";
 import { getRecording, getRecordingAccessLink } from "@/lib/daily";
 import { createStreamCopy, deleteStreamVideo, isStreamReady, thumbnailUrl } from "@/lib/cloudflare-stream";
 import { MEDIA_LIMITS, deleteObject, keyFromPublicUrl, uploadBuffer, uploadStream } from "@/lib/storage";
-import { advanceLongVideoReview } from "@/lib/video-review";
-import { moderateMedia } from "@/lib/moderation";
+import { moderateImage } from "@/lib/moderation";
 import { classifyPostCategory } from "@/lib/feed-category";
 import { toPgVector } from "@/lib/embeddings";
 import { notifySubscribers } from "@/lib/notify-subscribers";
@@ -51,8 +49,8 @@ export type RecordingPostResult =
   // `terminal: false` — a Daily/Cloudflare/R2 call itself failed; the row
   // stays PENDING and a later tick retries from exactly here.
   // `terminal: true` — something this pipeline can never recover from (no
-  // destination channel, Daily never finished, the caption/thumbnail failed
-  // moderation); the row is already FAILED and the host already notified by
+  // destination channel, Daily never finished, the thumbnail failed the
+  // CSAM check); the row is already FAILED and the host already notified by
   // the time this returns. Same shape as video-convert.ts's ConversionStep.
   | { kind: "error"; reason: string; terminal: boolean }
   | { kind: "done"; postId: string }
@@ -100,9 +98,8 @@ const THUMBNAIL_AT_SECONDS = 1;
  * host (best-effort), and returns the matching terminal result.
  *
  * The copies are deleted rather than left behind for two separate reasons: a
- * moderation-flagged video must not keep sitting in the public media bucket
- * (same policy as removeModeratedContent for every other flagged video in
- * this app) or on Cloudflare Stream, and no Post ever references these
+ * video whose frame failed the CSAM check must not keep sitting in the public
+ * media bucket or on Cloudflare Stream, and no Post ever references these
  * objects, so on any other terminal failure they're simply orphans — a
  * full-length stream recording's worth of them.
  */
@@ -110,11 +107,11 @@ async function failRow(
   row: RecordingPostRow,
   reason: string,
   options: {
-    /** The automated review's own reason list when moderation is what stopped this (so the host can be told which violation), a single plain token otherwise. */
+    /** The flagged categories when the CSAM check is what stopped this (so the host can be told which violation), a single plain token otherwise. */
     reasons: string[];
     moderated: boolean;
-    /** True once advanceLongVideoReview has reached a verdict — it deletes the Stream copy itself at that point, so trying again here would only log a 404. */
-    afterReview?: boolean;
+    /** True once step (c) has deleted the Stream copy, so trying again here would only log a 404. */
+    streamDeleted?: boolean;
   },
 ): Promise<RecordingPostResult> {
   await prisma.liveStreamRecordingPost.update({
@@ -130,7 +127,7 @@ async function failRow(
     const key = url ? keyFromPublicUrl(url) : null;
     if (key) await deleteObject(key);
   }
-  if (row.streamUid && !options.afterReview) await deleteStreamVideo(row.streamUid);
+  if (row.streamUid && !options.streamDeleted) await deleteStreamVideo(row.streamUid);
 
   await notifyLiveRecordingPostFailed(row.hostId, row.liveStreamId, options.reasons, {
     moderated: options.moderated,
@@ -193,23 +190,20 @@ async function createRecordingPost(
       return failRow(row, "no_destination_channel", {
         reasons: ["no_destination_channel"],
         moderated: false,
-        afterReview: true,
+        streamDeleted: true,
       });
     }
     channelId = channel.id;
   }
 
-  // Same bar createPost holds a video post's caption and thumbnail to —
-  // the video body itself already passed the identical long-video review
-  // above, but the stream's title has never been moderated anywhere (see
-  // startLiveStream) and the extracted frame isn't necessarily one of the
-  // 30s-interval frames that review sampled.
-  const modResult = await moderateMedia({ text: title, thumbnailUrl: row.thumbnailUrl });
+  // The same check createPost runs on a video post's still frame: child sexual abuse material (`sexual/minors`) only.
+  // An API failure is not a flag.
+  const modResult = await moderateImage(row.thumbnailUrl);
   if (!modResult.allowed) {
     return failRow(row, `moderation:${modResult.flaggedCategories.join(",")}`, {
       reasons: modResult.flaggedCategories,
       moderated: true,
-      afterReview: true,
+      streamDeleted: true,
     });
   }
 
@@ -231,20 +225,7 @@ async function createRecordingPost(
       videoUrl: row.r2VideoUrl,
       videoThumbnailUrl: row.thumbnailUrl,
       videoDurationSeconds: row.videoDurationSeconds,
-      // Not FLAGGED the way a fresh over-10-minute upload would be: by
-      // construction the long-video review already ran to a clean verdict
-      // *before* this row ever existed as a Post, so there's nothing left
-      // to hold it pending.
       moderationStatus: "PUBLISHED",
-      // Both already settled above, so both are pre-claimed to keep either
-      // moderation cron from redoing the work: moderate-videos keys on
-      // videoModeratedAt being null (Hive is skipped even for a recording
-      // short enough for its 60s scan, since the Cloudflare/OpenAI review
-      // this video already passed samples frames *and* the transcript —
-      // stricter, not weaker), and moderate-long-videos keys on
-      // videoLongReviewNeeded, which is exactly the review we just ran.
-      videoModeratedAt: new Date(),
-      videoLongReviewNeeded: false,
     },
   });
   if (embedding) {
@@ -288,11 +269,9 @@ export async function advanceRecordingPost(row: RecordingPostRow): Promise<Recor
     const recording = await getRecording(row.recordingId);
     if (!recording) return { kind: "error", reason: "daily_recording_unavailable", terminal: false };
     if (recording.status !== "finished") return { kind: "in_progress" };
-    // A finished recording always carries its duration; without it there's
-    // nothing to tell advanceLongVideoReview how much of the video to
-    // sample, and guessing would mean a weaker review than any other video
-    // post gets. Retried rather than failed outright (the give-up window
-    // above is what bounds it).
+    // A finished recording always carries its duration (the Post stores it).
+    // Retried rather than failed outright (the give-up window above is what
+    // bounds it).
     if (recording.durationSeconds === null) {
       return { kind: "error", reason: "daily_recording_missing_duration", terminal: false };
     }
@@ -314,7 +293,8 @@ export async function advanceRecordingPost(row: RecordingPostRow): Promise<Recor
   }
 
   // (b) Hand our copy to Cloudflare Stream — the untrusted-decode boundary
-  // every video review in this app goes through (see cloudflare-stream.ts).
+  // that renders the thumbnail frame (see cloudflare-stream.ts); this app
+  // never decodes the video itself.
   if (!row.streamUid) {
     const uid = await createStreamCopy(row.r2VideoUrl);
     if (!uid) return { kind: "error", reason: "stream_copy_failed", terminal: false };
@@ -322,10 +302,8 @@ export async function advanceRecordingPost(row: RecordingPostRow): Promise<Recor
     return { kind: "in_progress" };
   }
 
-  // (c) Capture the Post's thumbnail into our own bucket. This has to happen
-  // before step (d): advanceLongVideoReview deletes the Stream copy the
-  // moment it reaches a verdict, so a Stream-hosted thumbnail URL would
-  // 404 by the time anyone saw the post.
+  // (c) Capture the Post's thumbnail into our own bucket (a Stream-hosted
+  // thumbnail URL would 404 once the Stream copy is deleted below).
   if (!row.thumbnailUrl) {
     const ready = await isStreamReady(row.streamUid);
     if (ready === null) return { kind: "error", reason: "stream_status_failed", terminal: false };
@@ -357,49 +335,17 @@ export async function advanceRecordingPost(row: RecordingPostRow): Promise<Recor
     return { kind: "in_progress" };
   }
 
-  // Set together with r2VideoUrl in step (a) — narrowing for the two steps
-  // below, which both genuinely need it.
+  // Set together with r2VideoUrl in step (a) — narrowing for the step
+  // below, which genuinely needs it.
   if (row.videoDurationSeconds === null) {
     return { kind: "error", reason: "missing_duration", terminal: false };
   }
 
-  // (d) The existing, unmodified long-video review — the exact same bar any
-  // other video post over Hive's 60s scan cap is held to, not a parallel
-  // check of our own.
-  const review = await advanceLongVideoReview({
-    videoUrl: row.r2VideoUrl,
-    videoDurationSeconds: row.videoDurationSeconds,
-    streamUid: row.streamUid,
-  });
+  // The Stream copy has done its job (the thumbnail is in R2). Best-effort,
+  // like deleteStreamVideo itself (it logs and never throws).
+  await deleteStreamVideo(row.streamUid);
 
-  if (review.kind === "in_progress") {
-    // streamUid was already seeded in step (b) so this can't actually
-    // change here — persisted anyway, same defensive shape as
-    // moderate-long-videos' reviewOnePost.
-    if (review.streamUid !== row.streamUid) {
-      await prisma.liveStreamRecordingPost.update({
-        where: { id: row.id },
-        data: { streamUid: review.streamUid },
-      });
-    }
-    return { kind: "in_progress" };
-  }
-  if (review.kind === "error") {
-    return { kind: "error", reason: "review_failed", terminal: false };
-  }
-  if (review.kind === "flagged") {
-    // Never silently becomes a post. Unlike a flagged *uploaded* video
-    // (held FLAGGED for an admin to publish or remove), there's nothing to
-    // hold here — no Post was ever created, and the host still has the
-    // recording itself in the stream's Recordings list.
-    return failRow(row, `moderation:${review.reasons.join("; ")}`, {
-      reasons: review.reasons,
-      moderated: true,
-      afterReview: true,
-    });
-  }
-
-  // (e) review.kind === "clean"
+  // (d)
   const liveStream = await prisma.liveStream.findUnique({
     where: { id: row.liveStreamId },
     select: { title: true, targetUserId: true },
@@ -408,7 +354,7 @@ export async function advanceRecordingPost(row: RecordingPostRow): Promise<Recor
     return failRow(row, "live_stream_gone", {
       reasons: ["live_stream_gone"],
       moderated: false,
-      afterReview: true,
+      streamDeleted: true,
     });
   }
   // Re-checked here as well as in the server action: there is no Post
@@ -419,7 +365,7 @@ export async function advanceRecordingPost(row: RecordingPostRow): Promise<Recor
     return failRow(row, "target_scoped_stream", {
       reasons: ["target_scoped_stream"],
       moderated: false,
-      afterReview: true,
+      streamDeleted: true,
     });
   }
 

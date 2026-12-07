@@ -5,7 +5,6 @@ import { requireVerifiedUser, requireVerifiedViewer, viewerRateLimitKey } from "
 import { prisma } from "@/lib/prisma";
 import { filterCircleContentViewers } from "@/lib/circle-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { collabHiddenFromViewer, collabViewersOnly } from "@/lib/collab-visibility-server";
 import { captureError } from "@/lib/error-tracking";
@@ -29,7 +28,6 @@ import {
   reopenClosesAt,
   scheduleFromPollError,
   voteSelectionError,
-  type NormalizedPollOption,
 } from "@/lib/polls";
 import {
   circlePollScope,
@@ -45,8 +43,7 @@ import {
 /**
  * Polls in Circles and on Collab Boards. Every action: the actor from the session, access from polls-data.ts (Circle
  * membership/channel access or collab participation, never the client's word), input through Zod and the pure rules in
- * lib/polls.ts, then Prisma. Question, description and option text pass moderateText before anything is stored, and a
- * flagged one is refused outright (like a Circle's name or a collab's title). Results are counts only; nothing returned
+ * lib/polls.ts, then Prisma. Results are counts only; nothing returned
  * here names a voter.
  */
 
@@ -72,11 +69,6 @@ type PollError =
 
 function failure(error: PollError, extra: Record<string, unknown> = {}) {
   return { error, ...extra } as const;
-}
-
-/** The text a poll asks people to read, for moderation: question, description and every option's text. */
-function pollText(question: string, description: string | null, options: readonly NormalizedPollOption[]) {
-  return [question, description ?? "", ...options.map((o) => o.text ?? "")].filter(Boolean).join("\n");
 }
 
 function revalidateParent(parent: { circle?: { slug: string } | null; collabId?: string | null }) {
@@ -152,9 +144,6 @@ export async function createPoll(input: unknown) {
     collabAuthorId = collab.authorId;
   }
   if (!access.canCreate) return failure("forbidden");
-
-  const moderation = await moderateText(pollText(data.question, data.description, normalized.options));
-  if (!moderation.allowed) return failure("moderation");
 
   const poll = await prisma.poll.create({
     data: {
@@ -303,9 +292,6 @@ export async function updatePoll(pollId: string, input: unknown, confirmClearVot
   );
   if ("error" in plan) return failure(plan.error);
   if (plan.votesCleared > 0 && !confirmClearVotes) return failure("confirm_clear", { votesCleared: plan.votesCleared });
-
-  const moderation = await moderateText(pollText(data.question, data.description, normalized.options));
-  if (!moderation.allowed) return failure("moderation");
 
   await prisma.$transaction(async (tx) => {
     await tx.poll.update({
@@ -483,8 +469,7 @@ export async function schedulePollOption(pollId: string, optionId: string) {
   }
 
   // The event post's content, classified (feed category + embedding) like createPost does, before the transaction so
-  // the OpenAI call holds no row lock. The question and description already passed moderation when the poll was
-  // created or last edited.
+  // the OpenAI call holds no row lock.
   const eventContent = poll.description ? `${poll.question}\n\n${poll.description}` : poll.question;
   const classified = poll.circleId ? await classifyPostCategory(eventContent) : null;
 

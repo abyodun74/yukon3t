@@ -159,9 +159,8 @@ export async function createAmbientMoment(formData: FormData) {
     return { error: "too_large" as const };
   }
 
-  // Same "reject outright, no pending state" treatment every other image
-  // upload in this app gets (see CLAUDE.md's moderation gate) — a new,
-  // low-stakes-feeling surface is not a reason to skip it.
+  // The child-sexual-abuse-material check every image upload gets (see
+  // CLAUDE.md's "Moderation gate"): refused and deleted at once.
   const modResult = await moderateImage(imageUrl);
   if (!modResult.allowed) {
     await deleteOwnedObject(key, user.id);

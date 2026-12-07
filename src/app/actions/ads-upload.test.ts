@@ -13,7 +13,7 @@ const createUploadUrl = vi.fn();
 const recordUploads = vi.fn();
 const verifyUploadedSize = vi.fn();
 const deleteOwnedObject = vi.fn();
-const moderateMedia = vi.fn();
+const csamMediaChecks = vi.fn();
 const adFindFirst = vi.fn();
 const adCreate = vi.fn();
 
@@ -24,7 +24,7 @@ vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkR
 vi.mock("@/lib/client-ip", () => ({ getClientIp: async () => "203.0.113.9" }));
 vi.mock("@/lib/bot-protection", () => ({ isBotSubmission: () => false }));
 vi.mock("@/lib/bot-gate", () => ({ passesBotGate: (...a: unknown[]) => passesBotGate(...a) }));
-vi.mock("@/lib/moderation", () => ({ moderateMedia: (i: unknown) => moderateMedia(i) }));
+vi.mock("@/lib/moderation", () => ({ csamMediaChecks: (i: unknown) => csamMediaChecks(i) }));
 vi.mock("@/lib/upload-records", () => ({ recordUploads: (...a: unknown[]) => recordUploads(...a) }));
 vi.mock("@/lib/stripe", () => ({
   isPaymentsConfigured: () => true,
@@ -94,7 +94,7 @@ beforeEach(() => {
     return { uploadUrl: `https://r2.example.com/put/${key}`, publicUrl: `${R2}/${key}`, key, headers: { "If-None-Match": "*" } };
   });
   verifyUploadedSize.mockResolvedValue(true);
-  moderateMedia.mockResolvedValue({ allowed: true, flaggedCategories: [] });
+  csamMediaChecks.mockResolvedValue([]);
   adFindFirst.mockResolvedValue(null);
   adCreate.mockResolvedValue({ id: "cad00000000001" });
 });

@@ -18,7 +18,7 @@ const PUBLIC_PHOTO = `https://media.example/post-image/${ME}/${UUID}.jpg`;
 const user = { id: ME, name: "Me", isAdmin: false };
 let privateRequired = true;
 const created: Record<string, unknown>[] = [];
-const moderateChatImage = vi.fn();
+const moderateImage = vi.fn();
 const checkPrivateChatUpload = vi.fn();
 const deleteOwnedChatUploads = vi.fn();
 const deleteOwnedUploads = vi.fn();
@@ -27,7 +27,7 @@ let muse: Record<string, unknown> | null = null;
 
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
-vi.mock("@/lib/moderation", () => ({ moderateChatImage: (u: string) => moderateChatImage(u) }));
+vi.mock("@/lib/moderation", () => ({ moderateImage: (u: string) => moderateImage(u) }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: { "message-image": 100, "message-video": 100, "message-audio": 100 },
   verifyUploadedSize: async () => true,
@@ -87,7 +87,7 @@ beforeEach(() => {
   created.length = 0;
   privateRequired = true;
   muse = null;
-  moderateChatImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
+  moderateImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   checkPrivateChatUpload.mockImplementation(async ({ key }: { key: string }) => ({
     ok: true,
     contentType: key.endsWith(".mp4") ? "video/mp4" : "image/jpeg",
@@ -105,7 +105,7 @@ describe("sendToConversations with CHAT_MEDIA_PRIVATE=all", () => {
       expect(row.mediaUrl).toBeUndefined();
     }
     expect(checkPrivateChatUpload).toHaveBeenCalledWith({ key: PHOTO, purpose: "chat", mediaType: "IMAGE", ownerId: ME });
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
   });
 
   it("a shared video carries its frame key; the frame is what is moderated", async () => {
@@ -113,7 +113,7 @@ describe("sendToConversations with CHAT_MEDIA_PRIVATE=all", () => {
     expect(r.error).toBeNull();
     expect(created[0]).toMatchObject({ mediaStorage: "PRIVATE", mediaKey: VIDEO, mediaThumbnailKey: FRAME, mediaContentType: "video/mp4" });
     expect(checkPrivateChatUpload).toHaveBeenCalledWith({ key: FRAME, purpose: "chat-thumb", mediaType: "FRAME", ownerId: ME });
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
   });
 
   it("a page from before the switch (public URL) is refused as mode_changed, its upload deleted, nothing sent", async () => {
@@ -140,7 +140,7 @@ describe("sendToConversations with CHAT_MEDIA_PRIVATE=all", () => {
   });
 
   it("a flagged photo is refused with its object deleted; a storage refusal too", async () => {
-    moderateChatImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual"] });
+    moderateImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual/minors"] });
     expect((await sendToConversations(form({ mediaType: "IMAGE", mediaKey: PHOTO }))).error).toBe("moderation");
     expect(deleteOwnedChatUploads).toHaveBeenCalledWith([PHOTO], ME);
     checkPrivateChatUpload.mockResolvedValueOnce({ ok: false, reason: "too_large" });
@@ -162,7 +162,7 @@ describe("sendToConversations with the switch off: public URLs as before", () =>
     expect(r.error).toBeNull();
     expect(created[0]).toMatchObject({ mediaUrl: PUBLIC_PHOTO });
     expect(created[0].mediaStorage).toBeUndefined();
-    expect(moderateChatImage).toHaveBeenCalledWith(PUBLIC_PHOTO);
+    expect(moderateImage).toHaveBeenCalledWith(PUBLIC_PHOTO);
   });
 });
 

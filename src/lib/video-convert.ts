@@ -21,7 +21,7 @@
 //     goes through here for this reason, not just its .mov ones.
 //     findMuseVideoSources in video-convert-db.ts is what finds these.
 //
-// Same policy as video-review.ts/cloudflare-stream.ts either way: this app
+// Same policy as cloudflare-stream.ts either way: this app
 // does NOT run ffmpeg (or any native media binary) on untrusted uploads, so
 // the actual decode/encode happens on Cloudflare Stream, our own code only
 // moves URLs and bytes of Stream's own well-formed MP4 output.

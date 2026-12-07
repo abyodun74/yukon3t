@@ -65,10 +65,10 @@ export function languageAlternates(path: LocalizedSeoPath, base = siteUrl()): Re
  * without this). Other pages have no reliable date, so they carry none rather than a made-up "now".
  */
 export const LEGAL_LAST_UPDATED: Record<string, string> = {
-  "/legal/guidelines": "2026-12-02",
-  "/legal/privacy": "2026-12-05",
-  "/legal/terms": "2026-12-02",
-  "/legal/disclaimer": "2026-12-02",
+  "/legal/guidelines": "2026-12-07",
+  "/legal/privacy": "2026-12-07",
+  "/legal/terms": "2026-12-07",
+  "/legal/disclaimer": "2026-12-07",
   "/legal/delete-account": "2026-08-08",
 };
 

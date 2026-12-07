@@ -31,8 +31,6 @@ vi.mock("@/lib/moderation", () => ({
 }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: { "circle-cover": 1 },
-  HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
-  VIDEO_INSTANT_PUBLISH_MAX_SECONDS: 600,
   verifyUploadedSize: (i: unknown) => verifyUploadedSize(i),
   checkUploadedSize: vi.fn(),
   worstUploadedSizeCheck: vi.fn(),

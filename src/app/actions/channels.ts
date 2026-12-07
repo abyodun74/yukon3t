@@ -6,7 +6,6 @@ import { prisma } from "@/lib/prisma";
 import { channelSchema, updateChannelSchema } from "@/lib/validations";
 import { slugify } from "@/lib/utils";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { isCircleAdmin, getCircleMembership } from "@/lib/circle-permissions";
 
 /** Owner or co-admin: adds a new labelled TEXT or VOICE channel to a Circle. */
@@ -37,11 +36,6 @@ export async function createChannel(circleId: string, formData: FormData) {
     return { error: "invalid" as const };
   }
   const { name, type, topic, visibility } = parsed.data;
-
-  const modResult = await moderateText(`${name}\n${topic}`);
-  if (!modResult.allowed) {
-    return { error: "moderation" as const };
-  }
 
   const baseSlug = slugify(name) || "channel";
   let slug = baseSlug;
@@ -103,11 +97,6 @@ export async function updateChannel(channelId: string, formData: FormData) {
     return { error: "invalid" as const };
   }
   const { name, topic, visibility } = parsed.data;
-
-  const modResult = await moderateText(`${name}\n${topic}`);
-  if (!modResult.allowed) {
-    return { error: "moderation" as const };
-  }
 
   await prisma.channel.update({
     where: { id: channelId },

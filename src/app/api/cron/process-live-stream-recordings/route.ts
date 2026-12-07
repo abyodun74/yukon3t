@@ -9,8 +9,8 @@ import {
 import { captureError } from "@/lib/error-tracking";
 
 // A tick can span a Daily download + an R2 copy of a full stream recording,
-// plus (once it reaches the review step) the same Cloudflare/OpenAI work
-// moderate-long-videos does — generous, but the real ceiling is whatever the
+// plus the Cloudflare Stream copy that renders its thumbnail frame — generous,
+// but the real ceiling is whatever the
 // deploy platform allows a Next.js route to run for; a tick killed mid-way
 // is not lost work, see claimedAt's staleness window below.
 export const maxDuration = 300;
@@ -20,8 +20,7 @@ export const maxDuration = 300;
 // POLL_INTERVAL_MS inside processOneRecording's own loop, backstopped by the
 // scheduled trigger re-running every minute) is never mistaken for
 // abandoned, short enough that a tick killed by a platform timeout doesn't
-// stall that recording for long. Same value and reasoning as
-// moderate-long-videos' own CLAIM_STALE_MS.
+// stall that recording for long.
 const CLAIM_STALE_MS = 10 * 60 * 1000;
 
 // How many recordings one tick works on at once. Each one is an independent,
@@ -58,13 +57,11 @@ const ROW_SELECT = {
  * Drives one recording from wherever it currently stands through to a
  * terminal outcome (or this tick's time budget, whichever comes first),
  * looping advanceRecordingPost internally instead of returning after a
- * single step — same reasoning as reviewOnePost in moderate-long-videos:
- * most of the latency in a pipeline like this isn't the external processing,
+ * single step: most of the latency in a pipeline like this isn't the external processing,
  * it's only checking back once per cron interval.
  *
  * The row is re-read each iteration rather than tracked in local state:
- * advanceRecordingPost persists each step itself (unlike
- * advanceLongVideoReview, whose caller owns persistence), so re-reading is
+ * advanceRecordingPost persists each step itself, so re-reading is
  * both simpler and exactly what a fresh tick resuming this row would see.
  */
 async function processOneRecording(initial: RecordingPostRow): Promise<RecordingPostResult["kind"]> {
@@ -138,8 +135,8 @@ async function claimCandidates(claimable: object): Promise<RecordingPostRow[]> {
 }
 
 /**
- * Triggered every minute (Netlify Scheduled Function), same thin-trigger
- * pattern as moderate-long-videos. Each claimed row is driven through
+ * Triggered every minute (Netlify Scheduled Function), the usual
+ * thin-trigger pattern. Each claimed row is driven through
  * processOneRecording's internal poll loop concurrently — see
  * live-stream-recording-post.ts for why a single recording's pipeline can
  * still legitimately span more than one tick (Daily finalizing a long

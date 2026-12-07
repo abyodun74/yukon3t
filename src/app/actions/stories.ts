@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { findDirectConversationId } from "@/lib/direct-conversation";
 import { storySchema, messageSchema, shareToChatsSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateMedia, moderateText } from "@/lib/moderation";
+import { csamMediaChecks } from "@/lib/moderation";
+import { decideMediaModeration } from "@/lib/media-moderation-hold";
 import { MEDIA_LIMITS, STORY_LIFETIME_MS, verifyUploadedSize, keyFromPublicUrl, storyVideoOverCap } from "@/lib/storage";
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
 import { checkVideoThumbnail } from "@/lib/video-thumbnail-check";
@@ -159,21 +160,12 @@ export async function createStory(formData: FormData) {
   // EMBED carries no upload of ours at all — a link another app shared
   // (Instagram/TikTok/etc. only handing over a link, no real file; see
   // ShareReceiverPlugin.java) resolved into the source platform's own
-  // player instead. Same "moderated by the source, not us" trust boundary
-  // createPost's own EMBED branch already uses for the embedded video
-  // itself — but unlike Post, Story has no moderationStatus/soft-flag
-  // state at all (every other branch below already just rejects outright
-  // on a moderateMedia failure), so a flagged caption rejects here too,
-  // consistently, rather than introducing a hidden-pending-review state
-  // this model was never built to represent.
+  // player instead. Nothing of ours to check: the caption isn't checked
+  // before it appears (reviewed only if reported).
   if (mediaType === "EMBED") {
     const embed = embedUrl ? parseVideoEmbedUrl(embedUrl) : null;
     if (!embed) {
       return { error: "invalid" as const };
-    }
-    const modResult = await moderateText(caption);
-    if (!modResult.allowed) {
-      return { error: "moderation" as const, categories: modResult.flaggedCategories };
     }
     const story = await prisma.story.create({
       data: {
@@ -225,14 +217,17 @@ export async function createStory(formData: FormData) {
     return { error: "videoTooLong" as const };
   }
 
-  const modResult = await moderateMedia({
-    text: caption,
-    imageUrls: mediaType === "IMAGE" ? [mediaUrl!] : [],
-    thumbnailUrl: mediaType === "VIDEO" ? mediaThumbnailUrl : undefined,
-  });
-  if (!modResult.allowed) {
+  // The only automatic check: the photo / video still frame for child sexual abuse material (`sexual/minors`),
+  // refused and the upload deleted. The caption isn't checked; an API failure is not a flag.
+  const decision = decideMediaModeration(
+    await csamMediaChecks({
+      imageUrls: mediaType === "IMAGE" ? [mediaUrl!] : [],
+      thumbnailUrl: mediaType === "VIDEO" ? mediaThumbnailUrl : undefined,
+    }),
+  );
+  if (decision.kind === "reject") {
     await cleanupUploads();
-    return { error: "moderation" as const, categories: modResult.flaggedCategories };
+    return { error: "moderation" as const };
   }
 
   let story;
@@ -762,18 +757,17 @@ export async function createStoryComment(storyId: string, formData: FormData) {
     return { error: "invalid" as const };
   }
 
-  const modResult = await moderateText(content);
   const comment = await prisma.storyComment.create({
     data: {
       storyId: story.id,
       authorId: user.id,
       content,
-      moderationStatus: modResult.allowed ? "PUBLISHED" : "FLAGGED",
+      moderationStatus: "PUBLISHED",
     },
     include: { author: { select: { id: true, name: true, avatarUrl: true } } },
   });
 
-  if (modResult.allowed && story.authorId !== user.id) {
+  if (story.authorId !== user.id) {
     await prisma.notification.create({
       data: {
         recipientId: story.authorId,

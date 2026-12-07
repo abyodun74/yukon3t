@@ -141,9 +141,9 @@ describe("draftFingerprint", () => {
 });
 
 describe("classifyCreateAnswer", () => {
-  it("success, held and the device step-up", () => {
-    expect(classifyCreateAnswer({ kind: "ok", status: 200, json: { error: null } })).toEqual({ kind: "ok", held: false });
-    expect(classifyCreateAnswer({ kind: "ok", status: 200, json: { error: null, held: true } })).toEqual({ kind: "ok", held: true });
+  it("success and the device step-up (nothing is held any more: a stray held field is ignored)", () => {
+    expect(classifyCreateAnswer({ kind: "ok", status: 200, json: { error: null } })).toEqual({ kind: "ok" });
+    expect(classifyCreateAnswer({ kind: "ok", status: 200, json: { error: null, held: true } })).toEqual({ kind: "ok" });
     expect(
       classifyCreateAnswer({ kind: "ok", status: 200, json: { error: "device_verification_required", challengeId: "c1" } }),
     ).toEqual({ kind: "device", challengeId: "c1" });

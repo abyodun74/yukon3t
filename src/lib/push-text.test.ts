@@ -4,7 +4,6 @@ import { DICTIONARIES } from "@/lib/i18n/dictionaries";
 import { HIDDEN_CALLER_NAME, hiddenPushPayload } from "@/lib/hidden-chats-rules";
 import { NOTIFICATION_VERB } from "@/lib/notification-text";
 import { pushPreview } from "@/lib/e2ee/secret-chat";
-import { videoPendingReviewNoticeText } from "@/lib/moderation-labels";
 import {
   activityLine,
   birthdayPush,
@@ -109,8 +108,9 @@ describe("English output is unchanged", () => {
   });
 
   it("system notices", () => {
-    expect(noticeLine({ kind: "video_flagged", categories: ["sexual", "violence"] }, "en")).toBe(
-      videoPendingReviewNoticeText(["frame@30s: sexual,violence"]),
+    // Legacy bell rows only (the long-video review that wrote them is gone): they must still render.
+    expect(noticeLine({ kind: "video_flagged", categories: ["sexual"] }, "en")).toBe(
+      "A video you posted was flagged by our automated review (sexually explicit content) and is on hold pending a closer look.",
     );
     expect(noticeLine({ kind: "recording_failed" }, "en")).toBe(
       "Your live stream recording couldn't be posted to the Home Feed. The recording itself is still available to download from the stream's Recordings list.",

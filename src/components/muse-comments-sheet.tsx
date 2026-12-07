@@ -351,10 +351,6 @@ function MuseCommentsPanel({
       setReplyTarget(null);
       setPanel(null);
       inputRef.current?.blur();
-      if (result.moderationStatus !== "PUBLISHED") {
-        setNotice(t.flagged);
-        return;
-      }
       const comment = result.comment;
       setFresh((prev) => new Set(prev).add(comment.id));
       setThreads((prev) =>

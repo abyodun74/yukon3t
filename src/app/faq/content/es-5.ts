@@ -12,7 +12,7 @@ export const es5 = {
   },
   "who-can-send-receive-gifts": {
     q: "¿Quién puede enviarme un regalo y a quién puedo enviarle uno?",
-    a: "Para enviar un regalo necesitas tener 18 años o más; una cuenta sin fecha de nacimiento registrada cuenta como menor de 18. Una persona menor de 18 solo puede recibir regalos de sus contactos aceptados, y nunca durante una transmisión en vivo. Nadie puede enviar un regalo a alguien que lo haya bloqueado o a quien haya bloqueado.\n\nEn Ajustes → Regalos eliges **quién puede enviarme regalos**: Todos, Mis contactos (la opción inicial) o Nadie. Puedes añadir una nota opcional de hasta 140 caracteres a un regalo que envíes. Nuestra moderación automática revisa la nota antes de enviar nada, y una nota que incumple nuestras Normas de la comunidad se rechaza, así que el regalo no se envía hasta que la cambies.",
+    a: "Para enviar un regalo necesitas tener 18 años o más; una cuenta sin fecha de nacimiento registrada cuenta como menor de 18. Una persona menor de 18 solo puede recibir regalos de sus contactos aceptados, y nunca durante una transmisión en vivo. Nadie puede enviar un regalo a alguien que lo haya bloqueado o a quien haya bloqueado.\n\nEn Ajustes → Regalos eliges **quién puede enviarme regalos**: Todos, Mis contactos (la opción inicial) o Nadie. Puedes añadir una nota opcional de hasta 140 caracteres a un regalo que envíes. Nuestras Normas de la comunidad se aplican a la nota como a todo lo demás, y nuestros moderadores pueden eliminar un regalo reportado.",
   },
   "who-sees-who-sent-gift": {
     q: "¿Quién puede ver quién me envió un regalo?",

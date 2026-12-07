@@ -118,7 +118,7 @@ export function applyDrafts(
 // (src/lib/chunked-translation.ts), within ANNOUNCEMENT_DRAFT_BUDGET_MS.
 //
 // Time limits (the reason for these numbers): yukon3t.com is served by Netlify, whose synchronous functions are cut at
-// about 26-30s (a 30s Hive call got a 504 there; see src/lib/video-scan-budget.ts); Vercel allows more (the admin
+// about 26-30s (a 30s call got a 504 there); Vercel allows more (the admin
 // pages set maxDuration = 30). So a call stops starting model calls at 22s after it began and every model call is
 // given min(15s, time left), leaving several seconds for auth, the rate-limit checks and the response. A 4000-char
 // body is at most ~5-6 chunks of <= 900 chars, all in flight at once (concurrency 5, plus the title in parallel), so

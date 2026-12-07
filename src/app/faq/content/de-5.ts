@@ -12,7 +12,7 @@ export const de5 = {
   },
   "who-can-send-receive-gifts": {
     q: "Wer kann mir ein Geschenk senden und wem kann ich eines senden?",
-    a: "Um ein Geschenk zu senden, musst du mindestens 18 Jahre alt sein; ein Konto ohne hinterlegtes Geburtsdatum gilt als unter 18. Eine Person unter 18 kann Geschenke nur von ihren angenommenen Kontakten erhalten, und nie während eines Livestreams. Niemand kann jemandem ein Geschenk senden, der ihn blockiert hat oder den er blockiert hat.\n\nUnter Einstellungen → Geschenke wählst du, **wer mir Geschenke senden kann**: Alle, Meine Kontakte (die Anfangseinstellung) oder Niemand. Du kannst einem Geschenk, das du sendest, eine optionale Notiz mit bis zu 140 Zeichen hinzufügen. Unsere automatische Moderation prüft die Notiz, bevor etwas gesendet wird, und eine Notiz, die gegen unsere Community-Richtlinien verstößt, wird abgelehnt, das Geschenk wird also erst gesendet, wenn du sie änderst.",
+    a: "Um ein Geschenk zu senden, musst du mindestens 18 Jahre alt sein; ein Konto ohne hinterlegtes Geburtsdatum gilt als unter 18. Eine Person unter 18 kann Geschenke nur von ihren angenommenen Kontakten erhalten, und nie während eines Livestreams. Niemand kann jemandem ein Geschenk senden, der ihn blockiert hat oder den er blockiert hat.\n\nUnter Einstellungen → Geschenke wählst du, **wer mir Geschenke senden kann**: Alle, Meine Kontakte (die Anfangseinstellung) oder Niemand. Du kannst einem Geschenk, das du sendest, eine optionale Notiz mit bis zu 140 Zeichen hinzufügen. Für die Notiz gelten unsere Community-Richtlinien wie für alles andere, und ein gemeldetes Geschenk kann von unseren Moderatoren entfernt werden.",
   },
   "who-sees-who-sent-gift": {
     q: "Wer kann sehen, wer mir ein Geschenk gesendet hat?",

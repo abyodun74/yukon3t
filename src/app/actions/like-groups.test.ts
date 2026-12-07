@@ -440,7 +440,6 @@ vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
 vi.mock("@/lib/moderation", () => ({ moderateMedia: vi.fn(), moderateText: vi.fn() }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: {},
-  HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
   MAX_STORY_VIDEO_SECONDS: 120,
   MAX_MUSE_VIDEO_DURATION_SECONDS: 300,
   STORY_LIFETIME_MS: 86_400_000,

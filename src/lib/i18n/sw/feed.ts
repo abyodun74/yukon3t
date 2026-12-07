@@ -107,7 +107,6 @@ export const feed: typeof feedEn = {
     toMuse: "Shiriki kwenye Muse",
     sharingToMuse: "Inashiriki…",
     sharedToMuse: "Imeshirikiwa kwenye Muse",
-    sharedToMuseHeld: "Muse yako imechapishwa, lakini inasubiri ukaguzi kabla wengine hawajaiona.",
     noConversations: "Bado hakuna mazungumzo.",
     searchFriends: "Tafuta marafiki",
     clearSearch: "Futa utafutaji",
@@ -131,7 +130,6 @@ export const feed: typeof feedEn = {
     posted: "Limechapishwa",
     post: "Chapisha",
     posting: "Inachapisha...",
-    prescreened: "Machapisho hukaguliwa kwa usalama kabla ya kuonekana.",
     refresh: "Onyesha upya",
     removeImage: "Ondoa picha",
     removeVideo: "Ondoa video",
@@ -140,10 +138,6 @@ export const feed: typeof feedEn = {
     gifAttached: "GIF imeambatishwa",
     uploadingVideo: "Inapakia video…",
     videoLinked: "Video ya {provider} imeunganishwa",
-    reviewHoldMinutes:
-      "one: Inazidi dakika #, kwa hiyo haitachapishwa hadi ikaguliwe. | other: Inazidi dakika #, kwa hiyo haitachapishwa hadi ikaguliwe.",
-    reviewHoldSeconds:
-      "one: Inazidi sekunde #, kwa hiyo haitachapishwa hadi ikaguliwe. | other: Inazidi sekunde #, kwa hiyo haitachapishwa hadi ikaguliwe.",
     imageUrlLabel: "Anwani ya picha (URL)",
     add: "Ongeza",
     adding: "Inaongeza...",
@@ -182,7 +176,6 @@ export const feed: typeof feedEn = {
     codeLabel: "Msimbo wa tarakimu 6",
     confirm: "Thibitisha na uchapishe",
     confirming: "Inathibitisha...",
-    heldForReview: "Chapisho lako limehifadhiwa na linasubiri ukaguzi wa timu yetu kabla wengine hawajaliona. Huhitaji kulipakia tena.",
     // Optional music (src/lib/post-music.ts): built-in original tracks, one name and mood per key.
     music: {
       label: "Muziki",
@@ -413,7 +406,6 @@ export const feed: typeof feedEn = {
       posting: "Inachapisha…",
       posted: "Imechapishwa",
       alreadyPosted: "Tayari imechapishwa",
-      museHeld: "Imechapishwa. Itaonekana kwenye Muse ukaguzi wetu wa video ukikamilika.",
       repostOff: "Kuchapisha upya kumezimwa kwa Story hii.",
       museLengthUnknown: "Urefu wa video hii haukuweza kusomwa, kwa hiyo haiwezi kwenda Muse. Mlisho wako na Circles bado vinafanya kazi.",
       museTooLong: "Video hii ni ndefu kuliko Muse inavyoruhusu (dakika 5), kwa hiyo haiwezi kwenda Muse.",

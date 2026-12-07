@@ -1,18 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The category allowlists (owner decision 2026-11-22): publish-time checks act only on MODERATION_CATEGORIES, chat
-// photos/frames only on CHAT_MEDIA_MODERATION_CATEGORIES. OpenAI's own "flagged" is ignored.
+// The only automatic content check left (owner decision 2026-12-07): images and video still frames are checked for
+// child sexual abuse material (`sexual/minors`) alone. OpenAI's own "flagged" and every other category are ignored.
 
 vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
 
-const {
-  CHAT_MEDIA_MODERATION_CATEGORIES,
-  MODERATION_CATEGORIES,
-  flaggedModerationCategories,
-  moderateChatImage,
-  moderateImage,
-  moderateText,
-} = await import("@/lib/moderation");
+const moderation = await import("@/lib/moderation");
+const { CSAM_MODERATION_CATEGORIES, csamMediaChecks, flaggedModerationCategories, moderateImage } = moderation;
 
 function openAiAnswer(categories: Record<string, boolean>) {
   return new Response(
@@ -34,78 +28,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the allowlists", () => {
-  it("publish-time categories are exactly the kept list", () => {
-    expect([...MODERATION_CATEGORIES]).toEqual([
-      "sexual",
+describe("the category list", () => {
+  it("is exactly sexual/minors", () => {
+    expect([...CSAM_MODERATION_CATEGORIES]).toEqual(["sexual/minors"]);
+  });
+
+  it("no text check and no other category list is exported any more", () => {
+    for (const gone of ["moderateText", "moderateMedia", "moderateMediaChecks", "moderateChatImage", "MODERATION_CATEGORIES", "CHAT_MEDIA_MODERATION_CATEGORIES"]) {
+      expect(gone in moderation, gone).toBe(false);
+    }
+  });
+
+  it("flaggedModerationCategories reads only listed true values, and copes with junk", () => {
+    expect(flaggedModerationCategories({ "sexual/minors": true, sexual: true, violence: true }, CSAM_MODERATION_CATEGORIES)).toEqual([
       "sexual/minors",
-      "violence",
-      "violence/graphic",
-      "harassment/threatening",
-      "hate",
-      "hate/threatening",
     ]);
-    for (const dropped of ["harassment", "self-harm", "self-harm/intent", "self-harm/instructions", "illicit", "illicit/violent"]) {
-      expect(MODERATION_CATEGORIES.has(dropped), dropped).toBe(false);
-    }
-  });
-
-  it("chat media categories are only sexual content involving minors and explicit sexual content", () => {
-    expect([...CHAT_MEDIA_MODERATION_CATEGORIES].sort()).toEqual(["sexual", "sexual/minors"]);
-  });
-
-  it("flaggedModerationCategories reads only allowlisted true values, and copes with junk", () => {
-    expect(flaggedModerationCategories({ sexual: true, harassment: true, "self-harm": true }, MODERATION_CATEGORIES)).toEqual([
-      "sexual",
-    ]);
-    expect(flaggedModerationCategories({ hate: "true", violence: 1 }, MODERATION_CATEGORIES)).toEqual([]);
-    expect(flaggedModerationCategories(null, MODERATION_CATEGORIES)).toEqual([]);
-    expect(flaggedModerationCategories("x", MODERATION_CATEGORIES)).toEqual([]);
+    expect(flaggedModerationCategories({ "sexual/minors": "true" }, CSAM_MODERATION_CATEGORIES)).toEqual([]);
+    expect(flaggedModerationCategories(null, CSAM_MODERATION_CATEGORIES)).toEqual([]);
+    expect(flaggedModerationCategories("x", CSAM_MODERATION_CATEGORIES)).toEqual([]);
   });
 });
 
-describe("moderateText / moderateImage (publish-time)", () => {
-  it("ignores categories outside the list even when OpenAI says flagged", async () => {
-    fetchMock.mockResolvedValue(
-      openAiAnswer({ harassment: true, "self-harm": true, "self-harm/intent": true, illicit: true, "illicit/violent": true }),
-    );
-    expect(await moderateText("text")).toEqual({ allowed: true, flaggedCategories: [] });
-  });
-
-  it("flags each kept category", async () => {
-    for (const category of MODERATION_CATEGORIES) {
-      fetchMock.mockResolvedValueOnce(openAiAnswer({ [category]: true, harassment: true }));
-      expect(await moderateImage("https://media.example/p.jpg"), category).toEqual({
-        allowed: false,
-        flaggedCategories: [category],
-      });
-    }
-  });
-
-  it("an API failure still fails open with the sentinel", async () => {
-    fetchMock.mockResolvedValue(new Response("{}", { status: 500 }));
-    expect(await moderateText("text")).toEqual({
-      allowed: true,
-      flaggedCategories: ["moderation_api_error"],
-      apiError: "unavailable",
-    });
-  });
-});
-
-describe("moderateChatImage", () => {
-  it("refuses only sexual content involving minors and explicit sexual content", async () => {
+describe("moderateImage (CSAM check)", () => {
+  it("refuses sexual content involving minors", async () => {
     fetchMock.mockResolvedValueOnce(openAiAnswer({ "sexual/minors": true, sexual: true }));
-    expect(await moderateChatImage("https://media.example/c.jpg")).toEqual({
+    expect(await moderateImage("https://media.example/p.jpg")).toEqual({
       allowed: false,
-      flaggedCategories: ["sexual", "sexual/minors"],
+      flaggedCategories: ["sexual/minors"],
     });
-    fetchMock.mockResolvedValueOnce(openAiAnswer({ sexual: true }));
-    expect((await moderateChatImage("https://media.example/c.jpg")).allowed).toBe(false);
   });
 
-  it("lets every other category through in chats (violence, hate, harassment, self-harm, illicit)", async () => {
+  it("lets every other category through, even when OpenAI says flagged", async () => {
     fetchMock.mockResolvedValue(
       openAiAnswer({
+        sexual: true,
         violence: true,
         "violence/graphic": true,
         hate: true,
@@ -116,13 +72,53 @@ describe("moderateChatImage", () => {
         illicit: true,
       }),
     );
-    expect(await moderateChatImage("https://media.example/c.jpg")).toEqual({ allowed: true, flaggedCategories: [] });
+    expect(await moderateImage("https://media.example/p.jpg")).toEqual({ allowed: true, flaggedCategories: [] });
   });
 
   it("sends the image, not text, to OpenAI", async () => {
     fetchMock.mockResolvedValue(openAiAnswer({}));
-    await moderateChatImage("https://media.example/c.jpg");
+    await moderateImage("https://media.example/c.jpg");
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(body.input).toEqual([{ type: "image_url", image_url: { url: "https://media.example/c.jpg" } }]);
+  });
+
+  it("an API failure is never a flag: allowed, with the sentinel and apiError", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 500 }));
+    expect(await moderateImage("https://media.example/p.jpg")).toEqual({
+      allowed: true,
+      flaggedCategories: ["moderation_api_error"],
+      apiError: "unavailable",
+    });
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 400 }));
+    expect((await moderateImage("https://media.example/p.jpg")).apiError).toBe("rejected");
+    fetchMock.mockRejectedValueOnce(new Error("down"));
+    expect((await moderateImage("https://media.example/p.jpg")).apiError).toBe("unavailable");
+  });
+
+  it("without an API key (local dev) nothing is sent", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "");
+    expect(await moderateImage("https://media.example/p.jpg")).toEqual({ allowed: true, flaggedCategories: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("csamMediaChecks", () => {
+  it("checks each photo and the video frame separately, labelled, and never any text", async () => {
+    fetchMock.mockImplementation(async (_url: string, init: { body: string }) => {
+      const url = JSON.parse(init.body).input[0].image_url.url as string;
+      return openAiAnswer(url.endsWith("bad.jpg") ? { "sexual/minors": true } : {});
+    });
+    const checks = await csamMediaChecks({
+      imageUrls: ["https://media.example/a.jpg", "https://media.example/bad.jpg"],
+      thumbnailUrl: "https://media.example/frame.jpg",
+    });
+    expect(checks.map((c) => c.source)).toEqual(["photo 1", "photo 2", "video frame"]);
+    expect(checks.map((c) => c.result.allowed)).toEqual([true, false, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("nothing to check means no call", async () => {
+    expect(await csamMediaChecks({})).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

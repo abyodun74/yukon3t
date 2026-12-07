@@ -107,7 +107,6 @@ export const feed: typeof feedEn = {
     toMuse: "Condividi su Muse",
     sharingToMuse: "Condivisione…",
     sharedToMuse: "Condiviso su Muse",
-    sharedToMuseHeld: "Il tuo Muse è stato pubblicato, ma è in attesa di una revisione prima che gli altri possano vederlo.",
     noConversations: "Ancora nessuna conversazione.",
     searchFriends: "Cerca amici",
     clearSearch: "Cancella ricerca",
@@ -131,7 +130,6 @@ export const feed: typeof feedEn = {
     posted: "Pubblicato",
     post: "Pubblica",
     posting: "Pubblicazione...",
-    prescreened: "I post passano un controllo di sicurezza prima di comparire.",
     refresh: "Aggiorna",
     removeImage: "Rimuovi immagine",
     removeVideo: "Rimuovi video",
@@ -140,10 +138,6 @@ export const feed: typeof feedEn = {
     gifAttached: "GIF allegata",
     uploadingVideo: "Caricamento del video…",
     videoLinked: "Video di {provider} collegato",
-    reviewHoldMinutes:
-      "one: Dura più di # minuto, quindi non verrà pubblicato finché non sarà revisionato. | other: Dura più di # minuti, quindi non verrà pubblicato finché non sarà revisionato.",
-    reviewHoldSeconds:
-      "one: Dura più di # secondo, quindi non verrà pubblicato finché non sarà revisionato. | other: Dura più di # secondi, quindi non verrà pubblicato finché non sarà revisionato.",
     imageUrlLabel: "URL dell'immagine",
     add: "Aggiungi",
     adding: "Aggiunta...",
@@ -182,7 +176,6 @@ export const feed: typeof feedEn = {
     codeLabel: "Codice di 6 cifre",
     confirm: "Conferma e pubblica",
     confirming: "Conferma in corso...",
-    heldForReview: "Il tuo post è stato salvato ed è in attesa di revisione da parte del nostro team prima che altri possano vederlo. Non serve ricaricarlo.",
     // Optional music (src/lib/post-music.ts): built-in original tracks, one name and mood per key.
     music: {
       label: "Musica",
@@ -413,7 +406,6 @@ export const feed: typeof feedEn = {
       posting: "Pubblicazione…",
       posted: "Pubblicato",
       alreadyPosted: "Già pubblicato",
-      museHeld: "Pubblicato. Apparirà su Muse quando avremo finito di controllare il video.",
       repostOff: "La ripubblicazione è disattivata per questa storia.",
       museLengthUnknown: "Non è stato possibile leggere la durata di questo video, quindi non può andare su Muse. Il feed e i Circle funzionano comunque.",
       museTooLong: "Questo video è più lungo di quanto Muse consente (5 minuti), quindi non può andare su Muse.",

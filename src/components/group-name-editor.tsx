@@ -32,7 +32,7 @@ export function GroupNameEditor({
       fd.set("name", trimmed);
       const result = await renameGroupChat(conversationId, fd);
       if (result.error) {
-        setError(result.error === "moderation" ? t.nameModeration : t.nameFailed);
+        setError(t.nameFailed);
         return;
       }
       setEditing(false);

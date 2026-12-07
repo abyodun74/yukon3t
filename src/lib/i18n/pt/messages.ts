@@ -63,7 +63,6 @@ export const messages: typeof messagesEn = {
     name: "Nome do grupo",
     save: "Salvar",
     cancel: "Cancelar",
-    nameModeration: "Esse nome não está de acordo com nossas diretrizes de conteúdo.",
     nameFailed: "Não foi possível salvar esse nome.",
     discoverable: "Pode ser encontrado",
     notDiscoverable: "Não pode ser encontrado",

@@ -7,9 +7,9 @@ import { noticeLine, pushText } from "@/lib/push-text";
 import type { Locale } from "@/lib/i18n/locales";
 
 /**
- * What stopped a "Record & Post" recording, as a notice (notification-notice.ts). `reasons` is the automated video
- * review's own free-form reason list (see video-review.ts) when moderation is what stopped it, so the host is told the
- * specific violation(s), same convention as videoPendingReviewNoticeText. Every other irrecoverable outcome passes a
+ * What stopped a "Record & Post" recording, as a notice (notification-notice.ts). `reasons` is the flagged category
+ * list when the child-sexual-abuse-material check on the recording's frame is what stopped it, so the host is told
+ * the violation. Every other irrecoverable outcome passes a
  * plain one-item reason instead and gets the generic wording.
  */
 function recordingNotice(reasons: string[], moderated: boolean): Notice {
@@ -21,20 +21,19 @@ function recordingNotice(reasons: string[], moderated: boolean): Notice {
 /**
  * Tells a host their "Record & Post" recording never made it to the feed
  * (see LiveStreamRecordingPost and advanceRecordingPost in
- * live-stream-recording-post.ts). Same shape and reasoning as
- * notifyVideoFlaggedForReview: this pipeline is otherwise completely silent
+ * live-stream-recording-post.ts). This pipeline is otherwise completely silent
  * from the host's side — they tapped a button and would simply never see a
  * post appear — and unlike an ordinary upload there's no composer still open
  * to surface an error in.
  *
- * `moderated` distinguishes "the review flagged your video" (reasons are the
- * review's own categories, worth naming) from every other irrecoverable
+ * `moderated` distinguishes "the check flagged your video" (reasons are the
+ * flagged categories, worth naming) from every other irrecoverable
  * failure (Daily never finished the recording, the destination Circle
  * channel is gone, a Cloudflare/R2 copy that never succeeded), which stays
  * deliberately generic — those are our problem, not something the host did.
  *
  * Best-effort across all three channels, same contract as
- * notifyVideoFlaggedForReview/notifyMissedCall — a push failure must never
+ * notifyMissedCall — a push failure must never
  * break the cron tick that triggered it.
  */
 export async function notifyLiveRecordingPostFailed(

@@ -104,7 +104,8 @@ export function ChatOptionsMenu({
     if (result.error === "no_pin") return setPinDialogOpen(true);
     if (result.error) return;
     setPinDialogOpen(false);
-    router.push("/messages");
+    // Replace, not push: Back from the inbox must not return to the chat just hidden (it would only show the PIN prompt).
+    router.replace("/messages");
     router.refresh();
   }
 

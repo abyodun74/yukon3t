@@ -63,7 +63,6 @@ export const messages: typeof messagesEn = {
     name: "ग्रुप का नाम",
     save: "सेव करें",
     cancel: "रद्द करें",
-    nameModeration: "यह नाम हमारे कंटेंट नियमों के अनुसार नहीं है।",
     nameFailed: "यह नाम सेव नहीं हो सका।",
     discoverable: "खोजा जा सकता है",
     notDiscoverable: "खोजा नहीं जा सकता",

@@ -19,7 +19,6 @@ vi.mock("@/lib/cloudflare-stream", () => ({ isStreamConfigured: () => false, cre
 vi.mock("@/lib/notify-subscribers", () => ({ notifySubscribers: vi.fn() }));
 vi.mock("@/lib/storage", () => ({
   STORY_LIFETIME_MS: 86_400_000,
-  HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
   MAX_MUSE_VIDEO_DURATION_SECONDS: 300,
 }));
 vi.mock("@/lib/prisma", () => {

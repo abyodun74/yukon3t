@@ -7,7 +7,6 @@ import { notificationHref } from "@/lib/notification-href";
 
 const user = { id: "org", name: "Olu", isAdmin: false };
 const checkRateLimit = vi.fn();
-const moderateText = vi.fn();
 const loadCircleEventAccess = vi.fn();
 const blocked = new Map<string, Set<string>>();
 const sendFcm = vi.fn();
@@ -32,7 +31,6 @@ const db = {
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkRateLimit(...a) }));
-vi.mock("@/lib/moderation", () => ({ moderateText: (...a: unknown[]) => moderateText(...a) }));
 vi.mock("@/lib/blocks", () => ({ getBlockedEitherWayIds: async (id: string) => blocked.get(id) ?? new Set() }));
 vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
 vi.mock("@/lib/fcm", () => ({ sendFcmActivityToUsers: (...a: unknown[]) => sendFcm(...a) }));
@@ -137,7 +135,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   blocked.clear();
   checkRateLimit.mockResolvedValue(true);
-  moderateText.mockResolvedValue({ allowed: true });
   loadCircleEventAccess.mockResolvedValue(access());
   db.announcementCount.mockResolvedValue(0);
   db.announcementCreate.mockResolvedValue({ id: "ann1" });
@@ -162,11 +159,9 @@ describe("postEventAnnouncement", () => {
     expect(checkRateLimit).toHaveBeenCalledWith("eventAnnounce", "org");
     expect(loadCircleEventAccess).not.toHaveBeenCalled();
   });
-  it("refuses empty, over-long and flagged text", async () => {
+  it("refuses empty and over-long text (the text itself is not checked automatically)", async () => {
     expect(await postEventAnnouncement(POST_ID, { text: "   " })).toEqual({ error: "invalid" });
     expect(await postEventAnnouncement(POST_ID, { text: "x".repeat(501) })).toEqual({ error: "invalid" });
-    moderateText.mockResolvedValue({ allowed: false });
-    expect(await postEventAnnouncement(POST_ID, { text: "bad" })).toEqual({ error: "moderation" });
     expect(db.announcementCreate).not.toHaveBeenCalled();
   });
   it("refuses a cancelled event and one that ended more than a day ago", async () => {
@@ -304,24 +299,20 @@ describe("editing and deleting updates", () => {
     db.announcementUpdateMany.mockResolvedValue({ count: 1 });
   });
 
-  it("lets the author edit (re-moderated, marked edited, translations dropped) without notifying anyone", async () => {
+  it("lets the author edit (marked edited, translations dropped) without notifying anyone", async () => {
     const result = await editEventAnnouncement(UPDATE_ID, { text: "  New room " });
     expect(result).toMatchObject({ error: null });
     const call = db.announcementUpdateMany.mock.calls[0][0];
     expect(call.where).toEqual({ id: UPDATE_ID, authorId: "org", deletedAt: null });
     expect(call.data.text).toBe("New room");
     expect(call.data.editedAt).toBeInstanceOf(Date);
-    expect(moderateText).toHaveBeenCalledWith("New room");
     expect(deleteTranslationsOf).toHaveBeenCalledWith("eventUpdate", UPDATE_ID);
     expect(db.notificationCreateMany).not.toHaveBeenCalled();
     expect(sendFcm).not.toHaveBeenCalled();
   });
-  it("refuses another organizer's update, flagged text, and a deleted one", async () => {
+  it("refuses another organizer's update and a deleted one", async () => {
     db.announcementFindUnique.mockResolvedValue({ id: UPDATE_ID, postId: POST_ID, authorId: "coadmin", deletedAt: null });
     expect(await editEventAnnouncement(UPDATE_ID, { text: "x" })).toEqual({ error: "forbidden" });
-    db.announcementFindUnique.mockResolvedValue({ id: UPDATE_ID, postId: POST_ID, authorId: "org", deletedAt: null });
-    moderateText.mockResolvedValue({ allowed: false });
-    expect(await editEventAnnouncement(UPDATE_ID, { text: "bad" })).toEqual({ error: "moderation" });
     db.announcementFindUnique.mockResolvedValue({ id: UPDATE_ID, postId: POST_ID, authorId: "org", deletedAt: new Date() });
     expect(await editEventAnnouncement(UPDATE_ID, { text: "x" })).toEqual({ error: "already_deleted" });
     expect(db.announcementUpdateMany).not.toHaveBeenCalled();

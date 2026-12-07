@@ -5,15 +5,14 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { transcribeAudioSchema } from "@/lib/validations";
 import { MEDIA_LIMITS, verifyUploadedSize, downloadObject, deleteOwnedObject } from "@/lib/storage";
 
-// Same reasoning/pattern as moderation.ts's MODERATION_TIMEOUT_MS — bounds
+// Same reasoning/pattern as moderation.ts's MODERATION_TIMEOUT_MS: bounds
 // how long a stalled/slow Whisper response can hold this action open.
 const TRANSCRIBE_TIMEOUT_MS = 10000;
 
 /**
  * Records → transcribes → the caller reviews/edits the returned text in
- * their own composer before it's ever submitted — createPost/sendMessage
- * moderate the final text exactly as they always have, so this deliberately
- * does NOT run moderateText on the draft transcription itself.
+ * their own composer before it's ever submitted. Text is not checked
+ * automatically anywhere (reviewed only if reported).
  *
  * Unlike moderation.ts's fail-open behavior (no safe fallback text exists
  * here), any failure — missing API key, non-2xx response, timeout, thrown

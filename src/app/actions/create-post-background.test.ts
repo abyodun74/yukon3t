@@ -2,14 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STYLED_POST_MAX_CHARS } from "@/lib/post-backgrounds";
 
 // createPost (actions/circles.ts) with a colored background (src/lib/post-backgrounds.ts), against a mocked database:
-// only an allow-listed key is stored, only on a text-only post within the length cap, the text goes through the same
-// text moderation as any post, and a retried submission still answers with the post already made.
+// only an allow-listed key is stored, only on a text-only post within the length cap, the text is not checked (like
+// any post since 2026-12-07), and a retried submission still answers with the post already made.
 
 const ME = "cme00000000001";
 const R2 = "https://media.example.com";
 const user = { id: ME, email: "me@example.com", isAdmin: false };
-const moderateText = vi.fn();
-const moderateMediaChecks = vi.fn();
+const csamMediaChecks = vi.fn();
 const postCreate = vi.fn();
 const postFindUnique = vi.fn();
 const afterPostCreated = vi.fn();
@@ -26,16 +25,13 @@ vi.mock("@/lib/device-trust", () => ({
 }));
 vi.mock("@/lib/device-challenge", () => ({ createDeviceChallenge: vi.fn(), verifyDeviceChallenge: vi.fn() }));
 vi.mock("@/lib/moderation", () => ({
-  moderateText: (t: string) => moderateText(t),
   moderateImage: vi.fn(),
-  moderateMediaChecks: (input: unknown) => moderateMediaChecks(input),
+  csamMediaChecks: (input: unknown) => csamMediaChecks(input),
 }));
 vi.mock("@/lib/storage", async () => {
   const actual = await vi.importActual<typeof import("@/lib/storage")>("@/lib/storage");
   return {
     MEDIA_LIMITS: { "post-image": 1, "post-video": 1, "video-thumb": 1, "circle-cover": 1 },
-    HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
-    VIDEO_INSTANT_PUBLISH_MAX_SECONDS: 600,
     verifyUploadedSize: vi.fn(),
     checkUploadedSize: async () => "ok",
     worstUploadedSizeCheck: actual.worstUploadedSizeCheck,
@@ -91,27 +87,20 @@ function videoPost(fields: Record<string, string> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   postFindUnique.mockResolvedValue(null);
-  moderateText.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   postCreate.mockImplementation(async ({ data }) => ({ id: "cpost0000000001", ...data }));
-  moderateMediaChecks.mockResolvedValue([{ source: "caption", result: { allowed: true, flaggedCategories: [] } }]);
+  csamMediaChecks.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("createPost: colored backgrounds", () => {
-  it("stores the preset key on a text-only post, through the same text moderation", async () => {
+  it("stores the preset key on a text-only post, published unchecked like any text post", async () => {
     const result = await createPost(textPost({ backgroundStyle: "sunset" }));
     expect(result).toEqual({ error: null });
     const data = postCreate.mock.calls[0][0].data;
     expect(data.backgroundStyle).toBe("sunset");
     expect(data.mediaType).toBe("NONE");
     expect(data.moderationStatus).toBe("PUBLISHED");
-    expect(moderateText).toHaveBeenCalledWith("Good morning, everyone!");
-  });
-
-  it("holds flagged text on a styled post exactly like any text post", async () => {
-    moderateText.mockResolvedValue({ allowed: false, flaggedCategories: ["harassment/threatening"] });
-    await createPost(textPost({ backgroundStyle: "neon" }));
-    expect(postCreate.mock.calls[0][0].data.moderationStatus).toBe("FLAGGED");
+    expect(csamMediaChecks).not.toHaveBeenCalled();
   });
 
   it("leaves an ordinary post without a background", async () => {
@@ -212,8 +201,8 @@ describe("createPost: music", () => {
 
   it("puts an album's one track on its lead photo only", async () => {
     const photos = [1, 2, 3].map((i) => `${R2}/post-image/${ME}/p${i}.jpg`);
-    moderateMediaChecks.mockResolvedValue(
-      ["caption", "photo 1", "photo 2", "photo 3"].map((source) => ({ source, result: { allowed: true, flaggedCategories: [] } })),
+    csamMediaChecks.mockResolvedValue(
+      ["photo 1", "photo 2", "photo 3"].map((source) => ({ source, result: { allowed: true, flaggedCategories: [] } })),
     );
     expect(await createPost(textPost({ mediaType: "IMAGE", mediaUrls: JSON.stringify(photos), musicTrack: "island" }))).toEqual({
       error: null,

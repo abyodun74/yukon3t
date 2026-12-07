@@ -38,6 +38,5 @@ export const museComments: typeof museCommentsEn = {
   failed: "Impossible de publier ce commentaire.",
   rateLimited: "Vous commentez trop vite. Ralentissez un peu.",
   notAvailable: "Ce commentaire n'est plus disponible.",
-  flagged: "Votre commentaire n'a pas été publié : il pourrait enfreindre nos règles de la communauté.",
   yourAvatar: "Vous",
 };

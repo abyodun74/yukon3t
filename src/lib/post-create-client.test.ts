@@ -21,7 +21,7 @@ describe("submitCreatePost", () => {
         return json(200, { error: null });
       }) as typeof fetch,
     });
-    expect(answer).toEqual({ kind: "ok", held: false });
+    expect(answer).toEqual({ kind: "ok" });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("/api/posts");
     expect(calls[0].init?.method).toBe("POST");
@@ -41,7 +41,7 @@ describe("submitCreatePost", () => {
         return json(200, { error: null });
       }) as typeof fetch,
     });
-    expect(answer).toEqual({ kind: "ok", held: false });
+    expect(answer).toEqual({ kind: "ok" });
     expect(seen).toEqual(["req-12345678", "req-12345678", "req-12345678"]);
   });
 

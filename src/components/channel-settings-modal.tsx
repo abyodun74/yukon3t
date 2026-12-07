@@ -195,7 +195,7 @@ export function ChannelSettingsModal({
                       return;
                     }
                     setOpen(false);
-                    router.push(`/circles/${circleSlug}`);
+                    router.replace(`/circles/${circleSlug}`);
                     router.refresh();
                   })
                 }

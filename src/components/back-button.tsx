@@ -1,29 +1,27 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useShellText } from "@/components/ui-text";
 import { localeDirection } from "@/lib/i18n/locales";
+import { decideBackControl } from "@/lib/back-navigation";
+import { currentNavDepth } from "@/lib/nav-depth";
 
 const CLASS_NAME = "mb-4 flex items-center gap-1 rounded-lg p-1.5 text-sm text-foreground-soft hover:bg-line";
 
 /**
- * Two behaviors:
- *  - Default: goes back through browser history, or to `fallbackHref` when
- *    there's no history to go back to (a deep link opened cold).
- *  - With `href`: always navigates to that fixed page. For pages reachable
- *    from anywhere (e.g. Connections, opened from the header on any screen),
- *    where "back" through history could land somewhere unrelated and the
- *    real intent is "return to <this one place>".
+ * The in-app Back control, one rule everywhere (src/lib/back-navigation.ts): back through this tab's in-app history
+ * when there is an in-app page behind this one (src/lib/nav-depth.ts), so Back always returns to the page the person
+ * actually came from, step by step until a footer tab; otherwise (a deep link, a push tap or link that landed with
+ * nothing behind it) a REPLACE to `fallbackHref`, this page's parent, so the next Back steps up again instead of
+ * bouncing between the two pages. There is no "always go to this fixed page" mode any more: it pushed a new entry,
+ * so the phone's own Back then returned to the page that was just left.
  */
 export function BackButton({
   fallbackHref = "/home",
-  href,
   label,
 }: {
   fallbackHref?: string;
-  href?: string;
   /** Left out, it is "Back" in the reader's language, on a screen that is still English too (hence its own `lang` and `dir`). */
   label?: string;
 }) {
@@ -33,26 +31,13 @@ export function BackButton({
   const dir = lang ? localeDirection(lang) : undefined;
   const text = label ?? t.common.back;
 
-  if (href) {
-    return (
-      // w-fit: unlike a <button>, an <a> set to display:flex stretches to the
-      // full row, which would make the whole line a click target/hover area.
-      <Link href={href} lang={lang} dir={dir} className={`${CLASS_NAME} w-fit`}>
-        <ArrowLeft size={18} className="rtl:-scale-x-100" />
-        {text}
-      </Link>
-    );
-  }
-
   return (
     <button
       type="button"
       onClick={() => {
-        if (window.history.length > 1) {
-          router.back();
-        } else {
-          router.push(fallbackHref);
-        }
+        const decision = decideBackControl({ inAppDepth: currentNavDepth(), fallbackHref });
+        if (decision.kind === "history") router.back();
+        else router.replace(decision.path);
       }}
       lang={lang}
       dir={dir}

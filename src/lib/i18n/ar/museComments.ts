@@ -39,6 +39,5 @@ export const museComments: typeof museCommentsEn = {
   failed: "تعذّر نشر هذا التعليق.",
   rateLimited: "أنت تعلّق بسرعة كبيرة. تمهّل قليلًا.",
   notAvailable: "هذا التعليق لم يعد متاحًا.",
-  flagged: "لم يُنشر تعليقك: قد يخالف إرشادات مجتمعنا.",
   yourAvatar: "أنت",
 };

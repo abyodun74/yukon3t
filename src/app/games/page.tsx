@@ -41,7 +41,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
   if (!isAccountVerified(me)) {
     return (
       <div className="mx-auto max-w-xl px-4 py-10">
-        <BackButton href="/home" label={dictionary.shell.common.back} />
+        <BackButton fallbackHref="/home" label={dictionary.shell.common.back} />
         <h1 className="font-display text-2xl font-semibold">{t.title}</h1>
         <p className="mt-3 text-sm text-foreground-soft">{t.verifyFirst}</p>
       </div>
@@ -77,7 +77,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto max-w-xl px-4 py-10">
-      <BackButton href="/home" label={dictionary.shell.common.back} />
+      <BackButton fallbackHref="/home" label={dictionary.shell.common.back} />
       <h1 className="font-display text-2xl font-semibold">{t.title}</h1>
       <p className="mt-1 text-sm text-foreground-soft">{t.intro}</p>
       <GamesHub

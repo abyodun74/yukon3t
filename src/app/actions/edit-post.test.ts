@@ -8,13 +8,11 @@ const POST = "cpost000000001";
 const user = { id: ME, email: "me@example.com", isAdmin: false };
 const postFindUnique = vi.fn();
 const postUpdateMany = vi.fn();
-const moderateText = vi.fn();
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user, requireViewer: async () => user }));
 vi.mock("@/lib/translation-server", () => ({ deleteTranslationsOf: vi.fn() }));
 vi.mock("@/lib/media-cleanup", () => ({ deleteMediaIfUnreferenced: vi.fn() }));
-vi.mock("@/lib/moderation", () => ({ moderateText: (t: string) => moderateText(t) }));
 vi.mock("@/lib/post-card-data", () => ({ postCardInclude: () => ({}), attachViewerState: vi.fn() }));
 vi.mock("@/lib/post-visibility", () => ({ getVisiblePostsWhere: vi.fn(), LEAD_POST_ONLY: {} }));
 vi.mock("@/lib/prisma", () => ({
@@ -39,7 +37,6 @@ function form(content = "new caption") {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  moderateText.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   postUpdateMany.mockResolvedValue({ count: 1 });
 });
 
@@ -50,7 +47,7 @@ describe("editPost", () => {
     expect(result.error).toBeNull();
     expect(postUpdateMany).toHaveBeenCalledWith({
       where: { id: POST, authorId: ME, moderationStatus: "PUBLISHED" },
-      data: expect.objectContaining({ content: "new caption", moderationStatus: "PUBLISHED" }),
+      data: expect.objectContaining({ content: "new caption" }),
     });
   });
 
@@ -58,7 +55,6 @@ describe("editPost", () => {
     postFindUnique.mockResolvedValue({ id: POST, authorId: ME, moderationStatus: status });
     const result = await editPost(POST, form());
     expect(result).toEqual({ error: "under_review" });
-    expect(moderateText).not.toHaveBeenCalled();
     expect(postUpdateMany).not.toHaveBeenCalled();
   });
 
@@ -68,11 +64,10 @@ describe("editPost", () => {
     expect(await editPost(POST, form())).toEqual({ error: "under_review" });
   });
 
-  it("a flagged edit takes a published post out of view", async () => {
+  it("an edit is not checked and never changes the post's moderation status", async () => {
     postFindUnique.mockResolvedValue({ id: POST, authorId: ME, moderationStatus: "PUBLISHED" });
-    moderateText.mockResolvedValue({ allowed: false, flaggedCategories: ["harassment"] });
     await editPost(POST, form());
-    expect(postUpdateMany.mock.calls[0][0].data.moderationStatus).toBe("FLAGGED");
+    expect(postUpdateMany.mock.calls[0][0].data).not.toHaveProperty("moderationStatus");
   });
 
   it("refuses someone else's post", async () => {

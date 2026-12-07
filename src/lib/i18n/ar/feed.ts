@@ -107,7 +107,6 @@ export const feed: typeof feedEn = {
     toMuse: "المشاركة في Muse",
     sharingToMuse: "جارٍ المشاركة…",
     sharedToMuse: "تمت المشاركة في Muse",
-    sharedToMuseHeld: "تم نشر الـ Muse الخاص بك، لكنه ينتظر المراجعة قبل أن يتمكن الآخرون من رؤيته.",
     noConversations: "لا توجد محادثات بعد.",
     searchFriends: "ابحث عن الأصدقاء",
     clearSearch: "مسح البحث",
@@ -130,7 +129,6 @@ export const feed: typeof feedEn = {
     posted: "تم النشر",
     post: "نشر",
     posting: "جارٍ النشر...",
-    prescreened: "تخضع المنشورات لفحص أمان مسبق قبل ظهورها.",
     refresh: "تحديث",
     removeImage: "إزالة الصورة",
     removeVideo: "إزالة الفيديو",
@@ -139,10 +137,6 @@ export const feed: typeof feedEn = {
     gifAttached: "أُرفقت صورة GIF",
     uploadingVideo: "جارٍ رفع الفيديو…",
     videoLinked: "تم ربط فيديو من {provider}",
-    reviewHoldMinutes:
-      "zero: لن يُنشر هذا الفيديو قبل مراجعته. | one: مدته أكثر من دقيقة واحدة، ولن يُنشر قبل مراجعته. | two: مدته أكثر من دقيقتين، ولن يُنشر قبل مراجعته. | few: مدته أكثر من # دقائق، ولن يُنشر قبل مراجعته. | many: مدته أكثر من # دقيقة، ولن يُنشر قبل مراجعته. | other: مدته أكثر من # دقيقة، ولن يُنشر قبل مراجعته.",
-    reviewHoldSeconds:
-      "zero: لن يُنشر هذا الفيديو قبل مراجعته. | one: مدته أكثر من ثانية واحدة، ولن يُنشر قبل مراجعته. | two: مدته أكثر من ثانيتين، ولن يُنشر قبل مراجعته. | few: مدته أكثر من # ثوانٍ، ولن يُنشر قبل مراجعته. | many: مدته أكثر من # ثانية، ولن يُنشر قبل مراجعته. | other: مدته أكثر من # ثانية، ولن يُنشر قبل مراجعته.",
     imageUrlLabel: "رابط الصورة",
     add: "إضافة",
     adding: "جارٍ الإضافة...",
@@ -181,7 +175,6 @@ export const feed: typeof feedEn = {
     codeLabel: "الرمز المكوّن من 6 أرقام",
     confirm: "تأكيد ونشر",
     confirming: "جارٍ التأكيد...",
-    heldForReview: "حُفظ منشورك وهو بانتظار مراجعة من فريقنا قبل أن يتمكن الآخرون من رؤيته. لا داعي لرفعه مرة أخرى.",
     // Optional music (src/lib/post-music.ts): built-in original tracks, one name and mood per key.
     music: {
       label: "موسيقى",
@@ -413,7 +406,6 @@ export const feed: typeof feedEn = {
       posting: "جارٍ النشر…",
       posted: "تم النشر",
       alreadyPosted: "منشورة بالفعل",
-      museHeld: "تم النشر. ستظهر في Muse بعد انتهاء فحصنا للفيديو.",
       repostOff: "إعادة النشر متوقفة لهذه القصة.",
       museLengthUnknown: "تعذّرت معرفة مدة هذا الفيديو، لذلك لا يمكن نشره في Muse. لا يزال بإمكانك نشره في موجزك وCircles.",
       museTooLong: "هذا الفيديو أطول مما يسمح به Muse (5 دقائق)، لذلك لا يمكن نشره في Muse.",

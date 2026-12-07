@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { deleteTranslationsOf } from "@/lib/translation-server";
 import { commentSchema, editCommentSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText, moderateMedia } from "@/lib/moderation";
+import { moderateImage } from "@/lib/moderation";
 import { isEmojiOnly } from "@/lib/emoji";
 import type { ReactionSummary } from "@/lib/reactions";
 import { isCircleAdmin, getCircleMembership } from "@/lib/circle-permissions";
@@ -19,10 +19,8 @@ import {
   verifyUploadedSize,
   keyFromPublicUrl,
   MEDIA_LIMITS,
-  HIVE_VIDEO_MODERATION_MAX_SECONDS,
 } from "@/lib/storage";
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
-import { isStreamConfigured, createStreamCopy } from "@/lib/cloudflare-stream";
 import { loadPostComments } from "@/lib/comments-data";
 import { countPublishedInThread } from "@/lib/comment-count";
 
@@ -115,40 +113,16 @@ export async function createComment(formData: FormData) {
     }
   }
 
-  // The Hive video scan doesn't cover past 60s of content — same
-  // routing rule createPost uses for post video (see storage.ts's
-  // HIVE_VIDEO_MODERATION_MAX_SECONDS).
-  const videoNeedsManualReview =
-    Boolean(videoUrl) && videoDurationSeconds !== undefined && videoDurationSeconds > HIVE_VIDEO_MODERATION_MAX_SECONDS;
-
-  let moderationStatus: "PUBLISHED" | "FLAGGED";
-  if (videoUrl) {
-    // Video is held to the same strict no-sexual-content policy as post
-    // video: any violation rejects the comment outright (uploads deleted),
-    // rather than the lenient soft-FLAGGED path text/gif/audio comments get
-    // below — a visual frame is inspectable the way raw audio isn't, so
-    // there's no equivalent accepted gap to fall back on here.
-    const modResult = await moderateMedia({ text: content, thumbnailUrl: videoThumbnailUrl });
+  // A comment publishes at once (nothing is checked before it appears; it is reviewed only if reported). The one
+  // exception: a video comment's still frame goes through the child-sexual-abuse-material check, and a `sexual/minors`
+  // flag refuses the comment and deletes its uploads. An API failure is not a flag.
+  if (videoUrl && videoThumbnailUrl) {
+    const modResult = await moderateImage(videoThumbnailUrl);
     if (!modResult.allowed) {
       await cleanupUploads();
       return { error: "moderation" };
     }
-    moderationStatus = videoNeedsManualReview ? "FLAGGED" : "PUBLISHED";
-  } else {
-    // A GIF-only or voice-only comment (no typed text) has no text of this
-    // app's own to check — Giphy's catalog is pre-moderated, and a voice
-    // clip has the same accepted no-content-scan gap as message-audio.
-    moderationStatus = content ? ((await moderateText(content)).allowed ? "PUBLISHED" : "FLAGGED") : "PUBLISHED";
   }
-
-  // Starts the long-video review's own slow part (Cloudflare copying and
-  // encoding) right now instead of waiting for the moderate-long-videos
-  // cron to discover this comment — same reasoning/timing win as
-  // createPost's streamUidPromise. Best-effort: createStreamCopy already
-  // fails closed to null on any error, and advanceLongVideoReview creates
-  // its own copy on the cron's first pass if this one never lands.
-  const streamUid =
-    videoNeedsManualReview && videoUrl && isStreamConfigured() ? await createStreamCopy(videoUrl) : null;
 
   // Comment creation and the post's commentCount must land together —
   // a crash or a race between the two here would otherwise leave the
@@ -166,71 +140,56 @@ export async function createComment(formData: FormData) {
         videoUrl,
         videoThumbnailUrl,
         videoDurationSeconds,
-        moderationStatus,
-        // Long videos never reach the moderate-videos cron (Hive can't scan
-        // past 60s anyway) — pre-claiming here keeps its own
-        // `videoUrl IS NOT NULL, videoModeratedAt IS NULL` scan from
-        // picking this up and wasting/failing a Hive call on it.
-        videoModeratedAt: videoNeedsManualReview ? new Date() : undefined,
-        videoStreamUid: streamUid ?? undefined,
-        // What moderate-long-videos' candidate query keys on (see
-        // schema.prisma) — true exactly when this comment was just held
-        // FLAGGED above for that review, and cleared by its verdict or by
-        // an admin's decision, whichever lands first.
-        videoLongReviewNeeded: videoNeedsManualReview,
+        moderationStatus: "PUBLISHED",
       },
     });
-    if (moderationStatus === "PUBLISHED") {
-      await tx.post.update({
-        where: { id: postId },
-        data: { commentCount: { increment: 1 } },
-      });
-    }
+    await tx.post.update({
+      where: { id: postId },
+      data: { commentCount: { increment: 1 } },
+    });
     return created;
   });
 
-  if (moderationStatus === "PUBLISHED") {
-    // In a PRIVATE Circle, only people still in it hear about a comment: an author or commenter who has left no longer
-    // sees the post (lib/circle-visibility.ts), so they get neither the bell row nor the push.
-    const notifiable = new Set(
-      post.circleId
-        ? await filterCircleContentViewers(post.circleId, [post.authorId, ...(parentComment ? [parentComment.authorId] : [])])
-        : [post.authorId, ...(parentComment ? [parentComment.authorId] : [])],
-    );
-    if (post.authorId !== user.id && notifiable.has(post.authorId)) {
-      await prisma.notification.create({
-        data: {
-          recipientId: post.authorId,
-          actorId: user.id,
-          type: "POST_COMMENT",
-          postId,
-          commentId: comment.id,
-        },
-      });
-      await pushActivityNotification(post.authorId, "POST_COMMENT", user.name, `/post/${postId}`);
-    }
+  // In a PRIVATE Circle, only people still in it hear about a comment: an author or commenter who has left no longer
+  // sees the post (lib/circle-visibility.ts), so they get neither the bell row nor the push.
+  const notifiable = new Set(
+    post.circleId
+      ? await filterCircleContentViewers(post.circleId, [post.authorId, ...(parentComment ? [parentComment.authorId] : [])])
+      : [post.authorId, ...(parentComment ? [parentComment.authorId] : [])],
+  );
+  if (post.authorId !== user.id && notifiable.has(post.authorId)) {
+    await prisma.notification.create({
+      data: {
+        recipientId: post.authorId,
+        actorId: user.id,
+        type: "POST_COMMENT",
+        postId,
+        commentId: comment.id,
+      },
+    });
+    await pushActivityNotification(post.authorId, "POST_COMMENT", user.name, `/post/${postId}`);
+  }
 
-    if (
-      parentComment &&
-      parentComment.authorId !== user.id &&
-      parentComment.authorId !== post.authorId &&
-      notifiable.has(parentComment.authorId)
-    ) {
-      await prisma.notification.create({
-        data: {
-          recipientId: parentComment.authorId,
-          actorId: user.id,
-          type: "COMMENT_REPLY",
-          postId,
-          commentId: comment.id,
-        },
-      });
-      await pushActivityNotification(parentComment.authorId, "COMMENT_REPLY", user.name, `/post/${postId}`);
-    }
+  if (
+    parentComment &&
+    parentComment.authorId !== user.id &&
+    parentComment.authorId !== post.authorId &&
+    notifiable.has(parentComment.authorId)
+  ) {
+    await prisma.notification.create({
+      data: {
+        recipientId: parentComment.authorId,
+        actorId: user.id,
+        type: "COMMENT_REPLY",
+        postId,
+        commentId: comment.id,
+      },
+    });
+    await pushActivityNotification(parentComment.authorId, "COMMENT_REPLY", user.name, `/post/${postId}`);
   }
 
   revalidatePath(`/post/${postId}`);
-  return { error: null, moderationStatus };
+  return { error: null };
 }
 
 /** Author-only: updates a comment's text and stamps editedAt — unlike deleteComment/hideComment, moderators can't edit someone else's words. */
@@ -254,34 +213,18 @@ export async function editComment(commentId: string, formData: FormData) {
     return { error: "not_found" as const };
   }
 
-  const modResult = await moderateText(content);
-  const moderationStatus = modResult.allowed ? "PUBLISHED" : "FLAGGED";
-
   // No reactions include here — editing text never changes reactions, and
   // the client (comment-card.tsx's saveEdit) only reads content/editedAt
   // off this result, so re-fetching reactions here would just be wasted
   // work (see getPostComments for where reactions actually get loaded).
   // Only content/editedAt go back, for that same reason — moderationStatus/
   // authorId/postId/parentId etc. have no reason to reach the client.
-  //
-  // An edit that fails the text screen takes a PUBLISHED comment out of
-  // view, so it comes off the post's commentCount in the same transaction
-  // (approveFlaggedContent adds it back if an admin publishes it). The write
-  // is guarded on PUBLISHED so that only happens for a comment that was
-  // still counted.
   const editedAt = new Date();
-  const saved = await prisma.$transaction(async (tx) => {
-    const written = await tx.comment.updateMany({
-      where: { id: commentId, moderationStatus: "PUBLISHED" },
-      data: { content, moderationStatus, editedAt },
-    });
-    if (written.count === 0) return false;
-    if (moderationStatus === "FLAGGED") {
-      await tx.post.update({ where: { id: comment.postId }, data: { commentCount: { decrement: 1 } } });
-    }
-    return true;
+  const written = await prisma.comment.updateMany({
+    where: { id: commentId, moderationStatus: "PUBLISHED" },
+    data: { content, editedAt },
   });
-  if (!saved) {
+  if (written.count === 0) {
     return { error: "not_found" as const };
   }
   const updated = { content, editedAt };

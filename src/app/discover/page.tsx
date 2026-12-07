@@ -138,7 +138,7 @@ export default async function DiscoverPage({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <BackButton href="/home" />
+      <BackButton fallbackHref="/home" />
       <DiscoverPeopleSearch title={t.title} intro={t.intro} />
 
       <PeopleYouMayKnow items={mayKnowItems} />

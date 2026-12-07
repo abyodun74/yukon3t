@@ -38,6 +38,5 @@ export const museComments: typeof museCommentsEn = {
   failed: "वह कमेंट पोस्ट नहीं हो सका।",
   rateLimited: "आप बहुत तेज़ी से कमेंट कर रहे हैं। ज़रा धीरे चलें।",
   notAvailable: "वह कमेंट अब उपलब्ध नहीं है।",
-  flagged: "आपका कमेंट पोस्ट नहीं हुआ: हो सकता है वह हमारी कम्युनिटी गाइडलाइंस के खिलाफ़ हो।",
   yourAvatar: "आप",
 };

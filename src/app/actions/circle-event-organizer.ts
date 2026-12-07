@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { captureError } from "@/lib/error-tracking";
 import { filterCircleContentViewers } from "@/lib/circle-permissions";
@@ -53,7 +52,7 @@ import { buildEventExportCsv, eventExportFileName } from "@/lib/circle-event-exp
  * Every action: the actor from the session, its own limiter, the event through loadCircleEventAccess (a published
  * Circle event the actor can see, else not_found), organizer only (canOrganizeCircleEvent: the author while a member,
  * or the Circle's owner / co-admins; no site-admin shortcut), input through Zod and the pure rules in
- * lib/circle-event-organizer.ts, then Prisma. An update's text passes moderateText and is refused if flagged. No
+ * lib/circle-event-organizer.ts, then Prisma. No
  * AuditLog row, like the other organizer actions (AuditLog is for trust-and-safety actions on users); who sent an
  * update and who checked someone in is stored on the row itself.
  */
@@ -90,7 +89,7 @@ async function organizerEvent(
 
 /**
  * Organizer only, until EVENT_ANNOUNCE_AFTER_START_MS after the start, not on a cancelled event: posts a short update
- * (<= EVENT_ANNOUNCEMENT_MAX_LENGTH, moderated) that is pinned on the event and sent as EVENT_ANNOUNCEMENT (bell + FCM
+ * (<= EVENT_ANNOUNCEMENT_MAX_LENGTH) that is pinned on the event and sent as EVENT_ANNOUNCEMENT (bell + FCM
  * push, the text under the organizer's name) to announcementRecipients: the author and everyone going, minus the
  * sender, anyone blocked either way with the sender or the author, and anyone who isn't a current ACTIVE member able to
  * open the event's channel (so someone who left, or a PRIVATE Circle's ex-member, hears nothing); at most
@@ -113,9 +112,6 @@ export async function postEventAnnouncement(postId: unknown, input: unknown) {
   const now = new Date();
   const timing = announcementError(post, now);
   if (timing) return failure(timing);
-
-  const moderation = await moderateText(text);
-  if (!moderation.allowed) return failure("moderation");
 
   const announcement = await prisma.$transaction(async (tx) => {
     // Serializes updates to one event, so the per-event cap can't be passed by two at once.
@@ -315,7 +311,7 @@ async function updateWithEvent(updateId: unknown, user: { id: string; isAdmin: b
 
 /**
  * Its author, while still an organizer of the event: changes an update's text (same rules as posting: normalized,
- * <= EVENT_ANNOUNCEMENT_MAX_LENGTH, moderateText and refused if flagged). Marked edited; nobody is notified again, and
+ * <= EVENT_ANNOUNCEMENT_MAX_LENGTH). Marked edited; nobody is notified again, and
  * its cached translations are dropped (the old wording is never served again). Any time, also after the event.
  */
 export async function editEventAnnouncement(updateId: unknown, input: unknown) {
@@ -331,9 +327,6 @@ export async function editEventAnnouncement(updateId: unknown, input: unknown) {
   if (update.deletedAt) return failure("already_deleted");
   const rule = { viewerId: user.id, authorId: update.authorId, isOrganizer: access.isOrganizer, deleted: false };
   if (!canEditEventUpdate(rule)) return failure("forbidden");
-
-  const moderation = await moderateText(text);
-  if (!moderation.allowed) return failure("moderation");
 
   const changed = await prisma.eventAnnouncement.updateMany({
     where: { id: update.id, authorId: user.id, deletedAt: null },

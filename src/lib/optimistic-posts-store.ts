@@ -25,10 +25,8 @@ export type OptimisticPost = {
   backgroundStyle?: string | null;
   /** The post's built-in music (src/lib/post-music.ts): named on the placeholder, not played. */
   musicTrack?: string | null;
-  /** "held": the post was stored but is hidden until an admin reviews it (createPost's `held`); not a failure. */
-  status: "sending" | "error" | "held";
+  status: "sending" | "error";
   errorMessage?: string;
-  noticeMessage?: string;
   /**
    * Set on a failed post whose draft is parked in failed-post-draft.ts: where its composer is (the author's profile),
    * so the card can offer Retry from Home, where there is no composer.
@@ -63,12 +61,6 @@ export function removeOptimisticPost(localId: string) {
 
 export function markOptimisticPostError(localId: string, message: string, retryHref?: string) {
   posts = posts.map((p) => (p.localId === localId ? { ...p, status: "error", errorMessage: message, retryHref } : p));
-  emit();
-}
-
-/** The post exists but the automated screen held it for review: shown as a calm notice, not a failure. */
-export function markOptimisticPostHeld(localId: string, message: string) {
-  posts = posts.map((p) => (p.localId === localId ? { ...p, status: "held", noticeMessage: message } : p));
   emit();
 }
 

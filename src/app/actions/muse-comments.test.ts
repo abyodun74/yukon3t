@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// actions/muse-comments.ts against an in-memory database: who sees what (blocks either way, inactive authors, flagged
-// text), replies always landing under a top-level comment, Muse.commentCount staying exact while replies and deletes
+// actions/muse-comments.ts against an in-memory database: who sees what (blocks either way, inactive authors, older
+// FLAGGED rows), replies always landing under a top-level comment, Muse.commentCount staying exact while replies and deletes
 // race (the row locks are modelled as real async mutexes), cascade deletes, likes, limiter wiring and who is notified.
 
 type Status = "PUBLISHED" | "FLAGGED" | "REMOVED";
@@ -34,10 +34,6 @@ let idSeq = 0;
 let clock = Date.parse("2026-11-13T10:00:00Z");
 
 const checkRateLimit = vi.fn<(...a: unknown[]) => Promise<boolean>>(async () => true);
-const moderateText = vi.fn<(t: string) => Promise<{ allowed: boolean; flaggedCategories: string[] }>>(async () => ({
-  allowed: true,
-  flaggedCategories: [],
-}));
 const notificationCreate = vi.fn<(a: unknown) => Promise<object>>(async () => ({}));
 const pushActivityNotification = vi.fn<(...a: unknown[]) => Promise<void>>(async () => {});
 const findManyCalls: unknown[] = [];
@@ -143,7 +139,6 @@ vi.mock("@/lib/auth-guards", () => {
   return { requireVerifiedUser: guard, requireVerifiedViewer: guard };
 });
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkRateLimit(...a) }));
-vi.mock("@/lib/moderation", () => ({ moderateText: (t: string) => moderateText(t) }));
 vi.mock("@/lib/notify-push", () => ({ pushActivityNotification: (...a: unknown[]) => pushActivityNotification(...a) }));
 vi.mock("@/lib/prisma-errors", () => ({ isUniqueConstraintError: (e: unknown) => (e as Error)?.message === "unique" }));
 vi.mock("@/lib/blocks", () => ({
@@ -253,7 +248,6 @@ beforeEach(() => {
   lockTails.clear();
   findManyCalls.length = 0;
   checkRateLimit.mockClear().mockImplementation(async () => true);
-  moderateText.mockClear().mockImplementation(async () => ({ allowed: true, flaggedCategories: [] }));
   notificationCreate.mockClear();
   pushActivityNotification.mockClear();
 });
@@ -396,16 +390,14 @@ describe("posting comments and replies", () => {
     expect(await createMuseComment(MUSE, form("x", "celse00000001"))).toEqual({ error: "not_found" });
   });
 
-  it("stores flagged text FLAGGED: not counted, not shown, nobody notified", async () => {
+  it("publishes any text at once (not checked automatically): counted, shown, notified", async () => {
     seed("ctop000000001", ALICE);
     const before = muse.commentCount;
-    moderateText.mockImplementation(async () => ({ allowed: false, flaggedCategories: ["harassment"] }));
-    const result = await createMuseComment(MUSE, form("bad", "ctop000000001"));
-    expect(result).toMatchObject({ error: null, moderationStatus: "FLAGGED", commentCount: null });
-    expect(muse.commentCount).toBe(before);
-    expect(notified()).toEqual([]);
+    const result = await createMuseComment(MUSE, form("blunt words", "ctop000000001"));
+    expect(result).toMatchObject({ error: null, commentCount: before + 1 });
+    expect(result).not.toHaveProperty("moderationStatus");
     const thread = await getMuseCommentReplies("ctop000000001");
-    expect(thread.replies).toEqual([]);
+    expect(thread.replies).toHaveLength(1);
   });
 
   it("rejects empty and over-long text", async () => {
@@ -482,10 +474,9 @@ describe("likes", () => {
 });
 
 describe("GIF comments and replies", () => {
-  it("posts a GIF-only comment (no text, so nothing to moderate), counts it and shows it", async () => {
+  it("posts a GIF-only comment, counts it and shows it", async () => {
     const result = await createMuseComment(MUSE, form("", undefined, GIF));
-    expect(result).toMatchObject({ error: null, moderationStatus: "PUBLISHED", commentCount: 1, comment: { content: "", gifUrl: GIF } });
-    expect(moderateText).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ error: null, commentCount: 1, comment: { content: "", gifUrl: GIF } });
     expect(checkRateLimit).toHaveBeenCalledWith("comment", ME);
     expect(notified()).toEqual([[OWNER, "MUSE_COMMENT"]]);
     // The push never carries the comment, so never the GIF's URL.
@@ -494,13 +485,11 @@ describe("GIF comments and replies", () => {
     expect(page.comments[0]).toMatchObject({ content: "", gifUrl: GIF });
   });
 
-  it("posts a GIF with a caption, and still moderates the caption", async () => {
-    moderateText.mockImplementation(async () => ({ allowed: false, flaggedCategories: ["harassment"] }));
+  it("posts a GIF with a caption, both shown at once", async () => {
     const result = await createMuseComment(MUSE, form("caption", undefined, GIF));
-    expect(moderateText).toHaveBeenCalledWith("caption");
-    expect(result).toMatchObject({ error: null, moderationStatus: "FLAGGED", commentCount: null });
-    expect((await getMuseComments(MUSE)).comments).toEqual([]);
-    expect(notified()).toEqual([]);
+    expect(result).toMatchObject({ error: null, commentCount: 1 });
+    expect((await getMuseComments(MUSE)).comments[0]).toMatchObject({ content: "caption", gifUrl: GIF });
+    expect(notified()).toEqual([[OWNER, "MUSE_COMMENT"]]);
   });
 
   it("accepts a GIF reply, threaded under the top-level comment like any reply", async () => {

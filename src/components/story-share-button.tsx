@@ -157,7 +157,7 @@ export function StoryShareButton({
 
   /** Runs one repost and turns its answer into the row's state (the reason worded, or the confirmation). */
   async function repost(
-    run: () => Promise<{ error: string | null; already?: boolean; held?: boolean }>,
+    run: () => Promise<{ error: string | null; already?: boolean }>,
     setState: (state: RowState) => void,
   ) {
     setState({ status: "posting" });
@@ -167,7 +167,7 @@ export function StoryShareButton({
         setState({ status: "error", message: byCode(text.repostErrors, result.error) });
         return;
       }
-      const label = result.already ? text.alreadyPosted : result.held ? text.museHeld : text.posted;
+      const label = result.already ? text.alreadyPosted : text.posted;
       setState({ status: "done", label });
       announce(label);
     } catch {

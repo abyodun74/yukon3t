@@ -76,7 +76,7 @@ export default async function SettingsPage({
   return (
     <div className="mx-auto max-w-xl space-y-10 px-4 py-10">
       <div>
-        <BackButton href="/home" label={dictionary.shell.common.back} />
+        <BackButton fallbackHref="/home" label={dictionary.shell.common.back} />
         <h1 className="font-display text-2xl font-semibold">{t.title}</h1>
         <p className="mt-1 text-sm text-foreground-soft">
           {signedInBefore}

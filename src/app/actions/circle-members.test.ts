@@ -61,8 +61,6 @@ vi.mock("@/lib/moderation", () => ({
 }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: {},
-  HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
-  VIDEO_INSTANT_PUBLISH_MAX_SECONDS: 600,
 }));
 vi.mock("@/lib/circle-permissions", () => ({
   isCircleAdmin: (c: { createdById: string }, m: { role: string } | null, u: { id: string; isAdmin: boolean }) =>

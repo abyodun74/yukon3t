@@ -107,7 +107,6 @@ export const feed: typeof feedEn = {
     toMuse: "Auf Muse teilen",
     sharingToMuse: "Wird geteilt…",
     sharedToMuse: "Auf Muse geteilt",
-    sharedToMuseHeld: "Dein Muse wurde gepostet, wartet aber auf eine Prüfung, bevor andere ihn sehen können.",
     noConversations: "Noch keine Unterhaltungen.",
     searchFriends: "Freunde suchen",
     clearSearch: "Suche löschen",
@@ -131,7 +130,6 @@ export const feed: typeof feedEn = {
     posted: "Gepostet",
     post: "Posten",
     posting: "Wird gepostet...",
-    prescreened: "Beiträge durchlaufen eine Sicherheitsprüfung, bevor sie erscheinen.",
     refresh: "Aktualisieren",
     removeImage: "Bild entfernen",
     removeVideo: "Video entfernen",
@@ -140,10 +138,6 @@ export const feed: typeof feedEn = {
     gifAttached: "GIF angehängt",
     uploadingVideo: "Video wird hochgeladen…",
     videoLinked: "Video von {provider} verknüpft",
-    reviewHoldMinutes:
-      "one: Es ist länger als # Minute und wird deshalb erst nach einer Prüfung gepostet. | other: Es ist länger als # Minuten und wird deshalb erst nach einer Prüfung gepostet.",
-    reviewHoldSeconds:
-      "one: Es ist länger als # Sekunde und wird deshalb erst nach einer Prüfung gepostet. | other: Es ist länger als # Sekunden und wird deshalb erst nach einer Prüfung gepostet.",
     imageUrlLabel: "Bild-URL",
     add: "Hinzufügen",
     adding: "Wird hinzugefügt...",
@@ -182,7 +176,6 @@ export const feed: typeof feedEn = {
     codeLabel: "6-stelliger Code",
     confirm: "Bestätigen und posten",
     confirming: "Wird bestätigt...",
-    heldForReview: "Dein Beitrag wurde gespeichert und wartet auf die Prüfung durch unser Team, bevor andere ihn sehen können. Du musst ihn nicht noch einmal hochladen.",
     // Optional music (src/lib/post-music.ts): built-in original tracks, one name and mood per key.
     music: {
       label: "Musik",
@@ -413,7 +406,6 @@ export const feed: typeof feedEn = {
       posting: "Wird gepostet…",
       posted: "Gepostet",
       alreadyPosted: "Bereits gepostet",
-      museHeld: "Gepostet. Es erscheint auf Muse, sobald unsere Videoprüfung fertig ist.",
       repostOff: "Erneutes Posten ist für diese Story ausgeschaltet.",
       museLengthUnknown: "Die Länge dieses Videos ließ sich nicht lesen, deshalb kann es nicht zu Muse. In deinen Feed und in Circles geht es trotzdem.",
       museTooLong: "Dieses Video ist länger, als Muse erlaubt (5 Minuten), deshalb kann es nicht zu Muse.",

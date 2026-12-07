@@ -18,20 +18,12 @@ import {
 } from "@/lib/validations";
 import { slugify } from "@/lib/utils";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText, moderateMediaChecks, moderateImage } from "@/lib/moderation";
-import {
-  decideMediaModeration,
-  mediaHoldAuditReason,
-  mediaRejectAuditReason,
-  MEDIA_HOLD_PERFORMED_BY,
-  MEDIA_REJECT_PERFORMED_BY,
-} from "@/lib/media-moderation-hold";
+import { csamMediaChecks, moderateImage } from "@/lib/moderation";
+import { decideMediaModeration, mediaRejectAuditReason, MEDIA_REJECT_PERFORMED_BY } from "@/lib/media-moderation-hold";
 import { notifySubscribers } from "@/lib/notify-subscribers";
 import { isGiphyUrl } from "@/lib/giphy";
 import {
   MEDIA_LIMITS,
-  HIVE_VIDEO_MODERATION_MAX_SECONDS,
-  VIDEO_INSTANT_PUBLISH_MAX_SECONDS,
   verifyUploadedSize,
   checkUploadedSize,
   worstUploadedSizeCheck,
@@ -45,7 +37,6 @@ import { isCircleCoverKey, isOwnedUploadKey } from "@/lib/media-keys";
 import { parseVideoEmbedUrl, fetchEmbedTitle, type ParsedEmbed } from "@/lib/video-embed";
 import { styledPostRefusal } from "@/lib/post-backgrounds";
 import { postMusicRefusal } from "@/lib/post-music";
-import { isStreamConfigured, createStreamCopy } from "@/lib/cloudflare-stream";
 import { normalizeLinkUrl } from "@/lib/link-url";
 import { track } from "@/lib/analytics";
 import { isCircleAdmin, getCircleMembership } from "@/lib/circle-permissions";
@@ -143,9 +134,9 @@ export async function createCircle(formData: FormData) {
   };
 
   // A double-tap / retry of a submit that already created the Circle resolves
-  // to that Circle. This read-only check runs BEFORE the rate limiter and
-  // moderation so the retry isn't refused (rate_limited) or re-billed; the
-  // first submit was already allowed and moderated. The transaction below
+  // to that Circle. This read-only check runs BEFORE the rate limiter so the
+  // retry isn't refused (rate_limited); the first submit was already allowed.
+  // The transaction below
   // re-checks under a lock for the truly concurrent case.
   if (parsed.success) {
     const earlier = await findRecentDuplicate(prisma, user.id, parsed.data.name, parent?.id ?? null);
@@ -162,11 +153,6 @@ export async function createCircle(formData: FormData) {
   }
   const { name, description, category } = parsed.data;
   const visibility = parent ? subCircleVisibility(parent.visibility, parsed.data.visibility) : parsed.data.visibility;
-
-  const modResult = await moderateText(`${name}\n${description}`);
-  if (!modResult.allowed) {
-    redirect(formPath("moderation"));
-  }
 
   const baseSlug = slugify(name) || "circle";
   // Serialized per (creator, name, parent): the second of two concurrent
@@ -832,14 +818,6 @@ export async function updateCircleDetails(circleId: string, formData: FormData) 
   }
   const { name, description, category } = parsed.data;
 
-  // Same text gate as creation (createCircle): name and theme together, so a
-  // Circle can't be created clean and then edited into something that
-  // wouldn't have passed.
-  const modResult = await moderateText(`${name}\n${description}`);
-  if (!modResult.allowed) {
-    return { error: "moderation" as const };
-  }
-
   // The privacy change and what it withdraws commit together, under the Circle's access lock (lockCircleAccess), before
   // any slow call: nobody can see the Circle PRIVATE while a public-era invite still stands, accept one on the private
   // path, or have an invite sent after the change withdrawn by it.
@@ -1204,22 +1182,6 @@ export async function createPost(formData: FormData) {
     if ("error" in built) return { error: built.error };
     seriesRule = built.rule;
   }
-  // The Hive video scan doesn't cover past 60s of content — a longer
-  // video skips the automated moderate-videos cron entirely (it would just
-  // fail/waste a call) and instead goes through the slower Cloudflare
-  // Stream long-form review pipeline (video-review.ts) in the background.
-  const videoNeedsLongReview =
-    mediaType === "VIDEO" &&
-    videoDurationSeconds !== undefined &&
-    videoDurationSeconds > HIVE_VIDEO_MODERATION_MAX_SECONDS;
-  // Only videos past VIDEO_INSTANT_PUBLISH_MAX_SECONDS actually stay
-  // FLAGGED/hidden while that review runs — anything from 60s up to that
-  // ceiling publishes immediately (same "publish now, react if flagged"
-  // model as everything else) and just gets removed after the fact if the
-  // background review comes back flagged. See storage.ts.
-  const videoNeedsHold =
-    videoNeedsLongReview && videoDurationSeconds !== undefined && videoDurationSeconds > VIDEO_INSTANT_PUBLISH_MAX_SECONDS;
-
   if (parsed.data.circleId) {
     if (!parsed.data.channelId) {
       return { error: "invalid" };
@@ -1314,7 +1276,7 @@ export async function createPost(formData: FormData) {
     }
   }
 
-  // Kicked off alongside moderation below rather than awaited here — a
+  // Kicked off alongside the image check below rather than awaited here — a
   // sparse video caption ("check this out") gives the smart category filter
   // (src/lib/feed-category.ts) almost no signal on its own, so the actual
   // video title is folded into the embedding text once both calls resolve.
@@ -1322,33 +1284,14 @@ export async function createPost(formData: FormData) {
   // oEmbed response.
   const embedTitlePromise = mediaType === "EMBED" && embed ? fetchEmbedTitle(embed) : Promise.resolve(null);
 
-  let moderationStatus: "PUBLISHED" | "FLAGGED" = "PUBLISHED";
-  // Set when the automated screen held this photo/video post for an admin
-  // (src/lib/media-moderation-hold.ts): the reasons go into the audit row the
-  // admin queue reads.
-  let mediaHoldReasons: string[] | null = null;
-
-  if (mediaType === "NONE" || mediaType === "EMBED" || mediaType === "LINK" || mediaType === "GIF") {
-    // Pure text (and embeds/links, which carry no media file of ours to
-    // inspect — a linked video is moderated by YouTube/Vimeo, not us, and a
-    // plain link is just a URL) keeps the existing soft-flag behavior:
-    // stored hidden, reviewable by an admin rather than silently discarded.
-    // A GIF joins this group too — Giphy's catalog is pre-moderated, so
-    // only the caption text (if any) needs checking here.
-    const modResult = await moderateText(parsed.data.content);
-    moderationStatus = modResult.allowed ? "PUBLISHED" : "FLAGGED";
-  } else {
-    // Photos and videos: the caption, each photo and the video's still frame
-    // are checked separately (decideMediaModeration). Nothing flagged goes
-    // public either way, but only a must-delete category (sexual content
-    // involving minors) is still rejected and deleted on the spot. Anything
-    // else flagged — which used to be rejected and deleted the same way,
-    // leaving an admin nothing to review and the poster no recourse when the
-    // screen was wrong — is stored hidden and goes to /admin/moderation's
-    // flagged queue. An API failure is not a flag (fails open, as before).
+  // Content is not checked before it appears (owner decision 2026-12-07): a post
+  // publishes at once and is reviewed only if someone reports it. The one
+  // exception is the child-sexual-abuse-material check on each photo and a
+  // video's still frame (decideMediaModeration): a `sexual/minors` flag rejects
+  // the post and deletes the upload on the spot. An API failure is not a flag.
+  if (mediaType === "IMAGE" || mediaType === "VIDEO") {
     const decision = decideMediaModeration(
-      await moderateMediaChecks({
-        text: parsed.data.content,
+      await csamMediaChecks({
         imageUrls: mediaType === "IMAGE" ? mediaUrls : [],
         thumbnailUrl: mediaType === "VIDEO" ? videoThumbnailUrl : undefined,
       }),
@@ -1369,32 +1312,8 @@ export async function createPost(formData: FormData) {
       revalidatePath("/admin/moderation");
       return { error: "moderation" };
     }
-    if (decision.kind === "hold") {
-      moderationStatus = "FLAGGED";
-      mediaHoldReasons = decision.reasons;
-      console.warn(`[createPost] ${mediaType} post by ${user.id} held for review: ${decision.reasons.join("; ")}`);
-    }
-    if (videoNeedsHold) {
-      moderationStatus = "FLAGGED";
-    }
   }
-
-  // Starts the long-video review's own slow part (Cloudflare copying and
-  // encoding the video) right now instead of leaving it to whenever the
-  // moderate-long-videos cron next discovers this post — that discovery lag
-  // used to be the single biggest source of delay between "uploaded" and
-  // "verdict" for a long video, bigger than the actual review work itself.
-  // Kicked off alongside classifyPostCategory below rather than awaited
-  // here, same reasoning as embedTitlePromise. Best-effort: createStreamCopy
-  // already fails closed to null on any error, and advanceLongVideoReview
-  // (video-review.ts) creates its own copy on the cron's first pass if this
-  // one never lands — so a failure here just falls back to the old timing,
-  // never blocks or fails the post itself.
-  // A post the screen held (mediaHoldReasons) waits for an admin instead: the
-  // long-video review's "clean" verdict would publish it on its own.
-  const runLongReview = videoNeedsLongReview && !mediaHoldReasons;
-  const streamUidPromise =
-    runLongReview && videoUrl && isStreamConfigured() ? createStreamCopy(videoUrl) : Promise.resolve(null);
+  const moderationStatus = "PUBLISHED" as const;
 
   // Feed section is auto-assigned from the post's own content instead of
   // the manual picker post-composer.tsx used to show — classifyPostCategory
@@ -1405,8 +1324,6 @@ export async function createPost(formData: FormData) {
   const { category: feedCategory, embedding } = await classifyPostCategory(
     [parsed.data.content, embedTitle].filter(Boolean).join("\n"),
   );
-  const streamUid = await streamUidPromise;
-
   // Fields every sibling in a multi-photo album shares identically with the
   // single-post case below — factored out so the two create paths can't
   // drift apart on anything but content/mediaUrls/albumId/albumIndex.
@@ -1431,20 +1348,6 @@ export async function createPost(formData: FormData) {
     eventAt,
     eventLocation,
     moderationStatus,
-    // Long videos never reach the moderate-videos cron (Hive can't scan
-    // past 60s anyway) — pre-claiming here keeps its
-    // `mediaType VIDEO, videoModeratedAt IS NULL` scan from picking them
-    // up and wasting/failing a Hive call on something it was never going
-    // to handle.
-    // A held post (mediaHoldReasons) is stamped too: an admin decides it,
-    // and approveFlaggedContent re-stamps this anyway.
-    videoModeratedAt: videoNeedsLongReview || (mediaType === "VIDEO" && mediaHoldReasons) ? new Date() : undefined,
-    videoStreamUid: streamUid ?? undefined,
-    // Independent of moderationStatus (see schema.prisma) — true for both
-    // the FLAGGED-hold tier and the new instant-publish-but-still-review
-    // tier, so moderate-long-videos picks either up regardless of whether
-    // this post is already visible.
-    videoLongReviewNeeded: runLongReview,
   };
 
   let post;
@@ -1458,11 +1361,8 @@ export async function createPost(formData: FormData) {
       // another table) and are ordered by albumIndex; only index 0 (the
       // "lead") carries the caption and is what a feed/search/profile listing
       // ever surfaces (see LEAD_POST_ONLY) — the rest are reached from its
-      // carousel (PostCard's AlbumCarousel) and by tapping into it. moderateMedia
-      // above already checked the whole caption+image set together and would
-      // have rejected the post outright on a violation, so there's no
-      // per-sibling moderation status to compute here — every sibling is
-      // simply PUBLISHED (moderationStatus from sharedPostData, unchanged).
+      // carousel (PostCard's AlbumCarousel) and by tapping into it. Every
+      // sibling is PUBLISHED (the image check above rejects the whole post).
       const albumId = randomUUID();
       const albumPosts = await prisma.$transaction(
         mediaUrls.map((url, i) =>
@@ -1501,9 +1401,8 @@ export async function createPost(formData: FormData) {
     }
     throw err;
   }
-  // The series, linked to this (lead) post as occurrence 0. Only for a post that went live: a held one never repeats.
-  // Later occurrences copy the text and location, not the media.
-  if (seriesRule && moderationStatus === "PUBLISHED" && parsed.data.circleId && parsed.data.channelId && eventAt) {
+  // The series, linked to this (lead) post as occurrence 0. Later occurrences copy the text and location, not the media.
+  if (seriesRule && parsed.data.circleId && parsed.data.channelId && eventAt) {
     await prisma.post.update({
       where: { id: post.id },
       data: {
@@ -1529,42 +1428,12 @@ export async function createPost(formData: FormData) {
   }
   // Embedding, activity/analytics, subscriber or connection notifications and the Home feed signal: shared with the
   // Circle event post a schedule poll creates (schedulePollOption), so the two stay identical.
-  // Video-body scanning (Hive) happens on the moderate-videos cron, not
-  // here — a video 60s or under publishes immediately with videoModeratedAt
-  // still null, same "publish immediately, flag retroactively if needed"
-  // approach as text/image moderation, but Hive's video scan (its Vision
-  // Language Model) is a synchronous call best kept out of this user-facing request path. A video
-  // over 60s skips this path entirely (videoNeedsLongReview above already
-  // set videoModeratedAt and videoLongReviewNeeded at creation; videoNeedsHold
-  // additionally holds it FLAGGED past VIDEO_INSTANT_PUBLISH_MAX_SECONDS).
   await afterPostCreated({ post, moderationStatus, feedCategory, embedding, mediaType });
 
   revalidatePath("/circles", "layout");
   revalidatePath("/home");
   revalidatePath(`/u/${user.id}`);
 
-  if (mediaHoldReasons) {
-    // What /admin/moderation shows next to the held post (reasons, when it
-    // was held, when it expires) and what the expiry sweep keys on. Written
-    // after the post exists so it can name it; a failure here must not turn
-    // a stored post into an error (the composer would offer a retry that the
-    // clientRequestId would answer with success anyway), so it is logged.
-    try {
-      await prisma.auditLog.create({
-        data: {
-          targetId: user.id,
-          action: "CONTENT_FLAGGED_FOR_REVIEW",
-          performedBy: MEDIA_HOLD_PERFORMED_BY,
-          reason: mediaHoldAuditReason(post.id, mediaType, mediaHoldReasons),
-        },
-      });
-    } catch (err) {
-      console.error(`[createPost] couldn't record the review hold for post ${post.id}`, err);
-    }
-    revalidatePath("/admin/moderation");
-    // Not an error: the post exists, hidden, and an admin will look at it.
-    return { error: null, held: true as const };
-  }
   return { error: null };
 }
 

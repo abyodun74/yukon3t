@@ -46,9 +46,9 @@ describe("private messages stay out of admin views", () => {
     expect(read("src/lib/report-content-preview.ts")).toContain('targetType: "MESSAGE"');
   });
 
-  it("chat text is not sent to text moderation", () => {
+  it("chat text is not sent to text moderation; only the CSAM image check runs", () => {
     const messages = read("src/app/actions/messages.ts");
-    expect(messages).toContain("moderateChatImage");
-    expect(messages).not.toMatch(/moderateText\((content|caption|text)/);
+    expect(messages).toContain("moderateImage");
+    expect(messages).not.toMatch(/moderateText/);
   });
 });

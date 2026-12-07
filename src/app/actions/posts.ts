@@ -10,7 +10,6 @@ import { likeGroupIdsOf, recomputeLikeGroups } from "@/lib/like-groups";
 import { postBackgroundKeySchema, postMusicKeySchema, postSchema } from "@/lib/validations";
 import { styledPostRefusal } from "@/lib/post-backgrounds";
 import { postMusicRefusal } from "@/lib/post-music";
-import { moderateText } from "@/lib/moderation";
 import { postCardInclude, attachViewerState } from "@/lib/post-card-data";
 import { getVisiblePostsWhere, LEAD_POST_ONLY } from "@/lib/post-visibility";
 
@@ -59,7 +58,7 @@ export async function editPost(postId: string, formData: FormData) {
   if (post.authorId !== user.id) {
     return { error: "forbidden" as const };
   }
-  // Only a live post can be edited. A held (FLAGGED: media screen, Hive, long video) or REMOVED post used to be
+  // Only a live post can be edited. A held (FLAGGED by the checks that ran before 2026-12-07) or REMOVED post used to be
   // re-screened on its caption alone and set PUBLISHED, which made held media public and took it out of the admin
   // queue and the 14-day hold sweep. Same rule as editComment.
   if (post.moderationStatus !== "PUBLISHED") {
@@ -90,17 +89,13 @@ export async function editPost(postId: string, formData: FormData) {
     if (refusal) return { error: refusal };
   }
 
-  const modResult = await moderateText(content);
-  const moderationStatus = modResult.allowed ? "PUBLISHED" : "FLAGGED";
-
-  // Guarded on PUBLISHED: a hold that lands between the read above and this write (the Hive cron, an admin) must
-  // stay a hold. Only content/editedAt/backgroundStyle/musicTrack go back — post-card.tsx's saveEdit reads nothing else.
+  // Guarded on PUBLISHED: a removal or hold that lands between the read above and this write (an admin) must stay.
+  // Only content/editedAt/backgroundStyle/musicTrack go back — post-card.tsx's saveEdit reads nothing else.
   const editedAt = new Date();
   const written = await prisma.post.updateMany({
     where: { id: postId, authorId: user.id, moderationStatus: "PUBLISHED" },
     data: {
       content,
-      moderationStatus,
       editedAt,
       ...(newBackground === undefined ? {} : { backgroundStyle }),
       ...(newMusic === undefined ? {} : { musicTrack }),

@@ -12,7 +12,7 @@ export const fr5 = {
   },
   "who-can-send-receive-gifts": {
     q: "Qui peut m'offrir un cadeau, et à qui puis-je en offrir un ?",
-    a: "Il faut avoir 18 ans ou plus pour offrir un cadeau ; un compte sans date de naissance enregistrée est considéré comme ayant moins de 18 ans. Une personne de moins de 18 ans ne peut recevoir de cadeaux que de ses relations acceptées, et jamais pendant un live. Personne ne peut offrir un cadeau à quelqu'un qui l'a bloqué ou qu'il a bloqué.\n\nDans Paramètres → Cadeaux, vous choisissez **qui peut m'offrir des cadeaux** : Tout le monde, Mes relations (le réglage de départ) ou Personne. Vous pouvez joindre une note facultative de 140 caractères maximum à un cadeau que vous offrez. Notre modération automatique vérifie la note avant tout envoi, et une note contraire à nos Règles de la communauté est refusée : le cadeau n'est pas envoyé tant que vous ne l'avez pas modifiée.",
+    a: "Il faut avoir 18 ans ou plus pour offrir un cadeau ; un compte sans date de naissance enregistrée est considéré comme ayant moins de 18 ans. Une personne de moins de 18 ans ne peut recevoir de cadeaux que de ses relations acceptées, et jamais pendant un live. Personne ne peut offrir un cadeau à quelqu'un qui l'a bloqué ou qu'il a bloqué.\n\nDans Paramètres → Cadeaux, vous choisissez **qui peut m'offrir des cadeaux** : Tout le monde, Mes relations (le réglage de départ) ou Personne. Vous pouvez joindre une note facultative de 140 caractères maximum à un cadeau que vous offrez. Nos Règles de la communauté s'appliquent à la note comme à tout le reste, et un cadeau signalé peut être retiré par nos modérateurs.",
   },
   "who-sees-who-sent-gift": {
     q: "Qui peut voir qui m'a offert un cadeau ?",

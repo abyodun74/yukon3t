@@ -53,7 +53,7 @@ export function CircleMembershipButton({
               await leaveCircle(circleId);
               // A PRIVATE Circle no longer exists for someone who just left it: its page would now be a 404.
               if (visibility === "PRIVATE") {
-                router.push("/circles");
+                router.replace("/circles");
                 return;
               }
             } else {

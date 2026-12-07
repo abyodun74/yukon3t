@@ -48,7 +48,7 @@ export default async function AmbientSettingsPage() {
   return (
     <div className="mx-auto max-w-xl space-y-10 px-4 py-10">
       <div>
-        <BackButton href="/settings" label={dictionary.shell.common.back} />
+        <BackButton fallbackHref="/settings" label={dictionary.shell.common.back} />
         <h1 className="font-display text-2xl font-semibold">{t.heading}</h1>
         <p className="mt-2 text-sm text-foreground-soft">{t.page.intro}</p>
       </div>

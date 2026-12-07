@@ -22,7 +22,7 @@ import {
 } from "@/lib/shopping-list";
 import { LIT_CARD_SELECT } from "@/lib/lost-in-translation";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText, moderateChatImage } from "@/lib/moderation";
+import { moderateImage } from "@/lib/moderation";
 import { isEmojiOnly } from "@/lib/emoji";
 import { MEDIA_LIMITS, verifyUploadedSize, keyFromPublicUrl } from "@/lib/storage";
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
@@ -150,11 +150,6 @@ export async function createGroupChat(formData: FormData) {
     redirect("/messages/new?error=invalid");
   }
 
-  const modResult = await moderateText(name);
-  if (!modResult.allowed) {
-    redirect("/messages/new?error=moderation");
-  }
-
   const conversation = await prisma.conversation.create({
     data: {
       isGroup: true,
@@ -182,7 +177,9 @@ export async function createGroupChat(formData: FormData) {
   });
 
   revalidatePath("/messages");
-  redirect(`/messages/${conversation.id}`);
+  // Replace, not push (the default in a Server Action): Back from the new group goes to where the form was opened from,
+  // not to the filled-in form again (lib/back-navigation.ts). Same for leaving / deleting a group below.
+  redirect(`/messages/${conversation.id}`, "replace");
 }
 
 /** Creator-only: adds more of the caller's accepted connections to an existing group. */
@@ -269,11 +266,6 @@ export async function renameGroupChat(conversationId: string, formData: FormData
   }
   const { name } = parsed.data;
 
-  const modResult = await moderateText(name);
-  if (!modResult.allowed) {
-    return { error: "moderation" as const };
-  }
-
   await prisma.conversation.update({ where: { id: conversationId }, data: { name } });
   await updateConversationEmbedding(conversationId, { name });
 
@@ -341,7 +333,7 @@ export async function leaveGroup(conversationId: string) {
   }
 
   revalidatePath("/messages");
-  redirect("/messages");
+  redirect("/messages", "replace");
 }
 
 /**
@@ -395,7 +387,7 @@ export async function deleteGroupChat(conversationId: string) {
 
   revalidatePath("/messages");
   revalidatePath("/admin/groups");
-  redirect("/messages");
+  redirect("/messages", "replace");
 }
 
 /** Requests to join a group via its shared thread link — the creator approves/declines it. */
@@ -768,24 +760,23 @@ export async function sendMessage(formData: FormData) {
   } else if (mediaType === "GIF") {
     // Never uploaded to this app's R2 bucket (picked straight from Giphy
     // search), so there's no ownership/size check to run — the Giphy host
-    // check is the only gate. Also skips this app's own moderation pipeline
-    // below, trusting Giphy's own pre-moderated catalog instead.
+    // check is the only gate. Also skips the image check below, trusting
+    // Giphy's own catalog instead.
     if (!mediaUrl || !isGiphyUrl(mediaUrl)) {
       return { error: "invalid" as const };
     }
   }
 
-  // Chat text (messages, captions, checklists) is not scanned automatically (owner decision 2026-11-22); people can
-  // still report a message and an admin can remove it. Only the picture is checked: a photo itself, a video by its
-  // still frame, against the chat media categories alone (CHAT_MEDIA_MODERATION_CATEGORIES: sexual content involving
-  // minors, explicit sexual content), and a flagged one is refused with its upload deleted. Never in a secret chat's
-  // text (there is none to read); a voice note has no frame to check, the accepted gap SECURITY.md describes.
+  // Chat content is not checked before it is sent (owner decision 2026-12-07); people can report a message and an admin
+  // can remove it. The one automatic check: a photo itself, a video by its still frame, for child sexual abuse material
+  // only (CSAM_MODERATION_CATEGORIES: `sexual/minors`); a flagged one is refused with its upload deleted. An API failure
+  // is not a flag. A voice note has no frame to check.
   if (mediaType === "VIDEO" || mediaType === "IMAGE") {
     // A private file is checked through a 5-minute presigned GET of the object (the moderation API fetches it); never
     // a stored or returned URL.
     const privateKey = mediaType === "VIDEO" ? mediaThumbnailKey : mediaKey;
     const imageUrl = privateKey ? await presignChatModerationUrl(privateKey) : mediaType === "VIDEO" ? mediaThumbnailUrl : mediaUrl;
-    const modResult = imageUrl ? await moderateChatImage(imageUrl) : { allowed: true, flaggedCategories: [] };
+    const modResult = imageUrl ? await moderateImage(imageUrl) : { allowed: true, flaggedCategories: [] };
     if (!modResult.allowed) {
       await cleanupUploads();
       return { error: "moderation" as const, categories: modResult.flaggedCategories };

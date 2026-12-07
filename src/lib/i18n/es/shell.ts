@@ -77,7 +77,7 @@ export const shell: typeof shellEn = {
     retry: "Reintentar",
     home: "Ir al inicio",
   },
-  quickActions: { open: "Acciones rápidas", close: "Cerrar acciones rápidas" },
+  quickActions: { open: "Acciones rápidas", close: "Cerrar acciones rápidas", backToTop: "Volver arriba" },
   review: {
     label: "Opinión sobre la aplicación",
     title: "¿Qué te parece la aplicación de YuKon3t?",

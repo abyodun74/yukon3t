@@ -143,7 +143,7 @@ export function draftFingerprint(parts: {
 // --- Classifying a createPost answer ------------------------------------------
 
 export type CreateAnswer =
-  | { kind: "ok"; held: boolean }
+  | { kind: "ok" }
   | { kind: "device"; challengeId: string }
   | { kind: "error"; code: string; outcome: AttemptOutcome; retryable: boolean };
 
@@ -166,7 +166,7 @@ export function classifyCreateAnswer(
   const body = json && typeof json === "object" ? (json as Record<string, unknown>) : null;
   if (status >= 200 && status <= 299 && body && "error" in body) {
     const error = body.error;
-    if (error === null || error === undefined) return { kind: "ok", held: body.held === true };
+    if (error === null || error === undefined) return { kind: "ok" };
     if (error === "device_verification_required" && typeof body.challengeId === "string") {
       return { kind: "device", challengeId: body.challengeId };
     }

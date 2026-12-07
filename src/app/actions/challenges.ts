@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma, type TransactionClient } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { getBlockedEitherWayIds, isBlockedEitherWay } from "@/lib/blocks";
 import { canAccessLiveStream } from "@/lib/live-stream-access";
 import { holdsViewerSlot } from "@/lib/live-viewer-cap";
@@ -167,7 +166,7 @@ export async function getLiveChallengeMoments(liveStreamId: string): Promise<Res
  * Puts up a challenge. In a Circle: by its owner or a co-admin (by membership role; no site-admin shortcut). On a live
  * stream: by its host, on their own stream, while it is live. The host's account is verified and at least 7 days
  * old; at most CHALLENGE_OPEN_MAX open per host and per Circle / stream (counted under advisory locks); 3 a day per
- * host (fail-closed limiter); title and description moderated (flagged text is refused, never stored).
+ * host (fail-closed limiter).
  */
 export async function createChallenge(input: {
   place: { context: "CIRCLE"; circleId: string } | { context: "LIVE"; liveStreamId: string };
@@ -210,9 +209,6 @@ export async function createChallenge(input: {
   }
 
   if (!(await checkRateLimit("challengeCreate", user.id))) return { error: "rate_limited" };
-  for (const text of [title, description]) {
-    if (text !== null && !(await moderateText(text)).allowed) return { error: "moderation" };
-  }
 
   const contextKey = place.context === "CIRCLE" ? `circle:${place.circleId}` : `live:${place.liveStreamId}`;
   const outcome = await prisma.$transaction(async (tx): Promise<Result<{ challengeId: string }>> => {

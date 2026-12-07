@@ -22,7 +22,6 @@ import {
   addOptimisticPost,
   removeOptimisticPost,
   markOptimisticPostError,
-  markOptimisticPostHeld,
 } from "@/lib/optimistic-posts-store";
 import { SendToChatsPicker, type SendToChatsOutcome } from "@/components/send-to-chats-picker";
 import { parseVideoEmbedUrl } from "@/lib/video-embed";
@@ -274,7 +273,6 @@ export function ShareTargetGate({
   const router = useRouter();
   const [share, setShare] = useState<PendingShareMedia | null>(null);
   const [caption, setCaption] = useState("");
-  const [heldNotice, setHeldNotice] = useState<boolean | "muse">(false);
   const [view, setView] = useState<View>("root");
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const [circles, setCircles] = useState<ShareCircle[] | null>(null);
@@ -381,7 +379,6 @@ export function ShareTargetGate({
     setCircles(null);
     setStatus("idle");
     setErrorText(null);
-    setHeldNotice(false);
     setVideoDurationSeconds(null);
     uploadCacheRef.current = null;
     chatUploadCacheRef.current = null;
@@ -497,8 +494,7 @@ export function ShareTargetGate({
         markOptimisticPostError(localId, publishError(result.error));
         return;
       }
-      if ("held" in result && result.held) markOptimisticPostHeld(localId, t.shareTarget.postHeld);
-      else removeOptimisticPost(localId);
+      removeOptimisticPost(localId);
       router.refresh();
     })();
   }
@@ -536,14 +532,6 @@ export function ShareTargetGate({
     if (result.error) {
       setStatus("error");
       setErrorText(publishError(result.error));
-      return;
-    }
-    if ("held" in result && result.held) {
-      // Stored but hidden until an admin reviews it: say so, and leave it on screen long enough to read.
-      setHeldNotice(true);
-      setStatus("done");
-      router.refresh();
-      setTimeout(close, 6000);
       return;
     }
     setStatus("done");
@@ -664,14 +652,6 @@ export function ShareTargetGate({
       setErrorText(publishError(result.error));
       return;
     }
-    if ("held" in result && result.held) {
-      // Stored but hidden until an admin reviews it: say so, and leave it on screen long enough to read.
-      setHeldNotice(true);
-      setStatus("done");
-      router.refresh();
-      setTimeout(close, 6000);
-      return;
-    }
     setStatus("done");
     router.push("/home");
     router.refresh();
@@ -706,14 +686,6 @@ export function ShareTargetGate({
     if (result.error) {
       setStatus("error");
       setErrorText(publishError(result.error));
-      return;
-    }
-    if ("held" in result && result.held) {
-      // Stored FLAGGED, hidden until reviewed: say so, and leave it on screen long enough to read.
-      setHeldNotice("muse");
-      setStatus("done");
-      router.refresh();
-      setTimeout(close, 6000);
       return;
     }
     setStatus("done");
@@ -812,12 +784,7 @@ export function ShareTargetGate({
 
         {errorText && <p role="alert" className="mt-3 text-xs text-danger">{errorText}</p>}
         {status === "busy" && <p className="mt-3 text-xs text-foreground-soft">{t.shareTarget.posting}</p>}
-        {status === "done" &&
-          (heldNotice ? (
-            <p role="status" className="mt-3 text-xs text-foreground-soft">{heldNotice === "muse" ? t.shareTarget.museHeld : t.shareTarget.postHeld}</p>
-          ) : (
-            <p role="status" className="mt-3 text-xs text-success">{t.shareTarget.posted}</p>
-          ))}
+        {status === "done" && <p role="status" className="mt-3 text-xs text-success">{t.shareTarget.posted}</p>}
 
         {view === "root" && (
           <div className="mt-3 space-y-1">

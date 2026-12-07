@@ -1,5 +1,12 @@
 import { captureError } from "@/lib/error-tracking";
 
+/**
+ * The one automatic content check left (owner decision 2026-12-07): images and video still frames are checked for
+ * child sexual abuse material (OpenAI moderation's `sexual/minors` category) and, if flagged, rejected and deleted at
+ * once. Nothing else is checked before it appears: no text, no other category, no video-body scan. Everything else is
+ * reviewed only when someone reports it (src/app/actions/reports.ts, /admin/moderation).
+ */
+
 export type ModerationResult = {
   allowed: boolean;
   flaggedCategories: string[];
@@ -10,14 +17,11 @@ export type ModerationResult = {
 };
 
 // A stalled/slow OpenAI response would otherwise hold the calling write
-// action (post/comment/message/etc.) open for as long as the API takes —
-// under load or an OpenAI-side slowdown, this endpoint becomes the
-// throughput ceiling for every content-creation action at once. Bounding it
-// caps that worst case; a timeout is treated the same as any other API
-// error below (fail open, flag for human review).
+// action open for as long as the API takes. Bounding it caps that worst case;
+// a timeout is treated the same as any other API error below.
 const MODERATION_TIMEOUT_MS = 8000;
 
-// Content that fails open here publishes unscanned, so make it visible.
+// Content that fails open here publishes unchecked, so make it visible.
 // Fire-and-forget: captureError never throws, and the caller shouldn't wait on it.
 function reportModerationFailOpen(reason: string, error?: unknown, detail?: string) {
   console.error(`[moderation] callModerationApi failed open: ${reason}${detail ? ` (${detail})` : ""}`);
@@ -41,28 +45,10 @@ async function moderationErrorDetail(res: Response): Promise<string | undefined>
 }
 
 /**
- * The OpenAI moderation categories that count as a flag anywhere this app checks posted text or media at publish time
- * (owner decision 2026-11-22): explicit sexual content, sexual content involving minors, violence and graphic violence,
- * threats of violence, and hate (content attacking people for a protected characteristic, sexual orientation and gender
- * identity included). Every other category OpenAI returns (harassment without a threat, self-harm, illicit, ...) is
- * ignored: it neither holds nor refuses anything. sexual/minors is also MUST_DELETE_MODERATION_CATEGORIES
- * (src/lib/media-moderation-hold.ts).
+ * The only OpenAI moderation category this app acts on: sexual content involving minors. Every other category OpenAI
+ * returns (and its own overall `flagged`) is ignored.
  */
-export const MODERATION_CATEGORIES: ReadonlySet<string> = new Set([
-  "sexual",
-  "sexual/minors",
-  "violence",
-  "violence/graphic",
-  "harassment/threatening",
-  "hate",
-  "hate/threatening",
-]);
-
-/**
- * The only categories a chat photo or video still frame is refused for (owner decision 2026-11-22): sexual content
- * involving minors and explicit sexual content. Chat text is not scanned at all.
- */
-export const CHAT_MEDIA_MODERATION_CATEGORIES: ReadonlySet<string> = new Set(["sexual", "sexual/minors"]);
+export const CSAM_MODERATION_CATEGORIES: ReadonlySet<string> = new Set(["sexual/minors"]);
 
 /** The categories in `allowlist` that OpenAI's `categories` object marks true, in allowlist order. Pure. */
 export function flaggedModerationCategories(categories: unknown, allowlist: ReadonlySet<string>): string[] {
@@ -71,10 +57,7 @@ export function flaggedModerationCategories(categories: unknown, allowlist: Read
   return [...allowlist].filter((category) => record[category] === true);
 }
 
-async function callModerationApi(
-  input: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>,
-  categories: ReadonlySet<string> = MODERATION_CATEGORIES,
-): Promise<ModerationResult> {
+async function callImageModerationApi(url: string): Promise<ModerationResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return { allowed: true, flaggedCategories: [] };
@@ -90,13 +73,13 @@ async function callModerationApi(
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ model: "omni-moderation-latest", input }),
+      body: JSON.stringify({ model: "omni-moderation-latest", input: [{ type: "image_url", image_url: { url } }] }),
       signal: timeoutController.signal,
     });
 
     if (!res.ok) {
-      // Fail closed on API errors for safety-critical paths would block
-      // legitimate users during outages; instead flag for human review.
+      // An API failure is never a flag: the caller decides whether that fails open (everywhere but view-once) or
+      // refuses (view-once, where nothing is left to review afterwards).
       reportModerationFailOpen(`HTTP ${res.status}`, undefined, await moderationErrorDetail(res));
       return {
         allowed: true,
@@ -106,8 +89,7 @@ async function callModerationApi(
     }
 
     const data = await res.json();
-    // OpenAI's own overall "flagged" is not used: it is true for categories this app doesn't act on.
-    const flaggedCategories = flaggedModerationCategories(data.results?.[0]?.categories, categories);
+    const flaggedCategories = flaggedModerationCategories(data.results?.[0]?.categories, CSAM_MODERATION_CATEGORIES);
     return flaggedCategories.length > 0 ? { allowed: false, flaggedCategories } : { allowed: true, flaggedCategories: [] };
   } catch (err) {
     // Covers both a real network/API error and the timeout abort above.
@@ -118,74 +100,30 @@ async function callModerationApi(
   }
 }
 
-// Prescreens user-authored text through OpenAI's moderation endpoint before it
-// is stored/shown. Fails open (allows content) only when no API key is
-// configured, which is expected in local dev — production must set
-// OPENAI_API_KEY so this gate is actually enforced.
-export async function moderateText(text: string): Promise<ModerationResult> {
-  return callModerationApi(text);
-}
-
-// Same fail-open-without-key / fail-open-on-error semantics as moderateText,
-// applied to an already-uploaded image's public URL, against MODERATION_CATEGORIES.
-// This is the enforcement point for the "no sexually explicit content" policy on photos and on the
-// client-captured video thumbnail frame that stands in for a video. For an
-// animated GIF (storage.ts's post-image/message-image kinds), OpenAI's
-// endpoint only ever looks at the first frame — the same "one frame stands
-// in for the whole thing" tradeoff this already makes for video via its own
-// thumbnail frame, not a new gap this introduces.
-export async function moderateImage(url: string): Promise<ModerationResult> {
-  return callModerationApi([{ type: "image_url", image_url: { url } }]);
-}
-
 /**
- * A chat photo, or a chat video's still frame: moderateImage narrowed to CHAT_MEDIA_MODERATION_CATEGORIES, so only
- * sexual content involving minors or explicit sexual content refuses it. Same fail-open semantics.
+ * The child-sexual-abuse-material check on one image (a photo, or the still frame that stands in for a video): only
+ * `sexual/minors` refuses it. Allowed without an OPENAI_API_KEY (local dev); production must set it. An API failure
+ * comes back allowed with `apiError` set, never as a flag. For an animated GIF OpenAI only looks at the first frame.
  */
-export async function moderateChatImage(url: string): Promise<ModerationResult> {
-  return callModerationApi([{ type: "image_url", image_url: { url } }], CHAT_MEDIA_MODERATION_CATEGORIES);
+export async function moderateImage(url: string): Promise<ModerationResult> {
+  return callImageModerationApi(url);
 }
 
-/** One labelled check out of moderateMediaChecks: which part of the upload it was ("caption", "photo 2", "video frame"). */
+/** One labelled check out of csamMediaChecks: which picture it was ("photo 2", "video frame"). */
 export type MediaModerationCheck = { source: string; result: ModerationResult };
 
-/**
- * The caption and each attached image/video frame checked separately, each result labelled with what it was. Lets a
- * caller tell a flagged caption from a flagged picture and tell an API failure apart from a verdict
- * (decideMediaModeration in src/lib/media-moderation-hold.ts) instead of collapsing everything into one boolean.
- */
-export async function moderateMediaChecks({
-  text,
+/** Each attached image and a video's still frame checked separately (moderateImage), each labelled with what it was. */
+export async function csamMediaChecks({
   imageUrls = [],
   thumbnailUrl,
 }: {
-  text: string;
   imageUrls?: string[];
   thumbnailUrl?: string | null;
 }): Promise<MediaModerationCheck[]> {
-  const labelled: Array<{ source: string; run: () => Promise<ModerationResult> }> = [
-    { source: "caption", run: () => moderateText(text) },
-    ...imageUrls.map((url, i) => ({
-      source: imageUrls.length > 1 ? `photo ${i + 1}` : "photo",
-      run: () => moderateImage(url),
-    })),
-    ...(thumbnailUrl ? [{ source: "video frame", run: () => moderateImage(thumbnailUrl) }] : []),
+  const labelled: Array<{ source: string; url: string }> = [
+    ...imageUrls.map((url, i) => ({ source: imageUrls.length > 1 ? `photo ${i + 1}` : "photo", url })),
+    ...(thumbnailUrl ? [{ source: "video frame", url: thumbnailUrl }] : []),
   ];
-  const results = await Promise.all(labelled.map((check) => check.run()));
+  const results = await Promise.all(labelled.map((check) => moderateImage(check.url)));
   return labelled.map((check, i) => ({ source: check.source, result: results[i] }));
-}
-
-/** Combines a post's text with any attached images/thumbnail into one verdict. */
-export async function moderateMedia(input: {
-  text: string;
-  imageUrls?: string[];
-  thumbnailUrl?: string | null;
-}): Promise<ModerationResult> {
-  const results = (await moderateMediaChecks(input)).map((check) => check.result);
-
-  const flaggedCategories = results.flatMap((r) => r.flaggedCategories);
-  return {
-    allowed: results.every((r) => r.allowed),
-    flaggedCategories: [...new Set(flaggedCategories)],
-  };
 }

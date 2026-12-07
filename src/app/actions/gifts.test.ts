@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // app/actions/gifts.ts against a mocked database: the gate refuses non-admins in every action, every rule is checked
-// (and the note moderated) before any coin moves, the limiters are wired, a paid gift is paid with Y3T Coins at the
+// before any coin moves (the note is not checked automatically since 2026-12-07), the limiters are wired, a paid gift is paid with Y3T Coins at the
 // server's own price (never the browser's), a retry of the same request spends nothing more, opening is idempotent and
 // equipping needs ownership.
 
@@ -26,7 +26,6 @@ let ownedRows: { revokedAt: Date | null }[];
 const limits: Record<string, boolean> = {};
 
 const checkRateLimit = vi.fn(async (...args: [name: string, id: string]) => limits[args[0]] ?? true);
-const moderateText = vi.fn();
 const deliverGiftPurchase = vi.fn();
 const purchaseCreate = vi.fn();
 const spendCoinsOnGift = vi.fn();
@@ -45,7 +44,6 @@ vi.mock("@/lib/auth-guards", () => ({
   requireUser: async () => user,
 }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (name: string, id: string) => checkRateLimit(name, id) }));
-vi.mock("@/lib/moderation", () => ({ moderateText: (t: string) => moderateText(t) }));
 vi.mock("@/lib/blocks", () => ({ isBlockedEitherWay: async () => blocked }));
 vi.mock("@/lib/hidden-chats", () => ({ isMembershipLocked: async (m: { hiddenAt: Date | null }) => m.hiddenAt !== null }));
 vi.mock("@/lib/live-stream-access", () => ({ canAccessLiveStream: async () => true }));
@@ -139,7 +137,6 @@ beforeEach(() => {
   send = giftView("DELIVERED");
   item = { id: "gift_item_aurora-frame", kind: "FRAME" };
   ownedRows = [{ revokedAt: null }];
-  moderateText.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   purchaseCreate.mockResolvedValue({ id: "purchase1", send: { id: SEND } });
   deliverGiftPurchase.mockResolvedValue("delivered");
   sendUpdateMany.mockResolvedValue({ count: 1 });
@@ -264,18 +261,15 @@ describe("createGiftIntent (paid with Y3T Coins)", () => {
     expect(spendCoinsOnGift).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a note over 140 characters before moderation or any coin moves", async () => {
+  it("refuses a note over 140 characters before any coin moves", async () => {
     expect(await createGiftIntent("sticker.wave", BOB, "x".repeat(141), DIRECT, REQ)).toEqual({ error: "too_long" });
-    expect(moderateText).not.toHaveBeenCalled();
     expect(spendCoinsOnGift).not.toHaveBeenCalled();
   });
 
-  it("moderates the note before any coin moves, and refuses a flagged one", async () => {
-    moderateText.mockResolvedValue({ allowed: false, flaggedCategories: ["harassment"] });
-    expect(await createGiftIntent("sticker.wave", BOB, "something nasty", DIRECT, REQ)).toEqual({ error: "moderation" });
-    expect(moderateText).toHaveBeenCalledWith("something nasty");
-    expect(spendCoinsOnGift).not.toHaveBeenCalled();
-    expect(deliverGiftPurchase).not.toHaveBeenCalled();
+  it("sends a note as written: it is not checked automatically (reportable instead)", async () => {
+    const result = await createGiftIntent("sticker.wave", BOB, "something blunt", DIRECT, REQ);
+    expect(result.error).toBeNull();
+    expect(spendCoinsOnGift).toHaveBeenCalledTimes(1);
   });
 
   it("applies blocks, age and the recipient's rules before any coin moves", async () => {

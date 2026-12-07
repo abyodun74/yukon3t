@@ -185,31 +185,6 @@ export function isChatUploadKind(kind: string): kind is ChatUploadKind {
 // short separately; it's bounded by in-browser MediaRecorder memory, not
 // this.
 export const MAX_VIDEO_DURATION_SECONDS = 3600;
-// The Hive video scan (src/lib/hive.ts, Hive's Vision Language Model) covers
-// videos up to 59s per call. Hive refuses a video of about 59.95s or longer with
-// HTTP 400 "issue processing your file" whatever its codec, size or sampling rate
-// (measured 2026-11-19: the same file cut at 59.9s is accepted, at 59.95s and up
-// it is rejected). Durations are sent rounded to whole seconds (Math.round in the
-// composers), so a stored 59 means under 59.5s (scannable) and a stored 60 means
-// 59.5s or more (not). A post video longer than this can't get the automated body scan, so
-// createPost (actions/circles.ts) routes it to the Cloudflare Stream long-form
-// review instead, and marks it
-// videoModeratedAt up front so the moderate-videos cron never picks it up
-// and wastes/fails a Hive call on it.
-export const HIVE_VIDEO_MODERATION_MAX_SECONDS = 59;
-// Post videos from HIVE_VIDEO_MODERATION_MAX_SECONDS up to this ceiling
-// publish immediately (moderationStatus PUBLISHED) instead of staying
-// FLAGGED/hidden — same "publish now, react if the background check finds
-// something" model the sub-60s Hive path already uses, rather than a real
-// upfront review gate. createPost still kicks off the same Cloudflare
-// Stream long-form review (videoLongReviewNeeded) for anything in this
-// range; a violation found after the fact is removed the same way a
-// FLAGGED-and-cleared-late video always was. Only videos longer than this
-// still publish hidden pending that review, on the theory that something
-// long enough to sit unreviewed-but-visible for several minutes warrants
-// the more conservative default. A deliberate product choice, not a Hive
-// API constraint like the constant above.
-export const VIDEO_INSTANT_PUBLISH_MAX_SECONDS = 600;
 export const MAX_AUDIO_NOTE_SECONDS = 60;
 export const MAX_VIDEO_NOTE_SECONDS = 30;
 export const MAX_DICTATION_SECONDS = 120;
@@ -225,12 +200,7 @@ export function storyVideoOverCap(seconds: number | null | undefined): boolean {
 // A "what's new" demo clip, not a full video post — same ceiling as a Story.
 export const MAX_ANNOUNCEMENT_VIDEO_SECONDS = 120;
 export const STORY_LIFETIME_MS = 24 * 60 * 60 * 1000;
-// A Muse can run up to 5 minutes — well past Hive's HIVE_VIDEO_MODERATION_MAX_SECONDS
-// scan limit above, so (as of createMuse's videoNeedsManualReview fork) a
-// Muse over that cap now goes through the same Cloudflare Stream long-form
-// review pipeline (videoStreamUid/videoLongReviewClaimedAt) Post/Comment
-// already use, driven by the moderate-long-videos cron — see Muse's own
-// schema.prisma doc comment.
+// A Muse can run up to 5 minutes.
 export const MAX_MUSE_VIDEO_DURATION_SECONDS = 300;
 
 export function isStorageConfigured() {

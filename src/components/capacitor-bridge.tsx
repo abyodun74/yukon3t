@@ -24,6 +24,10 @@ import { PUSH_PERMISSION_CHANGED_EVENT } from "@/lib/push-permission";
 import { launchUrlKey, openedUrlTarget, type OpenedUrlTarget } from "@/lib/app-links";
 import { isRepeatOpen } from "@/lib/opened-url-dedupe";
 import { isLandingPath, planAppReturn, shouldRefreshOnReturn } from "@/lib/app-resume";
+import { decideHardwareBack } from "@/lib/back-navigation";
+// Imported here (mounted on every page, web included) so its history wrapper is installed at module load, before
+// Next's app router writes the first entry: every in-app entry then carries its depth (lib/nav-depth.ts).
+import "@/lib/nav-depth";
 import {
   claimLaunchUrl,
   clearPushTap,
@@ -182,6 +186,40 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
       cancelled = true;
       listener?.remove();
       urlOpenListener?.remove();
+    };
+  }, [router]);
+
+  // Android hardware / gesture Back (lib/back-navigation.ts, owner rule 2026-12-07). Without a listener Capacitor's App
+  // plugin goes back in the WebView when it can and otherwise does nothing (it consumes Back, so the app never
+  // closes), which left a page opened with nothing behind it (a push tap or link after a reload, a replace) with no way
+  // back at all. With one, the page decides: history when there is any (unchanged), else up to this page's parent with
+  // a replace, step by step until a footer tab, where Back does nothing as before. Capacitor drops page listeners at
+  // every page load, so during a reload the native default applies until this re-attaches. Web-side only: every
+  // installed Android build has the App plugin, so this needs no release. iOS has no Back button event.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") return;
+    let handle: { remove: () => void } | undefined;
+    let cancelled = false;
+    import("@capacitor/app")
+      .then(async ({ App }) => {
+        if (cancelled) return;
+        const h = await App.addListener("backButton", ({ canGoBack }) => {
+          const decision = decideHardwareBack({
+            canGoBack,
+            path: window.location.pathname,
+            userId: userIdRef.current,
+            overlayOpen: Boolean(document.querySelector('[aria-modal="true"]')),
+          });
+          if (decision.kind === "history") window.history.back();
+          else if (decision.kind === "replace") router.replace(decision.path);
+        });
+        if (cancelled) h.remove();
+        else handle = h;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      handle?.remove();
     };
   }, [router]);
 

@@ -3,9 +3,9 @@
 // stamp for images. Images can be stamped instantly client-side (a plain
 // <canvas> draw); video has no equivalent client-side pixel path (this app
 // deliberately avoids ffmpeg/native media processing on untrusted uploads —
-// same policy video-review.ts/video-convert.ts/cloudflare-stream.ts already
+// same policy video-convert.ts/cloudflare-stream.ts already
 // document), so the actual compositing happens on Cloudflare Stream, the
-// same untrusted-decode boundary already used for long-video moderation and
+// same untrusted-decode boundary already used for Record & Post thumbnails and
 // .mov re-encoding.
 //
 // How: same pipeline shape as video-convert.ts's advanceConversion — copy

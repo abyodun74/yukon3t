@@ -38,6 +38,5 @@ export const museComments: typeof museCommentsEn = {
   failed: "Imeshindwa kuchapisha maoni hayo.",
   rateLimited: "Unatoa maoni haraka sana. Punguza kasi kidogo.",
   notAvailable: "Maoni hayo hayapatikani tena.",
-  flagged: "Maoni yako hayakuchapishwa: huenda yanakiuka kanuni za jumuiya yetu.",
   yourAvatar: "Wewe",
 };

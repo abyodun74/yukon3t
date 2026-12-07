@@ -4,16 +4,13 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { shareToCircleSchema } from "@/lib/validations";
 import { canAccessChannel } from "@/lib/channel-permissions";
 import { canViewPost, isMembersOnlyPost } from "@/lib/post-visibility";
 import {
   STORY_LIFETIME_MS,
-  HIVE_VIDEO_MODERATION_MAX_SECONDS,
   MAX_MUSE_VIDEO_DURATION_SECONDS,
 } from "@/lib/storage";
-import { isStreamConfigured, createStreamCopy } from "@/lib/cloudflare-stream";
 import { notifySubscribers } from "@/lib/notify-subscribers";
 import { musicReplacesVideoSound } from "@/lib/post-music";
 import { inheritGroupLikers, likeGroupForNewMember, lockLikeGroup, recomputeLikeGroup } from "@/lib/like-groups";
@@ -130,13 +127,6 @@ export async function shareToCircle(formData: FormData) {
     return { error: "not_a_member" };
   }
 
-  if (caption) {
-    const modResult = await moderateText(caption);
-    if (!modResult.allowed) {
-      return { error: "moderation" };
-    }
-  }
-
   const shareCount = await prisma.$transaction(async (tx) => {
     await tx.post.create({
       data: {
@@ -161,7 +151,7 @@ export async function shareToCircle(formData: FormData) {
  * "Share to your story" — reshares an existing post's media as a new Story
  * of your own, the Instagram-style counterpart to shareToCircle above.
  * Unlike createStory (actions/stories.ts), this never uploads anything new:
- * the post's media already passed moderation and its own size check when it
+ * the post's media already passed its own checks (size, CSAM frame) when it
  * was first posted, so this only copies the already-trusted mediaUrl/
  * mediaType/thumbnail across. It deliberately can't reuse createStory
  * itself — that always runs verifyUploadedSize, which requires the R2 key's
@@ -316,19 +306,6 @@ export async function shareToMuse(postId: string) {
     return { error: "too_long" as const };
   }
 
-  // Same long-form-review fork createMuse itself uses — a shared video over
-  // Hive's 60s scan limit needs the Cloudflare Stream pipeline, exactly like
-  // a freshly-uploaded one. Every shared Muse gets its own independent
-  // moderation pass here (videoModeratedAt/moderationStatus start fresh,
-  // not inherited from the source post) — defense in depth, and cheap since
-  // it's the same pipeline that already ran once. None of this applies to
-  // an EMBED share — no video body of ours exists to review (see
-  // Muse.mediaType's own doc comment), same "moderated by the source, not
-  // us" trust boundary the post's own EMBED already carries.
-  const videoNeedsManualReview = !isEmbed && root.videoDurationSeconds! > HIVE_VIDEO_MODERATION_MAX_SECONDS;
-  const streamUid =
-    videoNeedsManualReview && isStreamConfigured() ? await createStreamCopy(root.videoUrl!) : null;
-
   const { museId, shareCount } = await prisma.$transaction(async (tx) => {
     // The post's own author sharing it to Muse: the Muse joins the post's like group (src/lib/like-groups.ts), one like
     // count for their video on Home and on Muse; their first share starts the group under the post's own id. Anyone
@@ -358,13 +335,7 @@ export async function shareToMuse(postId: string) {
         // videoUrl here is a known-good copy, not raw user input.
         caption: root.content ? root.content.trim().slice(0, 200) : undefined,
         sharedPostId: rootId,
-        moderationStatus: videoNeedsManualReview ? "FLAGGED" : "PUBLISHED",
-        videoModeratedAt: videoNeedsManualReview ? new Date() : undefined,
-        videoStreamUid: streamUid ?? undefined,
-        // Same as createMuse — this is what moderate-long-videos' candidate
-        // query keys on, so a shared long video left without it would stay
-        // FLAGGED with nothing ever reviewing it.
-        videoLongReviewNeeded: videoNeedsManualReview,
+        moderationStatus: "PUBLISHED",
       },
     });
     if (likeGroupId) {
@@ -380,7 +351,5 @@ export async function shareToMuse(postId: string) {
   revalidatePath(`/u/${user.id}`);
   revalidatePath("/home");
   revalidatePath(`/post/${rootId}`);
-  return videoNeedsManualReview
-    ? { error: null, museId, shareCount, held: true as const }
-    : { error: null, museId, shareCount };
+  return { error: null, museId, shareCount };
 }

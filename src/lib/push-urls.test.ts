@@ -23,7 +23,6 @@ vi.mock("@/lib/apns-voip", () => ({ sendVoipCallCancelToUser: vi.fn().mockResolv
 vi.mock("@/lib/hidden-chats", () => ({ getHiddenPeerIds: vi.fn().mockResolvedValue([]) }));
 
 import { notifyMissedCall } from "./missed-call";
-import { notifyVideoFlaggedForReview } from "./video-review-notice";
 
 type Payload = (locale: "en") => { url?: string };
 
@@ -66,18 +65,5 @@ describe("push URL = bell row href", () => {
     expect(fcmMissedCall).toHaveBeenCalledTimes(1);
     expect(fcmMissedCall.mock.calls[0][0]).toBe("me");
     expect(fcmMissedCall.mock.calls[0][1]).toMatchObject({ callId: "call1", callerId: "caller", url });
-  });
-
-  it.each([
-    [{ postId: "p1" }, "/post/p1"],
-    [{ postId: "p1", commentId: "cm1" }, "/post/p1"],
-    [{ museId: "m1" }, "/muse/m1"],
-  ])("a video held for review (%o) opens the held content", async (target, expected) => {
-    await notifyVideoFlaggedForReview("me", ["violence"], target);
-    const webUrl = (webPush.mock.calls[0][1] as Payload)("en").url;
-    const fcmUrl = (fcmActivity.mock.calls[0][1] as Payload)("en").url;
-    expect(webUrl).toBe(expected);
-    expect(fcmUrl).toBe(expected);
-    expect(notificationHref(rowFrom(notificationCreate.mock.calls[0]))).toBe(expected);
   });
 });

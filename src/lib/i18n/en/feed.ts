@@ -116,7 +116,6 @@ export const feedEn = {
     toMuse: "Share to Muse",
     sharingToMuse: "Sharing…",
     sharedToMuse: "Shared to Muse",
-    sharedToMuseHeld: "Your Muse was posted but is waiting for a review before others can see it.",
     noConversations: "No conversations yet.",
     searchFriends: "Search friends",
     clearSearch: "Clear search",
@@ -139,7 +138,6 @@ export const feedEn = {
     posted: "Posted",
     post: "Post",
     posting: "Posting...",
-    prescreened: "Posts are prescreened for safety before they appear.",
     refresh: "Refresh",
     removeImage: "Remove image",
     removeVideo: "Remove video",
@@ -148,10 +146,6 @@ export const feedEn = {
     gifAttached: "GIF attached",
     uploadingVideo: "Uploading video…",
     videoLinked: "{provider} video linked",
-    reviewHoldMinutes:
-      "one: Over # minute — this won't go live until it's reviewed. | other: Over # minutes — this won't go live until it's reviewed.",
-    reviewHoldSeconds:
-      "one: Over # second — this won't go live until it's reviewed. | other: Over # seconds — this won't go live until it's reviewed.",
     imageUrlLabel: "Image URL",
     add: "Add",
     adding: "Adding...",
@@ -190,7 +184,6 @@ export const feedEn = {
     codeLabel: "6-digit code",
     confirm: "Confirm and post",
     confirming: "Confirming...",
-    heldForReview: "Your post is saved and waiting for a review by our team before others can see it. No need to upload it again.",
     // Optional music (src/lib/post-music.ts): built-in original tracks, one name and mood per key.
     music: {
       label: "Music",
@@ -419,7 +412,6 @@ export const feedEn = {
       posting: "Posting…",
       posted: "Posted",
       alreadyPosted: "Already posted",
-      museHeld: "Posted. It shows on Muse once our video check is done.",
       repostOff: "Reposting is turned off for this Story.",
       museLengthUnknown: "This video's length couldn't be read, so it can't go to Muse. Feed and Circles still work.",
       museTooLong: "This video is longer than Muse allows (5 minutes), so it can't go to Muse.",

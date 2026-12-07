@@ -4,7 +4,7 @@ import { isBackupConfigured, runDatabaseBackup } from "@/lib/db-backup";
 import { captureError } from "@/lib/error-tracking";
 
 // A full logical dump of every table can take a while on a larger database
-// — same platform ceiling moderate-long-videos already uses.
+// — same platform ceiling process-live-stream-recordings already uses.
 export const maxDuration = 300;
 
 /**

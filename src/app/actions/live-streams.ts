@@ -19,7 +19,6 @@ import { canAccessLiveStream, LIVE_STREAM_ACCESS_SELECT } from "@/lib/live-strea
 import { activeLiveStreamsWhere } from "@/lib/live-audience";
 import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { liveStreamTitleSchema, liveStreamJoinRoleSchema, liveStreamCommentSchema } from "@/lib/validations";
-import { moderateText } from "@/lib/moderation";
 import { publishEvent } from "@/lib/realtime-server";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import type { LiveStreamSignalKind } from "@/lib/live-stream-signal";
@@ -110,13 +109,6 @@ export async function startLiveStream(formData: FormData) {
     }
     notInvited = picked.length - inviteeIds.length;
   }
-  // The title is shown to everyone on Home's "Live now" (and in invites): same text gate as posts, refused if flagged
-  // (a stream has no hidden/held state to put it in).
-  const titleCheck = await moderateText(title);
-  if (!titleCheck.allowed) {
-    return { error: "moderation" as const };
-  }
-
   if (circleId && !(await getCircleMembership(circleId, user.id))) {
     return { error: "not_a_member" as const };
   }
@@ -808,8 +800,8 @@ export async function getLiveStreamRecordingLink(liveStreamId: string, recording
  * the "Record & Post" button's server half (see live-stream-room.tsx). All
  * this does is create the LiveStreamRecordingPost row; the
  * process-live-stream-recordings cron and lib/live-stream-recording-post.ts
- * do the actual work, including the same content-moderation review every
- * other video post goes through.
+ * do the actual work, including the same child-sexual-abuse-material check
+ * on the video's still frame every video post gets.
  *
  * Host-only rather than host-or-co-host (a co-host *can* record — see
  * canRecord in live-stream-room.tsx): the resulting Post is authored by the
@@ -891,11 +883,6 @@ export async function sendLiveStreamComment(liveStreamId: string, formData: Form
   const parsed = liveStreamCommentSchema.safeParse({ content: formData.get("content") });
   if (!parsed.success) {
     return { error: "invalid" as const };
-  }
-
-  const modResult = await moderateText(parsed.data.content);
-  if (!modResult.allowed) {
-    return { error: "moderation" as const };
   }
 
   await prisma.liveStreamComment.create({

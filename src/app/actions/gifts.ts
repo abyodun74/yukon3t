@@ -6,7 +6,6 @@ import { revalidatePath } from "next/cache";
 import { requireUser, requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { isBlockedEitherWay } from "@/lib/blocks";
 import { isMembershipLocked } from "@/lib/hidden-chats";
 import { isSecretChat } from "@/lib/e2ee/secret-chat";
@@ -282,7 +281,7 @@ export type GiftIntentOptions = { clientRequestId: string; quantity?: number };
  * optional note, from a profile or the marketplace (DIRECT), a chat (CHAT, the chat gets a gift card) or a live stream
  * (LIVE, the room plays the effect). Every rule is checked before any coin moves: the gate, the limits, the product
  * (active, in season, a coin price), where it is sent from, blocks either way, age, the recipient's giftsFrom, and the
- * note (at most GIFT_MESSAGE_MAX characters, moderated; flagged text is refused, not stored). The price is read from
+ * note (at most GIFT_MESSAGE_MAX characters). The price is read from
  * the database and the total computed here. Then spendCoinsOnGift debits the wallet and creates the PENDING purchase
  * + send + ledger row in one transaction under the request's idempotency key, and deliverGiftPurchase delivers it (or,
  * if it turned undeliverable, refunds it in the same transaction as the refusal).
@@ -369,8 +368,6 @@ export async function createGiftIntent(
 
   const refusal = await sendRulesRefusal(user, recipient, where.context);
   if (refusal) return { error: refusal };
-
-  if (note !== null && !(await moderateText(note)).allowed) return { error: "moderation" };
 
   const spent = await spendCoinsOnGift({
     buyerId: user.id,
@@ -550,7 +547,7 @@ async function createFreeSend(input: {
  * A free "kind words" gift (Thank You, Appreciate You, Cheering You On, Proud of You, Purple Heart, Warm Hug, Little
  * Sunflower, Good Vibes, Thinking of You): a product priced 0 that carries
  * the appreciation tag, from a profile or a 1:1 chat (never a live room). Exactly the paid gift's rules (gate, blocks
- * either way, age, the recipient's giftsFrom, the chat's), the note moderated, and stricter limits that fail closed
+ * either way, age, the recipient's giftsFrom, the chat's), and stricter limits that fail closed
  * with the database fallback (FREE_GIFT_DAILY_MAX in all, FREE_GIFT_PER_RECIPIENT_DAILY_MAX to one person a day). It
  * never asks for, mentions or leads to a payment.
  */
@@ -594,7 +591,6 @@ export async function sendFreeGift(
   }
   const refusal = await sendRulesRefusal(user, recipient, where.context);
   if (refusal) return { error: refusal };
-  if (note !== null && !(await moderateText(note)).allowed) return { error: "moderation" };
 
   const sent = await createFreeSend({
     buyerId: user.id,

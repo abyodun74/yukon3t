@@ -285,10 +285,10 @@ export default async function CirclePage({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      {/* Back always goes one level up, never through history (which would step through every channel visited, or land
-          on the "Add a sub-circle" form the Circle was just created from): a non-default channel → this Circle's own
+      {/* Back goes to the previous in-app page, step by step (lib/back-navigation.ts, owner rule 2026-12-07). With
+          nothing in-app behind this page it goes one level up instead: a non-default channel → this Circle's own
           page; a sub-circle → its main Circle; a main Circle → the Circles page. */}
-      <BackButton href={backHref} />
+      <BackButton fallbackHref={backHref} />
       {visibleParent && (
         <p className="text-xs text-foreground-soft">
           {subCircleOfBefore}

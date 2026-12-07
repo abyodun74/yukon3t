@@ -311,7 +311,7 @@ export async function discardUploads(keys: string[]) {
 /**
  * Fetches an image from a URL the user pasted in and re-hosts it in our own
  * bucket, so it goes through the exact same downstream path (verifyUploadedSize
- * + moderateMedia in createPost) as a normal local upload — the only new
+ * + the image check in createPost) as a normal local upload — the only new
  * step is the SSRF-guarded fetch itself (see fetchRemoteImage).
  */
 export async function addImageFromUrl(formData: FormData) {

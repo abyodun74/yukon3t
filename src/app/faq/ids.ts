@@ -35,6 +35,8 @@ export const FAQ_IDS = [
   "try-without-signing-up",
   "where-find-everything",
   "swipe-between-tabs-instead-tapping",
+  "floating-button-back-to-top",
+  "go-back-previous-page",
   "difference-between-home-discover-connections",
   "switch-between-light-dark-mode",
   "yukon3t-work-iphones-accessibility-settings",

@@ -49,7 +49,7 @@ export default async function SubscribingPage({
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
-      <BackButton label={dictionary.shell.common.back} />
+      <BackButton fallbackHref={`/u/${userId}`} label={dictionary.shell.common.back} />
 
       <h1 className="mt-2 text-2xl font-semibold">
         {user.id === me.id ? t.yourSubscribing : format(t.subscribingOf, { name: user.name })}

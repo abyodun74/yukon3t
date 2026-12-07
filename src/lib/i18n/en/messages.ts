@@ -73,7 +73,6 @@ export const messagesEn = {
     name: "Group name",
     save: "Save",
     cancel: "Cancel",
-    nameModeration: "That name didn't pass our content guidelines.",
     nameFailed: "Couldn't save that name.",
     discoverable: "Discoverable",
     notDiscoverable: "Not discoverable",

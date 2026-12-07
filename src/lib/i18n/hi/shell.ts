@@ -77,7 +77,7 @@ export const shell: typeof shellEn = {
     retry: "फिर कोशिश करें",
     home: "होम पर जाएँ",
   },
-  quickActions: { open: "क्विक एक्शन", close: "क्विक एक्शन बंद करें" },
+  quickActions: { open: "क्विक एक्शन", close: "क्विक एक्शन बंद करें", backToTop: "ऊपर जाएँ" },
   review: {
     label: "ऐप पर राय",
     title: "आपको YuKon3t ऐप कैसा लग रहा है?",

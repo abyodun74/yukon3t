@@ -15,9 +15,7 @@ import { classifyPostCategory } from "@/lib/feed-category";
 import { notifySubscribers } from "@/lib/notify-subscribers";
 import { pushActivityNotification } from "@/lib/notify-push";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
-import { isStreamConfigured, createStreamCopy } from "@/lib/cloudflare-stream";
 import { probeStoredVideoSeconds } from "@/lib/video-duration-server";
-import { HIVE_VIDEO_MODERATION_MAX_SECONDS, VIDEO_INSTANT_PUBLISH_MAX_SECONDS } from "@/lib/storage";
 import {
   storyMediaCopyable,
   storyMuseBlock,
@@ -34,16 +32,11 @@ import {
 // from loadViewableStory (the same gate as every Story action in actions/stories.ts), checks the author's opt-out, and
 // COPIES the Story's media into a new Post or Muse (never a reference to the Story, which expires in 24h).
 //
-// Moderation: a Story's photo, video still frame and caption were checked by createStory (a flag rejects it there), and
-// an embed is moderated by its source, so the copy needs no new check for those. A Story's VIDEO body was never scanned
-// (the moderate-videos cron doesn't read Stories), so a video copy is routed exactly like a new upload: up to
-// HIVE_VIDEO_MODERATION_MAX_SECONDS it publishes with videoModeratedAt null (the moderate-videos cron scans it); longer
-// takes the Cloudflare Stream long review (videoLongReviewNeeded + an eager createStreamCopy): a Post publishes at once
-// (instant-publish range, a Story video is at most 2 minutes), a Muse publishes FLAGGED until the review clears, like
-// shareToMuse / createMuse. A video whose length the phone couldn't read is measured from the stored file first
-// (withKnownVideoLength); one still unknown is never sent to the long review (it keys on a known length, so the copy
-// would never be reviewed): a Post copy goes to the moderate-videos cron like createPost's unknown-length upload, and
-// Muse refuses it (`unsupported_media`; createMuse requires a length too). There is no audio-only Story to route.
+// Checks: a Story's photo and video still frame were checked for child sexual abuse material by createStory (a flag
+// rejects it there), and an embed has no file of ours, so the copy needs no new check. Nothing else is checked before a
+// copy appears (reviewed only if reported). A video whose length the phone couldn't read is measured from the stored
+// file first (withKnownVideoLength); Muse refuses one still unknown (`unsupported_media`; createMuse requires a length
+// too). There is no audio-only Story to copy.
 //
 // Sound track: a Story made from a Muse can carry that Muse's added sound track (Story.audioUrl). A Muse copy keeps it
 // (Muse.audioUrl, the same file). A Post has no audio field, so a Feed / Circle copy plays the video's own sound; the
@@ -243,17 +236,9 @@ async function createPostCopy(
   const clientRequestId = storyRepostRequestId(story.id, destination, channel?.circleId);
   const content = storyRepostText({ own: source.own, author: story.author, caption: story.caption, max: 50_000 });
 
-  // A video copy is routed like a new upload (see the file header). A Story video is at most 2 minutes, inside the
-  // instant-publish range, but the hold is kept for any longer length a client reported. An unknown length (null)
-  // takes createPost's unknown-length route: published, videoModeratedAt null, so the moderate-videos cron scans it.
   const duration = story.mediaType === "VIDEO" ? storyVideoSeconds(story) : null;
-  const videoNeedsLongReview = duration !== null && duration > HIVE_VIDEO_MODERATION_MAX_SECONDS;
-  const moderationStatus: "PUBLISHED" | "FLAGGED" =
-    duration !== null && duration > VIDEO_INSTANT_PUBLISH_MAX_SECONDS ? "FLAGGED" : "PUBLISHED";
-  const streamUidPromise =
-    videoNeedsLongReview && isStreamConfigured() ? createStreamCopy(story.mediaUrl!) : Promise.resolve(null);
+  const moderationStatus = "PUBLISHED" as const;
   const { category: feedCategory, embedding } = await classifyPostCategory(content);
-  const streamUid = await streamUidPromise;
 
   const media =
     story.mediaType === "IMAGE"
@@ -264,10 +249,6 @@ async function createPostCopy(
             videoUrl: story.mediaUrl!,
             videoThumbnailUrl: story.mediaThumbnailUrl,
             videoDurationSeconds: duration,
-            // Long videos skip the moderate-videos cron (pre-claimed) and go to the long review instead.
-            videoModeratedAt: videoNeedsLongReview ? new Date() : null,
-            videoStreamUid: streamUid,
-            videoLongReviewNeeded: videoNeedsLongReview,
           }
         : { mediaType: "EMBED" as const, embedProvider: story.embedProvider!, embedId: story.embedId! };
 
@@ -297,12 +278,12 @@ async function createPostCopy(
     // A concurrent attempt of the same repost won the (authorId, clientRequestId) unique: that one is the copy.
     if (isUniqueConstraintError(err)) {
       const existing = await existingPostFor(user.id, clientRequestId);
-      if (existing) return { postId: existing.id, created: false, moderationStatus };
+      if (existing) return { postId: existing.id, created: false };
     }
     throw err;
   }
   await afterPostCreated({ post, moderationStatus, feedCategory, embedding, mediaType: story.mediaType });
-  return { postId: post.id, created: true, moderationStatus };
+  return { postId: post.id, created: true };
 }
 
 /**
@@ -324,7 +305,7 @@ export async function shareStoryToFeed(storyId: string) {
   if (!storyMediaCopyable(source.story)) return { error: "unsupported_media" as const };
 
   const copy = await createPostCopy(user, source, "feed", null);
-  if (copy.created && copy.moderationStatus === "PUBLISHED") {
+  if (copy.created) {
     await notifyStoryAuthor(source, user, { postId: copy.postId });
   }
 
@@ -383,7 +364,7 @@ export async function shareStoryToCircle(storyId: string, circleId: string) {
   if (!channel) return { error: "not_a_member" as const };
 
   const copy = await createPostCopy(user, source, "circle", channel);
-  if (copy.created && copy.moderationStatus === "PUBLISHED") {
+  if (copy.created) {
     await notifyStoryAuthor(source, user, { postId: copy.postId });
   }
 
@@ -395,8 +376,7 @@ export async function shareStoryToCircle(storyId: string, circleId: string) {
 /**
  * "Post to Muse": a copy of a video or embed Story as a new Muse of the caller's (a photo, or a video whose length
  * couldn't be read even from the stored file, can't go to Muse: `unsupported_media`; one over Muse's limit: `too_long`). Muse is public to everyone, so someone else's Story only when its author's profile is PUBLIC
- * (`not_shareable`). A video over HIVE_VIDEO_MODERATION_MAX_SECONDS publishes FLAGGED until the long review clears it,
- * exactly like shareToMuse; the author is told only about a copy that is live. Idempotent per (caller, Story).
+ * (`not_shareable`). It publishes at once, like shareToMuse. Idempotent per (caller, Story).
  */
 export async function shareStoryToMuse(storyId: string) {
   const user = await requireVerifiedUser();
@@ -424,9 +404,6 @@ export async function shareStoryToMuse(storyId: string) {
   const seconds = storyVideoSeconds(story);
 
   const caption = storyRepostText({ own: source.own, author: story.author, caption: story.caption, max: 200 }) || null;
-  const videoNeedsManualReview = seconds !== null && seconds > HIVE_VIDEO_MODERATION_MAX_SECONDS;
-  const streamUid = videoNeedsManualReview && isStreamConfigured() ? await createStreamCopy(story.mediaUrl!) : null;
-  const moderationStatus = videoNeedsManualReview ? ("FLAGGED" as const) : ("PUBLISHED" as const);
 
   let museId: string;
   try {
@@ -435,7 +412,7 @@ export async function shareStoryToMuse(storyId: string) {
         authorId: user.id,
         caption,
         clientRequestId,
-        moderationStatus,
+        moderationStatus: "PUBLISHED",
         ...(story.mediaType === "EMBED"
           ? { mediaType: "EMBED" as const, embedProvider: story.embedProvider!, embedId: story.embedId! }
           : {
@@ -446,11 +423,6 @@ export async function shareStoryToMuse(storyId: string) {
               // A Story made from a Muse with a sound track keeps it on the copy (the same file; the media reference
               // check keeps it while any row uses it).
               audioUrl: story.audioUrl,
-              // Over the scan limit: pre-claimed so the moderate-videos cron skips it; the long review keys on
-              // videoLongReviewNeeded. Otherwise null, so the moderate-videos cron scans the body.
-              videoModeratedAt: videoNeedsManualReview ? new Date() : null,
-              videoStreamUid: streamUid,
-              videoLongReviewNeeded: videoNeedsManualReview,
             }),
       },
       select: { id: true },
@@ -464,12 +436,10 @@ export async function shareStoryToMuse(storyId: string) {
     throw err;
   }
 
-  if (moderationStatus === "PUBLISHED") {
-    await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId });
-    await notifyStoryAuthor(source, user, { museId });
-  }
+  await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId });
+  await notifyStoryAuthor(source, user, { museId });
 
   revalidatePath("/muse");
   revalidatePath(`/u/${user.id}`);
-  return { error: null, museId, already: false, held: moderationStatus === "FLAGGED" };
+  return { error: null, museId, already: false };
 }

@@ -48,7 +48,7 @@ export default async function NewCirclePage({
 
   return (
     <div className="mx-auto max-w-lg px-4 py-14">
-      {parent && <BackButton href={`/circles/${parent.slug}`} />}
+      {parent && <BackButton fallbackHref={`/circles/${parent.slug}`} />}
       <h1 className="text-2xl font-semibold">{parent ? t.subTitle : t.title}</h1>
       <p className="mt-1 text-sm text-foreground-soft">
         {parent ? (

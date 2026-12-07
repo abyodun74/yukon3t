@@ -17,8 +17,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user, requireVerifiedViewer: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
 vi.mock("@/lib/moderation", () => ({
-  moderateText: async () => ({ allowed: true }),
-  moderateMedia: async () => ({ allowed: true }),
+  csamMediaChecks: async () => [],
 }));
 vi.mock("@/lib/storage", async () => {
   const actual = await vi.importActual<typeof import("@/lib/storage")>("@/lib/storage");

@@ -5,24 +5,16 @@ import { requireVerifiedUser, requireVerifiedViewer } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { museSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateMediaChecks, moderateText } from "@/lib/moderation";
-import {
-  decideMediaModeration,
-  MEDIA_HOLD_PERFORMED_BY,
-  MEDIA_REJECT_PERFORMED_BY,
-  mediaRejectAuditReason,
-  museMediaHoldAuditReason,
-} from "@/lib/media-moderation-hold";
+import { csamMediaChecks } from "@/lib/moderation";
+import { decideMediaModeration, MEDIA_REJECT_PERFORMED_BY, mediaRejectAuditReason } from "@/lib/media-moderation-hold";
 import {
   MEDIA_LIMITS,
-  HIVE_VIDEO_MODERATION_MAX_SECONDS,
   MAX_STORY_VIDEO_SECONDS,
   STORY_LIFETIME_MS,
   verifyUploadedSize,
   keyFromPublicUrl,
 } from "@/lib/storage";
 import { deleteOwnedUploads } from "@/lib/owned-uploads";
-import { isStreamConfigured, createStreamCopy } from "@/lib/cloudflare-stream";
 import { isEmojiOnly } from "@/lib/emoji";
 import { deleteMediaIfUnreferenced } from "@/lib/media-cleanup";
 import { getBlockedEitherWayIds, isBlockedEitherWay } from "@/lib/blocks";
@@ -56,12 +48,9 @@ import {
  * (src/app/actions/stories.ts) rather than createPost — no device step-up
  * gate and no Circle/channel checks, since a Muse is always public and
  * outside the Circle system. Every Muse is capped at
- * MAX_MUSE_VIDEO_DURATION_SECONDS (5 minutes), which is well past Hive's own
- * HIVE_VIDEO_MODERATION_MAX_SECONDS scan limit — a Muse over that limit
- * takes the same long-form-review fork as createPost (see
- * videoNeedsManualReview below), publishing FLAGGED and pending until the
- * moderate-long-videos cron clears it. A Muse at or under the Hive limit is
- * unaffected: still picked up by moderate-videos' short-form Hive scan alone.
+ * MAX_MUSE_VIDEO_DURATION_SECONDS (5 minutes). It publishes at once; the only
+ * automatic check is the child-sexual-abuse-material check on the video's
+ * still frame (rejected and deleted). Anything else is reviewed only if reported.
  */
 export async function createMuse(formData: FormData) {
   const user = await requireVerifiedUser();
@@ -90,19 +79,13 @@ export async function createMuse(formData: FormData) {
   const { caption, mediaType, videoUrl, videoThumbnailUrl, embedUrl, videoDurationSeconds, audioUrl } = parsed.data;
 
   // EMBED carries no upload of ours at all — see Muse.mediaType's own doc
-  // comment for the full "moderated by the source, not us" reasoning
-  // (same trust boundary createPost's own EMBED branch already uses). Only
-  // the caption gets text-moderated; no size check, no Hive scan, no
-  // Cloudflare Stream copy, no duration cap — there's no video body of
-  // ours to run any of that against.
+  // comment (same trust boundary createPost's own EMBED branch already uses):
+  // no size check, no image check, no duration cap.
   if (mediaType === "EMBED") {
     const embed = embedUrl ? parseVideoEmbedUrl(embedUrl) : null;
     if (!embed) {
       return { error: "invalid" as const };
     }
-    // A flagged caption is held for an admin (stored FLAGGED, shown only to the author and admins), like a Post's
-    // embed: nothing flagged is refused or deleted automatically.
-    const modResult = await moderateText(caption);
     let muse;
     try {
       muse = await prisma.muse.create({
@@ -112,17 +95,13 @@ export async function createMuse(formData: FormData) {
           mediaType: "EMBED",
           embedProvider: embed.provider,
           embedId: embed.id,
-          moderationStatus: modResult.allowed ? "PUBLISHED" : "FLAGGED",
+          moderationStatus: "PUBLISHED",
         },
       });
     } catch (err) {
       console.error("[createMuse] failed to create embed muse row", err);
       await captureError(err, { action: "createMuse", mediaType: "EMBED", userId: user.id });
       return { error: "server_error" as const };
-    }
-    if (!modResult.allowed) {
-      revalidatePath("/admin/moderation");
-      return { error: null, museId: muse.id, held: true as const };
     }
     await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id });
     revalidatePath("/muse");
@@ -175,12 +154,9 @@ export async function createMuse(formData: FormData) {
     }
   }
 
-  // Same rule as createPost (decideMediaModeration): only a must-delete category (sexual content involving minors) is
-  // rejected and its upload deleted at once; anything else flagged in the caption or the video's still frame is stored
-  // hidden (FLAGGED, media kept) for an admin on /admin/moderation, never deleted automatically.
-  const decision = decideMediaModeration(
-    await moderateMediaChecks({ text: caption, thumbnailUrl: videoThumbnailUrl }),
-  );
+  // Same rule as createPost (decideMediaModeration): the video's still frame is checked for child sexual abuse material
+  // only; a `sexual/minors` flag rejects the Muse and deletes its upload at once. Nothing else is checked or held.
+  const decision = decideMediaModeration(await csamMediaChecks({ thumbnailUrl: videoThumbnailUrl }));
   if (decision.kind === "reject") {
     await cleanupUploads();
     await prisma.auditLog.create({
@@ -195,22 +171,6 @@ export async function createMuse(formData: FormData) {
     revalidatePath("/admin/moderation");
     return { error: "moderation" as const };
   }
-  const heldAtPosting = decision.kind === "hold";
-
-  // Same reasoning as createPost's own videoNeedsManualReview — the Hive
-  // video scan doesn't cover past HIVE_VIDEO_MODERATION_MAX_SECONDS,
-  // so a longer Muse publishes hidden pending a human/automated long-form
-  // look instead of going out immediately.
-  // A Muse held at posting skips both automated video passes, like a held Post: it waits for an admin either way.
-  const videoNeedsManualReview = !heldAtPosting && videoDurationSeconds > HIVE_VIDEO_MODERATION_MAX_SECONDS;
-
-  // Kicks off the Cloudflare Stream copy now rather than leaving it to the
-  // moderate-long-videos cron's own discovery — same eager-start reasoning
-  // as createPost's streamUidPromise. Best-effort: createStreamCopy fails
-  // closed to null, and advanceLongVideoReview creates its own copy on the
-  // cron's first pass if this one never lands.
-  const streamUid =
-    videoNeedsManualReview && isStreamConfigured() ? await createStreamCopy(videoUrl) : null;
 
   let muse;
   try {
@@ -223,16 +183,7 @@ export async function createMuse(formData: FormData) {
         videoThumbnailUrl,
         videoDurationSeconds,
         audioUrl,
-        moderationStatus: heldAtPosting || videoNeedsManualReview ? "FLAGGED" : "PUBLISHED",
-        // Pre-claimed so moderate-videos' `videoModeratedAt IS NULL` scan
-        // never picks this up and wastes/fails a Hive call it was never
-        // going to handle — same reasoning as Post's own videoModeratedAt.
-        videoModeratedAt: heldAtPosting || videoNeedsManualReview ? new Date() : undefined,
-        videoStreamUid: streamUid ?? undefined,
-        // What moderate-long-videos' candidate query keys on (see
-        // schema.prisma) — cleared by its verdict or by an admin's
-        // decision, whichever lands first.
-        videoLongReviewNeeded: videoNeedsManualReview,
+        moderationStatus: "PUBLISHED",
       },
     });
   } catch (err) {
@@ -251,35 +202,11 @@ export async function createMuse(formData: FormData) {
   // already reaches every accepted connection too, not just declared
   // subscribers (accepting a connection request auto-subscribes both
   // sides — see respondToConnectionRequest in actions/connections.ts).
-  // Skipped for a Muse held for manual review (see videoNeedsManualReview
-  // above), same "don't point people at something not visible yet"
-  // reasoning as createPost/createStory's own gates.
-  if (muse.moderationStatus === "PUBLISHED") {
-    await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id });
-  }
+  await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id });
 
   revalidatePath("/muse");
   revalidatePath(`/u/${user.id}`);
 
-  if (heldAtPosting) {
-    // What /admin/moderation shows next to the held Muse. Written after the row exists so it can name it; a failure
-    // here must not turn a stored Muse into an error, so it is logged.
-    try {
-      await prisma.auditLog.create({
-        data: {
-          targetId: user.id,
-          action: "CONTENT_FLAGGED_FOR_REVIEW",
-          performedBy: MEDIA_HOLD_PERFORMED_BY,
-          reason: museMediaHoldAuditReason(muse.id, decision.reasons),
-        },
-      });
-    } catch (err) {
-      console.error(`[createMuse] couldn't record the review hold for muse ${muse.id}`, err);
-    }
-    console.warn(`[createMuse] VIDEO muse by ${user.id} held for review: ${decision.reasons.join("; ")}`);
-    revalidatePath("/admin/moderation");
-    return { error: null, museId: muse.id, held: true as const };
-  }
   return { error: null, museId: muse.id };
 }
 
@@ -451,10 +378,9 @@ async function museItemForViewer(id: string, user: { id: string; isAdmin: boolea
     where: { id },
     include: museFeedInclude(user.id),
   });
-  // Same author/admin exception /post/[id] already has: the point of
-  // notifying an author their Muse is held pending review (see
-  // moderate-long-videos' reviewOneMuse) is defeated if the link that
-  // notification carries 404s for them specifically.
+  // Same author/admin exception /post/[id] already has: an author can still
+  // open their own Muse held before 2026-12-07 (the old "held for review"
+  // notification links here), and an admin can review it.
   const isOwnMuse = m?.authorId === user.id;
   if (!m || (m.moderationStatus !== "PUBLISHED" && !isOwnMuse && !user.isAdmin) || (await isBlockedEitherWay(user.id, m.authorId))) {
     return { error: "not_found" as const, item: null };
@@ -721,7 +647,7 @@ export async function toggleMuseRepost(museId: string) {
       }
       // Already moderated when the Muse was published, so the copy skips a
       // second pass (videoModeratedAt) — except an EMBED Muse, which was
-      // never ours to Hive-scan in the first place (see mediaType's own doc
+      // never ours to check in the first place (see mediaType's own doc
       // comment on the Muse model) and reposts as its own EMBED post instead
       // of a VIDEO one, same provider/id, no videoModeratedAt to set.
       const post =

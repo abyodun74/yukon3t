@@ -23,7 +23,7 @@ export type Notice =
   // recipient's language when it was delivered (like a holiday's name).
   | { kind: "gift_received"; gift: string };
 
-// A category key is one token of video-review.ts's reasons ("sexual", "violence/graphic", "profanity"): never a comma.
+// A category key is one token of a moderation reason ("sexual", "violence/graphic", "profanity"): never a comma.
 export function encodeNotice(notice: Notice): string {
   if (notice.kind === "recording_failed") return notice.kind;
   // Names can hold any character, so they travel as a JSON array.

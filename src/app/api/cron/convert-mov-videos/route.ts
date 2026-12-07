@@ -13,7 +13,7 @@ import {
 import { captureError } from "@/lib/error-tracking";
 import { deleteBrandedCopies } from "@/lib/branded-video-cleanup";
 
-// Same platform ceiling and shape as moderate-long-videos: one tick can hold a
+// Same platform ceiling and shape as process-live-stream-recordings: one tick can hold a
 // few conversions open, polling Cloudflare, and anything still unfinished at
 // the end is simply resumed by the next tick (state lives in VideoConversion).
 export const maxDuration = 300;

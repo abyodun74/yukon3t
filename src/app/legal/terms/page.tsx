@@ -31,7 +31,7 @@ export default function TermsPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Terms of Service</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 2, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 7, 2026</p>
 
       <p className="mt-4 text-foreground-soft">
         YuKon3t is operated by Motiff Core Holdings, a Delaware company
@@ -116,40 +116,33 @@ export default function TermsPage() {
       </p>
       <p className="mt-2 text-foreground-soft">
         You are solely responsible for your User Content and confirm you
-        have the necessary rights to post it. Automated content moderation
-        (see Section 5) reduces but does not eliminate the risk of
-        encountering objectionable content from other users; it covers only
-        the categories listed in Section 5 and does not read chat message
-        text. YuKon3t does not pre-screen all content and does not endorse
-        any User Content.
+        have the necessary rights to post it. Content is not checked before
+        it appears (see Section 5), so you may encounter objectionable
+        content from other users. YuKon3t does not pre-screen content and
+        does not endorse any User Content.
       </p>
 
       <h2 className="mt-8 font-semibold">5. Content moderation and enforcement</h2>
       <p className="mt-2 text-foreground-soft">
-        We use a combination of automated screening and human review to
-        enforce our Community Guidelines. We reserve the right, but do not
+        We enforce our Community Guidelines mainly through reports: content
+        is reviewed by people on our team when someone reports it. We reserve the right, but do not
         assume the obligation, to review, remove, or restrict any content or
         account at our discretion, including content that hasn&apos;t been
         reported, if we believe it violates these Terms or our Guidelines or
         creates risk for our users or YuKon3t.
       </p>
       <p className="mt-2 text-foreground-soft">
-        <b>What automated screening looks for.</b> Posts, comments, Stories,
-        Muse videos, profiles, and Circle and group chat names are screened
-        automatically for four things only: explicit sexual content; sexual
-        content involving minors; graphic violence or content that promotes
-        violence, including explicit threats of violence against people; and
-        hate, meaning content that attacks or dehumanizes people because of a
-        protected characteristic (including sexual orientation and gender
-        identity) and hate symbols or extremist imagery. Swearing on its own
-        is not screened for. A flagged post, comment or Muse video is hidden
-        and held for review by our team rather than deleted automatically. A
-        Story, a profile, a profile or cover picture, a photo or video
-        attached to a comment, a name, or ad creative that the screen flags is
-        not accepted when it is submitted (you are told, and can change it).
-        Nothing already published or held is deleted automatically; the only
-        exception is suspected sexual content involving minors, which is
-        removed immediately and not kept.
+        <b>No automatic screening, with one exception.</b> Posts, comments,
+        Stories, Muse videos, profiles, names, audio and other content are
+        not checked before they appear: they are published straight away,
+        and our team reviews them only if someone reports them. The one
+        exception is child sexual abuse material: photos, and one still frame
+        of each video, uploaded to posts, Stories, Muse, comments, chats,
+        profile and cover pictures and ads are checked automatically for
+        sexual content involving minors, and an upload that is flagged is
+        refused and deleted at once, not kept. This check looks at pictures
+        only (not text or audio), and for a video it sees a single frame, so
+        it can miss things. Nothing else is deleted automatically.
       </p>
       <p className="mt-2 text-foreground-soft">
         <b>Chats.</b> The text of chat messages (including captions, edits,
@@ -158,9 +151,9 @@ export default function TermsPage() {
         to it, and you can report a message for our team to review. Our
         moderators see a message only when someone in the conversation reports
         it, and chat and one-to-one calls are not scanned, recorded or reviewed by us (a host of a Collab or live session can turn on cloud recording, as our Privacy Policy explains). Photos and
-        videos sent in a chat are checked automatically (a video by one still
-        frame) for sexual content involving minors and explicit sexual content
-        only, and one that is flagged is not sent.
+        videos sent in a chat get the same child sexual abuse material check
+        as everywhere else (a video by one still frame), and one that is
+        flagged is not sent.
       </p>
       <p className="mt-2 text-foreground-soft">
         <b>Secret chats.</b> The text of a secret chat (a one-to-one
@@ -169,7 +162,7 @@ export default function TermsPage() {
         it. We rely on reports from participants — which include the text of
         the reported message — to enforce them there. Photos, videos, and
         voice notes in a secret chat are not encrypted; photos and videos get
-        the same automatic check as in any other chat.
+        the same child sexual abuse material check as in any other chat.
       </p>
       {isViewOnceConfigured() && (
         <p className="mt-2 text-foreground-soft">
@@ -177,8 +170,8 @@ export default function TermsPage() {
           &quot;view once&quot; can be opened by its recipient a single time
           and is then deleted from our storage; one that is never opened is
           deleted after 14 days. These Terms and our Guidelines apply to it
-          like any other content, and it gets the same automatic chat photo
-          and video check when sent.
+          like any other content, and it gets the same child sexual abuse
+          material check when sent (if that check can&apos;t run, it is not sent).
           Because we keep no copy, we cannot review a view-once photo or video
           after it has been viewed, so a report about one is assessed on the
           report itself and the record that it was sent and opened. View once
@@ -235,7 +228,7 @@ export default function TermsPage() {
       </p>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground-soft">
         <li>You represent that you have the right to use the company name, contact details, and creative (images, video, and text) you submit, and that the ad and its linked destination comply with applicable law and don&apos;t infringe any third party&apos;s rights.</li>
-        <li>All ad creative is reviewed before it goes live and may be rejected at our discretion, including after automated content screening. We do not guarantee approval, any particular placement, or any level of reach or results.</li>
+        <li>All ad creative is reviewed by our team before it goes live and may be rejected at our discretion. We do not guarantee approval, any particular placement, or any level of reach or results.</li>
         <li>Payment is collected up front via Stripe Checkout for the number of days you select. If we reject your submission, or later pull an already-live ad for a policy violation, we will refund the payment for that campaign. Campaigns that run to completion as approved are non-refundable.</li>
         <li>We may pause or remove any live ad at our discretion, including after it has started running, if we determine it violates these Terms, our Community Guidelines, or applicable law.</li>
       </ul>

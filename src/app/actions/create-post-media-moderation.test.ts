@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// createPost (actions/circles.ts) for photo/video posts against a mocked database and storage: what the automated
-// screen and the upload check do to a post (publish / hold for an admin / reject), and that a failure on our side is
-// never reported as a content-guidelines rejection.
+// createPost (actions/circles.ts) for photo/video posts against a mocked database and storage. Since 2026-12-07 the only
+// automatic check is for child sexual abuse material (sexual/minors on each photo / the video frame): a post is
+// published at once or rejected, never held, and a failure on our side is never reported as a content rejection.
 
 const ME = "cme00000000001";
 const R2 = "https://media.example.com";
@@ -12,8 +12,7 @@ const THUMB_URL = `${R2}/video-thumb/${ME}/t1.jpg`;
 type Check = { source: string; result: { allowed: boolean; flaggedCategories: string[]; apiError?: string } };
 
 const user = { id: ME, email: "me@example.com", isAdmin: false };
-const moderateMediaChecks = vi.fn<(input: unknown) => Promise<Check[]>>();
-const moderateText = vi.fn();
+const csamMediaChecks = vi.fn<(input: unknown) => Promise<Check[]>>();
 const checkUploadedSize = vi.fn<(input: { key: string }) => Promise<string>>();
 const deleteOwnedObject = vi.fn();
 const postCreate = vi.fn();
@@ -33,16 +32,14 @@ vi.mock("@/lib/device-trust", () => ({
 }));
 vi.mock("@/lib/device-challenge", () => ({ createDeviceChallenge: vi.fn(), verifyDeviceChallenge: vi.fn() }));
 vi.mock("@/lib/moderation", () => ({
-  moderateText: (t: string) => moderateText(t),
   moderateImage: vi.fn(),
-  moderateMediaChecks: (input: unknown) => moderateMediaChecks(input),
+  csamMediaChecks: (input: unknown) => csamMediaChecks(input),
+  CSAM_MODERATION_CATEGORIES: new Set(["sexual/minors"]),
 }));
 vi.mock("@/lib/storage", async () => {
   const actual = await vi.importActual<typeof import("@/lib/storage")>("@/lib/storage");
   return {
     MEDIA_LIMITS: { "post-image": 1, "post-video": 1, "video-thumb": 1, "circle-cover": 1 },
-    HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
-    VIDEO_INSTANT_PUBLISH_MAX_SECONDS: 600,
     verifyUploadedSize: vi.fn(),
     checkUploadedSize: (input: { key: string }) => checkUploadedSize(input),
     worstUploadedSizeCheck: actual.worstUploadedSizeCheck,
@@ -90,85 +87,61 @@ function videoPost(over: Record<string, string> = {}) {
   return fd;
 }
 
-const clean = (): Check[] => [
-  { source: "caption", result: { allowed: true, flaggedCategories: [] } },
-  { source: "video frame", result: { allowed: true, flaggedCategories: [] } },
-];
+const clean = (): Check[] => [{ source: "video frame", result: { allowed: true, flaggedCategories: [] } }];
 
 beforeEach(() => {
   vi.clearAllMocks();
   checkUploadedSize.mockResolvedValue("ok");
-  moderateMediaChecks.mockResolvedValue(clean());
+  csamMediaChecks.mockResolvedValue(clean());
   postCreate.mockImplementation(async ({ data }) => ({ id: "cpost0000000001", ...data }));
   createStreamCopy.mockResolvedValue("stream-uid");
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("createPost: photo/video screening", () => {
-  it("publishes a clean video", async () => {
+describe("createPost: the CSAM check is the only automatic check", () => {
+  it("publishes a clean video at once, checking only the frame (never the caption)", async () => {
     const result = await createPost(videoPost());
     expect(result).toEqual({ error: null });
+    expect(csamMediaChecks).toHaveBeenCalledWith({ imageUrls: [], thumbnailUrl: THUMB_URL });
     expect(postCreate.mock.calls[0][0].data.moderationStatus).toBe("PUBLISHED");
     expect(auditLogCreate).not.toHaveBeenCalled();
     expect(deleteOwnedObject).not.toHaveBeenCalled();
   });
 
-  it("holds a video whose frame is flagged: stored hidden, media kept, audit row names the post", async () => {
-    moderateMediaChecks.mockResolvedValue([
-      { source: "caption", result: { allowed: true, flaggedCategories: [] } },
-      { source: "video frame", result: { allowed: false, flaggedCategories: ["violence"] } },
+  it("never holds: a frame flagged for anything but sexual/minors still publishes", async () => {
+    csamMediaChecks.mockResolvedValue([
+      { source: "video frame", result: { allowed: false, flaggedCategories: ["violence", "sexual"] } },
     ]);
     const result = await createPost(videoPost());
-    expect(result).toEqual({ error: null, held: true });
-    const data = postCreate.mock.calls[0][0].data;
-    expect(data.moderationStatus).toBe("FLAGGED");
-    expect(data.videoUrl).toBe(VIDEO_URL);
-    expect(deleteOwnedObject).not.toHaveBeenCalled();
-    expect(auditLogCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        targetId: ME,
-        action: "CONTENT_FLAGGED_FOR_REVIEW",
-        performedBy: "system:media-moderation-hold",
-        reason: expect.stringContaining("(post:cpost0000000001, VIDEO): video frame: violence"),
-      }),
-    });
-    // Nothing fanned out for a hidden post beyond what afterPostCreated does for FLAGGED (it skips notifications).
-    expect(afterPostCreated).toHaveBeenCalledWith(expect.objectContaining({ moderationStatus: "FLAGGED" }));
+    expect(result).toEqual({ error: null });
+    expect(postCreate.mock.calls[0][0].data.moderationStatus).toBe("PUBLISHED");
+    expect(auditLogCreate).not.toHaveBeenCalled();
+    expect(afterPostCreated).toHaveBeenCalledWith(expect.objectContaining({ moderationStatus: "PUBLISHED" }));
   });
 
-  it("holds (does not reject) a video when only the caption is flagged", async () => {
-    moderateMediaChecks.mockResolvedValue([
-      { source: "caption", result: { allowed: false, flaggedCategories: ["harassment"] } },
-      { source: "video frame", result: { allowed: true, flaggedCategories: [] } },
-    ]);
-    const result = await createPost(videoPost());
-    expect(result).toEqual({ error: null, held: true });
-    expect(deleteOwnedObject).not.toHaveBeenCalled();
-  });
-
-  it("a held long video waits for the admin: no long-video review that could publish it on its own", async () => {
-    moderateMediaChecks.mockResolvedValue([
-      { source: "caption", result: { allowed: true, flaggedCategories: [] } },
-      { source: "video frame", result: { allowed: false, flaggedCategories: ["violence"] } },
-    ]);
-    await createPost(videoPost({ videoDurationSeconds: "120" }));
+  it("a long video publishes at once: no long-video review, no Stream copy, no review columns", async () => {
+    const result = await createPost(videoPost({ videoDurationSeconds: "1200" }));
+    expect(result).toEqual({ error: null });
     const data = postCreate.mock.calls[0][0].data;
-    expect(data.videoLongReviewNeeded).toBe(false);
-    expect(data.videoModeratedAt).toBeInstanceOf(Date);
+    expect(data.moderationStatus).toBe("PUBLISHED");
+    expect(data.videoLongReviewNeeded).toBeUndefined();
+    expect(data.videoModeratedAt).toBeUndefined();
+    expect(data.videoStreamUid).toBeUndefined();
     expect(createStreamCopy).not.toHaveBeenCalled();
   });
 
-  it("a clean long video still gets the long-video review", async () => {
-    await createPost(videoPost({ videoDurationSeconds: "120" }));
-    expect(postCreate.mock.calls[0][0].data.videoLongReviewNeeded).toBe(true);
-    expect(createStreamCopy).toHaveBeenCalledWith(VIDEO_URL);
+  it("a text post is not checked at all", async () => {
+    const fd = new FormData();
+    fd.set("content", "anything at all");
+    expect(await createPost(fd)).toEqual({ error: null });
+    expect(csamMediaChecks).not.toHaveBeenCalled();
+    expect(postCreate.mock.calls[0][0].data.moderationStatus).toBe("PUBLISHED");
   });
 
-  it("rejects and deletes at once anything in a must-delete category, keeping only a record without media", async () => {
-    moderateMediaChecks.mockResolvedValue([
-      { source: "caption", result: { allowed: true, flaggedCategories: [] } },
-      { source: "video frame", result: { allowed: false, flaggedCategories: ["sexual", "sexual/minors"] } },
+  it("rejects and deletes at once sexual content involving minors, keeping only a record without media", async () => {
+    csamMediaChecks.mockResolvedValue([
+      { source: "video frame", result: { allowed: false, flaggedCategories: ["sexual/minors"] } },
     ]);
     const result = await createPost(videoPost());
     expect(result).toEqual({ error: "moderation" });
@@ -180,15 +153,15 @@ describe("createPost: photo/video screening", () => {
         targetId: ME,
         action: "CONTENT_REMOVED",
         performedBy: "system:media-moderation-reject",
-        reason: expect.not.stringContaining("post:"),
+        reason: expect.stringContaining("video frame: sexual/minors"),
       }),
     });
+    expect(auditLogCreate.mock.calls[0][0].data.reason).not.toContain("post:");
   });
 
-  it("a moderation API failure is not a guidelines rejection: the post goes through (fails open, as before)", async () => {
-    moderateMediaChecks.mockResolvedValue([
-      { source: "caption", result: { allowed: true, flaggedCategories: ["moderation_api_error"], apiError: "unavailable" } },
-      { source: "video frame", result: { allowed: true, flaggedCategories: ["moderation_api_error"], apiError: "rejected" } },
+  it("a moderation API failure is not a rejection: the post goes through (fails open)", async () => {
+    csamMediaChecks.mockResolvedValue([
+      { source: "video frame", result: { allowed: true, flaggedCategories: ["moderation_api_error"], apiError: "unavailable" } },
     ]);
     const result = await createPost(videoPost());
     expect(result).toEqual({ error: null });
@@ -202,7 +175,7 @@ describe("createPost: upload check", () => {
     const result = await createPost(videoPost());
     expect(result).toEqual({ error: "upload_check_failed" });
     expect(deleteOwnedObject).not.toHaveBeenCalled();
-    expect(moderateMediaChecks).not.toHaveBeenCalled();
+    expect(csamMediaChecks).not.toHaveBeenCalled();
     expect(postCreate).not.toHaveBeenCalled();
   });
 

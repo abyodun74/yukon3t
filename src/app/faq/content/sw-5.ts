@@ -12,7 +12,7 @@ export const sw5 = {
   },
   "who-can-send-receive-gifts": {
     q: "Nani anaweza kunitumia zawadi na ninaweza kumtumia nani?",
-    a: "Ili kutuma zawadi unahitaji kuwa na miaka 18 au zaidi; akaunti isiyo na tarehe ya kuzaliwa iliyosajiliwa huhesabiwa kuwa ya chini ya miaka 18. Mtu mwenye chini ya miaka 18 anaweza kupokea zawadi kutoka kwa wasiliani wake waliokubaliwa tu, na kamwe si wakati wa matangazo ya moja kwa moja. Hakuna anayeweza kumtumia zawadi mtu aliyemzuia, wala kwa mtu aliyemzuia yeye.\n\nKwenye Mipangilio → Zawadi unachagua **nani anaweza kunitumia zawadi**: Kila mtu, Wasiliani wangu (chaguo la mwanzo) au Hakuna mtu. Unaweza kuongeza ujumbe mfupi wa hiari wa hadi herufi 140 kwenye zawadi unayotuma. Usimamizi wetu wa kiotomatiki hukagua ujumbe kabla ya kutuma chochote, na ujumbe unaokiuka Kanuni zetu za jumuiya hukataliwa, kwa hiyo zawadi haitumwi hadi uubadilishe.",
+    a: "Ili kutuma zawadi unahitaji kuwa na miaka 18 au zaidi; akaunti isiyo na tarehe ya kuzaliwa iliyosajiliwa huhesabiwa kuwa ya chini ya miaka 18. Mtu mwenye chini ya miaka 18 anaweza kupokea zawadi kutoka kwa wasiliani wake waliokubaliwa tu, na kamwe si wakati wa matangazo ya moja kwa moja. Hakuna anayeweza kumtumia zawadi mtu aliyemzuia, wala kwa mtu aliyemzuia yeye.\n\nKwenye Mipangilio → Zawadi unachagua **nani anaweza kunitumia zawadi**: Kila mtu, Wasiliani wangu (chaguo la mwanzo) au Hakuna mtu. Unaweza kuongeza ujumbe mfupi wa hiari wa hadi herufi 140 kwenye zawadi unayotuma. Kanuni zetu za jumuiya zinatumika kwa ujumbe huo kama kwa kila kitu kingine, na zawadi iliyoripotiwa inaweza kuondolewa na wasimamizi wetu.",
   },
   "who-sees-who-sent-gift": {
     q: "Nani anaweza kuona aliyenitumia zawadi?",

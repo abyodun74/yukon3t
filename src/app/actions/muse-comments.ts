@@ -3,7 +3,6 @@
 import { requireVerifiedUser, requireVerifiedViewer } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { pushActivityNotification } from "@/lib/notify-push";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { isGiphyUrl } from "@/lib/giphy";
@@ -156,8 +155,7 @@ class ParentGoneError extends Error {}
  * A comment is text, a GIF or both. The GIF is never an upload of ours: only an https URL on a Giphy host passes
  * (isGiphyUrl, the same check as post comments and chat GIFs), so no arbitrary URL is ever stored or rendered. A reply always
  * attaches to a top-level comment: replying to a reply joins that reply's thread (resolveReplyTarget), and its author
- * is the one notified. Text goes through the same moderation as every comment: flagged text is stored FLAGGED, never
- * shown or counted, and notifies nobody. Muse.commentCount (replies included) changes in the same transaction as the
+ * is the one notified. Nothing is checked before it appears (reviewed only if reported). Muse.commentCount (replies included) changes in the same transaction as the
  * insert, and a reply first locks its parent row, so a reply racing the parent's deletion either lands before it (and
  * is counted off with it) or fails (and is never counted).
  */
@@ -193,13 +191,8 @@ export async function createMuseComment(museId: string, formData: FormData) {
     replyToAuthorId = target.notifyUserId;
   }
 
-  // Any text is moderated like every comment; a GIF alone has nothing of ours to check (Giphy's catalog is
-  // pre-moderated, the same reasoning as post comments and chat GIFs).
-  const modResult = content ? await moderateText(content) : { allowed: true };
-  const moderationStatus = modResult.allowed ? ("PUBLISHED" as const) : ("FLAGGED" as const);
-
   let created;
-  let commentCount: number | null = null;
+  let commentCount: number;
   try {
     ({ created, commentCount } = await prisma.$transaction(async (tx) => {
       if (parentId) {
@@ -207,10 +200,9 @@ export async function createMuseComment(museId: string, formData: FormData) {
         if (locked.length === 0) throw new ParentGoneError();
       }
       const row = await tx.museComment.create({
-        data: { museId, authorId: user.id, parentId, content, gifUrl, moderationStatus },
+        data: { museId, authorId: user.id, parentId, content, gifUrl, moderationStatus: "PUBLISHED" },
         select: MUSE_COMMENT_SELECT,
       });
-      if (moderationStatus !== "PUBLISHED") return { created: row, commentCount: null };
       const updated = await tx.muse.update({
         where: { id: museId },
         data: { commentCount: { increment: 1 } },
@@ -223,26 +215,23 @@ export async function createMuseComment(museId: string, formData: FormData) {
     throw err;
   }
 
-  if (moderationStatus === "PUBLISHED") {
-    const recipients = museCommentRecipients({ actorId: user.id, museAuthorId: muse.authorId, replyToAuthorId });
-    const url = museCommentHref(museId, created.id);
-    if (recipients.reply) {
-      await prisma.notification.create({
-        data: { recipientId: recipients.reply, actorId: user.id, type: "COMMENT_REPLY", museId, museCommentId: created.id },
-      });
-      await pushActivityNotification(recipients.reply, "COMMENT_REPLY", user.name, url);
-    }
-    if (recipients.muse) {
-      await prisma.notification.create({
-        data: { recipientId: recipients.muse, actorId: user.id, type: "MUSE_COMMENT", museId, museCommentId: created.id },
-      });
-      await pushActivityNotification(recipients.muse, "MUSE_COMMENT", user.name, url);
-    }
+  const recipients = museCommentRecipients({ actorId: user.id, museAuthorId: muse.authorId, replyToAuthorId });
+  const url = museCommentHref(museId, created.id);
+  if (recipients.reply) {
+    await prisma.notification.create({
+      data: { recipientId: recipients.reply, actorId: user.id, type: "COMMENT_REPLY", museId, museCommentId: created.id },
+    });
+    await pushActivityNotification(recipients.reply, "COMMENT_REPLY", user.name, url);
+  }
+  if (recipients.muse) {
+    await prisma.notification.create({
+      data: { recipientId: recipients.muse, actorId: user.id, type: "MUSE_COMMENT", museId, museCommentId: created.id },
+    });
+    await pushActivityNotification(recipients.muse, "MUSE_COMMENT", user.name, url);
   }
 
   return {
     error: null,
-    moderationStatus,
     commentCount,
     comment: {
       id: created.id,

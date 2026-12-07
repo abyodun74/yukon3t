@@ -48,7 +48,6 @@ let blocks: [string, string][];
 let inTransaction: boolean;
 let auditInTransaction: boolean[];
 const limits: Record<string, boolean> = {};
-let flagged: boolean;
 
 const checkRateLimit = vi.fn(async (name: string, key: string) => {
   void key;
@@ -70,7 +69,6 @@ const giftPurchaseUpdateMany = vi.fn(async () => ({ count: 0 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user, requireUser: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (name: string, key: string) => checkRateLimit(name, key) }));
-vi.mock("@/lib/moderation", () => ({ moderateText: async () => ({ allowed: !flagged, flaggedCategories: [] }) }));
 vi.mock("@/lib/realtime-server", () => ({ publishEvent: (...a: unknown[]) => publishEvent(...a) }));
 vi.mock("@/lib/live-stream-access", () => ({
   canAccessLiveStream: async (s: { hostId: string; targetUserId: string | null }, u: { id: string }) =>
@@ -285,7 +283,6 @@ const as = (id: string, over: Record<string, unknown> = {}) => {
 beforeEach(() => {
   vi.clearAllMocks();
   for (const k of Object.keys(limits)) delete limits[k];
-  flagged = false;
   inTransaction = false;
   auditInTransaction = [];
   as(OWNER);
@@ -376,7 +373,7 @@ describe("creating", () => {
     expect(row).toMatchObject({ hostId: OWNER, circleId: CIRCLE, liveStreamId: null, status: "OPEN", description: "On the track" });
   });
 
-  it("needs a 7-day-old account, wires the fail-closed limiter, and moderates the text", async () => {
+  it("needs a 7-day-old account and wires the fail-closed limiter; the text is not checked", async () => {
     as(OWNER, { createdAt: new Date() });
     expect(await createChallenge({ place, title: "Cup" })).toEqual({ error: "too_new" });
     as(OWNER);
@@ -384,9 +381,6 @@ describe("creating", () => {
     expect(await createChallenge({ place, title: "Cup" })).toEqual({ error: "rate_limited" });
     expect(checkRateLimit).toHaveBeenCalledWith("challengeCreate", OWNER);
     limits.challengeCreate = true;
-    flagged = true;
-    expect(await createChallenge({ place, title: "Cup" })).toEqual({ error: "moderation" });
-    flagged = false;
     expect(await createChallenge({ place, title: "x".repeat(81) })).toEqual({ error: "title_too_long" });
   });
 

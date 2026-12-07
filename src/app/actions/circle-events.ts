@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser, requireVerifiedViewer, viewerRateLimitKey } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { moderateText } from "@/lib/moderation";
 import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { captureError } from "@/lib/error-tracking";
 import { filterCircleContentViewers } from "@/lib/circle-permissions";
@@ -45,7 +44,7 @@ import {
  * Circle events: "Coming up" paging, "Who's bringing what", "Remind people who haven't replied" and stopping a
  * repeating event. Every action: the actor from the session, access from circle-events-data.ts (the event post must be
  * a published Circle event the actor can see, else not_found), input through Zod and the pure rules in
- * lib/circle-events.ts, then Prisma. Item text passes moderateText and is refused if flagged. Replies (Going / Maybe)
+ * lib/circle-events.ts, then Prisma. Replies (Going / Maybe)
  * are setRsvp (actions/rsvp.ts). Claiming a bring-list item needs no reply at all, as before: any member who can see
  * the event may claim, whatever they answered.
  */
@@ -125,9 +124,6 @@ export async function addBringItem(postId: unknown, text: unknown) {
   if (!access.isOrganizer) return failure("forbidden");
   if (access.post.eventCancelledAt) return failure("cancelled");
 
-  const moderation = await moderateText(normalized);
-  if (!moderation.allowed) return failure("moderation");
-
   const added = await prisma.$transaction(async (tx) => {
     // Serializes adds to one event, so two quick adds can't both pass the count check.
     await tx.$queryRaw`SELECT "id" FROM "Post" WHERE "id" = ${access.post.id} FOR UPDATE`;
@@ -159,9 +155,6 @@ export async function updateBringItem(itemId: unknown, text: unknown) {
   if (!found) return failure("not_found");
   if (!found.access.isOrganizer) return failure("forbidden");
   if (found.access.post.eventCancelledAt) return failure("cancelled");
-
-  const moderation = await moderateText(normalized);
-  if (!moderation.allowed) return failure("moderation");
 
   await prisma.eventBringItem.updateMany({ where: { id: found.item.id, postId: found.access.post.id }, data: { text: normalized } });
   return itemsResult(found.access, user.id);
@@ -369,13 +362,11 @@ async function notifyEventChange(
   }
 }
 
-/** A reason through normalizeEventChangeReason and moderateText: the text, null for none, or the error to answer. */
+/** A reason through normalizeEventChangeReason: the text, null for none, or the error to answer. */
 async function checkedReason(raw: string | null | undefined): Promise<{ reason: string | null } | { error: EventError }> {
   const reason = normalizeEventChangeReason(raw);
   if (reason === false) return { error: "invalid" };
   if (reason === null) return { reason: null };
-  const moderation = await moderateText(reason);
-  if (!moderation.allowed) return { error: "moderation" };
   return { reason };
 }
 

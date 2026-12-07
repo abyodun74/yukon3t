@@ -30,7 +30,7 @@ export default function GuidelinesPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Community Guidelines</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 2, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 7, 2026</p>
       <p className="mt-4 text-foreground-soft">
         YuKon3t exists to connect people honestly across borders, cultures,
         and interests. These rules are enforced consistently, and every
@@ -85,7 +85,8 @@ export default function GuidelinesPage() {
         profile pictures, Circle posts, Muse, Stories, chats, or your personal
         feed. Swimwear, shirtless photos, and artistic or other non-explicit
         content are fine. Sexual content involving anyone under 18 is never
-        allowed in any form: it is removed at once and results in an
+        allowed in any form: an upload we detect as child sexual abuse
+        material is refused and deleted at once, and it results in an
         immediate, permanent ban. No graphic violence (gore, serious injury,
         torture) or content promoting violence, and no hate content or hate
         symbols (see section 3). Linked videos are subject to our content
@@ -142,20 +143,16 @@ export default function GuidelinesPage() {
         email — moderation decisions are never sealed from you.
       </p>
       <p className="mt-2 text-foreground-soft">
-        Posts, comments, Stories, Muse videos, profiles, and Circle and group
-        chat names are also screened automatically, for four things only:
-        explicit sexual content, sexual content involving minors, graphic
-        violence or promotion of violence (including explicit threats), and
-        hate content or hate symbols. Swearing on its own is not screened for.
-        A flagged post, comment or Muse video isn&apos;t published, or is
-        taken down: it stays hidden, visible only to you, until a moderator
-        reviews it and either publishes it or removes it. A Story, a
-        profile, a profile or cover picture, a photo or video attached to a
-        comment, or a name that the screen flags is not accepted when you
-        submit it: you&apos;re told, and you can change it. Nothing already
-        published or held is deleted automatically, except suspected sexual
-        content involving minors, which is removed at once. A problem on our side while checking an
-        upload is never treated as a rule violation.
+        Content is not checked before it appears. Posts, comments, Stories,
+        Muse videos, profiles, names and audio are published straight away,
+        and our moderators review them when someone reports them. The one
+        automatic check is for child sexual abuse material: photos, and one
+        still frame of each video, uploaded to posts, Stories, Muse,
+        comments, chats, profile and cover pictures and ads are checked for
+        sexual content involving minors, and a flagged upload is refused and
+        deleted at once. It looks at pictures only, so it can miss things;
+        please report anything that breaks these Guidelines. A problem on our
+        side while checking an upload is never treated as a rule violation.
       </p>
       <p className="mt-2 text-foreground-soft">
         The text of your chat messages is not scanned automatically. These
@@ -163,8 +160,8 @@ export default function GuidelinesPage() {
         a message, and our moderators review reports. They see a message only
         when someone in the conversation reports it, and chat and one-to-one calls are not
         scanned, recorded or reviewed (a host of a Collab or live session can turn on cloud recording, as our Privacy Policy explains). Photos and videos sent
-        in chats are checked automatically for sexual content involving
-        minors and explicit sexual content only.
+        in chats get the same automatic check for sexual content involving
+        minors, and nothing else.
       </p>
     </div>
   );

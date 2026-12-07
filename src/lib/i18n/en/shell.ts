@@ -87,7 +87,7 @@ export const shellEn = {
     retry: "Try again",
     home: "Go home",
   },
-  quickActions: { open: "Quick actions", close: "Close quick actions" },
+  quickActions: { open: "Quick actions", close: "Close quick actions", backToTop: "Back to top" },
   review: {
     label: "App feedback",
     title: "How's the YuKon3t app?",

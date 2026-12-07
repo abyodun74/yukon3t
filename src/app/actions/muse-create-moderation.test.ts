@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// createMuse's automated screen against a mocked database (owner decision 2026-11-22): only a must-delete category
-// (sexual content involving minors) rejects a Muse and deletes its upload; anything else flagged in the caption or the
-// still frame is stored FLAGGED with its media and a CONTENT_FLAGGED_FOR_REVIEW row, for an admin to decide.
+// createMuse against a mocked database (owner decision 2026-12-07): the only automatic check is the CSAM check on the
+// still frame. sexual/minors rejects the Muse and deletes its upload; nothing else is checked or held, and the caption
+// is never sent anywhere.
 
 const ME = "cme00000000001";
 const user = { id: ME, name: "Me", isAdmin: false };
-const moderateMediaChecks = vi.fn();
-const moderateText = vi.fn();
+const csamMediaChecks = vi.fn();
 const museCreate = vi.fn();
 const auditCreate = vi.fn();
 const deleteOwnedUploads = vi.fn();
@@ -18,12 +17,11 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user, requireVerifiedViewer: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
 vi.mock("@/lib/moderation", () => ({
-  moderateMediaChecks: (a: unknown) => moderateMediaChecks(a),
-  moderateText: (t: string) => moderateText(t),
+  csamMediaChecks: (a: unknown) => csamMediaChecks(a),
+  CSAM_MODERATION_CATEGORIES: new Set(["sexual/minors"]),
 }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: { "muse-video": 1, "video-thumb": 1, "muse-audio": 1 },
-  HIVE_VIDEO_MODERATION_MAX_SECONDS: 60,
   MAX_STORY_VIDEO_SECONDS: 60,
   STORY_LIFETIME_MS: 86_400_000,
   verifyUploadedSize: async () => true,
@@ -67,44 +65,36 @@ beforeEach(() => {
   vi.clearAllMocks();
   museCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "cmuse1", ...data }));
   auditCreate.mockResolvedValue({});
-  moderateText.mockResolvedValue({ allowed: true, flaggedCategories: [] });
+  csamMediaChecks.mockResolvedValue([ok("video frame")]);
 });
 
-describe("createMuse: automated screen", () => {
-  it("publishes a clean Muse", async () => {
-    moderateMediaChecks.mockResolvedValue([ok("caption"), ok("video frame")]);
+describe("createMuse: the CSAM check is the only automatic check", () => {
+  it("publishes a clean Muse, checking only the frame", async () => {
     expect(await createMuse(form())).toEqual({ error: null, museId: "cmuse1" });
+    expect(csamMediaChecks).toHaveBeenCalledWith({ thumbnailUrl: FRAME });
     expect(museCreate.mock.calls[0][0].data.moderationStatus).toBe("PUBLISHED");
     expect(deleteOwnedUploads).not.toHaveBeenCalled();
     expect(notifySubscribers).toHaveBeenCalled();
   });
 
-  it("holds a flagged frame for an admin: stored FLAGGED with its media, audit row, never deleted", async () => {
-    moderateMediaChecks.mockResolvedValue([ok("caption"), flagged("video frame", "violence/graphic")]);
-    expect(await createMuse(form())).toEqual({ error: null, museId: "cmuse1", held: true });
-    const data = museCreate.mock.calls[0][0].data;
-    expect(data).toMatchObject({ moderationStatus: "FLAGGED", videoUrl: VIDEO, videoLongReviewNeeded: false });
-    expect(data.videoModeratedAt).toBeInstanceOf(Date);
-    expect(deleteOwnedUploads).not.toHaveBeenCalled();
-    expect(notifySubscribers).not.toHaveBeenCalled();
-    expect(auditCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        action: "CONTENT_FLAGGED_FOR_REVIEW",
-        performedBy: "system:media-moderation-hold",
-        reason: expect.stringContaining("(muse:cmuse1, VIDEO): video frame: violence/graphic"),
-      }),
-    });
+  it("never holds: a frame flagged for anything but sexual/minors still publishes", async () => {
+    csamMediaChecks.mockResolvedValue([flagged("video frame", "violence/graphic", "sexual")]);
+    expect(await createMuse(form())).toEqual({ error: null, museId: "cmuse1" });
+    expect(museCreate.mock.calls[0][0].data.moderationStatus).toBe("PUBLISHED");
+    expect(auditCreate).not.toHaveBeenCalled();
+    expect(notifySubscribers).toHaveBeenCalled();
   });
 
-  it("holds a long Muse whose frame was flagged without starting the long-video review", async () => {
-    moderateMediaChecks.mockResolvedValue([flagged("caption", "hate")]);
-    await createMuse(form({ videoDurationSeconds: "200" }));
-    expect(museCreate.mock.calls[0][0].data).toMatchObject({ moderationStatus: "FLAGGED", videoLongReviewNeeded: false });
+  it("a long Muse publishes at once, with no long-video review or Stream copy", async () => {
+    expect(await createMuse(form({ videoDurationSeconds: "200" }))).toEqual({ error: null, museId: "cmuse1" });
+    const data = museCreate.mock.calls[0][0].data;
+    expect(data.moderationStatus).toBe("PUBLISHED");
+    expect(data.videoLongReviewNeeded).toBeUndefined();
     expect(createStreamCopy).not.toHaveBeenCalled();
   });
 
   it("rejects sexual content involving minors at once and deletes the upload (the one automatic deletion)", async () => {
-    moderateMediaChecks.mockResolvedValue([ok("caption"), flagged("video frame", "sexual", "sexual/minors")]);
+    csamMediaChecks.mockResolvedValue([flagged("video frame", "sexual", "sexual/minors")]);
     expect(await createMuse(form())).toEqual({ error: "moderation" });
     expect(museCreate).not.toHaveBeenCalled();
     expect(deleteOwnedUploads).toHaveBeenCalledWith([VIDEO, FRAME], ME);
@@ -113,15 +103,22 @@ describe("createMuse: automated screen", () => {
     });
   });
 
-  it("an embed Muse with a flagged caption is held, not refused", async () => {
-    moderateText.mockResolvedValue({ allowed: false, flaggedCategories: ["hate"] });
+  it("an API failure is never a rejection", async () => {
+    csamMediaChecks.mockResolvedValue([
+      { source: "video frame", result: { allowed: true, flaggedCategories: ["moderation_api_error"], apiError: "unavailable" } },
+    ]);
+    expect(await createMuse(form())).toEqual({ error: null, museId: "cmuse1" });
+  });
+
+  it("an embed Muse is published with its caption unchecked", async () => {
     const fd = new FormData();
     fd.set("mediaType", "EMBED");
     fd.set("embedUrl", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     fd.set("caption", "caption");
-    expect(await createMuse(fd)).toEqual({ error: null, museId: "cmuse1", held: true });
-    expect(museCreate.mock.calls[0][0].data.moderationStatus).toBe("FLAGGED");
-    expect(notifySubscribers).not.toHaveBeenCalled();
+    expect(await createMuse(fd)).toEqual({ error: null, museId: "cmuse1" });
+    expect(museCreate.mock.calls[0][0].data.moderationStatus).toBe("PUBLISHED");
+    expect(csamMediaChecks).not.toHaveBeenCalled();
+    expect(notifySubscribers).toHaveBeenCalled();
   });
 
   it("accepts an embed Muse with no duration (share-target-gate sends none)", async () => {

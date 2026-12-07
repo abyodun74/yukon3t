@@ -12,7 +12,7 @@ const UUID2 = "223e4567-e89b-12d3-a456-426614174000";
 
 const user = { id: ME, name: "Me", isAdmin: false };
 let secretChat = true;
-const moderateChatImage = vi.fn();
+const moderateImage = vi.fn();
 const messageCreate = vi.fn();
 const findSent = vi.fn();
 const deleteOwnedUploads = vi.fn();
@@ -29,10 +29,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
 vi.mock("@/lib/moderation", () => ({
-  moderateText: vi.fn(),
-  moderateMedia: vi.fn(),
-  moderateImage: vi.fn(),
-  moderateChatImage: (u: string) => moderateChatImage(u),
+  moderateImage: (u: string) => moderateImage(u),
 }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: { "message-image": 1, "message-video": 1, "message-audio": 1 },
@@ -110,7 +107,7 @@ beforeEach(() => {
   privateRequired = true;
   allChats = false;
   groupChat = false;
-  moderateChatImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
+  moderateImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   messageCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "cmsg0000000001", ...data }));
   findSent.mockResolvedValue(null);
   checkPrivateChatUpload.mockImplementation(async ({ key }: { key: string }) => ({
@@ -129,7 +126,7 @@ describe("sendMessage in a secret chat with private chat media", () => {
     expect(data.mediaUrl).toBeUndefined();
     expect(data.mediaThumbnailUrl).toBeUndefined();
     expect(checkPrivateChatUpload).toHaveBeenCalledWith({ key: PHOTO, purpose: "chat", mediaType: "IMAGE", ownerId: ME });
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
     expect(deleteOwnedChatUploads).not.toHaveBeenCalled();
   });
 
@@ -143,15 +140,15 @@ describe("sendMessage in a secret chat with private chat media", () => {
       mediaContentType: "video/mp4",
     });
     expect(checkPrivateChatUpload).toHaveBeenCalledWith({ key: FRAME, purpose: "chat-thumb", mediaType: "FRAME", ownerId: ME });
-    expect(moderateChatImage).toHaveBeenCalledTimes(1);
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledTimes(1);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
   });
 
   it("stores a voice note as a key (no frame, no moderation call)", async () => {
     const r = await sendMessage(form({ mediaType: "AUDIO", mediaKey: NOTE }));
     expect(r.error).toBeNull();
     expect(messageCreate.mock.calls[0][0].data).toMatchObject({ mediaStorage: "PRIVATE", mediaKey: NOTE, mediaContentType: "audio/webm" });
-    expect(moderateChatImage).not.toHaveBeenCalled();
+    expect(moderateImage).not.toHaveBeenCalled();
   });
 
   it("refuses a video without its frame key and deletes the upload", async () => {
@@ -198,7 +195,7 @@ describe("sendMessage in a secret chat with private chat media", () => {
     await vi.waitFor(() => expect(started).toEqual([VIDEO, FRAME])); // both HEADs in flight before either answered
     release.forEach((r) => r());
     expect((await sending).error).toBeNull();
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
 
     // A frame refused while the video passes: no message, both uploads deleted, the frame's reason.
     checkPrivateChatUpload.mockImplementation(async ({ key }: { key: string }) =>
@@ -215,11 +212,11 @@ describe("sendMessage in a secret chat with private chat media", () => {
     );
     expect((await sendMessage(form({ mediaType: "VIDEO", mediaKey: VIDEO, mediaThumbnailKey: FRAME }))).error).toBe("invalid");
     expect(messageCreate).toHaveBeenCalledTimes(1);
-    expect(moderateChatImage).toHaveBeenCalledTimes(1); // nothing refused is ever moderated
+    expect(moderateImage).toHaveBeenCalledTimes(1); // nothing refused is ever moderated
   });
 
   it("refuses a flagged photo with its object deleted", async () => {
-    moderateChatImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual"] });
+    moderateImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual"] });
     const r = await sendMessage(form({ mediaType: "IMAGE", mediaKey: PHOTO }));
     expect(r.error).toBe("moderation");
     expect(deleteOwnedChatUploads).toHaveBeenCalledWith([PHOTO], ME);
@@ -291,7 +288,7 @@ describe("sendMessage with the switch off or in a normal chat: public URLs exact
     expect(data.mediaStorage).toBeUndefined();
     expect(data.mediaKey).toBeUndefined();
     expect(checkPrivateChatUpload).not.toHaveBeenCalled();
-    expect(moderateChatImage).toHaveBeenCalledWith("https://media.example/u/p.jpg");
+    expect(moderateImage).toHaveBeenCalledWith("https://media.example/u/p.jpg");
   });
 
   it("a secret chat with the switch off still takes the public URL", async () => {
@@ -316,8 +313,8 @@ describe("Phase 3, CHAT_MEDIA_PRIVATE=all: every chat's new files are private", 
     expect(rows.map((d) => d.mediaStorage)).toEqual(["PRIVATE", "PRIVATE", "PRIVATE"]);
     expect(rows.every((d) => d.mediaUrl === undefined && d.mediaThumbnailUrl === undefined)).toBe(true);
     expect(rows[1]).toMatchObject({ mediaKey: VIDEO, mediaThumbnailKey: FRAME, mediaContentType: "video/mp4" });
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
-    expect(moderateChatImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${PHOTO}?sig=1`);
+    expect(moderateImage).toHaveBeenCalledWith(`https://r2.example/${FRAME}?sig=1`);
   });
 
   it("a group stores its files as PRIVATE keys too", async () => {

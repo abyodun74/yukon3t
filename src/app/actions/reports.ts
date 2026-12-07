@@ -188,11 +188,10 @@ export async function resolveReport(formData: FormData) {
 }
 
 /**
- * Content that automated moderation flagged at creation time (see
- * moderateText/moderateMedia) is stored hidden but was previously never
- * reviewed by anyone — it just sat invisible forever. These two actions are
- * how an admin clears that queue: publish it after a human look, or remove it
- * outright.
+ * Content the automatic checks held before 2026-12-07 (the screen at
+ * posting, the video scan, the long-video review) is still stored hidden
+ * (FLAGGED). Nothing new is held now, but these two actions are how an admin
+ * clears what is left: publish it after a human look, or remove it outright.
  */
 export async function approveFlaggedContent(formData: FormData) {
   await requireAdmin();
@@ -207,24 +206,12 @@ export async function approveFlaggedContent(formData: FormData) {
   }
   const { contentType, contentId } = parsed.data;
 
-  // An admin's "publish" has to be the last word on a video, and two crons
-  // can each still be holding one: moderate-long-videos (a review in flight
-  // or still owed) and moderate-videos (the Hive scan). So for POST, COMMENT
-  // and MUSE the approval also ends both, in the same transaction as the
-  // publish:
-  //  - videoLongReviewNeeded: false is what moderate-long-videos' claim
-  //    query and every one of its verdict writes are guarded on, so a
-  //    review already running finds nothing to write and no later tick
-  //    claims the row. Before this an approved video was simply flagged
-  //    again by the next pass.
-  //  - videoModeratedAt is stamped on anything with a video, even when
-  //    already set: null would leave it for moderate-videos to scan (and
-  //    flag) later, and a fresh value is how a Hive scan running right now
-  //    learns its claim was superseded (that cron guards its writes on the
-  //    timestamp it claimed with).
-  // The Cloudflare Stream review copy, if there was one, is deleted once
-  // the write has committed — nothing else is going to (video-review.ts
-  // only deletes it when a review reaches a verdict).
+  // The review crons (moderate-videos, moderate-long-videos) are gone, but an
+  // item they held still carries their columns. The approval clears them in
+  // the same transaction as the publish (videoLongReviewNeeded false, claim
+  // cleared, videoModeratedAt stamped) so the row is left consistent, and
+  // the Cloudflare Stream review copy, if there was one, is deleted once the
+  // write has committed: nothing else ever will.
   let reviewCopyUid: string | null = null;
 
   if (contentType === "POST") {
@@ -256,8 +243,7 @@ export async function approveFlaggedContent(formData: FormData) {
       });
       return before?.videoStreamUid ?? null;
     });
-    // Same set the moderate-long-videos cron's own "clean" verdict
-    // revalidates (see reviewOnePost) — the post just became visible.
+    // The post just became visible.
     revalidatePath("/circles", "layout");
     revalidatePath("/home");
     revalidatePath(`/post/${contentId}`);
@@ -267,7 +253,6 @@ export async function approveFlaggedContent(formData: FormData) {
     // transactional so the two writes can't drift apart on a crash/race.
     // The publish is its own write guarded on "not PUBLISHED yet", and the
     // increment follows only if it matched: a second click, a second admin,
-    // or the long-video cron having published the comment in the meantime
     // must not count it twice. Ending the reviews (see above) happens either
     // way.
     const approved = await prisma.$transaction(async (tx) => {
@@ -308,12 +293,7 @@ export async function approveFlaggedContent(formData: FormData) {
     reviewCopyUid = approved.videoStreamUid;
     revalidatePath(`/post/${approved.postId}`);
   } else if (contentType === "MUSE") {
-    // Same terminal update the moderate-long-videos cron's own "clean"
-    // verdict makes (see reviewOneMuse) — this is the manual equivalent for
-    // a Muse an admin looked at directly instead of waiting on that
-    // pipeline (or rescuing one whose automated review never reached a
-    // verdict). Matches that path exactly: no notifySubscribers fan-out
-    // here either, same as the automated "clean" case.
+    // No notifySubscribers fan-out for a late publish.
     reviewCopyUid = await prisma.$transaction(async (tx) => {
       const before = await tx.muse.findUnique({ where: { id: contentId }, select: { videoStreamUid: true } });
       await tx.muse.update({

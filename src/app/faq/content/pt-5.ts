@@ -12,7 +12,7 @@ export const pt5 = {
   },
   "who-can-send-receive-gifts": {
     q: "Quem pode me enviar um presente, e para quem posso enviar um?",
-    a: "Para enviar um presente é preciso ter 18 anos ou mais; uma conta sem data de nascimento registrada conta como menor de 18. Quem tem menos de 18 anos só pode receber presentes das suas conexões aceitas, e nunca durante uma transmissão ao vivo. Ninguém pode enviar um presente a quem o bloqueou ou a quem bloqueou.\n\nEm Configurações → Presentes você escolhe **quem pode me enviar presentes**: Todo mundo, Minhas conexões (a opção inicial) ou Ninguém. Você pode incluir uma nota opcional de até 140 caracteres em um presente que enviar. Nossa moderação automática verifica a nota antes de qualquer envio, e uma nota que viola nossas Diretrizes da comunidade é recusada, então o presente só é enviado depois que você a alterar.",
+    a: "Para enviar um presente é preciso ter 18 anos ou mais; uma conta sem data de nascimento registrada conta como menor de 18. Quem tem menos de 18 anos só pode receber presentes das suas conexões aceitas, e nunca durante uma transmissão ao vivo. Ninguém pode enviar um presente a quem o bloqueou ou a quem bloqueou.\n\nEm Configurações → Presentes você escolhe **quem pode me enviar presentes**: Todo mundo, Minhas conexões (a opção inicial) ou Ninguém. Você pode incluir uma nota opcional de até 140 caracteres em um presente que enviar. Nossas Diretrizes da comunidade valem para a nota como para todo o resto, e um presente denunciado pode ser removido pelos nossos moderadores.",
   },
   "who-sees-who-sent-gift": {
     q: "Quem pode ver quem me enviou um presente?",

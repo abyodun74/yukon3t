@@ -107,7 +107,6 @@ export const feed: typeof feedEn = {
     toMuse: "Muse में शेयर करें",
     sharingToMuse: "शेयर हो रहा है…",
     sharedToMuse: "Muse में शेयर हो गया",
-    sharedToMuseHeld: "आपका Muse पोस्ट हो गया है, लेकिन दूसरों को दिखने से पहले उसकी समीक्षा का इंतज़ार है।",
     noConversations: "अभी तक कोई चैट नहीं।",
     searchFriends: "दोस्त खोजें",
     clearSearch: "खोज मिटाएँ",
@@ -130,7 +129,6 @@ export const feed: typeof feedEn = {
     posted: "पोस्ट हो गई",
     post: "पोस्ट करें",
     posting: "पोस्ट हो रही है...",
-    prescreened: "पोस्ट दिखने से पहले सुरक्षा के लिए जाँची जाती हैं।",
     refresh: "रीफ़्रेश करें",
     removeImage: "इमेज हटाएँ",
     removeVideo: "वीडियो हटाएँ",
@@ -139,10 +137,6 @@ export const feed: typeof feedEn = {
     gifAttached: "GIF जुड़ी है",
     uploadingVideo: "वीडियो अपलोड हो रहा है…",
     videoLinked: "{provider} वीडियो लिंक किया गया",
-    reviewHoldMinutes:
-      "one: यह # मिनट से लंबा है, इसलिए समीक्षा होने तक पोस्ट नहीं होगा। | other: यह # मिनट से लंबा है, इसलिए समीक्षा होने तक पोस्ट नहीं होगा।",
-    reviewHoldSeconds:
-      "one: यह # सेकंड से लंबा है, इसलिए समीक्षा होने तक पोस्ट नहीं होगा। | other: यह # सेकंड से लंबा है, इसलिए समीक्षा होने तक पोस्ट नहीं होगा।",
     imageUrlLabel: "इमेज का URL",
     add: "जोड़ें",
     adding: "जोड़ा जा रहा है...",
@@ -181,7 +175,6 @@ export const feed: typeof feedEn = {
     codeLabel: "6 अंकों का कोड",
     confirm: "कन्फ़र्म करें और पोस्ट करें",
     confirming: "कन्फ़र्म हो रहा है...",
-    heldForReview: "आपकी पोस्ट सेव हो गई है और दूसरों को दिखने से पहले हमारी टीम की समीक्षा का इंतज़ार कर रही है। इसे दोबारा अपलोड करने की ज़रूरत नहीं है।",
     // Optional music (src/lib/post-music.ts): built-in original tracks, one name and mood per key.
     music: {
       label: "संगीत",
@@ -412,7 +405,6 @@ export const feed: typeof feedEn = {
       posting: "पोस्ट हो रहा है…",
       posted: "पोस्ट हो गया",
       alreadyPosted: "पहले ही पोस्ट हो चुका है",
-      museHeld: "पोस्ट हो गया। हमारी वीडियो जाँच पूरी होते ही यह Muse पर दिखेगा।",
       repostOff: "इस स्टोरी के लिए दोबारा पोस्ट करना बंद है।",
       museLengthUnknown: "इस वीडियो की लंबाई पढ़ी नहीं जा सकी, इसलिए यह Muse पर नहीं जा सकता। फ़ीड और Circles अब भी काम करते हैं।",
       museTooLong: "यह वीडियो Muse की सीमा (5 मिनट) से लंबा है, इसलिए यह Muse पर नहीं जा सकता।",

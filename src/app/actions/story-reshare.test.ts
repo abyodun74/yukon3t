@@ -95,9 +95,7 @@ vi.mock("@/lib/video-duration-server", () => ({
   probeStoredVideoSeconds: (...a: unknown[]) => probeStoredVideoSeconds(...a),
 }));
 vi.mock("@/lib/storage", () => ({
-  HIVE_VIDEO_MODERATION_MAX_SECONDS: 59,
   MAX_MUSE_VIDEO_DURATION_SECONDS: 300,
-  VIDEO_INSTANT_PUBLISH_MAX_SECONDS: 600,
 }));
 vi.mock("@/lib/prisma-errors", () => ({
   isUniqueConstraintError: (err: unknown) => (err as { code?: string } | null)?.code === "P2002",
@@ -387,10 +385,10 @@ describe("what is copied", () => {
       where: { id: STORY, videoDurationSeconds: null },
       data: { videoDurationSeconds: 90 },
     });
-    expect(postData()).toMatchObject({ videoDurationSeconds: 90, videoLongReviewNeeded: true, moderationStatus: "PUBLISHED" });
+    expect(postData()).toMatchObject({ videoDurationSeconds: 90, moderationStatus: "PUBLISHED" });
     const muse = await shareStoryToMuse(STORY);
-    expect(muse).toMatchObject({ error: null, held: true });
-    expect(museData()).toMatchObject({ videoDurationSeconds: 90, videoLongReviewNeeded: true, moderationStatus: "FLAGGED" });
+    expect(muse).toEqual({ error: null, museId: expect.any(String), already: false });
+    expect(museData()).toMatchObject({ videoDurationSeconds: 90, moderationStatus: "PUBLISHED" });
   });
 
   it("never fails a repost because saving the measured length failed", async () => {
@@ -398,22 +396,19 @@ describe("what is copied", () => {
     probeStoredVideoSeconds.mockResolvedValue(30);
     storyUpdateMany.mockRejectedValue(new Error("db down"));
     expect((await shareStoryToFeed(STORY)).error).toBeNull();
-    expect(postData()).toMatchObject({ videoDurationSeconds: 30, videoModeratedAt: null });
+    expect(postData()).toMatchObject({ videoDurationSeconds: 30, moderationStatus: "PUBLISHED" });
   });
 
-  it("copies a video whose length nothing could read to Feed and Circles for the moderate-videos cron, never to the long review", async () => {
+  it("copies a video whose length nothing could read to Feed and Circles, published at once", async () => {
     story = video(null);
     expect((await shareStoryToFeed(STORY)).error).toBeNull();
     expect(postData()).toMatchObject({
       mediaType: "VIDEO",
       videoUrl: story.mediaUrl,
       videoDurationSeconds: null,
-      // Left for the moderate-videos cron, which samples an unknown length conservatively and holds what it can't scan.
-      videoModeratedAt: null,
-      videoLongReviewNeeded: false,
-      videoStreamUid: null,
       moderationStatus: "PUBLISHED",
     });
+    expect(postData()).not.toHaveProperty("videoLongReviewNeeded");
     expect(createStreamCopy).not.toHaveBeenCalled();
     expect(storyUpdateMany).not.toHaveBeenCalled();
 
@@ -422,10 +417,10 @@ describe("what is copied", () => {
     channelFindMany.mockResolvedValue([{ id: "chGeneral", circleId: CIRCLE, visibility: "PUBLIC" }]);
     canAccessChannel.mockResolvedValue(true);
     expect((await shareStoryToCircle(STORY, CIRCLE)).error).toBeNull();
-    expect(postCreate.mock.calls[1][0].data).toMatchObject({ videoDurationSeconds: null, videoModeratedAt: null });
+    expect(postCreate.mock.calls[1][0].data).toMatchObject({ videoDurationSeconds: null, moderationStatus: "PUBLISHED" });
   });
 
-  it("keeps a video whose length nothing could read off Muse (createMuse and the Muse scans need a length)", async () => {
+  it("keeps a video whose length nothing could read off Muse (createMuse needs a length)", async () => {
     story = video(null);
     expect(await shareStoryToMuse(STORY)).toEqual({ error: "unsupported_media" });
     expect(museCreate).not.toHaveBeenCalled();
@@ -436,7 +431,7 @@ describe("what is copied", () => {
     probeStoredVideoSeconds.mockResolvedValue(400);
     expect(await shareStoryToMuse(STORY)).toEqual({ error: "too_long" });
     expect((await shareStoryToFeed(STORY)).error).toBeNull();
-    expect(postData()).toMatchObject({ videoDurationSeconds: 400, videoLongReviewNeeded: true, moderationStatus: "PUBLISHED" });
+    expect(postData()).toMatchObject({ videoDurationSeconds: 400, moderationStatus: "PUBLISHED" });
   });
 
   it("doesn't re-measure a video that already has its length, nor a photo or an embed", async () => {
@@ -449,46 +444,30 @@ describe("what is copied", () => {
     expect(probeStoredVideoSeconds).not.toHaveBeenCalled();
   });
 
-  it("leaves a video of 59s or less for the moderate-videos cron (videoModeratedAt null, no long review)", async () => {
-    story = video(59);
-    await shareStoryToFeed(STORY);
-    expect(postData()).toMatchObject({
-      mediaType: "VIDEO",
-      videoUrl: story.mediaUrl,
-      videoThumbnailUrl: story.mediaThumbnailUrl,
-      videoDurationSeconds: 59,
-      videoModeratedAt: null,
-      videoLongReviewNeeded: false,
-      moderationStatus: "PUBLISHED",
-    });
-    await shareStoryToMuse(STORY);
-    expect(museData()).toMatchObject({ videoModeratedAt: null, videoLongReviewNeeded: false, moderationStatus: "PUBLISHED" });
+  it("publishes a video copy at once, short or long: no scan, no long review, no Stream copy, never held", async () => {
+    {
+      const seconds = 90;
+      story = video(seconds);
+      await shareStoryToFeed(STORY);
+      expect(postData()).toMatchObject({
+        mediaType: "VIDEO",
+        videoUrl: story.mediaUrl,
+        videoThumbnailUrl: story.mediaThumbnailUrl,
+        videoDurationSeconds: seconds,
+        moderationStatus: "PUBLISHED",
+      });
+      for (const gone of ["videoModeratedAt", "videoLongReviewNeeded", "videoStreamUid"]) {
+        expect(postData()).not.toHaveProperty(gone);
+      }
+      const muse = await shareStoryToMuse(STORY);
+      expect(muse).not.toHaveProperty("held");
+      expect(museData()).toMatchObject({ mediaType: "VIDEO", moderationStatus: "PUBLISHED" });
+      for (const gone of ["videoModeratedAt", "videoLongReviewNeeded", "videoStreamUid"]) {
+        expect(museData()).not.toHaveProperty(gone);
+      }
+    }
     expect(createStreamCopy).not.toHaveBeenCalled();
-  });
-
-  it("sends a longer video to the long review: a Post publishes, a Muse waits FLAGGED, both get a Stream copy", async () => {
-    story = video(90);
-    await shareStoryToFeed(STORY);
-    expect(postData()).toMatchObject({
-      videoLongReviewNeeded: true,
-      videoStreamUid: "stream-uid-1",
-      moderationStatus: "PUBLISHED",
-    });
-    expect(postData().videoModeratedAt).toBeInstanceOf(Date);
-
-    const muse = await shareStoryToMuse(STORY);
-    expect(muse).toMatchObject({ error: null, held: true });
-    expect(museData()).toMatchObject({
-      mediaType: "VIDEO",
-      videoLongReviewNeeded: true,
-      videoStreamUid: "stream-uid-1",
-      moderationStatus: "FLAGGED",
-    });
-    expect(museData().videoModeratedAt).toBeInstanceOf(Date);
-    expect(createStreamCopy).toHaveBeenCalledTimes(2);
-    expect(createStreamCopy).toHaveBeenCalledWith(story.mediaUrl);
-    // A held Muse isn't announced to anyone yet.
-    expect(notifySubscribers).not.toHaveBeenCalled();
+    expect(notifySubscribers).toHaveBeenCalled();
   });
 
   it("copies an embed's provider and id to Feed and Muse", async () => {
@@ -648,10 +627,10 @@ describe("the original author's notification", () => {
     expect(notificationCreate).not.toHaveBeenCalled();
   });
 
-  it("waits for a held Muse (nothing about a copy that isn't live)", async () => {
+  it("tells the author about a long video's Muse copy at once (nothing is held any more)", async () => {
     story = video(90);
     await shareStoryToMuse(STORY);
-    expect(notificationCreate).not.toHaveBeenCalled();
+    expect(notificationCreate).toHaveBeenCalled();
   });
 });
 

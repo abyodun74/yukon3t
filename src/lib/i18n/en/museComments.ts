@@ -41,6 +41,5 @@ export const museCommentsEn = {
   failed: "Couldn't post that comment.",
   rateLimited: "You're commenting too fast. Slow down a little.",
   notAvailable: "That comment isn't available any more.",
-  flagged: "Your comment wasn't posted: it may go against our community guidelines.",
   yourAvatar: "You",
 };

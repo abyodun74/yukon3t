@@ -10,7 +10,8 @@ import { getClientIp } from "@/lib/client-ip";
 import { isBotSubmission } from "@/lib/bot-protection";
 import { passesBotGate } from "@/lib/bot-gate";
 import { captchaErrorCode } from "@/lib/turnstile-shared";
-import { moderateMedia } from "@/lib/moderation";
+import { csamMediaChecks } from "@/lib/moderation";
+import { decideMediaModeration } from "@/lib/media-moderation-hold";
 import {
   MEDIA_LIMITS,
   verifyUploadedSize,
@@ -201,14 +202,17 @@ export async function createAdCampaign(formData: FormData) {
     return { error: "too_large" as const };
   }
 
-  const modResult = await moderateMedia({
-    text: `${headline}\n${body}`,
-    imageUrls: mediaType === "IMAGE" ? [mediaUrl] : [],
-    thumbnailUrl: mediaType === "VIDEO" ? mediaThumbnailUrl : undefined,
-  });
-  if (!modResult.allowed) {
+  // The only automatic check: the image / video poster frame for child sexual abuse material (`sexual/minors`). The
+  // headline and body aren't checked; an admin approves every campaign before it runs anyway.
+  const decision = decideMediaModeration(
+    await csamMediaChecks({
+      imageUrls: mediaType === "IMAGE" ? [mediaUrl] : [],
+      thumbnailUrl: mediaType === "VIDEO" ? mediaThumbnailUrl : undefined,
+    }),
+  );
+  if (decision.kind === "reject") {
     await cleanupUploads();
-    return { error: "moderation" as const, categories: modResult.flaggedCategories };
+    return { error: "moderation" as const };
   }
   // The poster frame was only for this check; the campaign stores the creative alone.
   if (thumbKey) await deleteOwnedObject(thumbKey, AD_UPLOAD_OWNER);

@@ -66,7 +66,7 @@ export function CollabInviteResponse({
                 if (result.error === "not_found") router.refresh();
                 return;
               }
-              router.push("/collab");
+              router.replace("/collab");
             })
           }
           className="rounded-lg border border-line px-4 py-2.5 text-sm disabled:opacity-50"

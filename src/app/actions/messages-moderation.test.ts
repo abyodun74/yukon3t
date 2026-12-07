@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Chat moderation (owner decision 2026-11-22) against a mocked database: chat TEXT is never sent to the automatic
-// scanner (messages, captions, edits, corrections), while a chat photo or a chat video's still frame still goes
-// through the chat media check (moderateChatImage: sexual content involving minors and explicit sexual content only)
-// and is refused, its upload deleted, when that flags it. Group names keep their text screening.
+// Chat moderation (owner decisions 2026-11-22 and 2026-12-07) against a mocked database: no chat TEXT is ever checked
+// (messages, captions, edits, corrections, group names), while a chat photo or a chat video's still frame still goes
+// through the CSAM check (moderateImage: sexual content involving minors only) and is refused, its upload deleted,
+// when that flags it. The module exports no text check at all any more.
 
 const ME = "cme00000000001";
 const BO = "cbo00000000001";
@@ -11,10 +11,7 @@ const CONV = "cconv000000001";
 const MSG = "cmsg0000000001";
 
 const user = { id: ME, name: "Me", isAdmin: false };
-const moderateText = vi.fn();
-const moderateMedia = vi.fn();
 const moderateImage = vi.fn();
-const moderateChatImage = vi.fn();
 const messageCreate = vi.fn();
 const messageUpdate = vi.fn();
 const messageFindUnique = vi.fn();
@@ -27,10 +24,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => user }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
 vi.mock("@/lib/moderation", () => ({
-  moderateText: (t: string) => moderateText(t),
-  moderateMedia: (a: unknown) => moderateMedia(a),
   moderateImage: (u: string) => moderateImage(u),
-  moderateChatImage: (u: string) => moderateChatImage(u),
 }));
 vi.mock("@/lib/storage", () => ({
   MEDIA_LIMITS: { "message-image": 1, "message-video": 1, "message-audio": 1 },
@@ -96,11 +90,7 @@ function form(fields: Record<string, string>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // The scanner would flag every text it saw: nothing below may consult it for chat text.
-  moderateText.mockResolvedValue({ allowed: false, flaggedCategories: ["harassment"] });
-  moderateMedia.mockResolvedValue({ allowed: false, flaggedCategories: ["harassment"] });
-  moderateImage.mockResolvedValue({ allowed: false, flaggedCategories: ["violence"] });
-  moderateChatImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
+  moderateImage.mockResolvedValue({ allowed: true, flaggedCategories: [] });
   messageCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: MSG, ...data }));
   messageUpdate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: MSG, ...data }));
   messageFindUnique.mockResolvedValue({
@@ -120,37 +110,34 @@ describe("sendMessage: chat text is not scanned", () => {
   it("stores a text message as sent, without calling the text scanner", async () => {
     const result = await sendMessage(form({ content: "you absolute muppet, see you at 8" }));
     expect(result.error).toBeNull();
-    expect(moderateText).not.toHaveBeenCalled();
-    expect(moderateMedia).not.toHaveBeenCalled();
+    expect(moderateImage).not.toHaveBeenCalled();
     // Left to the column default (PUBLISHED); never written as FLAGGED from a text scan.
     expect(messageCreate.mock.calls[0][0].data.moderationStatus).toBeUndefined();
   });
 
   it("does not scan a voice note's caption either", async () => {
     await sendMessage(form({ content: "listen to this", mediaType: "AUDIO", mediaUrl: "https://media.example/u/a.webm" }));
-    expect(moderateText).not.toHaveBeenCalled();
-    expect(moderateChatImage).not.toHaveBeenCalled();
+    expect(moderateImage).not.toHaveBeenCalled();
     expect(messageCreate).toHaveBeenCalled();
   });
 });
 
-describe("sendMessage: the chat media check still runs, with the narrowed categories", () => {
-  it("checks a photo itself with moderateChatImage, and not its caption", async () => {
+describe("sendMessage: the CSAM check still runs on pictures", () => {
+  it("checks a photo itself with moderateImage, and not its caption", async () => {
     const result = await sendMessage(form({ content: "caption", mediaType: "IMAGE", mediaUrl: PHOTO }));
     expect(result.error).toBeNull();
-    expect(moderateChatImage).toHaveBeenCalledWith(PHOTO);
-    expect(moderateImage).not.toHaveBeenCalled();
-    expect(moderateText).not.toHaveBeenCalled();
+    expect(moderateImage).toHaveBeenCalledTimes(1);
+    expect(moderateImage).toHaveBeenCalledWith(PHOTO);
   });
 
   it("checks a video by its still frame", async () => {
     await sendMessage(form({ mediaType: "VIDEO", mediaUrl: VIDEO, mediaThumbnailUrl: FRAME }));
-    expect(moderateChatImage).toHaveBeenCalledWith(FRAME);
+    expect(moderateImage).toHaveBeenCalledWith(FRAME);
     expect(messageCreate).toHaveBeenCalled();
   });
 
   it("refuses a flagged photo and deletes the upload", async () => {
-    moderateChatImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual/minors"] });
+    moderateImage.mockResolvedValue({ allowed: false, flaggedCategories: ["sexual/minors"] });
     const result = await sendMessage(form({ mediaType: "IMAGE", mediaUrl: PHOTO }));
     expect(result).toEqual({ error: "moderation", categories: ["sexual/minors"] });
     expect(messageCreate).not.toHaveBeenCalled();
@@ -174,7 +161,7 @@ describe("edits and corrections are not scanned", () => {
     fd.set("content", "new text with a swear word in it");
     const result = await editMessage(MSG, fd);
     expect(result.error).toBeNull();
-    expect(moderateText).not.toHaveBeenCalled();
+    expect(moderateImage).not.toHaveBeenCalled();
     expect(messageUpdate.mock.calls[0][0].data).toEqual({ content: "new text with a swear word in it", editedAt: expect.any(Date) });
   });
 
@@ -183,17 +170,22 @@ describe("edits and corrections are not scanned", () => {
     fd.set("correctedText", "hell yes");
     const result = await suggestCorrection(MSG, fd);
     expect(result.error).toBeNull();
-    expect(moderateText).not.toHaveBeenCalled();
+    expect(moderateImage).not.toHaveBeenCalled();
     expect(correctionUpsert).toHaveBeenCalled();
   });
 });
 
-describe("group chat names keep their text screening", () => {
-  it("renameGroupChat refuses a name the scanner flags", async () => {
+describe("group chat names are not checked either (2026-12-07)", () => {
+  it("renameGroupChat saves the name without any check", async () => {
     const fd = new FormData();
     fd.set("name", "Some name");
-    expect(await renameGroupChat(CONV, fd)).toEqual({ error: "moderation" });
-    expect(moderateText).toHaveBeenCalledWith("Some name");
-    expect(conversationUpdate).not.toHaveBeenCalled();
+    expect(await renameGroupChat(CONV, fd)).toEqual({ error: null, name: "Some name" });
+    expect(conversationUpdate).toHaveBeenCalled();
+  });
+
+  it("the moderation module has no text check to call", async () => {
+    const actual = await vi.importActual<Record<string, unknown>>("@/lib/moderation");
+    expect("moderateText" in actual).toBe(false);
+    expect("moderateChatImage" in actual).toBe(false);
   });
 });

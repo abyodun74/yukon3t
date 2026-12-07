@@ -77,7 +77,7 @@ export const shell: typeof shellEn = {
     retry: "Jaribu tena",
     home: "Nenda mwanzo",
   },
-  quickActions: { open: "Vitendo vya haraka", close: "Funga vitendo vya haraka" },
+  quickActions: { open: "Vitendo vya haraka", close: "Funga vitendo vya haraka", backToTop: "Rudi juu" },
   review: {
     label: "Maoni kuhusu programu",
     title: "Unaonaje programu ya YuKon3t?",

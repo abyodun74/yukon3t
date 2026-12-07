@@ -49,7 +49,7 @@ export function CircleInviteResponse({
       // Declined a PRIVATE Circle's invite: the Circle no longer exists for them (lib/circle-visibility.ts), so back to
       // the Circles list. A PUBLIC one stays open to them (they can still join it any time); only the prompt goes.
       if (accept || visibility === "PUBLIC") router.refresh();
-      else router.push("/circles");
+      else router.replace("/circles");
     });
   }
 

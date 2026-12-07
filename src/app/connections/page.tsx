@@ -58,7 +58,7 @@ export default async function ConnectionsPage() {
       <div>
         {/* Always Home, not history-back: Connections is opened from the
             header on any screen, so history could land somewhere unrelated. */}
-        <BackButton href="/home" />
+        <BackButton fallbackHref="/home" />
         <h1 className="text-2xl font-semibold">{t.title}</h1>
       </div>
 

@@ -63,7 +63,6 @@ export const messages: typeof messagesEn = {
     name: "Jina la kikundi",
     save: "Hifadhi",
     cancel: "Ghairi",
-    nameModeration: "Jina hilo halifuati kanuni zetu za maudhui.",
     nameFailed: "Hatukuweza kuhifadhi jina hilo.",
     discoverable: "Kinaweza kugunduliwa",
     notDiscoverable: "Hakiwezi kugunduliwa",

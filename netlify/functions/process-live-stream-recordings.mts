@@ -1,10 +1,10 @@
 // Netlify Scheduled Function — pings the real Next.js route handler
 // (src/app/api/cron/process-live-stream-recordings/route.ts) on a timer,
-// same thin-fetch pattern as moderate-long-videos.mts. Drives the "Record &
+// same thin-fetch pattern as expire-stories.mts. Drives the "Record &
 // Post" pipeline: a Daily cloud recording the host asked to be auto-posted
 // (LiveStreamRecordingPost) through Daily finishing it, a copy into R2, a
-// Cloudflare Stream copy, the same long-video moderation review every other
-// video post gets, and finally the Post itself — see
+// Cloudflare Stream copy for the thumbnail frame, the child-sexual-abuse-
+// material check on that frame, and finally the Post itself — see
 // src/lib/live-stream-recording-post.ts.
 async function handler() {
   const baseUrl = process.env.URL ?? process.env.NEXT_PUBLIC_APP_URL;
@@ -27,7 +27,7 @@ async function handler() {
 export default handler;
 
 export const config = {
-  // Every minute, same as moderate-long-videos: the route itself polls each
+  // Every minute: the route itself polls each
   // claimed recording for up to ~4.5 minutes per tick (POLL_BUDGET_MS), so
   // this schedule is the backstop that resumes whatever's still in progress
   // after that budget ran out rather than the primary driver of latency. A

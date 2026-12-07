@@ -16,12 +16,11 @@
  *   Circle or everyone (same rule as shareToMuse / shareToCircle for a non-public post, audit M3).
  * - Media: a Story is a photo, a video (with its own sound) or an embed; there is no audio-only or text-only Story.
  *   Feed and Circle take all three; Muse a video or an embed only (it has no photo variant).
- * - A video's length (Story.videoDurationSeconds) routes the video scan. The phone probes it (with an MP4/MOV container
- *   read as fallback, upload-client.ts) and the server reads it from the stored file when the phone couldn't
- *   (video-duration-server.ts, in createStory and again before a repost). A Feed / Circle copy whose length is still
- *   unknown (a WebM without one) is routed like createPost's unknown-length upload: published, left to the
- *   moderate-videos cron, which samples an unknown length conservatively and holds what it can't scan for an admin. A
- *   Muse needs a known length (createMuse requires one, and the Muse scans key on it): such a video has no Muse row
+ * - A video's length (Story.videoDurationSeconds): the phone probes it (with an MP4/MOV container read as fallback,
+ *   upload-client.ts) and the server reads it from the stored file when the phone couldn't (video-duration-server.ts,
+ *   in createStory and again before a repost). A Feed / Circle copy whose length is still unknown (a WebM without one)
+ *   is published like createPost's unknown-length upload. A Muse needs a known length (createMuse requires one):
+ *   such a video has no Muse row
  *   (`museBlocked: "length_unknown"`), and one longer than a Muse may be has none either (`"too_long"`).
  */
 
