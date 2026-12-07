@@ -2900,10 +2900,10 @@ const sections: Section[] = [
             Accept, and it doesn&apos;t ring on top of YuKon3t while the app
             is open, so you hear one ring. Message opens YuKon3t straight on
             the quick replies, and the call keeps ringing until you pick one.
-            This is rolling out gradually with the latest Android update, so
-            you may not have it yet: update YuKon3t from Google Play to get
-            it. Until you do, the notification only has Accept and Decline
-            and can still ring on top of the app.
+            This is available in the latest Android version of the app:
+            update YuKon3t from Google Play if you don&apos;t have it yet. On
+            older versions, the notification only has Accept and Decline and
+            can still ring on top of the app.
           </>
         ),
       },
