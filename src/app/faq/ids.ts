@@ -211,6 +211,7 @@ export const FAQ_IDS = [
   "challenges-arena-champion",
   "gift-animations-reduced-motion",
   // Advertising
+  "what-yukon3t-sells",
   "advertise-yukon3t",
   // Inviting friends
   "invite-someone-from-phones-contacts",

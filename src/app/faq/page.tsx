@@ -4366,6 +4366,22 @@ const sections: Section[] = [
     hideInIosApp: true,
     items: [
       {
+        id: "what-yukon3t-sells",
+        q: "What does YuKon3t sell?",
+        // Ad purchases follow the Advertising section (hidden in the iOS app). Once the coin store is open the answer also
+        // says coins are sold, so then nothing is shown in either native app. Translations use ⟦ ⟧ and ⟪ ⟫ (coin-origin.ts).
+        hideInNativeApp: COIN_STORE_OPEN,
+        a: (
+          <>
+            YuKon3t is free to use.{" "}
+            {COIN_STORE_OPEN
+              ? "The only things we sell are advertising campaigns for businesses and Y3T Coins. Coins are an in-app virtual currency for adults 18 and over, used to send cosmetic digital gifts to other people in the app. Coins have no cash value, can't be transferred or withdrawn, and all sales are final except where the law requires otherwise. "
+              : "The only thing we sell is advertising campaigns for businesses. "}
+            We don&apos;t sell physical goods or subscriptions.
+          </>
+        ),
+      },
+      {
         id: "advertise-yukon3t",
         q: "How do I advertise on YuKon3t?",
         a: (

@@ -65,6 +65,29 @@ describe("the coin store is closed (the default)", () => {
     expect(de).not.toMatch(/[⟦⟧]/);
   });
 
+  it("the 'What does YuKon3t sell?' entry names only advertising, in every language, with no markers and no JSON-LD copy", async () => {
+    const p = await pages(false);
+    const en = await p.faq("en");
+    expect(en).toContain("What does YuKon3t sell?");
+    expect(en).toContain("YuKon3t is free to use. The only thing we sell is advertising campaigns for businesses. We don&#x27;t sell physical goods or subscriptions.");
+    expect(en).not.toContain("The only things we sell");
+    expect(en).not.toContain("in-app virtual currency");
+    expect(en).not.toMatch(/[⟦⟧⟪⟫]/);
+    expect(en).not.toContain("all sales are final");
+    const de = await p.faq("de");
+    expect(de).toContain("Was verkauft YuKon3t?");
+    expect(de).toContain("Werbekampagnen für Unternehmen. Wir verkaufen keine physischen Waren");
+    expect(de).not.toContain("virtuelle In-App-Währung");
+    for (const l of ["es", "fr", "pt", "ar", "it", "hi", "sw"] as const) {
+      const html = await p.faq(l);
+      expect(html, l).toContain("what-yukon3t-sells");
+      expect(html, l).not.toMatch(/[⟦⟧⟪⟫]/);
+    }
+    // The Advertising section is left out of the structured data (it is hidden in the iOS app), so the entry is too.
+    const ld = en.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(ld).not.toContain("What does YuKon3t sell?");
+  });
+
   it("the Terms and Privacy say nothing is sold and carry no purchase terms", async () => {
     const p = await pages(false);
     const terms = p.terms();
@@ -92,6 +115,24 @@ describe("the coin store is open to everyone (COIN_STORE=all and gifts open)", (
       expect(html, l).not.toMatch(/[⟦⟧]/);
       expect(html, l).toContain("buy-y3t-coins");
       expect(html, l).toContain("coins-refunds-and-disputes");
+    }
+  });
+
+  it("the 'What does YuKon3t sell?' entry also says Y3T Coins are sold, in every language, with no markers", async () => {
+    const p = await pages(true);
+    const en = await p.faq("en");
+    expect(en).toContain("The only things we sell are advertising campaigns for businesses and Y3T Coins.");
+    expect(en).toContain("all sales are final except where the law requires otherwise. We don&#x27;t sell physical goods or subscriptions.");
+    expect(en).not.toContain("The only thing we sell is");
+    expect(en).not.toMatch(/[⟦⟧⟪⟫]/);
+    const de = await p.faq("de");
+    expect(de).toContain("Werbekampagnen für Unternehmen und Y3T Coins. Münzen sind");
+    expect(de).not.toContain("Das Einzige, was wir verkaufen, sind Werbekampagnen für Unternehmen. Münzen");
+    for (const l of ["es", "fr", "pt", "ar", "it", "hi", "sw"] as const) {
+      const html = await p.faq(l);
+      expect(html, l).toContain("what-yukon3t-sells");
+      expect(html, l).toContain("Y3T Coins");
+      expect(html, l).not.toMatch(/[⟦⟧⟪⟫]/);
     }
   });
 

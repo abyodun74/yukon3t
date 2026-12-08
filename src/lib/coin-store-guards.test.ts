@@ -139,6 +139,29 @@ describe("FAQ in all nine languages", () => {
     }
   });
 
+  it("what-yukon3t-sells: closed text claims no coin sale, open text does, no marker leaks, in every language", () => {
+    for (const lang of LANGS) {
+      const a = FAQ_CONTENT[lang].items["what-yukon3t-sells"].a;
+      for (const m of ["⟦", "⟧", "⟪", "⟫"]) expect((a.match(new RegExp(m, "g")) ?? []).length, `${lang} ${m}`).toBe(1);
+      expect(a.indexOf("⟦"), lang).toBeLessThan(a.indexOf("⟧"));
+      expect(a.indexOf("⟧"), lang).toBeLessThan(a.indexOf("⟪"));
+      expect(a.indexOf("⟪"), lang).toBeLessThan(a.indexOf("⟫"));
+      const closed = resolveCoinOrigin(a, false);
+      const open = resolveCoinOrigin(a, true);
+      for (const text of [closed, open]) expect(text, lang).not.toMatch(/[⟦⟧⟪⟫]/);
+      // Closed: no mention of coins at all (every language keeps the product name "Y3T Coins" when it sells them).
+      expect(closed, lang).not.toMatch(/Y3T|Coins|18/);
+      expect(open, lang).toContain("Y3T Coins");
+      expect(open, lang).toMatch(/18/);
+      expect(open.length, lang).toBeGreaterThan(closed.length);
+    }
+  });
+
+  it("resolveCoinOrigin keeps ⟪ ⟫ text only when open", () => {
+    expect(resolveCoinOrigin("A. ⟦B. ⟧⟪C. ⟫D.", false)).toBe("A. B. D.");
+    expect(resolveCoinOrigin("A. ⟦B. ⟧⟪C. ⟫D.", true)).toBe("A. C. D.");
+  });
+
   it("resolveCoinOrigin only strips marked text", () => {
     expect(resolveCoinOrigin("A. ⟦B. ⟧C.", false)).toBe("A. B. C.");
     expect(resolveCoinOrigin("A. ⟦B. ⟧C.", true)).toBe("A. C.");
