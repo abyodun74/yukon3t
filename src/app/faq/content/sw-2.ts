@@ -130,7 +130,7 @@ export const sw2 = {
   },
   "muse-play-sound": {
     q: "Je, Muse huchezwa na sauti?",
-    a: "Ndiyo. Muse huanza kuchezwa ikiwa na sauti mara inapofunguliwa; gusa ikoni ya spika iliyo karibu na juu ya skrini ili kuinyamazisha, na itabaki kimya unapohamia Muse inayofuata. Baadhi ya vivinjari havichezi sauti hadi ugonge ukurasa mara moja. Ikiwa chako kinafanya hivyo, video huchezwa kimyakimya na ujumbe «Gusa ili kuwasha sauti», na mguso wako unaofuata huwasha sauti.",
+    a: "Ndiyo. Muse huanza kuchezwa ikiwa na sauti mara inapofunguliwa; gusa ikoni ya spika iliyo karibu na juu ya skrini ili kuinyamazisha, na itabaki kimya unapohamia Muse inayofuata. Baadhi ya vivinjari havichezi sauti hadi ugonge ukurasa mara moja. Ikiwa chako kinafanya hivyo, video huchezwa kimyakimya na ujumbe «Gusa ili kuwasha sauti», na mguso wako unaofuata huwasha sauti.\n\nVideo ya Muse inapomalizika, Muse huhamia yenyewe kwenye inayofuata na kuicheza kwa mpangilio huohuo wa sauti ulio nao (ikiwa kivinjari chako hakianzishi sauti chenyewe, video inayofuata huchezwa kimyakimya na ujumbe uleule). Hubaki kwenye video ikiwa umeisimamisha, unasogeza skrini, maoni au paneli nyingine imefunguliwa, au umeburuta mwenyewe hadi mwisho wa video. Baada ya Muse ya mwisho kwenye orodha, Muse husubiri kidogo ili nyingine zipakiwe, kisha hurudi kwa ya kwanza (si mara moja ikiwa orodha ni video moja tu, au ikiwa imezunguka muda mfupi uliopita). Video zilizopachikwa kutoka tovuti nyingine (YouTube, TikTok na zinazofanana) hazimwambii YuKon3t zinapoisha, kwa hiyo hazihamii mbele zenyewe. Ikiwa «Punguza mwendo» imewashwa, Muse inayofuata huonekana bila uhuishaji wa kusogeza.",
   },
   "react-comment-muse": {
     q: "Naweza kupenda au kutoa maoni kwenye Muse?",

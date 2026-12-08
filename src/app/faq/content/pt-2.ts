@@ -130,7 +130,7 @@ export const pt2 = {
   },
   "muse-play-sound": {
     q: "O Muse toca com som?",
-    a: "Sim. O Muse começa a tocar com o som ligado assim que abre; toque no ícone de alto-falante perto do topo da tela para silenciar, e ele continua sem som quando você passa para o próximo Muse. Alguns navegadores não tocam som até você tocar na página uma vez. Se o seu fizer isso, o vídeo toca sem som com o aviso «Toque para ativar o som», e seu próximo toque liga o som.",
+    a: "Sim. O Muse começa a tocar com o som ligado assim que abre; toque no ícone de alto-falante perto do topo da tela para silenciar, e ele continua sem som quando você passa para o próximo Muse. Alguns navegadores não tocam som até você tocar na página uma vez. Se o seu fizer isso, o vídeo toca sem som com o aviso «Toque para ativar o som», e seu próximo toque liga o som.\n\nQuando um vídeo do Muse termina, o Muse passa sozinho para o próximo e o toca com a mesma configuração de som que você já tem (se o seu navegador não iniciar o som por conta própria, o próximo vídeo toca sem som com o mesmo aviso). Ele fica no vídeo se você o pausou, está rolando a tela, está com os comentários ou outro painel abertos, ou acabou de arrastar você mesmo até o fim do vídeo. Depois do último Muse da lista, o Muse espera um momento para carregar mais e então volta ao primeiro (não de imediato se a lista tiver só um vídeo ou se acabou de dar a volta há pouco). Os vídeos incorporados de outros sites (YouTube, TikTok e similares) não avisam o YuKon3t quando terminam, então não passam para o próximo sozinhos. Se «Reduzir movimento» estiver ativado, o próximo Muse aparece sem a animação de rolagem.",
   },
   "react-comment-muse": {
     q: "Posso curtir ou comentar em um Muse?",

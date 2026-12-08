@@ -61,6 +61,20 @@ import {
   settleLike,
   shouldVideoPlay,
 } from "@/lib/muse-controls";
+import {
+  MUSE_LOAD_WAIT_MS,
+  MUSE_SCROLL_RETRY_VERIFY_MS,
+  MUSE_SCROLL_VERIFY_MS,
+  audioActionForOutcome,
+  audioNeedsRewindOnPlay,
+  decideMuseAutoAdvance,
+  endedDurationSeconds,
+  loadWaitFinished,
+  modalBlocksAutoAdvance,
+  museUserIsInteracting,
+  nextScrollVerifyStep,
+} from "@/lib/muse-auto-advance";
+import { captureError } from "@/lib/error-tracking";
 import { HeartBurstLayer } from "@/components/heart-burst-layer";
 import { useHeartBurst } from "@/lib/use-heart-burst";
 import { musicReplacesVideoSound, postMusicKey } from "@/lib/post-music";
@@ -118,6 +132,111 @@ type MuseItem = {
   // Only on the card a Home feed video opened the viewer on (museSeedItem): that post, not a Muse.
   seedPostId?: string;
 };
+
+/** What the feed tells a card whose video just ended (decideMuseAutoAdvance, src/lib/muse-auto-advance.ts). */
+/** What the card hands the feed to call back later: decide again, or play the ended video again. */
+type VideoEndedControls = { resume: () => void; replay: () => void };
+
+type VideoEndedOutcome = "advance" | "replay" | "ignore" | "wait" | "defer";
+
+/** Why a card is asking about its ended video: the event itself, or a later retry (tab visible again / load finished). */
+type VideoEndedSource = "end" | "visible" | "load";
+
+/** Tells a card to un-pause itself: set when the feed moves on to it by itself (the viewer is carrying on watching). */
+type ResumeToken = { id: string; n: number };
+
+/** What a card knows about its own video when it ends. */
+type VideoEndedCard = {
+  /** The card is the mostly-visible one. */
+  active: boolean;
+  /** The viewer paused, is holding or is scrubbing it. */
+  held: boolean;
+  callHold: boolean;
+  durationSeconds: number | null;
+  /** How long ago the viewer last sought in this video, or null. */
+  msSinceUserSeek: number | null;
+  /** The feed's wait for more cards to load already ran for this ending. */
+  loadWaited: boolean;
+};
+
+/** The clock, read when an event fires (never while rendering). */
+function clockMs(): number {
+  return Date.now();
+}
+
+/**
+ * Another modal / sheet / dialog is really open over the page, one that does not contain the feed (the viewer overlay
+ * does). A hidden or collapsed one never counts (modalBlocksAutoAdvance), so a stray element can't switch auto-advance
+ * off for good.
+ */
+function modalOpenOutside(feed: Element): boolean {
+  return Array.from(document.querySelectorAll('[aria-modal="true"]')).some((el) => {
+    if (el.contains(feed)) return false;
+    const style = window.getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    return modalBlocksAutoAdvance({
+      hiddenByAncestor: el.closest('[aria-hidden="true"], [hidden], [inert]') !== null,
+      rectCount: el.getClientRects().length,
+      width: rect.width,
+      height: rect.height,
+      visibility: style.visibility,
+      display: style.display,
+    });
+  });
+}
+
+/** The check's timer, and until when scroll events are our own scrollTo (anything later is the viewer's). */
+type ScrollVerify = { current: { timer: number; ownUntil: number } | null };
+
+/** The viewer took over the feed (touch, wheel, a scroll that is not ours): the check of an advance's scroll is dropped. */
+function cancelScrollVerify(slot: ScrollVerify) {
+  if (!slot.current) return;
+  window.clearTimeout(slot.current.timer);
+  slot.current = null;
+}
+
+/**
+ * After an advance's scroll, checks once (after `delay`) that the feed really moved (nextScrollVerifyStep): not moved
+ * is retried once with an instant scroll, then checked again, and if that did not move either the ended video plays
+ * again. One timer at a time (arming clears the last); no history, no router.
+ */
+function armScrollVerify(
+  slot: ScrollVerify,
+  feed: HTMLElement,
+  touch: { current: { pointerDownAt: number | null; wheelAt: number | null; scrollAt: number | null } },
+  check: { attempt: 0 | 1; startTop: number; targetTop: number; replay: () => void },
+  delay: number,
+) {
+  if (slot.current) window.clearTimeout(slot.current.timer);
+  const timer = window.setTimeout(() => {
+    slot.current = null;
+    try {
+      if (!feed.isConnected) return;
+      const now = clockMs();
+      const since = (at: number | null) => (at === null ? null : now - at);
+      const step = nextScrollVerifyStep({
+        attempt: check.attempt,
+        startTop: check.startTop,
+        targetTop: check.targetTop,
+        currentTop: feed.scrollTop,
+        userInteracting: museUserIsInteracting({
+          pointerDownMsAgo: since(touch.current.pointerDownAt),
+          wheelMsAgo: since(touch.current.wheelAt),
+          scrollMsAgo: since(touch.current.scrollAt),
+        }),
+      });
+      if (step === "retry_instant") {
+        feed.scrollTo({ top: check.targetTop, behavior: "instant" });
+        armScrollVerify(slot, feed, touch, { ...check, attempt: 1 }, MUSE_SCROLL_RETRY_VERIFY_MS);
+      } else if (step === "replay") {
+        check.replay();
+      }
+    } catch {
+      // The check is a safety net: it never throws.
+    }
+  }, delay);
+  slot.current = { timer, ownUntil: clockMs() + delay };
+}
 
 /** Where a press is a control's, never the card's hold-to-pause. */
 const MUSE_HOLD_EXCLUDED = "button, a, input, textarea, select, iframe, [role='slider'], [data-muse-progress]";
@@ -224,6 +343,27 @@ export function MuseFeed({
   const loadingMoreRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
+  // The viewer's own touch / wheel / scroll on the feed, so an automatic advance never fights it (museUserIsInteracting).
+  const interactionRef = useRef<{ pointerDownAt: number | null; wheelAt: number | null; scrollAt: number | null }>({
+    pointerDownAt: null,
+    wheelAt: null,
+    scrollAt: null,
+  });
+  // The last card that advanced on its own: a repeated `ended` for it right after is the same ending.
+  const lastAdvanceRef = useRef<{ fromId: string; at: number } | null>(null);
+  // The last wrap from the last card back to the first, and whether that first card then actually played.
+  const lastWrapRef = useRef<{ at: number; playConfirmed: boolean } | null>(null);
+  // The last video waits here (parked) for the load of more cards, at most MUSE_LOAD_WAIT_MS, then its card decides again.
+  const waitRef = useRef<{ resume: () => void; timer: number; startLength: number; startCursor: string | null } | null>(
+    null,
+  );
+  const [resumeToken, setResumeToken] = useState<ResumeToken | null>(null);
+  const resumeCountRef = useRef(0);
+  // The one timer that checks an advance's scroll really happened (armScrollVerify).
+  const verifyRef = useRef<{ timer: number; ownUntil: number } | null>(null);
+  // A failed load-more is reported once per feed (the same failure would otherwise repeat on every last-card ending).
+  const loadFailureReportedRef = useRef(false);
+
   // Opened on a Home video whose sound is its post's music (src/lib/post-music.ts): the card plays that music as its
   // separate sound track (the video muted, like a Muse's own added sound), never the video's original sound. The
   // track is rendered on the device, so its blob: URL arrives a moment after the card (the card's sound effect
@@ -249,14 +389,53 @@ export function MuseFeed({
 
   const [likeSyncSource] = useState(() => Symbol("muse-feed-like"));
 
+  const finishWait = useCallback(() => {
+    const wait = waitRef.current;
+    if (!wait) return;
+    window.clearTimeout(wait.timer);
+    waitRef.current = null;
+    wait.resume();
+  }, []);
+
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
-    const result = await getMuseFeed({ cursor });
-    setItems((prev) => appendMuseItems(prev, result.items, seedVideoUrl));
-    setCursor(result.nextCursor);
-    loadingMoreRef.current = false;
-  }, [cursor, seedVideoUrl]);
+    try {
+      const result = await getMuseFeed({ cursor });
+      setItems((prev) => appendMuseItems(prev, result.items, seedVideoUrl));
+      setCursor(result.nextCursor);
+    } catch (error) {
+      if (!loadFailureReportedRef.current) {
+        loadFailureReportedRef.current = true;
+        void captureError(error, { component: "muse-feed", flow: "loadMore" });
+      }
+      // Nothing changed: a last video waiting for this load stops waiting now (and the flag below is released, so the
+      // next attempt isn't blocked for good).
+      finishWait();
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, [cursor, seedVideoUrl, finishWait]);
+
+  // The load finished (new cards, or a new cursor: nothing more) while the last video waited: decide again.
+  useEffect(() => {
+    const wait = waitRef.current;
+    if (
+      wait &&
+      loadWaitFinished({ startLength: wait.startLength, startCursor: wait.startCursor, length: items.length, cursor })
+    ) {
+      finishWait();
+    }
+  }, [items.length, cursor, finishWait]);
+  useEffect(
+    () => () => {
+      if (waitRef.current) window.clearTimeout(waitRef.current.timer);
+      waitRef.current = null;
+      if (verifyRef.current) window.clearTimeout(verifyRef.current.timer);
+      verifyRef.current = null;
+    },
+    [],
+  );
 
   // Opened on a feed post: ask whether that post is a Muse reshare (then the card becomes that Muse, with its
   // reactions and comments) and load the Muse feed's first page after it, together. Either failing just leaves less
@@ -531,6 +710,93 @@ export function MuseFeed({
     });
   }
 
+  /**
+   * A card's video ended: move on to the next card, or tell the card to play again (see muse-auto-advance.ts for every
+   * rule). An advance only scrolls the feed (no history entry, no Router call): the next card's own visibility observer
+   * starts it with the viewer's current sound state. Never throws: on any surprise the card just replays, as it did when
+   * Muse videos looped.
+   */
+  function handleVideoEnded(museId: string, card: VideoEndedCard, controls: VideoEndedControls): VideoEndedOutcome {
+    try {
+      const feed = feedRef.current;
+      if (!feed) return "ignore";
+      const now = clockMs();
+      const touch = interactionRef.current;
+      const since = (at: number | null) => (at === null ? null : now - at);
+      const decision = decideMuseAutoAdvance({
+        endedId: museId,
+        items: items.map((it) => ({ id: it.id, kind: it.mediaType === "VIDEO" ? ("video" as const) : ("embed" as const) })),
+        hasMore: cursor !== null,
+        cardActive: card.active,
+        userPaused: card.held,
+        callHold: card.callHold,
+        documentVisible: document.visibilityState === "visible",
+        screenActive: feed.isConnected && feed.getClientRects().length > 0,
+        overlayOpen: commentsOpenForId !== null || shareMuseId !== null || modalOpenOutside(feed),
+        userInteracting: museUserIsInteracting({
+          pointerDownMsAgo: since(touch.pointerDownAt),
+          wheelMsAgo: since(touch.wheelAt),
+          scrollMsAgo: since(touch.scrollAt),
+        }),
+        reducedMotion,
+        durationSeconds: card.durationSeconds,
+        recentAdvance: lastAdvanceRef.current
+          ? { fromId: lastAdvanceRef.current.fromId, msAgo: now - lastAdvanceRef.current.at }
+          : null,
+        lastWrap: lastWrapRef.current ? { msAgo: now - lastWrapRef.current.at } : null,
+        loadWaited: card.loadWaited,
+        msSinceUserSeek: card.msSinceUserSeek,
+      });
+      if (decision.action === "advance") {
+        // Cards and the feed's children line up one to one (the sentinel comes last).
+        const target = feed.children[decision.toIndex];
+        if (!(target instanceof HTMLElement) || target.tagName !== "SECTION") return "replay";
+        lastAdvanceRef.current = { fromId: museId, at: now };
+        if (decision.wrapped) lastWrapRef.current = { at: now, playConfirmed: false };
+        // The viewer is carrying on watching: the card moved to starts even if they had paused it earlier.
+        const targetId = items[decision.toIndex]?.id;
+        if (targetId) {
+          resumeCountRef.current += 1;
+          setResumeToken({ id: targetId, n: resumeCountRef.current });
+        }
+        const startTop = feed.scrollTop;
+        feed.scrollTo({ top: target.offsetTop, behavior: decision.behavior });
+        armScrollVerify(
+          verifyRef,
+          feed,
+          interactionRef,
+          { attempt: 0, startTop, targetTop: target.offsetTop, replay: controls.replay },
+          MUSE_SCROLL_VERIFY_MS,
+        );
+        return "advance";
+      }
+      if (decision.action === "wait") {
+        if (waitRef.current) window.clearTimeout(waitRef.current.timer);
+        waitRef.current = {
+          resume: controls.resume,
+          timer: window.setTimeout(finishWait, MUSE_LOAD_WAIT_MS),
+          startLength: items.length,
+          startCursor: cursor,
+        };
+        void loadMore().catch(() => {});
+        return "wait";
+      }
+      return decision.action;
+    } catch {
+      return "replay";
+    }
+  }
+
+  /** A card's video started playing: the first card doing so after a wrap shows the wrap worked (decideMuseAutoAdvance). */
+  function handleVideoPlaying(museId: string) {
+    const wrap = lastWrapRef.current;
+    if (wrap && !wrap.playConfirmed && items[0]?.id === museId) {
+      // The wrap worked: the interval before the next one counts from here.
+      wrap.playConfirmed = true;
+      wrap.at = clockMs();
+    }
+  }
+
   if (items.length === 0) {
     return (
       <div className="flex h-dvh w-screen flex-col items-center justify-center gap-2 bg-black text-white">
@@ -575,6 +841,27 @@ export function MuseFeed({
         ref={feedRef}
         className={cn("fixed inset-0 z-10 select-none bg-black", onClose && "overscroll-contain")}
         style={{ scrollSnapType: "y mandatory", overflowY: commentsOpenForId ? "hidden" : "scroll" }}
+        // Only noting when the viewer's own hand last moved the feed (an automatic advance waits for them to let go).
+        onPointerDown={(e) => {
+          cancelScrollVerify(verifyRef);
+          if (e.isPrimary) interactionRef.current.pointerDownAt = clockMs();
+        }}
+        onTouchStart={() => cancelScrollVerify(verifyRef)}
+        onPointerUp={(e) => {
+          if (e.isPrimary) interactionRef.current.pointerDownAt = null;
+        }}
+        onPointerCancel={(e) => {
+          if (e.isPrimary) interactionRef.current.pointerDownAt = null;
+        }}
+        onWheel={() => {
+          cancelScrollVerify(verifyRef);
+          interactionRef.current.wheelAt = clockMs();
+        }}
+        onScroll={() => {
+          // A scroll after our own scrollTo's window is the viewer's: stop checking (and never yank them back).
+          if (verifyRef.current && clockMs() > verifyRef.current.ownUntil) cancelScrollVerify(verifyRef);
+          interactionRef.current.scrollAt = clockMs();
+        }}
       >
         {items.map((item) => (
           <MuseCard
@@ -597,6 +884,9 @@ export function MuseFeed({
             onToggleRepost={() => toggleRepost(item.id)}
             onShare={() => setShareMuseId(item.id)}
             onView={() => recordView(item.id)}
+            onVideoEnded={(card, controls) => handleVideoEnded(item.id, card, controls)}
+            resumeToken={resumeToken}
+            onVideoPlaying={() => handleVideoPlaying(item.id)}
           />
         ))}
         <div ref={sentinelRef} aria-hidden className="h-px w-full" />
@@ -702,6 +992,9 @@ function MuseCard({
   onToggleRepost,
   onShare,
   onView,
+  onVideoEnded,
+  onVideoPlaying,
+  resumeToken,
 }: {
   item: MuseItem;
   /** This card's comments are open: its video sits in a rounded card at the top and its controls step aside. */
@@ -727,6 +1020,12 @@ function MuseCard({
   onToggleRepost: () => void;
   onShare: () => void;
   onView: () => void;
+  /** This card's own video reached its end: the feed says whether to move on (it scrolls), play again, or do nothing. */
+  onVideoEnded: (card: VideoEndedCard, controls: VideoEndedControls) => VideoEndedOutcome;
+  /** Set when the feed moved to a card by itself: that card un-pauses (a pause from before is not the viewer's now). */
+  resumeToken: ResumeToken | null;
+  /** This card's video started playing (the feed uses it to check a wrap to the top worked). */
+  onVideoPlaying: () => void;
 }) {
   const { locale, t: muse } = useMuseText();
   const t = muse.feed;
@@ -797,6 +1096,125 @@ function MuseCard({
   const sectionRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const isVisibleRef = useRef(false);
+
+  // Plays with sound. If the browser refuses (no user gesture yet), plays muted instead and tells the feed, which
+  // shows "Tap for sound" — never a silent failure, never a card that just sits there. Only a refusal (NotAllowedError)
+  // means that: a play interrupted by a pause (AbortError: the card scrolled away, a call began) is not about sound.
+  // Also what a replay uses, so a replay the browser refuses with sound is retried muted, once.
+  async function startMedia(el: HTMLMediaElement) {
+    try {
+      await el.play();
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name !== "NotAllowedError") return;
+    }
+    if (!el.muted) {
+      onSoundBlocked();
+      el.muted = true;
+      try {
+        await el.play();
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name !== "NotAllowedError") return;
+      }
+    }
+    // Refused even muted (some low-power / data-saving modes do): show the card as paused, so the Play button and a
+    // tap on the video are there to start it with a gesture. Once, no retry loop (the paused state stops the effect).
+    if (el === videoRef.current) setPaused(true);
+  }
+
+  // The viewer's own seeks (the length bar, the keyboard): a video that ends right after one was seeked to its end, it
+  // did not play out, so it replays instead of moving on. Our own rewind is not the viewer's.
+  const userSeekAtRef = useRef<number | null>(null);
+  const programmaticSeekAtRef = useRef(0);
+  function handleSeeking() {
+    const now = clockMs();
+    if (now - programmaticSeekAtRef.current < 300) return;
+    userSeekAtRef.current = now;
+  }
+
+  // A video that ended while the tab was hidden stays parked on its last frame until the tab is visible again, then
+  // the same decision runs (only if it is still the watched, un-paused card: handleVideoEnded and the decision check).
+  // The listener exists only while parked.
+  const [awaitingVisible, setAwaitingVisible] = useState(false);
+  const endedRunRef = useRef<(source: VideoEndedSource) => void>(() => {});
+  const replayRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    endedRunRef.current = handleVideoEnded;
+    replayRef.current = replayIfParked;
+  });
+  useEffect(() => {
+    if (!awaitingVisible) return;
+    const onChange = () => {
+      if (document.visibilityState !== "visible") return;
+      setAwaitingVisible(false);
+      endedRunRef.current("visible");
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, [awaitingVisible]);
+
+  // The feed moved to this card by itself: a pause from before no longer holds (the play effect below then starts it,
+  // with the muted fallback and the "Tap for sound" pill if the browser refuses sound).
+  const [seenResume, setSeenResume] = useState(resumeToken);
+  if (resumeToken !== seenResume) {
+    setSeenResume(resumeToken);
+    if (resumeToken?.id === item.id) setPaused(false);
+  }
+
+  // The video reached its end (it no longer loops, so this fires): the feed decides whether to move on to the next card
+  // (it scrolls; that card's own observer then starts it), to keep it parked a moment (the tab is hidden, or more cards
+  // are loading) and ask again through `source`, or this one plays again from the start, which is all `loop` used to
+  // do. A separate sound track (audio, looping on its own) is put back at the start with it.
+  function handleVideoEnded(source: VideoEndedSource) {
+    const video = videoRef.current;
+    // A retry only matters while the video still sits at its end.
+    if (source !== "end" && !video?.ended) return;
+    const now = clockMs();
+    const outcome = onVideoEnded(
+      {
+        active: isVisibleRef.current,
+        held: paused || pausedRef.current || bar.holding || bar.scrubbing,
+        callHold,
+        durationSeconds: endedDurationSeconds(video?.duration),
+        msSinceUserSeek: userSeekAtRef.current === null ? null : now - userSeekAtRef.current,
+        loadWaited: source === "load",
+      },
+      { resume: () => endedRunRef.current("load"), replay: () => replayRef.current() },
+    );
+    // The separate sound track loops on its own: whenever the video is left parked on its last frame (waiting for a
+    // load, a hidden tab, held, or moving away) it stops with it; only a replay puts both back at the start.
+    if (audioActionForOutcome(outcome) === "pause") audioRef.current?.pause();
+    if (outcome === "defer") {
+      setAwaitingVisible(true);
+      return;
+    }
+    if (outcome === "replay") replayFromStart();
+  }
+
+  // Both the video and its separate sound track back to the start, together.
+  function replayFromStart() {
+    programmaticSeekAtRef.current = clockMs();
+    for (const el of [videoRef.current, audioRef.current]) {
+      if (!el) continue;
+      try {
+        el.currentTime = 0;
+      } catch {
+        // A seek can be refused before the metadata is there; playing from wherever it is beats stopping.
+      }
+      void startMedia(el);
+    }
+  }
+
+  // The feed's scroll to the next card did not happen (and its retry neither): this card, still the watched one and
+  // still parked on its last frame, plays again instead of staying silent.
+  function replayIfParked() {
+    const video = videoRef.current;
+    if (!video?.ended || !isVisibleRef.current) return;
+    if (paused || pausedRef.current || bar.holding || bar.scrubbing || callHold) return;
+    replayFromStart();
+  }
   // Same visibility-gated src management Feed's own EMBED cards already use
   // (post-card.tsx) — every loaded card is simultaneously mounted here too
   // (a real scrollable list, not virtualized), so an off-screen embed would
@@ -813,7 +1231,12 @@ function MuseCard({
     const el = sectionRef.current;
     if (!el) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setIsVisible(Boolean(entry?.isIntersecting)),
+      ([entry]) => {
+        const visible = Boolean(entry?.isIntersecting);
+        // Read by handleVideoEnded at the moment the video ends, when the state above may not have rendered yet.
+        isVisibleRef.current = visible;
+        setIsVisible(visible);
+      },
       { threshold: ACTIVE_VISIBILITY_THRESHOLD },
     );
     observer.observe(el);
@@ -860,32 +1283,29 @@ function MuseCard({
     const audio = audioRef.current;
     const shouldPlay = shouldVideoPlay({ isVisible, paused, holding: bar.holding, scrubbing: bar.scrubbing, callHold });
 
-    // Plays with sound. If the browser refuses (no user gesture yet), plays muted instead and tells the feed, which
-    // shows "Tap for sound" — never a silent failure, never a card that just sits there. Only a refusal (NotAllowedError)
-    // means that: a play interrupted by a pause (AbortError: the card scrolled away, a call began) is not about sound.
-    async function start(el: HTMLMediaElement) {
+    if (shouldPlay && audio && audioNeedsRewindOnPlay({ videoEnded: Boolean(video?.ended), hasAudio: true })) {
+      // Playing an ended video starts it over (the browser seeks it to 0: not the viewer's seek): its sound track too.
+      programmaticSeekAtRef.current = clockMs();
       try {
-        await el.play();
-      } catch (error) {
-        if (error instanceof DOMException && error.name !== "NotAllowedError") return;
-        if (!el.muted) {
-          onSoundBlocked();
-          el.muted = true;
-          el.play().catch(() => {});
-        }
+        audio.currentTime = 0;
+      } catch {
+        // see replayFromStart
       }
+    } else if (shouldPlay && video?.ended) {
+      programmaticSeekAtRef.current = clockMs();
     }
     if (video) {
-      if (shouldPlay) void start(video);
+      if (shouldPlay) void startMedia(video);
       else video.pause();
     }
     if (audio) {
-      if (shouldPlay) void start(audio);
+      if (shouldPlay) void startMedia(audio);
       else audio.pause();
     }
     // item.audioUrl: a separate audio track can appear when the opening card turns into its Muse.
+    // isNearby: after a jump across the list (the wrap to the top) the card is on screen before its <video> is mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVisible, paused, bar.holding, bar.scrubbing, item.audioUrl, callHold]);
+  }, [isVisible, paused, bar.holding, bar.scrubbing, item.audioUrl, callHold, isNearby]);
 
   const isEmbed = item.mediaType === "EMBED";
 
@@ -1043,7 +1463,11 @@ function MuseCard({
             // own sound (playing both would double up), otherwise follows the
             // shared mute toggle — same source either way, never both at once.
             muted={Boolean(item.audioUrl) || muted || soundBlocked}
-            loop
+            // No `loop`: a looping video never fires `ended`. handleVideoEnded moves on to the next Muse, or plays this
+            // one again where moving on would be wrong (the old loop).
+            onEnded={() => handleVideoEnded("end")}
+            onSeeking={handleSeeking}
+            onPlaying={onVideoPlaying}
             playsInline
             // The original file never leaves through the browser's own menu or controls: a Muse is downloaded only as
             // its branded copy (the share sheet's Download).

@@ -2432,6 +2432,21 @@ const sections: Section[] = [
             browsers won&apos;t play sound until you&apos;ve tapped the page
             once — if yours does that, the video plays muted with a &ldquo;Tap
             for sound&rdquo; hint, and your next tap turns the sound on.
+            <br />
+            <br />
+            When a Muse video finishes, Muse moves on to the next one by
+            itself and plays it with the same sound setting you already have
+            (if your browser will not start sound on its own, the next video
+            plays muted with the same hint). It stays on the video instead if
+            you paused it, are scrolling, have the comments or another panel
+            open, or just dragged to the end of the video yourself. After the
+            last Muse in the list, Muse waits a moment for more to load, then
+            goes back to the first one (never straight away if the list is
+            only one video long, or if it just came around a moment ago).
+            Videos embedded from other sites (YouTube, TikTok and similar)
+            cannot tell YuKon3t when they end, so they do not move on by
+            themselves. If Reduce motion is on, the next Muse appears without
+            the scrolling animation.
           </>
         ),
       },
