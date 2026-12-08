@@ -199,6 +199,8 @@ describe("when Upstash is unavailable", () => {
     // Not senders, but on the same database fallback: digital gifts (app/actions/gifts.ts) must never be unlimited.
     "giftIntent",
     "giftToSameRecipient",
+    // Web coin store (app/actions/coin-store.ts): Checkouts started per account, never unlimited.
+    "coinCheckout",
     "giftFreeDaily",
     "giftFreeToSameRecipient",
     // Challenges (Gift Universe Phase B): a declared win gives a gift and promotes paid gifts, never unlimited.

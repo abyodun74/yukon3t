@@ -298,6 +298,9 @@ export async function createGiftIntent(
 ): Promise<GiftIntentResult> {
   const user = await requireVerifiedUser();
   if (!giftsEnabledFor(user)) return { error: "disabled" };
+  // A chargeback whose coins were already spent locks coin spending until an admin reviews it (coin-reversal.ts). The
+  // answer is the generic `unavailable`, so a lock reveals no reason.
+  if (user.coinStoreBlocked) return { error: "unavailable" };
   const parsed = giftIntentSchema.safeParse({ productSku, recipientId, message, place });
   if (!parsed.success) return { error: "invalid" };
   const quantity = normalizeGiftQuantity(options?.quantity);

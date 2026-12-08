@@ -259,6 +259,10 @@ model User {
   // every write) refuses it: only requireViewer() reads let it through. Never announced, listed or searchable.
   isGuestPreview Boolean @default(false)
 
+  // Web coin store: set after a chargeback whose coins were already spent (shortfall). Blocks buying coins and sending gifts
+  // until an admin reviews and clears it (src/lib/coin-store-admin.ts). Additive, default false.
+  coinStoreBlocked Boolean @default(false)
+
   // Set whenever an active session should be forced to re-authenticate
   // (e.g. password reset) even though the JWT itself hasn't expired yet.
   sessionInvalidatedAt DateTime?
@@ -516,6 +520,7 @@ model User {
   // Gift marketplace (src/lib/gift-market.ts): Y3T Coins, granted by YuKon3t only (never bought), and favorites.
   coinWallet        CoinWallet?
   coinLedger        CoinLedgerEntry[]
+  coinPurchases     CoinPurchase[]
   giftFavorites     GiftFavorite[]
 
   // Gift Universe Phase B: Challenges (src/lib/challenges.ts).
@@ -3348,6 +3353,13 @@ enum AuditAction {
   // the message's sender; the reason names the message id and why access was allowed. At most one row per admin and
   // message per hour.
   CHAT_MEDIA_ADMIN_VIEWED
+  // Web coin store (src/lib/coin-store-admin.ts, coin-webhook.ts): a coin purchase was refunded, coins were clawed back (the
+  // reason names the purchase id, the coins taken and any shortfall), the account's coin buying and gift sending was locked
+  // after a chargeback with spent coins, or unlocked again. The target is the buyer; ids and counts only.
+  COIN_PURCHASE_REFUNDED
+  COIN_CLAWBACK
+  COIN_STORE_LOCKED
+  COIN_STORE_UNLOCKED
 }
 
 model AuditLog {
@@ -3993,6 +4005,12 @@ enum CoinLedgerKind {
   GRANT
   SPEND
   REFUND
+  // Web coin store (src/lib/coin-wallet.ts creditCoinPurchase): coins bought with money (+), and the restore of a clawback
+  // after a won dispute (+). Never sold in revenue reports as SPEND/REFUND/GRANT.
+  PURCHASE
+  // Web coin store: coins taken back after a refund or lost dispute (-). Never more than the balance; a shortfall is
+  // recorded on the CoinPurchase instead. A correction is always a new compensating row (the ledger is append-only).
+  CLAWBACK
 }
 
 // Phase A ("occasion-aware gifting"): which of the five gift universes an item or product belongs to (the picker's
@@ -4282,6 +4300,60 @@ model CoinLedgerEntry {
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([purchaseId])
+}
+
+enum CoinPurchaseStatus {
+  PENDING
+  PAID
+  REFUNDED
+  DISPUTED
+  FAILED
+  MISMATCH
+  // Paid, but the coins could not be credited (balance cap, buyer's account gone): the money must go back. The webhook
+  // refunds it and then marks REFUNDED; while this is set the refund is still owed (admin page "Refunds needed").
+  REFUND_PENDING
+}
+
+enum CoinPurchaseProvider {
+  STRIPE
+  APPLE
+  GOOGLE
+}
+
+// Web coin store (src/lib/coin-packs.ts, coin-wallet.ts creditCoinPurchase, coin-webhook.ts): one row per Checkout the
+// server started for a coin pack. Money (amountMinor/currency) and coins live HERE and in the ledger, never in
+// GiftPurchase (whose COINS rows hold coins as amountMinor and are not revenue). coins is the whole credit (base + bonus);
+// bonusCoins is the part of it that was bonus. userId is SetNull: the sale record outlives the account. Only the webhook
+// moves PENDING -> PAID, with a guarded updateMany. clawedBackCoins is what a refund or dispute took back;
+// shortfallCoins is what could not be taken because it was already spent (admin review).
+model CoinPurchase {
+  id                    String               @id @default(cuid())
+  userId                String?
+  packId                String
+  coins                 Int
+  bonusCoins            Int
+  amountMinor           Int
+  currency              String
+  provider              CoinPurchaseProvider @default(STRIPE)
+  status                CoinPurchaseStatus   @default(PENDING)
+  stripeSessionId       String?              @unique
+  stripePaymentIntentId String?              @unique
+  stripeChargeId        String?
+  createdAt             DateTime             @default(now())
+  paidAt                DateTime?
+  refundedAt            DateTime?
+  clawedBackCoins       Int                  @default(0)
+  shortfallCoins        Int                  @default(0)
+  // The part of clawedBackCoins / shortfallCoins a DISPUTE caused (a refund's share is the rest), so a won dispute
+  // restores only its own part.
+  disputeClawedBackCoins Int                 @default(0)
+  disputeShortfallCoins  Int                 @default(0)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([stripeChargeId])
 }
 
 // A gift product someone marked as a favorite in the marketplace. Private to them.

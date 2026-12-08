@@ -4,6 +4,7 @@ import {
   COIN_BALANCE_MAX,
   COIN_CURRENCY,
   coinGrantKey,
+  coinPurchaseCreditKey,
   coinPurchaseKey,
   coinRefundKey,
   grantRefusal,
@@ -317,7 +318,7 @@ class GrantCap extends Error {
 /**
  * An admin grants coins (the caller checked requireAdmin and the recipient). One transaction: the wallet credit (capped
  * at COIN_BALANCE_MAX), the GRANT ledger row under the form's own key (a double submit grants once) and the
- * COINS_GRANTED audit row. Nothing is ever sold: this is the only way coins come into existence.
+ * COINS_GRANTED audit row. (Coins are also bought on the web: creditCoinPurchase below, from the Stripe webhook.)
  */
 export async function grantCoins(input: {
   adminId: string;
@@ -404,4 +405,131 @@ function grantOnce(
       entryId: entry.id,
     };
   });
+}
+
+export type CoinCreditOutcome =
+  | { outcome: "credited"; balance: number; coins: number }
+  /** Already PAID (a duplicate delivery), or no longer PENDING (refunded / failed first): nothing was changed. */
+  | { outcome: "already_done" }
+  | { outcome: "not_found" }
+  /** The credit would take the wallet above COIN_BALANCE_MAX: nothing credited, purchase now REFUND_PENDING, the caller refunds the money. */
+  | { outcome: "cap_exceeded"; paymentIntentId: string | null }
+  /** The buyer's account is gone: nothing credited, purchase now REFUND_PENDING, the caller refunds the money. */
+  | { outcome: "no_user"; paymentIntentId: string | null };
+
+class CreditRefused extends Error {
+  constructor(readonly reason: "cap_exceeded" | "no_user") {
+    super(reason);
+  }
+}
+
+/**
+ * Credits one PAID coin purchase (web coin store), called only by the Stripe webhook after coinPaymentVerdict said "paid".
+ * One transaction: a guarded updateMany PENDING -> PAID (claimed only for this session id, so a duplicate delivery, a
+ * retry or completed + async_payment_succeeded can never credit twice and a refund that arrived first wins), then the
+ * wallet credit (guarded: it only applies while balance + coins <= COIN_BALANCE_MAX, so two credits at once can't pass the
+ * cap) and the PURCHASE ledger row under coinbuy:<purchaseId>. If the cap would be broken, or the buyer's account is gone,
+ * the whole transaction (the claim included) rolls back and the purchase is then moved PENDING -> REFUND_PENDING in a
+ * second, guarded write; the caller issues the Stripe refund and then calls finalizeCoinRefund.
+ */
+export async function creditCoinPurchase(input: {
+  purchaseId: string;
+  sessionId: string;
+  paymentIntentId: string | null;
+  now: Date;
+  /**
+   * A purchase disputed BEFORE it was ever credited whose dispute YuKon3t won (status DISPUTED, never paid): the reopen
+   * (DISPUTED -> PENDING) happens INSIDE this transaction, so if anything below throws the whole thing, the reopen included,
+   * rolls back and the purchase is still DISPUTED for the retried dispute event to try again.
+   */
+  reopenDisputed?: boolean;
+}): Promise<CoinCreditOutcome> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (input.reopenDisputed) {
+        await tx.coinPurchase.updateMany({
+          where: { id: input.purchaseId, status: "DISPUTED", paidAt: null, stripeSessionId: input.sessionId },
+          data: { status: "PENDING" },
+        });
+      }
+      const claimed = await tx.coinPurchase.updateMany({
+        where: { id: input.purchaseId, status: "PENDING", stripeSessionId: input.sessionId },
+        data: {
+          status: "PAID",
+          paidAt: input.now,
+          ...(input.paymentIntentId ? { stripePaymentIntentId: input.paymentIntentId } : {}),
+        },
+      });
+      if (claimed.count !== 1) {
+        const exists = await tx.coinPurchase.findUnique({ where: { id: input.purchaseId }, select: { id: true } });
+        return exists ? ({ outcome: "already_done" } as const) : ({ outcome: "not_found" } as const);
+      }
+      const purchase = await tx.coinPurchase.findUnique({
+        where: { id: input.purchaseId },
+        select: { userId: true, coins: true },
+      });
+      if (!purchase || !purchase.userId) throw new CreditRefused("no_user");
+      const user = await tx.user.findUnique({ where: { id: purchase.userId }, select: { id: true } });
+      if (!user) throw new CreditRefused("no_user");
+      await tx.coinWallet.upsert({
+        where: { userId: purchase.userId },
+        create: { userId: purchase.userId, balance: 0 },
+        update: {},
+        select: { userId: true },
+      });
+      const credited = await tx.coinWallet.updateMany({
+        where: { userId: purchase.userId, balance: { lte: COIN_BALANCE_MAX - purchase.coins } },
+        data: { balance: { increment: purchase.coins } },
+      });
+      if (credited.count !== 1) throw new CreditRefused("cap_exceeded");
+      const wallet = await tx.coinWallet.findUnique({ where: { userId: purchase.userId }, select: { balance: true } });
+      const balance = wallet?.balance ?? purchase.coins;
+      await tx.coinLedgerEntry.create({
+        data: {
+          userId: purchase.userId,
+          kind: "PURCHASE",
+          amount: purchase.coins,
+          balanceAfter: balance,
+          idempotencyKey: coinPurchaseCreditKey(input.purchaseId),
+          purchaseId: input.purchaseId,
+        },
+        select: { id: true },
+      });
+      return { outcome: "credited" as const, balance, coins: purchase.coins };
+    });
+  } catch (err) {
+    if (err instanceof CreditRefused) {
+      // The claim rolled back with the transaction. Close the purchase to credits for good (guarded: a concurrent winner is
+      // left alone) as REFUND_PENDING, NOT yet REFUNDED: the money is still owed back until the Stripe refund succeeds
+      // (finalizeCoinRefund). A failed refund therefore leaves a purchase the webhook retry and the admin tool can act on.
+      const data = {
+        status: "REFUND_PENDING" as const,
+        ...(input.paymentIntentId ? { stripePaymentIntentId: input.paymentIntentId } : {}),
+      };
+      const closed = await prisma.coinPurchase.updateMany({ where: { id: input.purchaseId, status: "PENDING" }, data });
+      if (closed.count === 0 && input.reopenDisputed) {
+        await prisma.coinPurchase.updateMany({ where: { id: input.purchaseId, status: "DISPUTED", paidAt: null }, data });
+      }
+      return { outcome: err.reason, paymentIntentId: input.paymentIntentId };
+    }
+    throw err;
+  }
+}
+
+/** A REFUND_PENDING purchase whose money has been refunded at Stripe becomes REFUNDED (guarded, idempotent). True when it changed. */
+export async function finalizeCoinRefund(purchaseId: string, now: Date): Promise<boolean> {
+  const res = await prisma.coinPurchase.updateMany({
+    where: { id: purchaseId, status: "REFUND_PENDING" },
+    data: { status: "REFUNDED", refundedAt: now },
+  });
+  return res.count === 1;
+}
+
+/** A purchase disputed before its credit, whose won dispute doesn't match what we sold: never credited, flagged for review. */
+export async function markDisputedPurchaseMismatch(purchaseId: string): Promise<boolean> {
+  const res = await prisma.coinPurchase.updateMany({
+    where: { id: purchaseId, status: "DISPUTED", paidAt: null },
+    data: { status: "MISMATCH" },
+  });
+  return res.count === 1;
 }

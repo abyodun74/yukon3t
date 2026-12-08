@@ -1,0 +1,74 @@
+"use server";
+
+import { redirect, RedirectType } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth-guards";
+import { prisma } from "@/lib/prisma";
+import { captureError } from "@/lib/error-tracking";
+import { refundCoinPayment } from "@/lib/stripe";
+import { finalizeCoinRefund } from "@/lib/coin-wallet";
+import { clawbackShortfall, clearCoinStoreLock, reverseCoinPurchase } from "@/lib/coin-reversal";
+
+// Admin tools for coin purchases (/admin/coin-purchases). Refunds are admin-initiated only (owner decision: every sale is
+// final except where the law requires, so a refund is a decision, never a button a buyer has). Each action re-checks
+// requireAdmin, takes only ids, and every money or coin movement is written to the ledger and the audit log by
+// src/lib/coin-reversal.ts under the admin's id. None of them revokes a gift: the coins a refunded purchase paid for may
+// already be in a delivered gift, which stays; use the report flow (revokeGiftSend) if a gift itself must go.
+
+const idSchema = z.string().min(1).max(64);
+const BACK = "/admin/coin-purchases";
+
+function done(query: string): never {
+  revalidatePath(BACK);
+  redirect(`${BACK}?${query}`, RedirectType.replace);
+}
+
+/** Refunds a PAID, DISPUTED or REFUND_PENDING coin purchase in full at Stripe, then takes the coins back right away (a REFUND_PENDING one never had any) (the webhook's later event changes nothing). */
+export async function adminRefundCoinPurchase(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = idSchema.safeParse(formData.get("purchaseId"));
+  if (!id.success || formData.get("confirm") !== "on") done("error=invalid");
+  const purchase = await prisma.coinPurchase.findUnique({
+    where: { id: id.data },
+    select: { id: true, status: true, paidAt: true, stripePaymentIntentId: true },
+  });
+  if (!purchase) done("error=not_found");
+  if (!purchase.stripePaymentIntentId) done("error=no_payment");
+  // Disputed before it was ever credited: the dispute's outcome decides (a win credits it, a loss leaves it), and Stripe
+  // normally refuses to refund a disputed charge. Refunding it by hand here would leave the buyer neither coins nor a clear state.
+  if (purchase.status === "DISPUTED" && !purchase.paidAt) done("error=dispute_pending");
+  if (purchase.status !== "PAID" && purchase.status !== "DISPUTED" && purchase.status !== "REFUND_PENDING") done("error=not_refundable");
+  const refund = await refundCoinPayment(purchase.stripePaymentIntentId, purchase.id);
+  if (refund === "failed") {
+    await captureError(new Error("Admin coin refund failed at Stripe"), { where: "adminRefundCoinPurchase", coinPurchaseId: purchase.id });
+    done("error=stripe");
+  }
+  if (purchase.status === "REFUND_PENDING") {
+    // Paid but never credited: there are no coins to take back, only the money was owed.
+    await finalizeCoinRefund(purchase.id, new Date());
+    done("refunded=1");
+  }
+  const result = await reverseCoinPurchase({ purchaseId: purchase.id, kind: "refund", actor: admin.id, now: new Date() });
+  if (result.outcome === "applied" && result.shortfall > 0) done(`refunded=1&shortfall=${result.shortfall}`);
+  done("refunded=1");
+}
+
+/** Takes what the buyer can cover now toward a recorded shortfall (never more than their balance). */
+export async function adminClawbackCoinShortfall(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = idSchema.safeParse(formData.get("purchaseId"));
+  if (!id.success) done("error=invalid");
+  const result = await clawbackShortfall({ purchaseId: id.data, actor: admin.id });
+  if (result.outcome === "taken") done(`clawed=${result.taken}&remaining=${result.remaining}`);
+  done("error=nothing_owed");
+}
+
+/** Lifts a coin store lock (a chargeback with spent coins) after the admin has reviewed the account. */
+export async function adminClearCoinStoreLock(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = idSchema.safeParse(formData.get("userId"));
+  if (!id.success) done("error=invalid");
+  const cleared = await clearCoinStoreLock({ userId: id.data, actor: admin.id });
+  done(cleared ? "unlocked=1" : "error=not_locked");
+}

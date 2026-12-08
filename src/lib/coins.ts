@@ -2,9 +2,10 @@
 // its ledger, every change in one transaction), the admin grant is app/actions/coins.ts and the spend is
 // createGiftIntent (app/actions/gifts.ts).
 //
-// Owner decisions (2026-11): coins are GRANTED BY YUKON3T ONLY. Nobody can buy them: no Stripe, no Apple or Google
-// billing, no price in money anywhere, and no "add coins" purchase path. They have no cash value, can't be transferred
-// to anyone, sold or cashed out, and are only spent on gifts. A gift's price and total are always read and computed on
+// Owner decisions (2026-11): coins were first GRANTED BY YUKON3T ONLY. Since the web coin store (2026-12, built OFF by
+// default, COIN_STORE; src/lib/coin-store.ts, coin-packs.ts) they can also be bought with money on the WEB, never inside
+// the Apple or Google apps. Either way they have no cash value, can't be transferred to anyone, sold or cashed out, and
+// are only spent on gifts. A gift's price and total are always read and computed on
 // the server; whatever a browser says a price, total or balance is, is never used.
 
 /** The `currency` a coin-paid GiftPurchase records (its amountMinor is the coins spent). Never money. */
@@ -79,6 +80,21 @@ export function coinPurchaseKey(buyerId: string, clientRequestId: string): strin
 /** The ledger idempotency key of the refund of one coin-paid purchase (written at most once). */
 export function coinRefundKey(purchaseId: string): string {
   return `refund:${purchaseId}`;
+}
+
+/** Ledger key of the credit for one paid coin purchase (written at most once). */
+export function coinPurchaseCreditKey(purchaseId: string): string {
+  return `coinbuy:${purchaseId}`;
+}
+
+/** Ledger key of the nth clawback of one coin purchase (n starts at 1). */
+export function coinClawbackKey(purchaseId: string, n: number): string {
+  return `coinclaw:${purchaseId}:${n}`;
+}
+
+/** Ledger key of the restore after a dispute is won (once per dispute: a later dispute on the purchase restores under its own). */
+export function coinRestoreKey(purchaseId: string, disputeId: string): string {
+  return `coinrestore:${purchaseId}:${disputeId}`;
 }
 
 /** The ledger idempotency key of one admin grant (the form's own id, so a double submit grants once). */

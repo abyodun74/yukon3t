@@ -26,3 +26,19 @@ export function isIosUserAgent(userAgent: string | null | undefined): boolean {
   if (!userAgent) return false;
   return /iPhone|iPad|iPod/.test(userAgent);
 }
+
+/**
+ * Best-effort server-side guess that a request comes from the native Android app (the Capacitor Android System WebView
+ * shell). An Android WebView reports "; wv)" in its user agent; Chrome and other browsers never do. Like
+ * isLikelyIosAppUserAgent this is only a hint (the client-side Capacitor check is the authority), but the coin store also
+ * uses it as a best-effort server refusal.
+ */
+export function isLikelyAndroidAppUserAgent(userAgent: string | null | undefined): boolean {
+  if (!userAgent) return false;
+  return /Android/.test(userAgent) && /;\s*wv\)/.test(userAgent);
+}
+
+/** Either native shell (iOS WKWebView or Android WebView), by user agent. See the two functions above. */
+export function isLikelyNativeAppUserAgent(userAgent: string | null | undefined): boolean {
+  return isLikelyIosAppUserAgent(userAgent) || isLikelyAndroidAppUserAgent(userAgent);
+}

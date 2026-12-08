@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { constructWebhookEvent } from "@/lib/stripe";
 import { AD_PAYMENT_EVENTS, adPaymentVerdict } from "@/lib/ad-payment";
 import { captureError } from "@/lib/error-tracking";
+import { handleCoinStripeEvent, routeStripeEvent } from "@/lib/coin-webhook";
 import type Stripe from "stripe";
 
 /**
@@ -69,6 +70,18 @@ export async function POST(request: Request) {
         console.error("[stripe-webhook] checkout session does not match its campaign; not marked paid", detail);
         await captureError(new Error("Stripe checkout session does not match its ad campaign"), detail);
       }
+    }
+  }
+
+  // Coin store (a separate branch: the ad branch above is untouched). A Checkout event with metadata.kind "coin_pack", or
+  // a charge / dispute event, goes to src/lib/coin-webhook.ts. Anything transient there answers 5xx so Stripe retries.
+  const coinRoute = routeStripeEvent(event);
+  if (coinRoute !== "other") {
+    try {
+      await handleCoinStripeEvent(event, coinRoute);
+    } catch (err) {
+      await captureError(err, { where: "stripe-webhook", eventType: event.type, eventId: event.id });
+      return NextResponse.json({ error: "coin_handler_failed" }, { status: 500 });
     }
   }
 

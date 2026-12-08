@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { HideInIosApp } from "@/components/hide-in-ios-app";
+import { HideInNativeApp } from "@/components/hide-in-native-app";
+import { coinStorePubliclyOpen } from "@/lib/coin-store";
+import { resolveCoinOrigin } from "./content/coin-origin";
 import { BackButton } from "@/components/back-button";
 import { ACCORDION_CARD, ACCORDION_GROUP, ACCORDION_LABEL, AccordionIndicator } from "@/components/accordion";
 import { auth } from "@/lib/auth";
@@ -43,7 +46,16 @@ type Faq = {
   privateAvatarsNote?: boolean;
   requiresPrivateChatMedia?: boolean;
   privateChatMediaNote?: boolean;
+  // requiresCoinStore: only shown while the web coin store is open to everyone (COIN_STORE=all AND gifts open to all), so
+  // the page never says coins can be bought before they can. hideInNativeApp: not shown inside the iOS or Android app
+  // (nothing about buying is surfaced there). Translations mark the "granted by YuKon3t, can't be bought" sentences of two
+  // entries with the markers resolved by resolveCoinOrigin (content/coin-origin.ts).
+  requiresCoinStore?: boolean;
+  hideInNativeApp?: boolean;
 };
+
+// Read once per server instance: the switch is an environment variable, so a change needs a deploy anyway.
+const COIN_STORE_OPEN = coinStorePubliclyOpen();
 // hideInIosApp: the ad-booking Q&A points at a web/Stripe purchase flow, which the native iOS app doesn't surface (see HideInIosApp).
 type Section = { id: FaqSectionId; title: string; items: Faq[]; hideInIosApp?: boolean };
 
@@ -4064,9 +4076,9 @@ const sections: Section[] = [
             <br />
             Gifts are rolling out gradually, so you may not see them yet: a gift
             can only be sent between two people who both have gifts. Paid gifts
-            are sent with Y3T Coins, which are granted by YuKon3t: there is no way
-            to buy coins or gifts with money. The kind words and Thank You stay
-            free.
+            are sent with Y3T Coins
+            {COIN_STORE_OPEN ? "" : ", which are granted by YuKon3t: there is no way to buy coins or gifts with money"}
+            . The kind words and Thank You stay free.
           </>
         ),
       },
@@ -4075,9 +4087,11 @@ const sections: Section[] = [
         q: "What are Y3T Coins, and can I buy them?",
         a: (
           <>
-            Y3T Coins are what paid gifts are sent with. They are granted by
-            YuKon3t, and you can&apos;t buy them: there is no payment, card or
-            app store purchase anywhere for coins or gifts. Coins have no cash
+            Y3T Coins are what paid gifts are sent with.{" "}
+            {COIN_STORE_OPEN
+              ? ""
+              : "They are granted by YuKon3t, and you can't buy them: there is no payment, card or app store purchase anywhere for coins or gifts. "}
+            Coins have no cash
             value, can&apos;t be transferred to anyone, sold or cashed out, and
             can only be spent on gifts.
             <br />
@@ -4089,6 +4103,49 @@ const sections: Section[] = [
             connection. If a gift can&apos;t be delivered after all (for example
             because of a block or the person&apos;s gift settings), its coins
             are returned to you.
+          </>
+        ),
+      },
+      {
+        id: "buy-y3t-coins",
+        q: "How do I buy Y3T Coins?",
+        requiresCoinStore: true,
+        hideInNativeApp: true,
+        a: (
+          <>
+            On the YuKon3t website, in a browser: open the Coins page from the
+            gift marketplace, pick a pack and pay on a secure Stripe page. The
+            coins are added to your balance as soon as the payment is confirmed,
+            usually within a minute; if the page still says it is processing, you
+            can leave it and they are added automatically. Packs run from $4.99
+            to $99.99, the larger ones with bonus coins, and depending on where
+            you live, sales tax or VAT may be added at checkout.
+            <br />
+            <br />
+            You must be 18 or older, have a verified email address and an account
+            at least 7 days old. For safety there is a limit of $200 of coins in
+            24 hours and a maximum balance. Coins have no cash value, can&apos;t
+            be transferred to anyone, sold or cashed out, and can only be spent
+            on gifts.
+          </>
+        ),
+      },
+      {
+        id: "coins-refunds-and-disputes",
+        q: "Can I get a refund for coins I bought?",
+        requiresCoinStore: true,
+        hideInNativeApp: true,
+        a: (
+          <>
+            All coin sales are final, except where the law gives you a right to a
+            refund. Coins you have already spent on gifts are not returned. If a
+            charge looks wrong (a payment you don&apos;t recognise, a double
+            charge or coins that didn&apos;t arrive), write to us from the email
+            address on your account with the date and amount and we will look
+            into it. If you dispute the charge with your bank instead, the coins
+            from that purchase are taken back from your balance; if they were
+            already spent, buying coins and sending gifts are paused on your
+            account while we review it.
           </>
         ),
       },
@@ -4777,7 +4834,10 @@ export default async function FaqPage() {
   const [locale, seoLocale] = await Promise.all([getLocale(), getSeoLocaleOverride()]);
   const translated = faqContentFor(locale);
   const shows = (item: Faq) =>
-    (viewOnceAvailable || !item.requiresViewOnce) && (privateChatMedia || !item.requiresPrivateChatMedia);
+    (viewOnceAvailable || !item.requiresViewOnce) &&
+    (privateChatMedia || !item.requiresPrivateChatMedia) &&
+    (COIN_STORE_OPEN || !item.requiresCoinStore);
+  const translatedAnswer = (id: FaqId) => resolveCoinOrigin(translated!.items[id].a, COIN_STORE_OPEN);
   const chatMediaNote = (item: Faq) => (privateChatMedia && item.privateChatMediaNote ? PRIVATE_CHAT_MEDIA_NOTE[locale] : "");
   // Structured data: the questions this page shows, in order, with the same answer text. Sections hidden in the iOS
   // app are left out, so nothing is marked up that a reader of this page might not see.
@@ -4786,11 +4846,11 @@ export default async function FaqPage() {
     locale,
     entries: sections
       .filter((section) => !section.hideInIosApp)
-      .flatMap((section) => section.items.filter(shows))
+      .flatMap((section) => section.items.filter((item) => shows(item) && !item.hideInNativeApp))
       .map((item) => ({
         question: translated?.items[item.id].q ?? item.q,
         answer: [
-          translated ? faqMarkupToText(translated.items[item.id].a) : reactNodeToText(item.a),
+          translated ? faqMarkupToText(translatedAnswer(item.id)) : reactNodeToText(item.a),
           item.privateAvatarsNote ? PRIVATE_AVATARS_NOTE[locale] : "",
           chatMediaNote(item),
         ]
@@ -4823,7 +4883,8 @@ export default async function FaqPage() {
               <div className="mt-3 space-y-2">
                 {section.items
                   .filter(shows)
-                  .map((item) => (
+                  .map((item) => {
+                  const entry = (
                   <details
                     key={item.id}
                     id={item.id}
@@ -4836,7 +4897,7 @@ export default async function FaqPage() {
                       </span>
                     </summary>
                     <div className="mt-2 text-sm leading-relaxed text-foreground-soft">
-                      {translated ? <FaqAnswer text={translated.items[item.id].a} /> : item.a}
+                      {translated ? <FaqAnswer text={translatedAnswer(item.id)} /> : item.a}
                       {item.privateAvatarsNote && (
                         <>
                           <br />
@@ -4853,7 +4914,10 @@ export default async function FaqPage() {
                       )}
                     </div>
                   </details>
-                ))}
+                  );
+                  // Nothing about buying is drawn inside the native apps (HideInNativeApp checks the platform).
+                  return item.hideInNativeApp ? <HideInNativeApp key={item.id}>{entry}</HideInNativeApp> : entry;
+                })}
               </div>
             </section>
           );

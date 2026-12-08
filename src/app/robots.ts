@@ -26,6 +26,7 @@ const DISALLOWED_PATHS = [
   "/birthdays",
   "/games",
   "/gift-marketplace",
+  "/coins",
   "/onboarding",
   "/invite",
   "/u/",

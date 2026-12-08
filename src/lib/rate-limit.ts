@@ -377,6 +377,9 @@ const limiterDefinitions = {
   giftIntent: makeLimiter(10, "1 h"),
   giftToSameRecipient: makeLimiter(3, "24 h"),
   giftOpen: makeLimiter(120, "10 m"),
+  // Web coin store (app/actions/coin-store.ts): Checkouts one account may start. Each one is a Stripe session and a
+  // PENDING row, and a stolen card is tested with them, so it fails CLOSED with the database fallback (below).
+  coinCheckout: makeLimiter(6, "1 h"),
   // Phase A (app/actions/gifts.ts). Free gifts and Thank Yous: giftFreeDaily per sender (FREE_GIFT_DAILY_MAX) and
   // giftFreeToSameRecipient per sender x recipient (FREE_GIFT_PER_RECIPIENT_DAILY_MAX), both on the database
   // fallback: free must never mean unlimited. giftCatalog: opening the picker (it reads occasions), fails open.
@@ -494,6 +497,7 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "deviceChallengeSend", // step-up email code (new-device sign-in, password change, hidden PIN reset, re-auth)
   "accountReauth", // password re-entry before data export / account deletion
   "giftIntent", // a gift asked for (a payment from Phase 2 on): never unlimited during an Upstash outage
+  "coinCheckout", // coin Checkouts started per account (card testing, Stripe sessions): never unlimited during an outage
   "giftToSameRecipient", // gifts from one sender to one person a day: the anti-harassment cap must hold
   "giftFreeDaily", // free gifts: free must never mean unlimited
   "giftFreeToSameRecipient", // free gifts to one person a day: the same anti-harassment cap

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { HideInNativeApp } from "@/components/hide-in-native-app";
 import { useReducedMotion } from "motion/react";
 import { Heart, History, Search, SlidersHorizontal, X } from "lucide-react";
 import { GiftStage, useLowEndDevice } from "@/components/gift-stage";
@@ -44,6 +45,7 @@ export function GiftMarketplace({
   initialFavorites,
   initialBalance,
   category,
+  coinStoreLink = false,
 }: {
   gifts: MarketGift[];
   /** The separate Free shelf (home only): free gifts are sent through sendFreeGift, never the coin path. */
@@ -52,6 +54,8 @@ export function GiftMarketplace({
   initialBalance: number;
   /** A category page: only this category, no banner or featured row. */
   category: GiftCategoryName | null;
+  /** The web coin store is on for this person (server-decided): shows "Get coins", never inside the native apps. */
+  coinStoreLink?: boolean;
 }) {
   const { locale, t } = useGiftsText();
   const m = t.market;
@@ -199,6 +203,16 @@ export function GiftMarketplace({
               <span className="sr-only">{format(t.balance, { amount: formatCoins(balance, locale) })}</span>
             </span>
           </div>
+          {coinStoreLink && (
+            <HideInNativeApp>
+              <Link
+                href="/coins"
+                className="flex h-11 items-center rounded-xl border border-line px-3 text-sm font-medium hover:border-accent"
+              >
+                Get coins
+              </Link>
+            </HideInNativeApp>
+          )}
           <Link
             href="/gift-marketplace/history"
             className="flex h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-medium hover:border-accent"

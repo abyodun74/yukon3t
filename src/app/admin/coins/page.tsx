@@ -57,9 +57,10 @@ export default async function AdminCoinsPage({
       </Link>
       <h1 className="mt-1 text-xl font-semibold">Y3T Coins</h1>
       <p className="mt-2 text-sm text-foreground-soft">
-        Coins are granted by YuKon3t only: there is no way for anyone to buy them. They have no cash value, can&apos;t be
-        transferred or cashed out, and are only spent on gifts. Every grant is recorded in the coin ledger and the audit
-        log under your account. Gifts (and so coins) are currently on for site admins only.
+        Coins can be granted here, and (once the web coin store is switched on) bought with money on the web only:
+        see <Link href="/admin/coin-purchases" className="text-accent hover:underline">Coin purchases</Link>. They have no cash
+        value, can&apos;t be transferred or cashed out, and are only spent on gifts. Every grant is recorded in the coin ledger
+        and the audit log under your account. Gifts (and so coins) are currently on for site admins only.
       </p>
 
       {params.granted && (

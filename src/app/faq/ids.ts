@@ -199,6 +199,8 @@ export const FAQ_IDS = [
   // Gifts and challenges
   "what-are-gifts-can-i-use",
   "y3t-coins",
+  "buy-y3t-coins",
+  "coins-refunds-and-disputes",
   "who-can-send-receive-gifts",
   "who-sees-who-sent-gift",
   "kind-words-free-thank-you",
