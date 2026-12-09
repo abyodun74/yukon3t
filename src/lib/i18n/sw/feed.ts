@@ -219,6 +219,15 @@ export const feed: typeof feedEn = {
       frameLabel: "Fremu ya video",
       frameNone: "Bila fremu",
       frameHint: "Chagua rangi ya kuzunguka video yako yote. Video yenyewe haibadilishwi.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Mandharinyuma inayopendekezwa: {name}",
+      apply: "Tumia",
+      applyLabel: "Tumia mandharinyuma ya {name}",
+      dismiss: "Hapana asante",
+      dismissLabel: "Hapana asante, usipendekeze mandharinyuma kwa chapisho hili",
+      autoApplied: "Mandharinyuma imeongezwa: {name}",
+      remove: "Ondoa mandharinyuma",
+      removeLabel: "Ondoa mandharinyuma ya {name}",
       names: {
         sunset: "Machweo",
         aurora: "Mwanga wa kaskazini",
@@ -305,6 +314,17 @@ export const feed: typeof feedEn = {
       textLabel: "Andika au bandika kitu",
       textPlaceholder: "Andika au bandika kitu...",
       background: "Mandharinyuma {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Rangi inayopendekezwa",
+        apply: "Tumia",
+        applyLabel: "Tumia rangi ya mandharinyuma inayopendekezwa",
+        dismiss: "Hapana asante",
+        dismissLabel: "Hapana asante, acha rangi yangu",
+        autoApplied: "Rangi imechaguliwa kulingana na maandishi yako",
+        undo: "Tendua",
+        undoLabel: "Rudi kwenye rangi ya awali",
+      },
       share: "Shiriki kwenye Story yako",
       shareCount: "Shiriki {count} kwenye Story yako",
       posting: "Inachapisha...",

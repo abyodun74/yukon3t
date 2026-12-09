@@ -218,6 +218,15 @@ export const feed: typeof feedEn = {
       frameLabel: "वीडियो फ़्रेम",
       frameNone: "कोई फ़्रेम नहीं",
       frameHint: "अपने पूरे वीडियो के चारों ओर फ़्रेम के लिए एक रंग चुनें। वीडियो खुद नहीं बदलता।",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "सुझाया गया बैकग्राउंड: {name}",
+      apply: "लगाएँ",
+      applyLabel: "{name} बैकग्राउंड लगाएँ",
+      dismiss: "नहीं, धन्यवाद",
+      dismissLabel: "नहीं, धन्यवाद, इस पोस्ट के लिए बैकग्राउंड न सुझाएँ",
+      autoApplied: "बैकग्राउंड जोड़ा गया: {name}",
+      remove: "बैकग्राउंड हटाएँ",
+      removeLabel: "{name} बैकग्राउंड हटाएँ",
       names: {
         sunset: "सूर्यास्त",
         aurora: "ध्रुवीय ज्योति",
@@ -304,6 +313,17 @@ export const feed: typeof feedEn = {
       textLabel: "कुछ लिखें या पेस्ट करें",
       textPlaceholder: "कुछ लिखें या पेस्ट करें...",
       background: "बैकग्राउंड {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "सुझाया गया रंग",
+        apply: "इस्तेमाल करें",
+        applyLabel: "सुझाया गया बैकग्राउंड रंग इस्तेमाल करें",
+        dismiss: "नहीं, धन्यवाद",
+        dismissLabel: "नहीं, धन्यवाद, मेरा रंग रहने दें",
+        autoApplied: "आपके टेक्स्ट के हिसाब से रंग चुना गया",
+        undo: "पहले जैसा करें",
+        undoLabel: "पिछले रंग पर लौटें",
+      },
       share: "अपनी स्टोरी में शेयर करें",
       shareCount: "{count} अपनी स्टोरी में शेयर करें",
       posting: "पोस्ट हो रही है...",

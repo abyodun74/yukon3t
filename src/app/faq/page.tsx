@@ -1337,6 +1337,30 @@ const sections: Section[] = [
             light and dark mode, and links in the text are underlined in the
             same color. The text is shown and can be reported exactly like
             any other post.
+            <br />
+            <br />
+            Suggested backgrounds: as you write a text post, YuKon3t can suggest
+            a background that fits it (for example a warm one for a birthday or
+            a calm one for a quiet thought). It looks only at the words you
+            type, on your device, and nothing is sent anywhere. For a short post
+            (up to 220 characters) about a happy occasion (a birthday,
+            congratulations, love, thanks, a good morning or good night), the
+            background is added once you stop typing and leave the text box,
+            never while you are typing, and it comes with a &ldquo;Remove
+            background&rdquo; button that keeps it off for that post. Everything
+            else gets a suggestion you can apply with one tap or decline with
+            &ldquo;No thanks&rdquo;. Sensitive topics (for example death,
+            illness, violence, or politics and elections) get no suggestion at
+            all, and so do grief and loss (a funeral, &ldquo;rest in peace&rdquo;,
+            &ldquo;we lost him&rdquo;); you can still pick a background yourself.
+            If a text mixes moods or sounds negative or sad (&ldquo;not
+            happy&rdquo;, &ldquo;goodbye, my love&rdquo;) you only see the
+            suggestion and nothing is ever added by itself. The suggestion appears only once you leave the text box, never while you type. An automatic
+            background is dropped if you add a photo, video, GIF, link or event,
+            and it is not put back; anything you pick or remove yourself is
+            never changed again for that post, and a post you already published
+            is never touched. To turn this off, go to Settings, Suggested
+            backgrounds. The same goes for the color of a text Story.
           </>
         ),
       },

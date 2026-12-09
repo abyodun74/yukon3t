@@ -43,6 +43,10 @@ import {
 } from "@/lib/media-file";
 import { reportMediaUploadFailure } from "@/lib/media-upload-diagnostics";
 import { useStoryUploadText } from "@/components/story-upload-text";
+import { BackgroundSuggestionChip } from "@/components/background-suggestion-chip";
+import { AUTO_APPLY_MAX_CHARS, STORY_PALETTE, draftLength, suggestStoryBackground } from "@/lib/suggest-post-background";
+import { useSuggestBackgroundPref } from "@/lib/suggest-background-pref";
+import { useSettledValue } from "@/lib/use-settled-value";
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 // Kept in sync with storage.ts's MAX_VIDEO_BYTES — duplicated locally rather
@@ -100,14 +104,8 @@ function makeEmptySlide(bgIndex = 0): TextStorySlide {
 // palette (not a free color picker) to keep this a quick, low-friction flow
 // rather than a whole design tool. Each pairs a background with a readable
 // foreground text color instead of computing contrast at render time.
-const TEXT_STORY_BACKGROUNDS: { bg: string; fg: string }[] = [
-  { bg: "#14181a", fg: "#ffffff" },
-  { bg: "#3654ff", fg: "#ffffff" },
-  { bg: "#e0245e", fg: "#ffffff" },
-  { bg: "#17bf63", fg: "#ffffff" },
-  { bg: "#f9a825", fg: "#14181a" },
-  { bg: "#ffffff", fg: "#14181a" },
-];
+// The palette lives in suggest-post-background.ts (STORY_PALETTE) so the color suggestion can only ever pick from it.
+const TEXT_STORY_BACKGROUNDS: readonly { bg: string; fg: string }[] = STORY_PALETTE;
 const TEXT_STORY_SIZE = { width: 1080, height: 1920 };
 
 /**
@@ -334,6 +332,53 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
   const activeSlide = slides.find((s) => s.id === activeSlideId) ?? slides[0];
   const textValue = activeSlide.text;
   const textBgIndex = activeSlide.bgIndex;
+  // Suggested / automatic color for the text being written (src/lib/suggest-post-background.ts). Per slide: `touched`
+  // once the person picked a color, undid or declined (never suggested again for that slide); `auto` the color that was
+  // there before this composer changed it by itself (what Undo goes back to). Only the color index ever changes.
+  const suggestOn = useSuggestBackgroundPref();
+  const [slideColorState, setSlideColorState] = useState<Record<string, { touched: boolean; auto?: { prev: number } }>>({});
+  const settledText = useSettledValue(textValue, 800);
+  const colorState = slideColorState[activeSlide.id];
+  const storySuggestion =
+    mode === "text" && suggestOn && !colorState?.touched && !colorState?.auto && textValue === settledText
+      ? suggestStoryBackground(settledText)
+      : null;
+  const suggestedIndex = storySuggestion && storySuggestion.index !== textBgIndex ? storySuggestion.index : null;
+  // Only a high-confidence happy mood in short text changes the color by itself (no layout is involved here, only a
+  // color); everything else is the chip.
+  const autoApplyIndex =
+    suggestedIndex !== null && storySuggestion?.autoEligible && draftLength(settledText) <= AUTO_APPLY_MAX_CHARS
+      ? suggestedIndex
+      : null;
+  const chipIndex = suggestedIndex !== null && autoApplyIndex === null ? suggestedIndex : null;
+  useEffect(() => {
+    if (autoApplyIndex === null) return;
+    const id = activeSlide.id;
+    const prev = textBgIndex;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- applies the suggestion once the typed text has settled; guarded so it cannot repeat (auto is then set)
+    setSlides((all) => updateSlide(all, id, { bgIndex: autoApplyIndex }));
+    setSlideColorState((all) => ({ ...all, [id]: { touched: false, auto: { prev } } }));
+  }, [autoApplyIndex, activeSlide.id, textBgIndex]);
+  // An automatic color follows the settled text of its slide: replaced text with another happy mood switches to that
+  // color, and text that is no longer a clear happy one (another mood, grief, negation, too long) puts the previous
+  // color back, without counting as the person's own choice. A color they picked is never touched (touched is set).
+  const autoPrev = colorState?.auto && !colorState.touched ? colorState.auto.prev : null;
+  const autoFollow =
+    mode === "text" && autoPrev !== null && textValue === settledText
+      ? (() => {
+          const next = suggestOn ? suggestStoryBackground(settledText) : null;
+          return next?.autoEligible && draftLength(settledText) <= AUTO_APPLY_MAX_CHARS ? next.index : -1;
+        })()
+      : null;
+  useEffect(() => {
+    if (autoFollow === null || autoPrev === null || autoFollow === textBgIndex) return;
+    const id = activeSlide.id;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the settled text changed: the automatic color follows it (or goes back)
+    setSlides((all) => updateSlide(all, id, { bgIndex: autoFollow === -1 ? autoPrev : autoFollow }));
+    if (autoFollow === -1) {
+      setSlideColorState((all) => ({ ...all, [id]: { touched: false } }));
+    }
+  }, [autoFollow, autoPrev, textBgIndex, activeSlide.id]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -642,6 +687,9 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
 
   function setActiveBackground(bgIndex: number) {
     setSlides((prev) => updateSlide(prev, activeSlide.id, { bgIndex }));
+    // Their own pick ends any suggestion for this slide.
+    const id = activeSlide.id;
+    setSlideColorState((all) => ({ ...all, [id]: { touched: true } }));
   }
 
   function scrollSlideIntoView(id: string) {
@@ -849,6 +897,39 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
                 />
               ))}
             </div>
+
+            {colorState?.auto && !colorState.touched && (
+              <BackgroundSuggestionChip
+                mode="applied"
+                className="justify-center"
+                swatch={{ backgroundColor: TEXT_STORY_BACKGROUNDS[textBgIndex]?.bg }}
+                label={t.stories.upload.suggest.autoApplied}
+                primaryText={t.stories.upload.suggest.undo}
+                primaryLabel={t.stories.upload.suggest.undoLabel}
+                onPrimary={() => {
+                  const id = activeSlide.id;
+                  const back = colorState.auto?.prev ?? 0;
+                  setSlides((all) => updateSlide(all, id, { bgIndex: back }));
+                  setSlideColorState((all) => ({ ...all, [id]: { touched: true } }));
+                }}
+              />
+            )}
+            {chipIndex !== null && (
+              <BackgroundSuggestionChip
+                mode="suggest"
+                className="justify-center"
+                swatch={{ backgroundColor: TEXT_STORY_BACKGROUNDS[chipIndex]?.bg }}
+                label={t.stories.upload.suggest.suggested}
+                primaryText={t.stories.upload.suggest.apply}
+                primaryLabel={t.stories.upload.suggest.applyLabel}
+                onPrimary={() => setActiveBackground(chipIndex)}
+                dismissLabel={t.stories.upload.suggest.dismissLabel}
+                onDismiss={() => {
+                  const id = activeSlide.id;
+                  setSlideColorState((all) => ({ ...all, [id]: { touched: true } }));
+                }}
+              />
+            )}
 
             <button
               type="button"

@@ -219,6 +219,15 @@ export const feed: typeof feedEn = {
       frameLabel: "Moldura do vídeo",
       frameNone: "Sem moldura",
       frameHint: "Escolha uma cor para emoldurar o vídeo inteiro. O vídeo em si não muda.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Fundo sugerido: {name}",
+      apply: "Aplicar",
+      applyLabel: "Aplicar o fundo {name}",
+      dismiss: "Não, obrigado",
+      dismissLabel: "Não, obrigado, não sugerir fundo para esta publicação",
+      autoApplied: "Fundo adicionado: {name}",
+      remove: "Remover fundo",
+      removeLabel: "Remover o fundo {name}",
       names: {
         sunset: "Pôr do sol",
         aurora: "Aurora boreal",
@@ -305,6 +314,17 @@ export const feed: typeof feedEn = {
       textLabel: "Digite ou cole algo",
       textPlaceholder: "Digite ou cole algo...",
       background: "Fundo {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Cor sugerida",
+        apply: "Usar",
+        applyLabel: "Usar a cor de fundo sugerida",
+        dismiss: "Não, obrigado",
+        dismissLabel: "Não, obrigado, manter a minha cor",
+        autoApplied: "Cor escolhida para o seu texto",
+        undo: "Desfazer",
+        undoLabel: "Voltar à cor anterior",
+      },
       share: "Compartilhar no seu story",
       shareCount: "Compartilhar {count} no seu story",
       posting: "Publicando...",

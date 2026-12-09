@@ -25,6 +25,7 @@ import { PhoneVerificationForm } from "@/components/phone-verification-form";
 import { getRequestCountry } from "@/lib/request-country";
 import { EmojiStyleSetting } from "@/components/emoji-style-setting";
 import { DataSaverSetting } from "@/components/data-saver-setting";
+import { SuggestBackgroundSetting } from "@/components/suggest-background-setting";
 import { LanguagePicker } from "@/components/language-picker";
 import { aroundPlaceholder, byCode, format } from "@/lib/i18n/locales";
 import { getDictionary, getLocale } from "@/lib/i18n/server";
@@ -568,6 +569,13 @@ export default async function SettingsPage({
           <p className="text-sm text-foreground-soft">{t.dataSaver.intro}</p>
           <div className="mt-4">
             <DataSaverSetting />
+          </div>
+        </CollapsibleSection>
+
+        <CollapsibleSection id="suggest-backgrounds" page="settings" title={t.suggestBackgrounds.heading}>
+          <p className="text-sm text-foreground-soft">{t.suggestBackgrounds.intro}</p>
+          <div className="mt-4">
+            <SuggestBackgroundSetting />
           </div>
         </CollapsibleSection>
 

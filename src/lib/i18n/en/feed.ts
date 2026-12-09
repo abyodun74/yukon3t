@@ -227,6 +227,15 @@ export const feedEn = {
       frameLabel: "Video frame",
       frameNone: "No frame",
       frameHint: "Pick a color to frame your whole video. The video itself isn't changed.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Suggested background: {name}",
+      apply: "Apply",
+      applyLabel: "Apply the {name} background",
+      dismiss: "No thanks",
+      dismissLabel: "No thanks, don't suggest a background for this post",
+      autoApplied: "Background added: {name}",
+      remove: "Remove background",
+      removeLabel: "Remove the {name} background",
       names: {
         sunset: "Sunset",
         aurora: "Aurora",
@@ -312,6 +321,17 @@ export const feedEn = {
       textLabel: "Type or paste something",
       textPlaceholder: "Type or paste something...",
       background: "Background {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Suggested color",
+        apply: "Use",
+        applyLabel: "Use the suggested background color",
+        dismiss: "No thanks",
+        dismissLabel: "No thanks, keep my color",
+        autoApplied: "Color picked to fit your text",
+        undo: "Undo",
+        undoLabel: "Go back to the previous color",
+      },
       share: "Share to your story",
       shareCount: "Share {count} to your story",
       posting: "Posting...",

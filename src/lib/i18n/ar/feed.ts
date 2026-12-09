@@ -218,6 +218,15 @@ export const feed: typeof feedEn = {
       frameLabel: "إطار الفيديو",
       frameNone: "بلا إطار",
       frameHint: "اختر لونًا يحيط بالفيديو كاملًا. لا يتغيّر الفيديو نفسه.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "الخلفية المقترحة: {name}",
+      apply: "تطبيق",
+      applyLabel: "تطبيق خلفية {name}",
+      dismiss: "لا، شكرًا",
+      dismissLabel: "لا، شكرًا، لا تقترح خلفية لهذا المنشور",
+      autoApplied: "تمت إضافة الخلفية: {name}",
+      remove: "إزالة الخلفية",
+      removeLabel: "إزالة خلفية {name}",
       names: {
         sunset: "غروب",
         aurora: "شفق قطبي",
@@ -304,6 +313,17 @@ export const feed: typeof feedEn = {
       textLabel: "اكتب أو الصق شيئًا",
       textPlaceholder: "اكتب أو الصق شيئًا...",
       background: "الخلفية {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "لون مقترح",
+        apply: "استخدام",
+        applyLabel: "استخدام لون الخلفية المقترح",
+        dismiss: "لا، شكرًا",
+        dismissLabel: "لا، شكرًا، أبقِ لوني",
+        autoApplied: "تم اختيار لون يناسب نصك",
+        undo: "تراجع",
+        undoLabel: "العودة إلى اللون السابق",
+      },
       share: "المشاركة في قصتك",
       shareCount: "مشاركة العناصر ({count}) في قصتك",
       posting: "جارٍ النشر...",

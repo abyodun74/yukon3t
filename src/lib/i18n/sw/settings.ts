@@ -257,6 +257,15 @@ export const settings: typeof settingsEn = {
     },
     device: "Mpangilio huu unahifadhiwa kwenye kifaa hiki tu.",
   },
+  // Settings -> Suggested backgrounds (suggest-background-setting.tsx): a per-device preference.
+  suggestBackgrounds: {
+    heading: "Mandharinyuma zinazopendekezwa",
+    intro: "Unapoandika chapisho la maandishi au Hadithi ya maandishi, YuKon3t inaweza kupendekeza rangi ya mandharinyuma inayofaa, au kukuongezea moja kwenye chapisho fupi. Inaangalia tu unachoandika, kwenye kifaa chako, na unaweza kuiondoa wakati wowote.",
+    label: "Pendekeza mandharinyuma za rangi kwa machapisho ya maandishi",
+    hintOn: "Imewashwa: chapisho fupi kwa tukio la furaha (siku ya kuzaliwa, hongera, upendo, shukrani, salamu) hupata mandharinyuma ukiacha kuandika. Mengine yote hupata pendekezo unaloweza kugusa, na mada nyeti hazipati yoyote.",
+    hintOff: "Imezimwa: hakuna mandharinyuma inayopendekezwa wala kuongezwa.",
+    device: "Inahifadhiwa kwenye kifaa hiki pekee.",
+  },
   ambient: {
     heading: "Ambient",
     intro:

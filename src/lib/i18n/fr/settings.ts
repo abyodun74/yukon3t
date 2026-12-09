@@ -261,6 +261,15 @@ export const settings: typeof settingsEn = {
     },
     device: "Ce réglage est enregistré sur cet appareil uniquement.",
   },
+  // Settings -> Suggested backgrounds (suggest-background-setting.tsx): a per-device preference.
+  suggestBackgrounds: {
+    heading: "Arrière-plans suggérés",
+    intro: "Quand tu écris une publication ou une story en texte, YuKon3t peut suggérer une couleur d'arrière-plan adaptée, ou en ajouter une à une courte publication. Il ne regarde que ce que tu écris, sur ton appareil, et tu peux toujours la retirer.",
+    label: "Suggérer des arrière-plans colorés pour les publications texte",
+    hintOn: "Activé : une courte publication pour une occasion joyeuse (anniversaire, félicitations, amour, remerciements, salutation) reçoit un arrière-plan quand tu arrêtes d'écrire. Le reste reçoit une suggestion que tu peux toucher, et les sujets sensibles n'en reçoivent aucune.",
+    hintOff: "Désactivé : aucun arrière-plan n'est suggéré ni ajouté.",
+    device: "Enregistré sur cet appareil uniquement.",
+  },
   ambient: {
     heading: "Ambient",
     intro:

@@ -257,6 +257,15 @@ export const settings: typeof settingsEn = {
     },
     device: "Questa impostazione viene salvata solo su questo dispositivo.",
   },
+  // Settings -> Suggested backgrounds (suggest-background-setting.tsx): a per-device preference.
+  suggestBackgrounds: {
+    heading: "Sfondi suggeriti",
+    intro: "Quando scrivi un post di testo o una storia di testo, YuKon3t può suggerire un colore di sfondo adatto, o aggiungerne uno a un post breve. Guarda solo ciò che scrivi, sul tuo dispositivo, e puoi sempre rimuoverlo.",
+    label: "Suggerisci sfondi colorati per i post di testo",
+    hintOn: "Attivo: un post breve per un'occasione lieta (un compleanno, congratulazioni, amore, ringraziamenti, un saluto) riceve uno sfondo quando smetti di scrivere. Tutto il resto riceve un suggerimento che puoi toccare, e gli argomenti delicati non ne ricevono nessuno.",
+    hintOff: "Disattivo: nessuno sfondo viene suggerito o aggiunto.",
+    device: "Salvato solo su questo dispositivo.",
+  },
   ambient: {
     heading: "Ambient",
     intro:

@@ -219,6 +219,15 @@ export const feed: typeof feedEn = {
       frameLabel: "Cornice del video",
       frameNone: "Nessuna cornice",
       frameHint: "Scegli un colore per incorniciare tutto il video. Il video in sé non cambia.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Sfondo suggerito: {name}",
+      apply: "Applica",
+      applyLabel: "Applica lo sfondo {name}",
+      dismiss: "No grazie",
+      dismissLabel: "No grazie, non suggerire uno sfondo per questo post",
+      autoApplied: "Sfondo aggiunto: {name}",
+      remove: "Rimuovi sfondo",
+      removeLabel: "Rimuovi lo sfondo {name}",
       names: {
         sunset: "Tramonto",
         aurora: "Aurora boreale",
@@ -305,6 +314,17 @@ export const feed: typeof feedEn = {
       textLabel: "Scrivi o incolla qualcosa",
       textPlaceholder: "Scrivi o incolla qualcosa...",
       background: "Sfondo {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Colore suggerito",
+        apply: "Usa",
+        applyLabel: "Usa il colore di sfondo suggerito",
+        dismiss: "No grazie",
+        dismissLabel: "No grazie, tieni il mio colore",
+        autoApplied: "Colore scelto per il tuo testo",
+        undo: "Annulla",
+        undoLabel: "Torna al colore precedente",
+      },
       share: "Condividi nella tua storia",
       shareCount: "Condividi {count} nella tua storia",
       posting: "Pubblicazione...",

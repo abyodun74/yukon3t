@@ -220,6 +220,15 @@ export const feed: typeof feedEn = {
       frameLabel: "Cadre de la vidéo",
       frameNone: "Sans cadre",
       frameHint: "Choisissez une couleur pour encadrer toute votre vidéo. La vidéo elle-même n'est pas modifiée.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Arrière-plan suggéré : {name}",
+      apply: "Appliquer",
+      applyLabel: "Appliquer l'arrière-plan {name}",
+      dismiss: "Non merci",
+      dismissLabel: "Non merci, ne pas suggérer d'arrière-plan pour cette publication",
+      autoApplied: "Arrière-plan ajouté : {name}",
+      remove: "Retirer l'arrière-plan",
+      removeLabel: "Retirer l'arrière-plan {name}",
       names: {
         sunset: "Coucher de soleil",
         aurora: "Aurore boréale",
@@ -306,6 +315,17 @@ export const feed: typeof feedEn = {
       textLabel: "Écrivez ou collez quelque chose",
       textPlaceholder: "Écrivez ou collez quelque chose...",
       background: "Arrière-plan {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Couleur suggérée",
+        apply: "Utiliser",
+        applyLabel: "Utiliser la couleur d'arrière-plan suggérée",
+        dismiss: "Non merci",
+        dismissLabel: "Non merci, garder ma couleur",
+        autoApplied: "Couleur choisie pour ton texte",
+        undo: "Annuler",
+        undoLabel: "Revenir à la couleur précédente",
+      },
       share: "Partager dans votre story",
       shareCount: "Partager {count} éléments dans votre story",
       posting: "Publication...",

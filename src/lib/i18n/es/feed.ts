@@ -219,6 +219,15 @@ export const feed: typeof feedEn = {
       frameLabel: "Marco del video",
       frameNone: "Sin marco",
       frameHint: "Elige un color para enmarcar tu video completo. El video en sí no cambia.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Fondo sugerido: {name}",
+      apply: "Aplicar",
+      applyLabel: "Aplicar el fondo {name}",
+      dismiss: "No, gracias",
+      dismissLabel: "No, gracias, no sugerir un fondo para esta publicación",
+      autoApplied: "Fondo añadido: {name}",
+      remove: "Quitar fondo",
+      removeLabel: "Quitar el fondo {name}",
       names: {
         sunset: "Atardecer",
         aurora: "Aurora boreal",
@@ -305,6 +314,17 @@ export const feed: typeof feedEn = {
       textLabel: "Escribe o pega algo",
       textPlaceholder: "Escribe o pega algo...",
       background: "Fondo {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Color sugerido",
+        apply: "Usar",
+        applyLabel: "Usar el color de fondo sugerido",
+        dismiss: "No, gracias",
+        dismissLabel: "No, gracias, mantener mi color",
+        autoApplied: "Color elegido para tu texto",
+        undo: "Deshacer",
+        undoLabel: "Volver al color anterior",
+      },
       share: "Compartir en tu historia",
       shareCount: "Compartir {count} en tu historia",
       posting: "Publicando...",

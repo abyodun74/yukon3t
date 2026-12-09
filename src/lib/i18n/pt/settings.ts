@@ -259,6 +259,15 @@ export const settings: typeof settingsEn = {
     },
     device: "Esta configuração fica salva só neste dispositivo.",
   },
+  // Settings -> Suggested backgrounds (suggest-background-setting.tsx): a per-device preference.
+  suggestBackgrounds: {
+    heading: "Fundos sugeridos",
+    intro: "Quando você escreve uma publicação de texto ou um story de texto, o YuKon3t pode sugerir uma cor de fundo que combine, ou adicionar uma a uma publicação curta. Ele só olha o que você digita, no seu dispositivo, e você sempre pode remover.",
+    label: "Sugerir fundos coloridos para publicações de texto",
+    hintOn: "Ativado: uma publicação curta para uma ocasião alegre (aniversário, parabéns, amor, agradecimento, saudação) recebe um fundo quando você para de digitar. Todo o resto recebe uma sugestão que você pode tocar, e assuntos sensíveis não recebem nenhuma.",
+    hintOff: "Desativado: nenhum fundo é sugerido ou adicionado.",
+    device: "Salvo apenas neste dispositivo.",
+  },
   ambient: {
     heading: "Ambient",
     intro:

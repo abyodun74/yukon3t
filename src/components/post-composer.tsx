@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useTransition, type ClipboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type ClipboardEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Camera, Circle, ImageDown, ImagePlus, Link as LinkIcon, Mic, Music2, Palette, Upload, Video, X } from "lucide-react";
 import { confirmPostDeviceChallenge } from "@/app/actions/circles";
@@ -78,6 +78,16 @@ import {
   type PostBackgroundKey,
 } from "@/lib/post-backgrounds";
 import { PostBackgroundPicker } from "@/components/post-background-picker";
+import { BackgroundSuggestionChip } from "@/components/background-suggestion-chip";
+import {
+  decideBackgroundSuggestion,
+  draftEligible,
+  draftLength,
+  shouldReevaluate,
+  type SuggestClock,
+} from "@/lib/suggest-post-background";
+import { useSuggestBackgroundPref } from "@/lib/suggest-background-pref";
+import { useSettledValue } from "@/lib/use-settled-value";
 import { STYLED_POST_BOX } from "@/components/styled-post-text";
 import { PostMusicPicker } from "@/components/post-music-picker";
 import { ComposerVideoPreview } from "@/components/composer-video-preview";
@@ -245,6 +255,25 @@ export function PostComposer({
   // the row keeps the background; "No background" in it takes it off).
   const [background, setBackground] = useState<PostBackgroundKey | null>(null);
   const [showBackgrounds, setShowBackgrounds] = useState(false);
+  // Suggested / automatic background (src/lib/suggest-post-background.ts), per draft: `bgDismissed` once the person
+  // removed, declined or picked a background themselves (never suggested again for this draft); `autoKey` the preset
+  // this composer added on its own (shown with a Remove button); `autoUsed` so it adds at most one per draft.
+  const suggestOn = useSuggestBackgroundPref();
+  const [bgDismissed, setBgDismissed] = useState(false);
+  const [autoKey, setAutoKey] = useState<PostBackgroundKey | null>(null);
+  const [autoUsed, setAutoUsed] = useState(false);
+  // Whether the text box has focus, and whether it has been left for a while (900 ms): an automatic background is only
+  // ever added while the box is NOT focused and has been left, never while typing (on any platform), because the
+  // styled box is taller and would move the Post button.
+  const [focused, setFocused] = useState(false);
+  const [blurSettled, setBlurSettled] = useState(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // When a pointer last went down on ANY button of the form (Post, attach, emoji, ...): no automatic background within
+  // ~1.2 s of it, so a button can never move between pointerdown and click.
+  const lastButtonPointerRef = useRef(0);
+  // True once the person tried to type or paste past the styled limit (not merely reached it exactly).
+  const [limitHit, setLimitHit] = useState(false);
+  const [evaluated, setEvaluated] = useState<{ text: string; clock: SuggestClock }>({ text: "", clock: {} });
   // Optional built-in music (src/lib/post-music.ts) and whether its picker is open (closing it keeps the choice).
   const [music, setMusic] = useState<PostMusicKey | null>(null);
   // The audience picker is an uncontrolled <select>: whether the user moved it off the default (a stale-build reload
@@ -283,9 +312,15 @@ export function PostComposer({
   const textOnly = imageCount === 0 && !hasOtherMedia && !isEvent;
   const canFrame = hasVideo && !isEvent;
   const canStyle = textOnly || canFrame;
-  const activeBackground = canStyle ? background : null;
+  // A background the composer added by itself (autoKey) is only ever for a text-only post within the styled maximum:
+  // once the draft has an attachment / event, or its text is past STYLED_POST_MAX_CHARS, it is dropped (and never sent).
+  // A background the person picked themselves keeps its existing rules (it frames an uploaded video).
+  const autoBackgroundActive = autoKey !== null && background === autoKey;
+  const autoOverMax = autoBackgroundActive && draftLength(suggestionText) > STYLED_POST_MAX_CHARS;
+  const autoDropped = autoBackgroundActive && (!textOnly || autoOverMax);
+  const activeBackground = canStyle && !autoDropped ? background : null;
   // The styled text box (and its STYLED_POST_MAX_CHARS cap) is for a text-only post only; a video's caption stays ordinary.
-  const textBackground = textOnly ? background : null;
+  const textBackground = textOnly && !autoOverMax ? background : null;
   const activeBackgroundStyle = postBackgroundStyle(textBackground);
   // Music goes on the author's own video, photo(s) or text post: never a link, linked video, GIF or event.
   const canMusic = !isEvent && !embedUrl && !pendingGif;
@@ -329,6 +364,152 @@ export function PostComposer({
     if (textBackground) el.style.height = `${el.scrollHeight}px`;
   }, [textBackground, suggestionText]);
 
+  // Suggested background: worked out only after a typing pause (no work per keystroke), and re-worked only when the
+  // draft changed meaningfully (shouldReevaluate), so the suggestion does not flicker while typing.
+  const settledText = useSettledValue(suggestionText, 800);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the debounced text; a functional update that returns the same object when nothing meaningful changed
+    setEvaluated((prev) => {
+      if (settledText.trim() === "") return prev.text === "" ? prev : { text: "", clock: {} };
+      if (prev.text !== "" && !shouldReevaluate(prev.text, settledText, prev.clock)) return prev;
+      const now = new Date();
+      return { text: settledText, clock: { hour: now.getHours(), month: now.getMonth() + 1, day: now.getDate() } };
+    });
+  }, [settledText]);
+  // An emptied box is a new draft: forget a dismissal, and take back a background this composer added by itself.
+  useEffect(() => {
+    if (settledText.trim() !== "") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- an emptied (debounced) box is a new draft: reset the per-draft suggestion state
+    setBgDismissed(false);
+    setAutoUsed(false);
+    if (autoKey !== null) {
+      setBackground((current) => (current === autoKey ? null : current));
+      setAutoKey(null);
+    }
+  }, [settledText, autoKey]);
+  // An automatic background does not outlive the draft being text only (a video, photo, GIF, embed or event was added)
+  // or fitting the styled maximum; removing the attachment again does not bring it back (it counts as dismissed).
+  useEffect(() => {
+    if (!autoDropped) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to the draft stopping being eligible; drops the automatic background for good
+    setBackground(null);
+    setAutoKey(null);
+    setBgDismissed(true);
+  }, [autoDropped]);
+  const suggestEligible =
+    textOnly && !isPending && status !== "uploading" && draftEligible({
+      hasMedia: imageCount > 0 || hasVideo,
+      hasEmbed: Boolean(embedUrl),
+      hasPoll: false,
+      isEvent,
+    });
+  const bgDecision = useMemo(
+    () =>
+      decideBackgroundSuggestion({
+        text: evaluated.text,
+        eligible: suggestEligible,
+        hasBackground: background !== null,
+        dismissed: bgDismissed,
+        autoApplied: autoUsed,
+        preferenceOn: suggestOn,
+        clock: evaluated.clock,
+      }),
+    [evaluated, suggestEligible, background, bgDismissed, autoUsed, suggestOn],
+  );
+  // An automatic background follows the settled text: when the text is replaced and the fresh decision is a different
+  // automatic background the new one takes over, and when it is no longer an automatic one (another mood, a grief or
+  // negated text, too long) it is taken off again without counting as dismissed. A background the person picked
+  // is never touched (autoKey is null for it), and nothing runs mid-send or before the text settles.
+  const autoWanted = useMemo(
+    () =>
+      autoBackgroundActive && !isPending
+        ? decideBackgroundSuggestion({
+            text: evaluated.text,
+            eligible: textOnly,
+            hasBackground: false,
+            dismissed: false,
+            autoApplied: false,
+            preferenceOn: suggestOn,
+            clock: evaluated.clock,
+          })
+        : null,
+    [autoBackgroundActive, isPending, evaluated, textOnly, suggestOn],
+  );
+  useEffect(() => {
+    if (autoWanted === null || autoKey === null) return;
+    if (autoWanted.action === "auto-apply") {
+      if (autoWanted.key === autoKey) return;
+      const next = autoWanted.key;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the settled text changed mood: the automatic background follows it
+      setBackground(next);
+      setAutoKey(next);
+      return;
+    }
+    setBackground(null);
+    setAutoKey(null);
+    setAutoUsed(false);
+  }, [autoWanted, autoKey]);
+  // Adds the background by itself only when the text box has been left for a moment (never while it has focus, on any
+  // platform), the picker is closed, no submit is in flight and no pointer went down on Post in the last ~1.2 s. While
+  // it waits the same decision shows as a pill (never while the box has focus). Re-checked every 400 ms until it may run, and
+  // cleared as soon as anything it depends on changes.
+  useEffect(() => {
+    if (bgDecision.action !== "auto-apply" || focused || !blurSettled || showBackgrounds) return;
+    const key = bgDecision.key;
+    let timer: ReturnType<typeof setTimeout>;
+    const attempt = () => {
+      const active = document.activeElement;
+      const onButton = active instanceof HTMLButtonElement;
+      if (
+        Date.now() - lastButtonPointerRef.current < 1200 ||
+        attempts().isLocked() ||
+        active === contentRef.current ||
+        onButton
+      ) {
+        timer = setTimeout(attempt, 400);
+        return;
+      }
+      setBackground(key);
+      setAutoKey(key);
+      setAutoUsed(true);
+    };
+    timer = setTimeout(attempt, 300);
+    return () => clearTimeout(timer);
+  }, [bgDecision, focused, blurSettled, showBackgrounds]);
+  useEffect(() => () => {
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+  }, []);
+  // The styled box stops at STYLED_POST_MAX_CHARS: only a keystroke or paste that would go PAST it counts as hitting the limit.
+  function handleBeforeInput(e: FormEvent<HTMLTextAreaElement>) {
+    if (!textBackground || autoBackgroundActive) return;
+    const el = e.currentTarget;
+    const ev = e.nativeEvent as InputEvent;
+    if (!ev.inputType?.startsWith("insert")) return;
+    const incoming = (ev.data ?? ev.dataTransfer?.getData("text/plain") ?? "").length;
+    const kept = el.value.length - (el.selectionEnd - el.selectionStart);
+    if (incoming > 0 && kept + incoming > STYLED_POST_MAX_CHARS) setLimitHit(true);
+  }
+  function handleContentFocus() {
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    setFocused(true);
+    setBlurSettled(false);
+  }
+  function handleContentBlur() {
+    setFocused(false);
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    blurTimerRef.current = setTimeout(() => setBlurSettled(true), 900);
+  }
+  // Per-draft suggestion state, cleared at once when the composer clears after Post (not after the typing debounce).
+  function resetSuggestionState() {
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    setBgDismissed(false);
+    setAutoUsed(false);
+    setAutoKey(null);
+    setLimitHit(false);
+    setEvaluated({ text: "", clock: {} });
+  }
+  const suggestedKey = bgDecision.action === "none" || showBackgrounds ? null : bgDecision.key;
+
   useEffect(() => {
     composerEmptyRef.current =
       imageCount === 0 && !hasOtherMedia && !isEvent && !deviceChallenge && !contentRef.current?.value.trim();
@@ -368,6 +549,9 @@ export function PostComposer({
     setPendingGif(draft.pendingGif);
     setBackground(draft.backgroundStyle);
     setShowBackgrounds(draft.backgroundStyle !== null);
+    // A draft that failed to send keeps what the person had: no automatic background is added to it.
+    setBgDismissed(true);
+    setAutoKey(null);
     setMusic(draft.musicTrack ?? null);
     setShowMusic(false);
     setStatus("error");
@@ -893,6 +1077,7 @@ export function PostComposer({
     setRepeatCount("4");
     setRepeatUntil("");
     setSuggestionText("");
+    resetSuggestionState();
     setBackground(null);
     setShowBackgrounds(false);
     setMusic(null);
@@ -952,6 +1137,11 @@ export function PostComposer({
     <form
       ref={formRef}
       className="rounded-xl border border-line p-4"
+      onPointerDownCapture={(e) => {
+        if (e.target instanceof Element && e.target.closest("button, [role='button']")) {
+          lastButtonPointerRef.current = Date.now();
+        }
+      }}
       action={(fd) => {
         if (attempts().isLocked()) return;
         const content = String(fd.get("content") ?? "").trim();
@@ -1109,6 +1299,7 @@ export function PostComposer({
           setEmbedUrl(null);
           setPendingGif(null);
           setSuggestionText("");
+          resetSuggestionState();
           setBackground(null);
           setShowBackgrounds(false);
           setMusic(null);
@@ -1210,6 +1401,7 @@ export function PostComposer({
     >
       {/* With a background picked this is the live preview of the styled post: the same box, colors and font size
           the feed shows (styled-post-text.tsx), typed into directly. */}
+      <div className="relative">
       <div
         className={cn(
           activeBackgroundStyle &&
@@ -1222,12 +1414,19 @@ export function PostComposer({
           ref={contentRef}
           name="content"
           data-reload-draft={draftKeptOnReload ? reloadDraftKey : undefined}
-          maxLength={textBackground ? STYLED_POST_MAX_CHARS : 50000}
+          // An automatic background never truncates: it keeps the plain limit and is dropped past the styled maximum.
+          maxLength={textBackground && !autoBackgroundActive ? STYLED_POST_MAX_CHARS : 50000}
           rows={textBackground ? 1 : 3}
           placeholder={placeholder}
           aria-label={placeholder || t.composer.label}
           aria-describedby={textBackground ? counterId : undefined}
-          onChange={(e) => setSuggestionText(e.target.value)}
+          onChange={(e) => {
+            setSuggestionText(e.target.value);
+            if (e.target.value.length < STYLED_POST_MAX_CHARS) setLimitHit(false);
+          }}
+          onBeforeInput={handleBeforeInput}
+          onFocus={handleContentFocus}
+          onBlur={handleContentBlur}
           onPaste={handlePaste}
           className={
             activeBackgroundStyle
@@ -1248,12 +1447,53 @@ export function PostComposer({
           }
         />
       </div>
+      {/* The suggestion / applied pill floats over the bottom edge INSIDE the text box (never in the flow), so
+          showing or hiding it moves nothing: the box, the toolbar and Post keep their place. It exists ONLY while the
+          text box is not focused, so it can never cover the caret or the text being typed. Only its buttons take
+          pointer events; the side follows the writing direction. */}
+      {suggestOn && textOnly && !focused && (
+        <div className="pointer-events-none absolute inset-x-1.5 bottom-1 flex justify-end">
+          {autoKey !== null && autoBackgroundActive && textBackground && (
+            <BackgroundSuggestionChip
+              mode="applied"
+              compact
+              swatch={postBackgroundStyle(autoKey) ?? undefined}
+              label={format(t.composer.background.autoApplied, { name: t.composer.background.names[autoKey] })}
+              primaryText={t.composer.background.remove}
+              primaryLabel={format(t.composer.background.removeLabel, { name: t.composer.background.names[autoKey] })}
+              onPrimary={() => {
+                setBackground(null);
+                setAutoKey(null);
+                setBgDismissed(true);
+              }}
+            />
+          )}
+          {suggestedKey !== null && background === null && (
+            <BackgroundSuggestionChip
+              mode="suggest"
+              compact
+              swatch={postBackgroundStyle(suggestedKey) ?? undefined}
+              label={format(t.composer.background.suggested, { name: t.composer.background.names[suggestedKey] })}
+              primaryText={t.composer.background.apply}
+              primaryLabel={format(t.composer.background.applyLabel, { name: t.composer.background.names[suggestedKey] })}
+              onPrimary={() => {
+                setBackground(suggestedKey);
+                setBgDismissed(true);
+                setAutoKey(null);
+              }}
+              dismissLabel={t.composer.background.dismissLabel}
+              onDismiss={() => setBgDismissed(true)}
+            />
+          )}
+        </div>
+      )}
+      </div>
       {textBackground && (
         <p
           id={counterId}
           className={cn(
             "mt-1 text-end text-xs",
-            styledLength > STYLED_POST_MAX_CHARS ? "text-danger" : "text-foreground-soft",
+            limitHit && styledLength >= STYLED_POST_MAX_CHARS ? "text-danger" : "text-foreground-soft",
           )}
         >
           <span aria-hidden>
@@ -1264,6 +1504,12 @@ export function PostComposer({
           </span>
         </p>
       )}
+      {textBackground && limitHit && styledLength >= STYLED_POST_MAX_CHARS && (
+        // The box stops at the limit (a longer paste is cut): say so instead of cutting silently.
+        <p role="alert" className="mt-1 text-end text-xs text-danger">
+          {format(t.composer.errors.background_too_long, { max: STYLED_POST_MAX_CHARS })}
+        </p>
+      )}
       <EmojiTypeSuggestions text={suggestionText} onSelect={insertEmoji} />
       {canStyle && showBackgrounds && (
         <PostBackgroundPicker
@@ -1271,6 +1517,9 @@ export function PostComposer({
           value={background}
           onChange={(next) => {
             setBackground(next);
+            // Their own choice (including "No background") ends any suggestion for this draft.
+            setBgDismissed(true);
+            setAutoKey(null);
             if (next === null && !canFrame) contentRef.current?.focus();
           }}
         />

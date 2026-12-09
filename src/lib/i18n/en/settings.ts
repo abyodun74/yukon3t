@@ -269,6 +269,15 @@ export const settingsEn = {
     },
     device: "This setting is saved on this device only.",
   },
+  // Settings -> Suggested backgrounds (suggest-background-setting.tsx): a per-device preference.
+  suggestBackgrounds: {
+    heading: "Suggested backgrounds",
+    intro: "When you write a text post or a text Story, YuKon3t can suggest a background color that fits it, or add one to a short post for you. It only looks at what you type, on your device, and you can always remove it.",
+    label: "Suggest colored backgrounds for text posts",
+    hintOn: "On: a short post for a happy occasion (a birthday, congratulations, love, thanks, a greeting) gets a background once you stop typing. Anything else gets a suggestion you can tap, and sensitive topics get none.",
+    hintOff: "Off: no background is suggested or added for you.",
+    device: "Saved on this device only.",
+  },
   ambient: {
     heading: "Ambient",
     intro:

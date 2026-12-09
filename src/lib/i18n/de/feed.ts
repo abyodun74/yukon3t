@@ -219,6 +219,15 @@ export const feed: typeof feedEn = {
       frameLabel: "Videorahmen",
       frameNone: "Kein Rahmen",
       frameHint: "Wähle eine Farbe als Rahmen für dein ganzes Video. Das Video selbst bleibt unverändert.",
+      // Suggested / automatic background for a text draft (src/lib/suggest-post-background.ts).
+      suggested: "Vorgeschlagener Hintergrund: {name}",
+      apply: "Anwenden",
+      applyLabel: "Hintergrund {name} anwenden",
+      dismiss: "Nein danke",
+      dismissLabel: "Nein danke, keinen Hintergrund für diesen Beitrag vorschlagen",
+      autoApplied: "Hintergrund hinzugefügt: {name}",
+      remove: "Hintergrund entfernen",
+      removeLabel: "Hintergrund {name} entfernen",
       names: {
         sunset: "Sonnenuntergang",
         aurora: "Polarlicht",
@@ -305,6 +314,17 @@ export const feed: typeof feedEn = {
       textLabel: "Schreibe oder füge etwas ein",
       textPlaceholder: "Schreibe oder füge etwas ein...",
       background: "Hintergrund {index}",
+      // Suggested / automatic color for a text Story slide (src/lib/suggest-post-background.ts).
+      suggest: {
+        suggested: "Vorgeschlagene Farbe",
+        apply: "Verwenden",
+        applyLabel: "Vorgeschlagene Hintergrundfarbe verwenden",
+        dismiss: "Nein danke",
+        dismissLabel: "Nein danke, meine Farbe behalten",
+        autoApplied: "Farbe passend zu deinem Text gewählt",
+        undo: "Rückgängig",
+        undoLabel: "Zur vorherigen Farbe zurückkehren",
+      },
       share: "In deiner Story teilen",
       shareCount: "{count} in deiner Story teilen",
       posting: "Wird gepostet...",

@@ -30,7 +30,7 @@ describe("long post rendering", () => {
   });
 
   it("the composer, the edit box and the server share STYLED_POST_MAX_CHARS", () => {
-    expect(read("src/components/post-composer.tsx")).toContain("maxLength={textBackground ? STYLED_POST_MAX_CHARS : 50000}");
+    expect(read("src/components/post-composer.tsx")).toContain("maxLength={textBackground && !autoBackgroundActive ? STYLED_POST_MAX_CHARS : 50000}");
     expect(read("src/components/post-card.tsx")).toContain("STYLED_POST_MAX_CHARS");
     expect(read("src/lib/post-backgrounds.ts")).toContain("STYLED_POST_MAX_CHARS = 30000");
     expect(read("src/app/actions/posts.ts")).toContain("styledPostRefusal");

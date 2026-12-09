@@ -257,6 +257,15 @@ export const settings: typeof settingsEn = {
     },
     device: "Diese Einstellung wird nur auf diesem Gerät gespeichert.",
   },
+  // Settings -> Suggested backgrounds (suggest-background-setting.tsx): a per-device preference.
+  suggestBackgrounds: {
+    heading: "Vorgeschlagene Hintergründe",
+    intro: "Wenn du einen Textbeitrag oder eine Text-Story schreibst, kann YuKon3t eine passende Hintergrundfarbe vorschlagen oder bei einem kurzen Beitrag selbst eine hinzufügen. Es betrachtet nur, was du tippst, auf deinem Gerät, und du kannst sie jederzeit entfernen.",
+    label: "Farbige Hintergründe für Textbeiträge vorschlagen",
+    hintOn: "An: Ein kurzer Beitrag zu einem fröhlichen Anlass (Geburtstag, Glückwunsch, Liebe, Dank, Gruß) bekommt einen Hintergrund, sobald du aufhörst zu tippen. Alles andere bekommt einen Vorschlag zum Antippen, und sensible Themen bekommen keinen.",
+    hintOff: "Aus: Es wird kein Hintergrund vorgeschlagen oder hinzugefügt.",
+    device: "Nur auf diesem Gerät gespeichert.",
+  },
   ambient: {
     heading: "Ambient",
     intro:
