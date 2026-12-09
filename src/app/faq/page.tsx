@@ -1314,8 +1314,13 @@ const sections: Section[] = [
             composer and pick a background: plain colors, gradients and a few
             multicolor mixes. The writing box turns into a preview of the
             post, with large centred text that gets smaller as you write
-            more. A text post with a background can be up to 220 characters,
-            and the counter under it shows how many you have used. Pick
+            more. A text post with a background can be up to 30,000
+            characters (about 5,000 words), and the counter under it shows
+            how many you have used. A long text stays easy to read: it is
+            left-aligned like a page, and in the feed only its first part
+            shows, with &ldquo;Show more&rdquo; opening the rest right there
+            in the colored box (&ldquo;Show less&rdquo; folds it again). The
+            post&apos;s own page always shows the whole text. Pick
             &ldquo;No background&rdquo; to go back to an ordinary post.
             <br />
             <br />
@@ -1323,8 +1328,8 @@ const sections: Section[] = [
             the video attached, tap the palette icon and pick a frame. The
             whole video shows inside the frame, uncropped, at its own shape;
             the frame is drawn by the app, so your video file isn&apos;t
-            changed, and the caption stays ordinary text with no 220-character
-            limit. A background or frame doesn&apos;t go on a photo, a link, a
+            changed, and the caption stays ordinary text with no limit of its
+            own. A background or frame doesn&apos;t go on a photo, a link, a
             GIF, a linked (YouTube, TikTok&hellip;) video or event details:
             adding one of those takes it off (remove it and the background
             comes back). You can change or remove it later by editing the
@@ -1681,8 +1686,10 @@ const sections: Section[] = [
             listed, and to a repost&apos;s own caption too. There&apos;s no
             meaningful limit on how long a post itself can be — write as much
             as you need, and readers can always expand it. The exception is a
-            post on a colored background: it can be up to 220 characters, and
-            in a feed its &ldquo;Show more&rdquo; opens the post itself.
+            post on a colored background: it can be up to 30,000 characters
+            (about 5,000 words) and is cut the same way, keeping its colors
+            &mdash; its &ldquo;Show more&rdquo; opens the rest inside the
+            colored box. A post&apos;s own page always shows the whole text.
           </>
         ),
       },

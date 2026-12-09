@@ -119,8 +119,11 @@ function wordMatchesKeyword(word: string, keyword: string, isTrailingWord: boole
  * emoji-type-suggestions.tsx), not the emoji picker's own search box (that's
  * getSuggestedEmojis above).
  */
+const EMOJI_SUGGESTION_WINDOW_CHARS = 2000;
+
 export function getMessageEmojiSuggestions(text: string): string[] {
-  const words = text.toLowerCase().match(/[a-z']+/g);
+  // Only the last stretch of the text: this runs on every keystroke, and a post can now be 30,000 characters long.
+  const words = text.slice(-EMOJI_SUGGESTION_WINDOW_CHARS).toLowerCase().match(/[a-z']+/g);
   if (!words || words.length === 0) return [];
 
   const matches: string[] = [];

@@ -13,7 +13,7 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 
 function renderStyled(props: Partial<Parameters<typeof StyledPostText>[0]> = {}) {
   return renderToStaticMarkup(
-    createElement(StyledPostText, { text: "Hello world", backgroundKey: "sunset", clamp: true, href: "/post/p1", ...props }),
+    createElement(StyledPostText, { text: "Hello world", backgroundKey: "sunset", clamp: true, ...props }),
   );
 }
 
@@ -58,6 +58,37 @@ describe("StyledPostText", () => {
     const full = renderStyled({ text, clamp: false });
     expect(full).not.toContain("line-clamp");
     expect(full).not.toContain("max-h-[28rem]");
+  });
+
+  it("renders only a preview of a very long text in a list, with an accessible Show more button", () => {
+    const words = Array.from({ length: 5000 }, (_, i) => `word${i}`).join(" ");
+    const listed = renderStyled({ text: words });
+    expect(listed.length).toBeLessThan(5000);
+    expect(listed).toContain("word0");
+    expect(listed).not.toContain("word4999");
+    expect(listed).toMatch(/<button [^>]*aria-expanded="false"[^>]*aria-controls="[^"]+"[^>]*>Show more<\/button>/);
+    expect(listed).not.toContain("<a ");
+  });
+
+  it("draws the whole long text, start-aligned and without a button, on the post's own page", () => {
+    const words = Array.from({ length: 5000 }, (_, i) => `word${i}`).join(" ");
+    const full = renderStyled({ text: words, clamp: false });
+    expect(full).toContain("word4999");
+    expect(full).toContain("text-start");
+    expect(full).not.toContain("<button");
+    expect(full).not.toContain("line-clamp");
+  });
+
+  it("keeps a short text centred with no Show more button", () => {
+    const html = renderStyled({ text: "Good morning" });
+    expect(html).toContain("text-center");
+    expect(html).not.toContain("<button");
+  });
+
+  it("never links a half-cut URL, and escapes a long text", () => {
+    const html = renderStyled({ text: `https://example.com/${"a".repeat(5000)}` });
+    expect(html).not.toContain('href="https://example.com/aaaa');
+    expect(renderStyled({ text: "<script>alert(1)</script> ".repeat(100) })).not.toContain("<script>");
   });
 
   it("has a fixed shape (no layout shift) and a reduced-motion-aware entrance", () => {

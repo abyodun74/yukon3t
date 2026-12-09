@@ -904,7 +904,6 @@ function MediaBlock({
             text={translation.displayText}
             backgroundKey={post.backgroundStyle}
             clamp={!fullText}
-            href={`/post/${post.id}`}
             onClick={textDoubleTap}
           />
           {translation.control}
@@ -921,6 +920,7 @@ function MediaBlock({
             >
               <TruncatedText
                 text={translation.displayText}
+                maxLength={fullText ? Number.POSITIVE_INFINITY : undefined}
                 className={cn("mt-2 whitespace-pre-wrap text-sm", isEmojiOnly(post.content) && "text-4xl leading-tight")}
               />
             </div>

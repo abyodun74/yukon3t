@@ -73,11 +73,11 @@ describe("post background catalogue", () => {
 
 describe("styledPostTextSize", () => {
   it("shrinks the font as the text grows, never below a readable size", () => {
-    const sizes = ["Hi!", "x".repeat(60), "x".repeat(120), "x".repeat(STYLED_POST_MAX_CHARS)].map(
+    const sizes = ["Hi!", "x".repeat(60), "x".repeat(120), "x".repeat(300), "x".repeat(STYLED_POST_MAX_CHARS)].map(
       (t) => styledPostTextSize(t).fontSizeRem,
     );
     for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeLessThan(sizes[i - 1]);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(1.125);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(1);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(2);
   });
 

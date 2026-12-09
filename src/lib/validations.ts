@@ -691,8 +691,15 @@ export const postSchema = z
     channelId: z.string().min(1).optional(),
     // No practical cap on post length — raised from 2000 so "show more"
     // can expand posts of any size. Still bounded (not fully unlimited) so a
-    // single request can't ship an arbitrarily huge payload.
-    content: z.string().trim().max(50000).optional().default(""),
+    // single request can't ship an arbitrarily huge payload. A colored-background text post has its own, lower cap
+    // (STYLED_POST_MAX_CHARS, checked by styledPostRefusal). Line breaks are normalised to LF first: a textarea
+    // submits CRLF, which would count each break twice against this cap and the styled one.
+    content: z
+      .string()
+      .transform((value) => value.replace(/\r\n?/g, "\n"))
+      .pipe(z.string().trim().max(50000))
+      .optional()
+      .default(""),
     intentTag: z.enum(intentTagValues).optional(),
     // Everyone/Friends only/Private (post-composer.tsx) — createPost forces
     // this to PUBLIC when circleId is set, since Circle membership is

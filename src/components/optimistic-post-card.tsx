@@ -8,6 +8,7 @@ import { dropFailedPostDraft } from "@/lib/failed-post-draft";
 import { useFeedText } from "@/components/feed-text";
 import { usePostUploadText } from "@/components/post-upload-text";
 import { StyledPostText } from "@/components/styled-post-text";
+import { TruncatedText } from "@/components/truncated-text";
 import { isPostBackgroundKey, postBackgroundStyle } from "@/lib/post-backgrounds";
 import { postMusicKey } from "@/lib/post-music";
 import { format } from "@/lib/i18n/locales";
@@ -80,7 +81,9 @@ export function OptimisticPostCard({ post }: { post: OptimisticPost }) {
           <StyledPostText text={post.content} backgroundKey={post.backgroundStyle} clamp />
         </div>
       ) : (
-        post.content && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-foreground-soft">{post.content}</p>
+        post.content && (
+          <TruncatedText text={post.content} className="mt-2 whitespace-pre-wrap text-sm text-foreground-soft" />
+        )
       )}
 
       {musicKey && (

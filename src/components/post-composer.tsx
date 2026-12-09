@@ -284,7 +284,7 @@ export function PostComposer({
   const canFrame = hasVideo && !isEvent;
   const canStyle = textOnly || canFrame;
   const activeBackground = canStyle ? background : null;
-  // The styled text box (and its 220-character cap) is for a text-only post only; a video's caption stays ordinary.
+  // The styled text box (and its STYLED_POST_MAX_CHARS cap) is for a text-only post only; a video's caption stays ordinary.
   const textBackground = textOnly ? background : null;
   const activeBackgroundStyle = postBackgroundStyle(textBackground);
   // Music goes on the author's own video, photo(s) or text post: never a link, linked video, GIF or event.
@@ -1231,7 +1231,10 @@ export function PostComposer({
           onPaste={handlePaste}
           className={
             activeBackgroundStyle
-              ? "m-auto block w-full resize-none overflow-hidden bg-transparent px-5 py-7 text-center font-semibold outline-none [overflow-wrap:anywhere] placeholder:text-current placeholder:opacity-70"
+              ? cn(
+                  "m-auto block w-full resize-none overflow-hidden bg-transparent px-5 py-7 font-semibold outline-none [overflow-wrap:anywhere] placeholder:text-current placeholder:opacity-70",
+                  styledSize.align === "start" ? "text-start" : "text-center",
+                )
               : "w-full rounded-lg border border-line bg-background px-3 py-2 text-sm outline-none focus:border-accent"
           }
           style={

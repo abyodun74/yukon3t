@@ -13,8 +13,14 @@
  * a styled post use the same text color, underlined, which is what keeps them readable on every preset.
  */
 
-/** Longest text a styled post can carry (UTF-16 length after trimming, the same count as the textarea's maxLength). */
-export const STYLED_POST_MAX_CHARS = 220;
+/**
+ * Longest text a styled (colored-background) post can carry: UTF-16 length after trimming and with line breaks counted
+ * as one character (the same count as the textarea's maxLength). 30,000 is about 5,000 words of English, and sits
+ * safely under the 50,000-character cap every post already has (`postSchema.content`, the `Post.content` text column).
+ * Raised from 220 on 2026-12-08; the one constant behind the composer's counter and maxLength, the edit box and the
+ * server's `styledPostRefusal`. Only text-only posts have it: a video's caption has no limit of its own.
+ */
+export const STYLED_POST_MAX_CHARS = 30000;
 
 const WHITE = "#ffffff";
 const DARK = "#111418";
@@ -145,28 +151,51 @@ export function worstContrast(key: PostBackgroundKey, steps = 100): number {
   return worst;
 }
 
-export type StyledTextSize = { fontSizeRem: number; lineHeight: number; maxLines: number };
+export type StyledTextSize = {
+  fontSizeRem: number;
+  lineHeight: number;
+  maxLines: number;
+  /** Short text is centred; long text reads as a left-aligned (right-aligned in RTL) block, never centred. */
+  align: "center" | "start";
+};
+
+/** The cap a styled post had before 2026-12-08. A text of at most this many characters is sized exactly as it always was. */
+export const STYLED_LEGACY_MAX_CHARS = 220;
+
+/**
+ * From this weight on, and only for a text longer than STYLED_LEGACY_MAX_CHARS, a styled post reads as a block of text
+ * (1rem, aligned to the start). Every text of 220 characters or less keeps its original size tier, centred, however
+ * many line breaks it has.
+ */
+export const STYLED_LONG_TEXT_WEIGHT = 500;
 
 /**
  * Font size for a styled post: the shorter the text, the bigger. Each line break counts as 20 characters (a short line
- * still takes a whole row). Sized so the longest allowed text fits a square card on a ~340px-wide phone; `maxLines` is
- * the clamp the feed applies (the full text is on the post's own page).
+ * still takes a whole row). Sized so the longest of the short tiers fits a square card on a ~340px-wide phone; `maxLines`
+ * is the clamp the feed applies (the full text is a tap away: "Show more" opens it in place, and the post's own page
+ * shows it all). The font never goes below 1rem (16px, readable on a phone): past `STYLED_LONG_TEXT_WEIGHT` the size
+ * stays put and the box grows with the text instead, aligned to the start so a long passage reads like a page.
  */
 export function styledPostTextSize(text: string): StyledTextSize {
   const trimmed = text.trim();
-  const breaks = (trimmed.match(/\n/g) ?? []).length;
+  let breaks = 0;
+  for (let i = trimmed.indexOf("\n"); i !== -1; i = trimmed.indexOf("\n", i + 1)) breaks++;
   const weight = trimmed.length + breaks * 20;
-  if (weight <= 40) return { fontSizeRem: 1.875, lineHeight: 1.2, maxLines: 6 };
-  if (weight <= 90) return { fontSizeRem: 1.5, lineHeight: 1.25, maxLines: 8 };
-  if (weight <= 150) return { fontSizeRem: 1.25, lineHeight: 1.3, maxLines: 10 };
-  return { fontSizeRem: 1.125, lineHeight: 1.35, maxLines: 12 };
+  if (weight <= 40) return { fontSizeRem: 1.875, lineHeight: 1.2, maxLines: 6, align: "center" };
+  if (weight <= 90) return { fontSizeRem: 1.5, lineHeight: 1.25, maxLines: 8, align: "center" };
+  if (weight <= 150) return { fontSizeRem: 1.25, lineHeight: 1.3, maxLines: 10, align: "center" };
+  if (trimmed.length <= STYLED_LEGACY_MAX_CHARS || weight <= STYLED_LONG_TEXT_WEIGHT) {
+    return { fontSizeRem: 1.125, lineHeight: 1.35, maxLines: 12, align: "center" };
+  }
+  return { fontSizeRem: 1, lineHeight: 1.5, maxLines: 10, align: "start" };
 }
 
 export type StyledPostRefusal = "background_not_allowed" | "background_too_long";
 
 /**
  * Whether a post may carry a background:
- * - a text-only post (no media, embed, link, GIF, event, repost or share) with text of at most STYLED_POST_MAX_CHARS;
+ * - a text-only post (no media, embed, link, GIF, event, repost or share) with text of at most STYLED_POST_MAX_CHARS
+ *   (30,000 characters);
  * - the author's own uploaded VIDEO (not an embed), as a colored frame around the whole video. Its caption stays
  *   ordinary text with no length limit of its own, and the video file itself is never touched (the frame is drawn
  *   by the app).
@@ -181,7 +210,8 @@ export function styledPostRefusal(input: {
   if (input.hasEvent || input.isRepostOrShare) return "background_not_allowed";
   if (input.mediaType === "VIDEO") return null;
   if (input.mediaType !== "NONE") return "background_not_allowed";
-  const text = input.content.trim();
+  // A browser submits a textarea's line breaks as CRLF; the box counted each as one character.
+  const text = input.content.trim().replace(/\r\n?/g, "\n");
   if (text.length === 0) return "background_not_allowed";
   if (text.length > STYLED_POST_MAX_CHARS) return "background_too_long";
   return null;

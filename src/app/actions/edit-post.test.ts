@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { STYLED_POST_MAX_CHARS } from "@/lib/post-backgrounds";
 
 // editPost (actions/posts.ts): only a PUBLISHED post can be edited, so a held (FLAGGED) or REMOVED post can never be
 // un-hidden by editing its caption, and the write itself is guarded on PUBLISHED. Audit H2 (2026-10-29).
@@ -125,7 +126,7 @@ describe("editPost: colored backgrounds", () => {
 
   it("refuses longer text than a styled post can hold, also on a text-only edit", async () => {
     postFindUnique.mockResolvedValue(textPost({ backgroundStyle: "sunset" }));
-    expect(await editPost(POST, styledForm("x".repeat(221)))).toEqual({ error: "background_too_long" });
+    expect(await editPost(POST, styledForm("x".repeat(STYLED_POST_MAX_CHARS + 1)))).toEqual({ error: "background_too_long" });
     expect(postUpdateMany).not.toHaveBeenCalled();
   });
 
