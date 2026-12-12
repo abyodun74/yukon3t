@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/fr/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/fr/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "one: Partager # story | other: Partager # stories",
   postingOf: "Publication {current} sur {total}…",
   textPartial: "{posted} sur {total} partagées. Les autres sont toujours là : {reason}",
+  outbox: {
+    label: "Publications en attente d'envoi",
+    kinds: { story: "Story", muse: "Muse", post: "Publication", collab: "Publication Collab" },
+    waitingOffline: "Sera envoyé dès que vous serez de nouveau en ligne",
+    waiting: "En attente d'envoi…",
+    retryingSoon: "Envoi impossible pour l'instant. Nouvelle tentative bientôt…",
+    uploading: "Téléversement…",
+    sending: "Publication…",
+    failedTitle: "Impossible de publier ceci",
+    retry: "Réessayer",
+    discard: "Supprimer",
+    retryLabel: "Réessayer : {kind}",
+    discardLabel: "Supprimer : {kind}",
+    memoryOnly: "Enregistré sur cet écran uniquement. L'envoi n'a lieu que tant que l'application reste ouverte.",
+    memoryOnlyQuota: "Cet appareil manque d'espace : ceci n'est conservé que tant que l'application reste ouverte.",
+    dropped: "Une publication qui n'a pas pu être envoyée pendant 7 jours a été supprimée.",
+    dismiss: "Fermer",
+    offlineHint: "Vous êtes hors ligne. Partager l'enregistre et l'envoie dès que vous êtes de nouveau en ligne.",
+    limit: "Trop de publications sont en attente. Laissez-en partir quelques-unes d'abord.",
+    signedOut: "Connectez-vous pour publier.",
+    saved: "Enregistré. Il sera envoyé dès que vous serez de nouveau en ligne.",
+    savedNow: "Enregistré. Envoi en cours.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "Ce fichier est trop volumineux.",
+      moderation: "Cela ne respecte pas nos règles de contenu.",
+      invalid: "Impossible de publier ceci. Choisissez de nouveau le ou les fichiers.",
+      frameFailed: "Cette vidéo n'a pas pu être préparée sur cet appareil. Choisissez-la de nouveau.",
+      device_check: "Cette publication nécessite une vérification de sécurité. Supprimez-la et publiez-la de nouveau depuis l'éditeur.",
+      other: "Un problème est survenu. Réessayez.",
+    },
+  },
 };

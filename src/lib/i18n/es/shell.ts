@@ -76,6 +76,8 @@ export const shell: typeof shellEn = {
     body: "Esto no se cargó bien. Inténtalo de nuevo o vuelve al inicio.",
     retry: "Reintentar",
     home: "Ir al inicio",
+    offlineTitle: "Estás sin conexión",
+    offlineBody: "Esta página necesita conexión. Se volverá a cargar sola cuando vuelvas a estar en línea.",
   },
   quickActions: { open: "Acciones rápidas", close: "Cerrar acciones rápidas", backToTop: "Volver arriba" },
   review: {

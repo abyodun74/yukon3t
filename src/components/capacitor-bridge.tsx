@@ -444,7 +444,7 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
         const pickerActive = isNativePickerActive();
         void reloadIfStale("foreground").then((reloading) => {
           if (cancelled) return;
-          if (shouldRefreshOnReturn({ awayMs, pickerActive, reloading })) router.refresh();
+          if (shouldRefreshOnReturn({ awayMs, pickerActive, reloading, online: navigator.onLine !== false })) router.refresh();
         });
       }).then((h) => {
         if (cancelled) h.remove();

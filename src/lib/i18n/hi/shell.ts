@@ -76,6 +76,8 @@ export const shell: typeof shellEn = {
     body: "यह ठीक से लोड नहीं हुआ। फिर कोशिश करें या होम पर लौट जाएँ।",
     retry: "फिर कोशिश करें",
     home: "होम पर जाएँ",
+    offlineTitle: "आप ऑफ़लाइन हैं",
+    offlineBody: "इस पेज के लिए कनेक्शन चाहिए। ऑनलाइन होते ही यह अपने आप फिर लोड हो जाएगा।",
   },
   quickActions: { open: "क्विक एक्शन", close: "क्विक एक्शन बंद करें", backToTop: "ऊपर जाएँ" },
   review: {

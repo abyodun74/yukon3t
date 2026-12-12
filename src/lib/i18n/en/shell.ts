@@ -86,6 +86,8 @@ export const shellEn = {
     body: "That didn't load right. Try again, or head back home.",
     retry: "Try again",
     home: "Go home",
+    offlineTitle: "You're offline",
+    offlineBody: "This page needs a connection. It will load again by itself when you're back online.",
   },
   quickActions: { open: "Quick actions", close: "Close quick actions", backToTop: "Back to top" },
   review: {

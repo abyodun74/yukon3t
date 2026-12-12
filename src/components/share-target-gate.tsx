@@ -13,6 +13,10 @@ import { sendToConversations } from "@/app/actions/share-to-chats";
 import { getShareTargetCircles } from "@/app/actions/circles";
 import { submitCreatePost } from "@/lib/post-create-client";
 import { submitCreateMuse, submitCreateStory } from "@/lib/posting-client";
+import { isQueueableCode, type EnqueueInput } from "@/lib/post-outbox";
+import { museEnqueueInput, postEnqueueInput, storyEnqueueInput } from "@/lib/post-outbox-enqueue";
+import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { useStoryUploadText } from "@/components/story-upload-text";
 import { uploadFileDirect, captureVideoFrameDetailed, probeVideoDuration } from "@/lib/upload-client";
 import { normalizeVideoFile } from "@/lib/video-file";
 import { normalizeMediaType, safeUploadName, wholeSeconds } from "@/lib/media-file";
@@ -266,6 +270,7 @@ export function ShareTargetGate({
   privateChatMedia?: boolean;
 }) {
   const { t, dir, locale } = useShellText();
+  const { t: outboxText } = useStoryUploadText();
   // Not being let into a conversation and being blocked read the same: the send didn't go through.
   const publishError = (code: string) =>
     byCode(t.shareTarget.postErrors, code === "not_a_member" || code === "blocked" ? "send_failed" : code);
@@ -414,7 +419,7 @@ export function ShareTargetGate({
 
   // createPost's fields for this share, Home or Circle alike. An embed has no
   // upload at all: createPost's EMBED branch re-parses the link server-side.
-  function postFormData(media: UploadedShareMedia | null): FormData {
+  function postFormData(media: UploadedShareMedia | null, clientRequestId: string = newRequestId()): FormData {
     const fd = new FormData();
     fd.set("content", postCaption);
     if (embed || !media) {
@@ -430,7 +435,7 @@ export function ShareTargetGate({
       }
     }
     // One key per submission, kept by submitCreatePost's retries: createPost answers a key it already posted with success.
-    fd.set("clientRequestId", newRequestId());
+    fd.set("clientRequestId", clientRequestId);
     return fd;
   }
 
@@ -462,10 +467,111 @@ export function ShareTargetGate({
     router.push(composerHandOffPath(target));
   }
 
+  /**
+   * Saves this share to the device's outbox (src/lib/post-outbox.ts): offline, or after a try that failed for the
+   * connection. The outbox uploads the files (kept on the device, so a content:// or temp file cannot vanish) and creates
+   * the post with a clientRequestId. After a try that was sent and failed, `attemptKey` MUST be the key that try used
+   * (its answer may have been lost after the server created the post: the same key makes the server answer with what
+   * it already made instead of posting twice); only a share that was never sent (offline, upload failed) gets a new one.
+   * A later tap here can't post it twice because nothing stays behind once it is saved.
+   */
+  async function saveShareForLater(
+    target: "story" | "muse" | "feed" | "circle",
+    circle?: { circleId: string; channelId: string },
+    attemptKey?: string,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const clientRequestId = attemptKey ?? newRequestId();
+    let input: EnqueueInput | null = null;
+    if (target === "story") {
+      const storyCaption = postCaption.slice(0, STORY_CAPTION_MAX_CHARS);
+      if (embed) {
+        const fields: [string, string][] = [["mediaType", "EMBED"], ["embedUrl", embedUrl!]];
+        if (storyCaption) fields.push(["caption", storyCaption]);
+        input = { kind: "story", destination: "story", label: storyCaption, fields, uploads: [], clientRequestId };
+      } else if (current.video) {
+        input = storyEnqueueInput({ file: current.video, mediaType: "VIDEO", caption: storyCaption, durationSeconds: videoDurationSeconds, clientRequestId });
+      } else if (current.images[0]) {
+        input = storyEnqueueInput({ file: current.images[0], mediaType: "IMAGE", caption: storyCaption, clientRequestId });
+      }
+    } else if (target === "muse") {
+      if (embed) {
+        const fields: [string, string][] = [["mediaType", "EMBED"], ["embedUrl", embedUrl!]];
+        if (postCaption) fields.push(["caption", postCaption]);
+        input = { kind: "muse", destination: "muse", label: postCaption, fields, uploads: [], clientRequestId };
+      } else if (current.video) {
+        input = museEnqueueInput({ video: current.video, caption: postCaption, durationSeconds: videoDurationSeconds, clientRequestId });
+      }
+    } else {
+      const entries: [string, string][] = [["content", postCaption]];
+      if (circle) entries.push(["circleId", circle.circleId], ["channelId", circle.channelId]);
+      input = postEnqueueInput({
+        entries,
+        mediaType: embed ? "EMBED" : current.images.length > 0 ? "IMAGE" : current.video ? "VIDEO" : "NONE",
+        images: embed ? [] : current.images,
+        urlImages: [],
+        video: embed ? null : current.video,
+        videoDurationSeconds,
+        nativeVideo: null,
+        gifUrl: null,
+        embedUrl: embed ? embedUrl : null,
+        label: postCaption,
+        destination: circle ? "circle" : "feed",
+        clientRequestId,
+      });
+    }
+    if (!input) return { ok: false, message: outboxText.outbox.errors.other };
+    const saved = await sendLater(input);
+    if (saved.ok) return { ok: true };
+    return {
+      ok: false,
+      message:
+        saved.code === "limit"
+          ? outboxText.outbox.limit
+          : saved.code === "signed_out"
+            ? outboxText.outbox.signedOut
+            : outboxText.outbox.errors.file_unreadable,
+    };
+  }
+
+  /** Story / Muse / Circle: saved to the outbox, so this sheet is done like after a post (the tray shows it sending). */
+  async function finishSavedForLater(
+    destination: string,
+    target: "story" | "muse" | "circle",
+    circle?: { circleId: string; channelId: string },
+    attemptKey?: string,
+  ) {
+    const saved = await saveShareForLater(target, circle, attemptKey);
+    if (saved.ok) {
+      requestKeysRef.current.clear(); // saved under that key: a later share, even the same link or caption, gets its own
+      setStatus("done");
+      router.push(destination);
+      router.refresh();
+      setTimeout(close, 500);
+      return;
+    }
+    setStatus("error");
+    setErrorText(saved.message);
+  }
+
   // Optimistic, like the composer's Home post: the sheet closes now and the
   // "Posting…" card on Home reports the outcome.
   function publishToFeed() {
+    if (isDeviceOffline()) {
+      void (async () => {
+        const saved = await saveShareForLater("feed");
+        if (saved.ok) {
+          close();
+          router.push("/home");
+        } else {
+          setStatus("error");
+          setErrorText(saved.message);
+        }
+      })();
+      return;
+    }
     const localId = newRequestId();
+    // The key of this try: postFormData sends it, and a copy saved to the outbox after a lost answer keeps it.
+    const attemptKey = newRequestId();
     const cached = uploadCacheRef.current;
     const previewFile = current.images[0] ?? current.video ?? null;
     addOptimisticPost({
@@ -486,12 +592,21 @@ export function ShareTargetGate({
       if (!embed) {
         const uploaded = cached ? ({ ok: true, media: cached } as const) : await uploadShare(current);
         if (!uploaded.ok) {
+          if (isQueueableCode(uploaded.error)) {
+            const saved = await saveShareForLater("feed", undefined, attemptKey);
+            if (saved.ok) {
+              removeOptimisticPost(localId);
+              return;
+            }
+            markOptimisticPostError(localId, saved.message);
+            return;
+          }
           markOptimisticPostError(localId, byCode(t.shareTarget.uploadErrors, uploaded.error));
           return;
         }
         media = uploaded.media;
       }
-      const answer = await submitPost(postFormData(media));
+      const answer = await submitPost(postFormData(media, attemptKey));
       if (answer.kind === "device") {
         removeOptimisticPost(localId);
         setPendingShareMedia({ ...current, text: embed ? current.text : postCaption || null });
@@ -499,6 +614,15 @@ export function ShareTargetGate({
         return;
       }
       if (answer.kind === "error") {
+        if (answer.retryable || isQueueableCode(answer.code)) {
+          const saved = await saveShareForLater("feed", undefined, attemptKey);
+          if (saved.ok) {
+            removeOptimisticPost(localId);
+            return;
+          }
+          markOptimisticPostError(localId, saved.message);
+          return;
+        }
         markOptimisticPostError(localId, publishError(answer.code));
         return;
       }
@@ -510,17 +634,29 @@ export function ShareTargetGate({
   async function publishToCircle(circle: ShareCircle, channel: ShareChannel) {
     setStatus("busy");
     setErrorText(null);
+    const circlePlace = { circleId: circle.id, channelId: channel.id };
+    const circleDestination = composerHandOffPath({ kind: "circle", circleSlug: circle.slug, channelSlug: channel.slug });
+    // The key of this try: postFormData sends it, and a copy saved to the outbox after a lost answer keeps it.
+    const attemptKey = newRequestId();
+    if (isDeviceOffline()) {
+      await finishSavedForLater(circleDestination, "circle", circlePlace);
+      return;
+    }
     let media: UploadedShareMedia | null = null;
     if (!embed) {
       const uploaded = await ensureUploaded();
       if (!uploaded.ok) {
+        if (isQueueableCode(uploaded.error)) {
+          await finishSavedForLater(circleDestination, "circle", circlePlace);
+          return;
+        }
         setStatus("error");
         setErrorText(byCode(t.shareTarget.uploadErrors, uploaded.error));
         return;
       }
       media = uploaded.media;
     }
-    const fd = postFormData(media);
+    const fd = postFormData(media, attemptKey);
     fd.set("circleId", circle.id);
     fd.set("channelId", channel.id);
     const answer = await submitPost(fd);
@@ -529,6 +665,10 @@ export function ShareTargetGate({
       return;
     }
     if (answer.kind === "error") {
+      if (answer.retryable || isQueueableCode(answer.code)) {
+        await finishSavedForLater(circleDestination, "circle", circlePlace, attemptKey);
+        return;
+      }
       setStatus("error");
       setErrorText(publishError(answer.code));
       return;
@@ -616,6 +756,10 @@ export function ShareTargetGate({
   async function addToStory() {
     setStatus("busy");
     setErrorText(null);
+    if (isDeviceOffline()) {
+      await finishSavedForLater("/home", "story");
+      return;
+    }
     const fd = new FormData();
     if (embed) {
       fd.set("mediaType", "EMBED");
@@ -623,6 +767,10 @@ export function ShareTargetGate({
     } else {
       const uploaded = await ensureUploaded();
       if (!uploaded.ok) {
+        if (isQueueableCode(uploaded.error)) {
+          await finishSavedForLater("/home", "story");
+          return;
+        }
         setStatus("error");
         setErrorText(byCode(t.shareTarget.uploadErrors, uploaded.error));
         return;
@@ -644,9 +792,15 @@ export function ShareTargetGate({
     }
     // storySchema caps captions at 200 chars: cut rather than fail the whole story with a generic "invalid".
     if (postCaption) fd.set("caption", postCaption.slice(0, STORY_CAPTION_MAX_CHARS));
-    fd.set("clientRequestId", requestKeyFor("story", fd));
+    const storyKey = requestKeyFor("story", fd);
+    fd.set("clientRequestId", storyKey);
     const result = await submitCreateStory(fd, { onStatus: onPostingStatus });
     setPostingNote(null);
+    if (!result.ok && isQueueableCode(result.code)) {
+      // The same key the try used: its answer may have been lost after the Story was created.
+      await finishSavedForLater("/home", "story", undefined, storyKey);
+      return;
+    }
     if (!result.ok) {
       reportMediaUploadFailure({ surface: "share-target", step: "create_story", code: result.code, file: current.video ?? current.images[0] ?? null });
       setStatus("error");
@@ -663,6 +817,10 @@ export function ShareTargetGate({
   async function postToMuse() {
     setStatus("busy");
     setErrorText(null);
+    if (isDeviceOffline()) {
+      await finishSavedForLater("/muse", "muse");
+      return;
+    }
     const fd = new FormData();
     if (embed) {
       fd.set("mediaType", "EMBED");
@@ -670,6 +828,10 @@ export function ShareTargetGate({
     } else {
       const uploaded = await ensureUploaded();
       if (!uploaded.ok) {
+        if (isQueueableCode(uploaded.error)) {
+          await finishSavedForLater("/muse", "muse");
+          return;
+        }
         setStatus("error");
         setErrorText(byCode(t.shareTarget.uploadErrors, uploaded.error));
         return;
@@ -684,9 +846,15 @@ export function ShareTargetGate({
       if (uploaded.media.videoDurationSeconds) fd.set("videoDurationSeconds", String(uploaded.media.videoDurationSeconds));
     }
     if (postCaption) fd.set("caption", postCaption);
-    fd.set("clientRequestId", requestKeyFor("muse", fd));
+    const museKey = requestKeyFor("muse", fd);
+    fd.set("clientRequestId", museKey);
     const result = await submitCreateMuse(fd, { onStatus: onPostingStatus });
     setPostingNote(null);
+    if (!result.ok && isQueueableCode(result.code)) {
+      // The same key the try used: its answer may have been lost after the Muse was created.
+      await finishSavedForLater("/muse", "muse", undefined, museKey);
+      return;
+    }
     if (!result.ok) {
       setStatus("error");
       setErrorText(publishError(result.code));

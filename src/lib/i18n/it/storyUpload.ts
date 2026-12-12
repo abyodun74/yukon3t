@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/it/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/it/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "one: Condividi # storia | other: Condividi # storie",
   postingOf: "Pubblicazione di {current} su {total}…",
   textPartial: "{posted} su {total} condivise. Le altre sono ancora qui: {reason}",
+  outbox: {
+    label: "Post in attesa di invio",
+    kinds: { story: "Storia", muse: "Muse", post: "Post", collab: "Post Collab" },
+    waitingOffline: "Verrà inviato quando tornerai online",
+    waiting: "In attesa di invio…",
+    retryingSoon: "Non è stato ancora possibile inviarlo. Nuovo tentativo a breve…",
+    uploading: "Caricamento…",
+    sending: "Pubblicazione…",
+    failedTitle: "Impossibile pubblicarlo",
+    retry: "Riprova",
+    discard: "Elimina",
+    retryLabel: "Riprova: {kind}",
+    discardLabel: "Elimina: {kind}",
+    memoryOnly: "Salvato solo su questa schermata. Viene inviato solo finché l'app resta aperta.",
+    memoryOnlyQuota: "Questo dispositivo ha poco spazio, quindi viene conservato solo finché l'app resta aperta.",
+    dropped: "Un post che non è stato possibile inviare per 7 giorni è stato rimosso.",
+    dismiss: "Chiudi",
+    offlineHint: "Sei offline. Condividi lo salva e lo invia quando tornerai online.",
+    limit: "Ci sono troppi post in attesa. Lascia prima che ne partano alcuni.",
+    signedOut: "Accedi per pubblicare.",
+    saved: "Salvato. Verrà inviato quando tornerai online.",
+    savedNow: "Salvato. Lo sto inviando ora.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "Quel file è troppo grande.",
+      moderation: "Non rispetta le nostre linee guida sui contenuti.",
+      invalid: "Impossibile pubblicarlo. Scegli di nuovo il file o i file.",
+      frameFailed: "Non è stato possibile preparare questo video su questo dispositivo. Sceglilo di nuovo.",
+      device_check: "Questo post richiede un controllo di sicurezza. Eliminalo e pubblicalo di nuovo dall'editor.",
+      other: "Qualcosa è andato storto. Riprova.",
+    },
+  },
 };

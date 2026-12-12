@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/pt/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/pt/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "one: Compartilhar # story | other: Compartilhar # stories",
   postingOf: "Publicando {current} de {total}…",
   textPartial: "{posted} de {total} compartilhados. Os outros continuam aqui: {reason}",
+  outbox: {
+    label: "Publicações aguardando envio",
+    kinds: { story: "Story", muse: "Muse", post: "Publicação", collab: "Publicação do Collab" },
+    waitingOffline: "Será enviado quando você voltar a ficar online",
+    waiting: "Aguardando envio…",
+    retryingSoon: "Ainda não foi possível enviar. Tentando de novo em breve…",
+    uploading: "Enviando arquivo…",
+    sending: "Publicando…",
+    failedTitle: "Não foi possível publicar",
+    retry: "Tentar de novo",
+    discard: "Descartar",
+    retryLabel: "Tentar de novo: {kind}",
+    discardLabel: "Descartar: {kind}",
+    memoryOnly: "Salvo somente nesta tela. Só será enviado enquanto o app continuar aberto.",
+    memoryOnlyQuota: "Este dispositivo está com pouco espaço, então isto só é mantido enquanto o app continuar aberto.",
+    dropped: "Uma publicação que não pôde ser enviada por 7 dias foi removida.",
+    dismiss: "Fechar",
+    offlineHint: "Você está offline. Compartilhar salva e envia quando você voltar a ficar online.",
+    limit: "Há publicações demais aguardando. Deixe algumas serem enviadas primeiro.",
+    signedOut: "Entre para publicar.",
+    saved: "Salvo. Será enviado quando você voltar a ficar online.",
+    savedNow: "Salvo. Enviando agora.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "Esse arquivo é grande demais.",
+      moderation: "Isso não passou nas nossas diretrizes de conteúdo.",
+      invalid: "Não foi possível publicar. Escolha o(s) arquivo(s) de novo.",
+      frameFailed: "Este vídeo não pôde ser preparado neste dispositivo. Escolha-o de novo.",
+      device_check: "Esta publicação precisa de uma verificação de segurança. Descarte-a e publique de novo pelo editor.",
+      other: "Algo deu errado. Tente de novo.",
+    },
+  },
 };

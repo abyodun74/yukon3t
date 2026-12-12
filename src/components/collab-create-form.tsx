@@ -18,6 +18,11 @@ import { byCode, format } from "@/lib/i18n/locales";
 import { newClientRequestId } from "@/lib/client-request-id";
 import { submitCreateCollab, type PostingStatus } from "@/lib/posting-client";
 import { useReloadHold } from "@/lib/stale-build-client";
+import { isQueueableCode } from "@/lib/post-outbox";
+import { collabEnqueueInput } from "@/lib/post-outbox-enqueue";
+import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { useStoryUploadText } from "@/components/story-upload-text";
+import { useNetworkQuality } from "@/lib/network-quality-client";
 
 /** Inputs to try, in order, when taking the person to a failed field; the wrapper div is the last resort (it can only be scrolled to). */
 const FOCUS_IDS: Record<CollabFormField, string[]> = {
@@ -79,6 +84,8 @@ export function CollabCreateForm({
 }) {
   const { locale, t: collab } = useCollabText();
   const t = collab.form;
+  const { t: outboxText } = useStoryUploadText();
+  const offline = useNetworkQuality() === "offline";
   const router = useRouter();
   const [invalid, setInvalid] = useState<CollabFormField[]>([]);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -126,12 +133,36 @@ export function CollabCreateForm({
         requestKeyRef.current = { fingerprint, id: newClientRequestId() };
       }
       const fd = new FormData(form);
-      fd.set("clientRequestId", requestKeyRef.current.id);
+      const clientRequestId = requestKeyRef.current.id;
+      fd.set("clientRequestId", clientRequestId);
+
+      // Offline, or a try that failed for the connection: the post is saved on the device (src/lib/post-outbox.ts) and
+      // sent by itself when the network is back, with this same clientRequestId (it can never be created twice).
+      const saveForLater = async (): Promise<boolean> => {
+        const saved = await sendLater(collabEnqueueInput(fd.entries(), String(fd.get("title") ?? ""), clientRequestId));
+        if (!saved.ok) {
+          setErrorCode(saved.code === "limit" ? "outbox_limit" : saved.code === "signed_out" ? "outbox_signed_out" : "other");
+          setPosting(false);
+          return false;
+        }
+        requestKeyRef.current = null;
+        router.replace("/collab");
+        return true;
+      };
+      if (isDeviceOffline()) {
+        await saveForLater();
+        return;
+      }
+
       const result = await submitCreateCollab(fd, {
         onStatus: (status: PostingStatus | null) =>
           setPostingNote(status === "retrying" ? t.retrying : status === "waiting" ? t.waiting : null),
       });
       setPostingNote(null);
+      if (!result.ok && isQueueableCode(result.code)) {
+        await saveForLater();
+        return;
+      }
       if (result.ok && typeof result.json.collabId === "string") {
         requestKeyRef.current = null; // made: a later form never reuses this key
         // Stays "posting" (button disabled) until the new page replaces this one.
@@ -164,7 +195,16 @@ export function CollabCreateForm({
     COLLAB_FORM_FIELDS.filter((f) => flagged.has(f)).map((f) => t.fieldLabels[f]),
   );
   // A server "invalid" that named fields is fully described by the field list; once those are fixed there is nothing to say.
-  const bannerText = invalid.length > 0 ? format(t.fixFields, { fields: names }) : errorCode ? byCode(t.errors, errorCode) : null;
+  const bannerText =
+    invalid.length > 0
+      ? format(t.fixFields, { fields: names })
+      : errorCode === "outbox_limit"
+        ? outboxText.outbox.limit
+        : errorCode === "outbox_signed_out"
+          ? outboxText.outbox.signedOut
+          : errorCode
+            ? byCode(t.errors, errorCode)
+            : null;
 
   const inputClass = (field: CollabFormField) =>
     `mt-1 w-full rounded-lg border bg-surface px-4 py-2.5 text-sm outline-none focus:border-accent ${
@@ -176,6 +216,12 @@ export function CollabCreateForm({
       {bannerText && (
         <p role="alert" className="mt-4 rounded-lg bg-danger/10 px-4 py-2 text-sm text-danger">
           {bannerText}
+        </p>
+      )}
+
+      {offline && (
+        <p role="status" className="mt-4 text-xs text-foreground-soft">
+          {outboxText.outbox.offlineHint}
         </p>
       )}
 

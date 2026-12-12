@@ -76,6 +76,8 @@ export const shell: typeof shellEn = {
     body: "Hili halikupakia vizuri. Jaribu tena au rudi mwanzo.",
     retry: "Jaribu tena",
     home: "Nenda mwanzo",
+    offlineTitle: "Huna mtandao",
+    offlineBody: "Ukurasa huu unahitaji mtandao. Utapakiwa tena wenyewe utakaporudi mtandaoni.",
   },
   quickActions: { open: "Vitendo vya haraka", close: "Funga vitendo vya haraka", backToTop: "Rudi juu" },
   review: {

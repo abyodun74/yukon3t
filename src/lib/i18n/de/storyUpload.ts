@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/de/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/de/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "one: # Story teilen | other: # Stories teilen",
   postingOf: "{current} von {total} wird gepostet…",
   textPartial: "{posted} von {total} wurden geteilt. Die übrigen sind noch da: {reason}",
+  outbox: {
+    label: "Beiträge, die noch gesendet werden",
+    kinds: { story: "Story", muse: "Muse", post: "Beitrag", collab: "Collab-Beitrag" },
+    waitingOffline: "Wird gesendet, sobald du wieder online bist",
+    waiting: "Wartet auf das Senden…",
+    retryingSoon: "Konnte noch nicht gesendet werden. Neuer Versuch gleich…",
+    uploading: "Wird hochgeladen…",
+    sending: "Wird gepostet…",
+    failedTitle: "Das konnte nicht gepostet werden",
+    retry: "Erneut versuchen",
+    discard: "Verwerfen",
+    retryLabel: "{kind} erneut versuchen",
+    discardLabel: "{kind} verwerfen",
+    memoryOnly: "Nur auf diesem Bildschirm gespeichert. Es wird nur gesendet, solange die App geöffnet bleibt.",
+    memoryOnlyQuota: "Auf diesem Gerät ist wenig Speicher frei. Deshalb wird es nur behalten, solange die App geöffnet bleibt.",
+    dropped: "Ein Beitrag, der 7 Tage lang nicht gesendet werden konnte, wurde entfernt.",
+    dismiss: "Schließen",
+    offlineHint: "Du bist offline. „Teilen“ speichert es und sendet es, sobald du wieder online bist.",
+    limit: "Zu viele Beiträge warten. Lass zuerst einige senden.",
+    signedOut: "Melde dich an, um zu posten.",
+    saved: "Gespeichert. Es wird gesendet, sobald du wieder online bist.",
+    savedNow: "Gespeichert. Wird jetzt gesendet.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "Diese Datei ist zu groß.",
+      moderation: "Das entspricht nicht unseren Inhaltsrichtlinien.",
+      invalid: "Das konnte nicht gepostet werden. Wähle die Datei(en) erneut aus.",
+      frameFailed: "Dieses Video konnte auf diesem Gerät nicht vorbereitet werden. Wähle es erneut aus.",
+      device_check: "Dieser Beitrag braucht eine Sicherheitsprüfung. Verwirf ihn und poste ihn erneut im Editor.",
+      other: "Etwas ist schiefgelaufen. Versuche es noch einmal.",
+    },
+  },
 };

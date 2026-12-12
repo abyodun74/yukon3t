@@ -1,4 +1,4 @@
-import { postingRetrying, postingWaiting } from "@/lib/i18n/en/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/en/common";
 /**
  * The Story composer's photo/video errors that need more than feed.stories.upload.errors has: each failure on a
  * phone gets its own sentence (story-upload-modal.tsx; share-target-gate.tsx uses frameFailed too). Mounted by
@@ -23,4 +23,37 @@ export const storyUploadEn = {
   shareTexts: "one: Share # story | other: Share # stories",
   postingOf: "Posting {current} of {total}…",
   textPartial: "{posted} of {total} shared. The rest are still here: {reason}",
+  outbox: {
+    label: "Posts waiting to send",
+    kinds: { story: "Story", muse: "Muse", post: "Post", collab: "Collab post" },
+    waitingOffline: "Will send when you're back online",
+    waiting: "Waiting to send…",
+    retryingSoon: "Couldn't send yet. Trying again soon…",
+    uploading: "Uploading…",
+    sending: "Posting…",
+    failedTitle: "Couldn't post this",
+    retry: "Retry",
+    discard: "Discard",
+    retryLabel: "Retry this {kind}",
+    discardLabel: "Discard this {kind}",
+    memoryOnly: "Saved on this screen only. It sends only while the app stays open.",
+    memoryOnlyQuota: "This device is low on space, so this is kept only while the app stays open.",
+    dropped: "A post that couldn't be sent for 7 days was removed.",
+    dismiss: "Dismiss",
+    offlineHint: "You're offline. Share saves it and sends it when you're back online.",
+    limit: "Too many posts are waiting. Let some send first.",
+    signedOut: "Sign in to post.",
+    saved: "Saved. It will send when you're back online.",
+    savedNow: "Saved. Sending it now.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "That file is too large.",
+      moderation: "That didn't pass our content guidelines.",
+      invalid: "That couldn't be posted. Try picking the file(s) again.",
+      frameFailed: "This video couldn't be prepared on this device. Pick it again.",
+      device_check: "This post needs a security check. Discard it and post again from the composer.",
+      other: "Something went wrong. Try again.",
+    },
+  },
 };

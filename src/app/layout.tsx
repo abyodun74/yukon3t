@@ -18,6 +18,7 @@ import { CallSessionProvider } from "@/lib/call-session";
 import { FcmTokenBridge } from "@/components/fcm-token-bridge";
 import { PresenceHeartbeat } from "@/components/presence-heartbeat";
 import { SessionKeepAlive } from "@/components/session-keep-alive";
+import { PostOutboxTray } from "@/components/post-outbox-tray";
 import { CapacitorBridge } from "@/components/capacitor-bridge";
 import { InAppLinkGuard } from "@/components/in-app-link-guard";
 import { ScreenshotGuard } from "@/components/screenshot-guard";
@@ -300,6 +301,8 @@ export default async function RootLayout({
             {member && <FcmTokenBridge />}
             {member && <PresenceHeartbeat />}
             {member && <SessionKeepAlive />}
+            {/* Posts saved on the device and waiting to send (offline, or retrying): src/lib/post-outbox.ts. */}
+            {member && <PostOutboxTray userId={member.id} />}
             {member && <ScreenshotGuard />}
             {session?.user && <FeedVideoVolumeSync />}
             {member && (

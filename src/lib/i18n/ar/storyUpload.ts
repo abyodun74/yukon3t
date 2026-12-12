@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/ar/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/ar/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "zero: مشاركة # قصة | one: مشاركة قصة واحدة | two: مشاركة قصتين | few: مشاركة # قصص | many: مشاركة # قصة | other: مشاركة # قصة",
   postingOf: "جارٍ النشر: {current} من {total}…",
   textPartial: "نُشرت {posted} من {total}. البقية ما زالت هنا: {reason}",
+  outbox: {
+    label: "منشورات بانتظار الإرسال",
+    kinds: { story: "قصة", muse: "Muse", post: "منشور", collab: "منشور Collab" },
+    waitingOffline: "سيُرسَل عند عودتك إلى الإنترنت",
+    waiting: "بانتظار الإرسال…",
+    retryingSoon: "تعذّر الإرسال حتى الآن. ستُعاد المحاولة قريبًا…",
+    uploading: "جارٍ الرفع…",
+    sending: "جارٍ النشر…",
+    failedTitle: "تعذّر نشر هذا",
+    retry: "إعادة المحاولة",
+    discard: "تجاهل",
+    retryLabel: "إعادة المحاولة: {kind}",
+    discardLabel: "تجاهل: {kind}",
+    memoryOnly: "حُفظ على هذه الشاشة فقط. سيُرسَل فقط ما دام التطبيق مفتوحًا.",
+    memoryOnlyQuota: "مساحة هذا الجهاز قليلة، لذلك يُحتفَظ بهذا ما دام التطبيق مفتوحًا فقط.",
+    dropped: "أُزيل منشور تعذّر إرساله لمدة 7 أيام.",
+    dismiss: "إغلاق",
+    offlineHint: "أنت غير متصل بالإنترنت. المشاركة تحفظه وترسله عند عودتك إلى الإنترنت.",
+    limit: "هناك منشورات كثيرة بانتظار الإرسال. دع بعضها يُرسَل أولًا.",
+    signedOut: "سجّل الدخول للنشر.",
+    saved: "تم الحفظ. سيُرسَل عند عودتك إلى الإنترنت.",
+    savedNow: "تم الحفظ. يجري الإرسال الآن.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "هذا الملف كبير جدًا.",
+      moderation: "هذا لم يجتز إرشادات المحتوى لدينا.",
+      invalid: "تعذّر النشر. اختر الملف أو الملفات مرة أخرى.",
+      frameFailed: "تعذّر تجهيز هذا الفيديو على هذا الجهاز. اخترْه مرة أخرى.",
+      device_check: "يحتاج هذا المنشور إلى فحص أمني. تجاهله وانشره مجددًا من نافذة الكتابة.",
+      other: "حدث خطأ ما. حاول مرة أخرى.",
+    },
+  },
 };

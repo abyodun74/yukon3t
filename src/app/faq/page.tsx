@@ -1467,6 +1467,23 @@ const sections: Section[] = [
             kind of file, its approximate size or length, and whether you
             were on Android, iPhone or the web. It never includes the file,
             its name or what&apos;s in it.
+            <br />
+            <br />
+            With no signal you can still tap <strong>Share</strong> or{" "}
+            <strong>Post</strong>: a Story, Muse, post, Circle post or Collab
+            is saved on your device, shown as &ldquo;Sending&rdquo;, and sent
+            automatically when you&apos;re back online, when you reopen the
+            app or when you restart it. Only when something is really refused
+            (for example too large, unreadable, or your sign-in expired) does
+            a message appear with <strong>Retry</strong> and{" "}
+            <strong>Discard</strong>. The app has to stay open: nothing is
+            sent while it is closed. A saved post that hasn&apos;t gone out
+            after 7 days is discarded. A saved post isn&apos;t published until it
+            is sent. The saved copy lives in your app&apos;s or
+            browser&apos;s storage; attached files may already have been
+            uploaded to our storage, but they don&apos;t appear anywhere
+            until the post is created. If you clear the app&apos;s or
+            browser&apos;s data, the saved copy is lost.
           </>
         ),
       },

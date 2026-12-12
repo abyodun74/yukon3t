@@ -7,6 +7,11 @@ import { probeVideoDuration, uploadFileDirect, uploadVideoWithThumb } from "@/li
 import { useEagerUploads } from "@/lib/use-eager-uploads";
 import { submitCreateMuse, type PostingStatus } from "@/lib/posting-client";
 import { newClientRequestId } from "@/lib/client-request-id";
+import { isQueueableCode } from "@/lib/post-outbox";
+import { museEnqueueInput } from "@/lib/post-outbox-enqueue";
+import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { useStoryUploadText } from "@/components/story-upload-text";
+import { useNetworkQuality } from "@/lib/network-quality-client";
 import { useReloadHold } from "@/lib/stale-build-client";
 import { EmojiPickerButton } from "@/components/emoji-picker-button";
 import { EmojiTypeSuggestions } from "@/components/emoji-type-suggestions";
@@ -44,6 +49,8 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
   const router = useRouter();
   const { locale, t: muse } = useMuseText();
   const t = muse.composer;
+  const { t: outboxText } = useStoryUploadText();
+  const offline = useNetworkQuality() === "offline";
   // Covers both uploadFileDirect's error codes and createMuse's own.
   const errorMessage = (code: string) => byCode(t.errors, code);
   const [video, setVideo] = useState<File | null>(null);
@@ -135,25 +142,6 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
     setStatus("busy");
     setErrorText(null);
 
-    // All three uploads run concurrently rather than chained — same
-    // "don't make the user wait on sequential round-trips" reasoning as
-    // post-composer.tsx's own video+thumbnail upload.
-    // The video and its poster frame started uploading when the video was picked (useEagerUploads).
-    const [[videoResult, thumbnailResult], audioResult] = await Promise.all([
-      uploadVideoWithThumb(video, "muse-video"),
-      customAudioFile ? uploadFileDirect(customAudioFile, "muse-audio") : Promise.resolve(null),
-    ]);
-    if (!videoResult.ok) {
-      setStatus("error");
-      setErrorText(errorMessage(videoResult.error));
-      return;
-    }
-    if (audioResult && !audioResult.ok) {
-      setStatus("error");
-      setErrorText(errorMessage(audioResult.error));
-      return;
-    }
-
     const fingerprint = JSON.stringify([
       video.name,
       video.size,
@@ -165,8 +153,63 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
     if (requestKeyRef.current?.fingerprint !== fingerprint) {
       requestKeyRef.current = { fingerprint, id: newClientRequestId() };
     }
+    const clientRequestId = requestKeyRef.current.id;
+
+    // Saves this Muse to the device's outbox (src/lib/post-outbox.ts) and closes the composer: it is sent by itself when
+    // the network is back, with this same clientRequestId, so a try whose answer was lost can never post it twice.
+    async function saveForLater(): Promise<boolean> {
+      if (!video) return false;
+      const saved = await sendLater(
+        museEnqueueInput({ video, audio: customAudioFile, caption, durationSeconds: videoDurationSeconds, clientRequestId }),
+      );
+      if (!saved.ok) {
+        setStatus("error");
+        setErrorText(
+          saved.code === "limit" ? outboxText.outbox.limit : saved.code === "signed_out" ? outboxText.outbox.signedOut : errorMessage("file_unreadable"),
+        );
+        return false;
+      }
+      requestKeyRef.current = null;
+      setStatus("done");
+      router.refresh();
+      onClose();
+      return true;
+    }
+
+    if (isDeviceOffline()) {
+      await saveForLater();
+      return;
+    }
+
+    // All three uploads run concurrently rather than chained — same
+    // "don't make the user wait on sequential round-trips" reasoning as
+    // post-composer.tsx's own video+thumbnail upload.
+    // The video and its poster frame started uploading when the video was picked (useEagerUploads).
+    const [[videoResult, thumbnailResult], audioResult] = await Promise.all([
+      uploadVideoWithThumb(video, "muse-video"),
+      customAudioFile ? uploadFileDirect(customAudioFile, "muse-audio") : Promise.resolve(null),
+    ]);
+    if (!videoResult.ok) {
+      if (isQueueableCode(videoResult.error)) {
+        await saveForLater();
+        return;
+      }
+      setStatus("error");
+      setErrorText(errorMessage(videoResult.error));
+      return;
+    }
+    if (audioResult && !audioResult.ok) {
+      if (isQueueableCode(audioResult.error)) {
+        await saveForLater();
+        return;
+      }
+      setStatus("error");
+      setErrorText(errorMessage(audioResult.error));
+      return;
+    }
+
     const fd = new FormData();
-    fd.set("clientRequestId", requestKeyRef.current.id);
+    fd.set("clientRequestId", clientRequestId);
     fd.set("videoUrl", videoResult.publicUrl);
     if (thumbnailResult?.ok) fd.set("videoThumbnailUrl", thumbnailResult.publicUrl);
     fd.set("videoDurationSeconds", String(videoDurationSeconds ?? 0));
@@ -175,13 +218,18 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
 
     // POST /api/muse (not the createMuse Server Action, which runs in the tab's one-at-a-time action queue with no
     // timeout): network trouble, timeouts and 5xx are retried quietly with the same key, a limiter's "not yet" is waited
-    // out, and only what retrying can't fix is shown, with its own cause.
+    // out, and only what retrying can't fix is shown, with its own cause. What retrying could not fix because of the
+    // connection goes to the outbox instead of an error.
     const result = await submitCreateMuse(fd, {
       onStatus: (status: PostingStatus | null) =>
         setPostingNote(status === "retrying" ? t.retrying : status === "waiting" ? t.waiting : null),
     });
     setPostingNote(null);
     if (!result.ok) {
+      if (isQueueableCode(result.code)) {
+        await saveForLater();
+        return;
+      }
       setStatus("error");
       setErrorText(errorMessage(result.code));
       return;
@@ -352,6 +400,7 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
 
         {errorText && <p role="alert" className="mt-2 text-xs text-danger">{errorText}</p>}
         {postingNote && <p role="status" className="mt-2 text-xs text-foreground-soft">{postingNote}</p>}
+        {offline && <p role="status" className="mt-2 text-xs text-foreground-soft">{outboxText.outbox.offlineHint}</p>}
         {status === "done" && <p className="mt-2 text-xs text-accent">{t.posted}</p>}
 
         <button

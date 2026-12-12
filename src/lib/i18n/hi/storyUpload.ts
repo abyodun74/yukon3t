@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/hi/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/hi/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "one: # स्टोरी शेयर करें | other: # स्टोरी शेयर करें",
   postingOf: "{total} में से {current} पोस्ट हो रही है…",
   textPartial: "{total} में से {posted} शेयर हुईं। बाकी यहीं हैं: {reason}",
+  outbox: {
+    label: "भेजे जाने के इंतज़ार में पोस्ट",
+    kinds: { story: "स्टोरी", muse: "Muse", post: "पोस्ट", collab: "Collab पोस्ट" },
+    waitingOffline: "ऑनलाइन होते ही भेज दिया जाएगा",
+    waiting: "भेजने का इंतज़ार…",
+    retryingSoon: "अभी भेजा नहीं जा सका। जल्द फिर कोशिश होगी…",
+    uploading: "अपलोड हो रहा है…",
+    sending: "पोस्ट हो रहा है…",
+    failedTitle: "यह पोस्ट नहीं हो सका",
+    retry: "फिर कोशिश करें",
+    discard: "हटाएँ",
+    retryLabel: "फिर कोशिश करें: {kind}",
+    discardLabel: "हटाएँ: {kind}",
+    memoryOnly: "सिर्फ़ इस स्क्रीन पर सहेजा गया है। यह तभी भेजा जाएगा जब तक ऐप खुला रहेगा।",
+    memoryOnlyQuota: "इस डिवाइस में जगह कम है, इसलिए यह सिर्फ़ तब तक रखा जाएगा जब तक ऐप खुला रहे।",
+    dropped: "7 दिन तक न भेजी जा सकी एक पोस्ट हटा दी गई।",
+    dismiss: "बंद करें",
+    offlineHint: "आप ऑफ़लाइन हैं। शेयर करने पर यह सहेज लिया जाता है और ऑनलाइन होते ही भेज दिया जाता है।",
+    limit: "बहुत सारी पोस्ट इंतज़ार में हैं। पहले कुछ को जाने दें।",
+    signedOut: "पोस्ट करने के लिए साइन इन करें।",
+    saved: "सहेज लिया गया। ऑनलाइन होते ही भेज दिया जाएगा।",
+    savedNow: "सहेज लिया गया। अभी भेजा जा रहा है।",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "वह फ़ाइल बहुत बड़ी है।",
+      moderation: "यह हमारे कंटेंट दिशानिर्देशों पर खरा नहीं उतरा।",
+      invalid: "यह पोस्ट नहीं हो सका। फ़ाइल दोबारा चुनें।",
+      frameFailed: "यह वीडियो इस डिवाइस पर तैयार नहीं हो सका। इसे दोबारा चुनें।",
+      device_check: "इस पोस्ट के लिए सुरक्षा जाँच ज़रूरी है। इसे हटाएँ और कंपोज़र से दोबारा पोस्ट करें।",
+      other: "कुछ गड़बड़ हो गई। फिर कोशिश करें।",
+    },
+  },
 };

@@ -16,6 +16,10 @@ import { submitCreateStory, type PostingStatus } from "@/lib/posting-client";
 import { newClientRequestId } from "@/lib/client-request-id";
 import { requestKeyFor, type KeptRequestKey } from "@/lib/posting-request-key";
 import { shouldStopBatch, summarizeBatch, type BatchItemOutcome } from "@/lib/posting-batch";
+import { isQueueableCode } from "@/lib/post-outbox";
+import { storyEnqueueInput } from "@/lib/post-outbox-enqueue";
+import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { useNetworkQuality } from "@/lib/network-quality-client";
 import { useReloadHold } from "@/lib/stale-build-client";
 import {
   TEXT_STORY_MAX_CHARS,
@@ -78,7 +82,8 @@ const NATIVE_PICKER_LIMIT = 100;
 type UploadState =
   | { status: "uploading" }
   | { status: "done"; mediaUrl: string; mediaThumbnailUrl?: string }
-  | { status: "error"; message: string };
+  /** `code` is the upload's failure code: a connection-class one (offline, network, timeout...) can still be shared, it goes to the outbox. */
+  | { status: "error"; message: string; code?: string };
 
 type StoryItem = {
   /** Local-only key for React/removal — never sent to the server. */
@@ -345,7 +350,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
   // A picture item's key and the caption it was sent with: editing the caption after a failed attempt is new content, so
   // it gets a new key (an unedited retry keeps its key; the item's first key is the one made when it was picked).
   const itemKeyRef = useRef(new Map<string, KeptRequestKey>());
-  const textPostRef = useRef(new Map<string, { fingerprint: string; requestId: string; mediaUrl?: string }>());
+  const textPostRef = useRef(new Map<string, { fingerprint: string; requestId: string; mediaUrl?: string; file?: File }>());
   const [textProgress, setTextProgress] = useState<{ current: number; total: number } | null>(null);
   // Stale-build reloads wait while a Story is being posted (work) and while picked or typed Stories aren't sent (media).
   useReloadHold("work", isPending || textPosting);
@@ -462,8 +467,10 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
   /** Marks one tile failed, says why under the grid (a tile's own title isn't visible on a phone) and reports it. */
   function failItem(item: StoryItem, step: string, code: string) {
     const message = errorMessage(code);
-    setItemUpload(item.id, { status: "error", message });
-    setError(format(storyText.failedItem, { message }));
+    setItemUpload(item.id, { status: "error", message, code });
+    // A connection problem is not an error the person has to deal with: the item can still be shared, and it waits in the
+    // outbox for the network (the tile keeps its retry control).
+    if (!isQueueableCode(code)) setError(format(storyText.failedItem, { message }));
     reportMediaUploadFailure({ surface: "story", step, code, file: item.file, duration: item.durationSeconds });
   }
 
@@ -602,6 +609,45 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     });
   }
 
+  /** The item's clientRequestId: the one made when it was picked, replaced only when the caption (its content) changed. */
+  function keyForItem(item: StoryItem): KeptRequestKey {
+    const cleanCaption = caption.trim();
+    const kept = itemKeyRef.current.get(item.id);
+    const key = kept ? requestKeyFor(kept, cleanCaption, newClientRequestId) : { fingerprint: cleanCaption, id: item.requestId };
+    itemKeyRef.current.set(item.id, key);
+    return key;
+  }
+
+  /** The words for a refused enqueue (the outbox is full, signed out, the file is gone). */
+  function enqueueFailureMessage(code: "signed_out" | "limit" | "file_unreadable"): string {
+    return code === "limit" ? storyText.outbox.limit : code === "signed_out" ? storyText.outbox.signedOut : errorMessage("file_unreadable");
+  }
+
+  /**
+   * Saves one item to the device's outbox (src/lib/post-outbox.ts) instead of sending it now: offline, or after a try
+   * that failed for the connection. It keeps its clientRequestId and whatever already reached storage, and is sent by
+   * itself when the network is back, on app resume and after a restart; a lost answer can never post it twice.
+   */
+  async function queueItem(item: StoryItem): Promise<{ ok: true } | { ok: false; message: string }> {
+    const key = keyForItem(item);
+    const parts = uploadedPartsRef.current.get(item.id);
+    const done = item.upload.status === "done" ? item.upload : null;
+    const saved = await sendLater(
+      storyEnqueueInput({
+        file: item.file,
+        mediaType: item.mediaType,
+        uploadedMediaUrl: done?.mediaUrl ?? parts?.videoUrl,
+        uploadedThumbUrl: done?.mediaThumbnailUrl ?? parts?.thumbUrl,
+        caption,
+        durationSeconds: item.durationSeconds,
+        clientRequestId: key.id,
+      }),
+    );
+    if (!saved.ok) return { ok: false, message: enqueueFailureMessage(saved.code) };
+    itemKeyRef.current.delete(item.id);
+    return { ok: true };
+  }
+
   /**
    * Posts one already-uploaded item's story row, through POST /api/stories with the item's own clientRequestId: network
    * trouble, timeouts and 5xx are retried by themselves (quietly), a limiter's "not yet" is waited out, and a repeat of
@@ -613,10 +659,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     item: StoryItem & { upload: { status: "done"; mediaUrl: string; mediaThumbnailUrl?: string } },
   ): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
     const fd = new FormData();
-    const cleanCaption = caption.trim();
-    const kept = itemKeyRef.current.get(item.id);
-    const key = kept ? requestKeyFor(kept, cleanCaption, newClientRequestId) : { fingerprint: cleanCaption, id: item.requestId };
-    itemKeyRef.current.set(item.id, key);
+    const key = keyForItem(item);
     fd.set("clientRequestId", key.id);
     fd.set("mediaType", item.mediaType);
     fd.set("mediaUrl", item.upload.mediaUrl);
@@ -638,7 +681,30 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     return { ok: false, code, message: errorMessage(code) };
   }
 
-  /** Rasterizes one text slide into an image, then posts it through the exact same upload + POST /api/stories path as any picked photo. */
+  /** Saves one rendered text slide to the outbox (see queueItem). */
+  async function queueTextSlide(
+    slide: TextStorySlide,
+    kept: { requestId: string; mediaUrl?: string; file?: File },
+    needsCaption: boolean,
+  ): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
+    if (!kept.file) return { ok: false, code: "other", message: errorMessage("other") };
+    const saved = await sendLater(
+      storyEnqueueInput({
+        file: kept.file,
+        mediaType: "IMAGE",
+        uploadedMediaUrl: kept.mediaUrl,
+        caption: needsCaption ? slide.text.trim() : "",
+        clientRequestId: kept.requestId,
+      }),
+    );
+    if (!saved.ok) return { ok: false, code: saved.code, message: enqueueFailureMessage(saved.code) };
+    return { ok: true };
+  }
+
+  /**
+   * Rasterizes one text slide into an image, then posts it through the exact same upload + POST /api/stories path as any
+   * picked photo. Offline (or after a connection-class failure) the rendered picture goes to the outbox instead.
+   */
   async function postTextSlide(slide: TextStorySlide): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
     const trimmed = slide.text.trim();
     const fingerprint = `${slide.bgIndex}|${trimmed}`;
@@ -651,14 +717,20 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
       // Long text: the image shows an excerpt (large, readable font) and the full text rides along as the caption,
       // which the viewer collapses behind "Show more".
       const needsCaption = textStoryNeedsCaption(trimmed);
-      if (!kept.mediaUrl) {
-        const file = await renderTextStoryImage(
+      if (!kept.file) {
+        kept.file = await renderTextStoryImage(
           needsCaption ? textStoryExcerpt(trimmed) : trimmed,
           TEXT_STORY_BACKGROUNDS[slide.bgIndex] ?? TEXT_STORY_BACKGROUNDS[0],
           needsCaption,
         );
-        const result = await uploadFileDirect(file, "story-image");
-        if (!result.ok) return { ok: false, code: result.error, message: errorMessage(result.error) };
+      }
+      if (isDeviceOffline()) return await queueTextSlide(slide, kept, needsCaption);
+      if (!kept.mediaUrl) {
+        const result = await uploadFileDirect(kept.file, "story-image");
+        if (!result.ok) {
+          if (isQueueableCode(result.error)) return await queueTextSlide(slide, kept, needsCaption);
+          return { ok: false, code: result.error, message: errorMessage(result.error) };
+        }
         kept.mediaUrl = result.publicUrl;
       }
       const fd = new FormData();
@@ -667,7 +739,10 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
       fd.set("mediaUrl", kept.mediaUrl);
       if (needsCaption) fd.set("caption", trimmed);
       const created = await submitCreateStory(fd, { onStatus: onPostingStatus });
-      if (!created.ok) return { ok: false, code: created.code, message: errorMessage(created.code) };
+      if (!created.ok) {
+        if (isQueueableCode(created.code)) return await queueTextSlide(slide, kept, needsCaption);
+        return { ok: false, code: created.code, message: errorMessage(created.code) };
+      }
       return { ok: true };
     } catch {
       // Drawing the picture itself failed (canvas): nothing to do with the connection.
@@ -766,8 +841,16 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     setActiveSlideId(next.activeId);
   }
 
+  /** A tile that Share can take: uploaded, or not uploaded only because of the connection (it goes to the outbox). */
+  function isShareable(item: StoryItem): boolean {
+    if (item.upload.status === "done") return true;
+    if (item.upload.status === "error") return item.upload.code !== undefined && isQueueableCode(item.upload.code);
+    // Still uploading while the device is offline: that upload cannot finish, so the file itself is saved for later.
+    return isDeviceOffline();
+  }
+
   function submit() {
-    const ready = items.filter((i): i is StoryItem & { upload: Extract<UploadState, { status: "done" }> } => i.upload.status === "done");
+    const ready = items.filter(isShareable);
     if (ready.length === 0 || isPending) return;
     setError(null);
     startTransition(async () => {
@@ -775,13 +858,27 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
       setProgress({ done: 0, total });
       const outcomes: BatchItemOutcome[] = [];
       const failures = new Map<string, string>();
+      // Once a try failed for the connection, the rest would meet the same wall: they all go to the outbox instead.
+      let wall = false;
 
       // One at a time, in the order shown, so the Stories keep that order. Each item has its own clientRequestId and is
-      // retried by itself, so a failure partway through leaves the earlier successes in place and never blocks the rest
-      // (unless it would hit them all: offline, signed out, stale build). Items already posted leave the grid, so
-      // Share again posts only what is left, and the keys make a repeat of one that did go through harmless.
+      // retried by itself, so a failure partway through leaves the earlier successes in place and never blocks the rest.
+      // Offline, an item that is not uploaded yet, or one whose try failed for the connection, is saved to the outbox
+      // (sent by itself when the network is back); a refusal or a signed-out session still stops the batch. Items already
+      // posted or saved leave the grid, so Share again only handles what is left, and the keys make a repeat harmless.
       for (const item of ready) {
-        const outcome = await postOneStory(item);
+        let outcome: { ok: true } | { ok: false; code: string; message: string };
+        if (wall || isDeviceOffline() || item.upload.status !== "done") {
+          const queued = await queueItem(item);
+          outcome = queued.ok ? { ok: true } : { ok: false, code: "outbox", message: queued.message };
+        } else {
+          outcome = await postOneStory(item as StoryItem & { upload: Extract<UploadState, { status: "done" }> });
+          if (!outcome.ok && isQueueableCode(outcome.code)) {
+            wall = true;
+            const queued = await queueItem(item);
+            outcome = queued.ok ? { ok: true } : { ok: false, code: "outbox", message: queued.message };
+          }
+        }
         if (outcome.ok) {
           outcomes.push({ id: item.id, ok: true });
           URL.revokeObjectURL(item.previewUrl);
@@ -824,8 +921,10 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
   const textPostableCount = postableSlides(slides).length;
   const addSlideCheck = canAddSlide(slides, activeSlide.id);
   const activeSlideNumber = slides.findIndex((s) => s.id === activeSlide.id) + 1;
-  const readyCount = items.filter((i) => i.upload.status === "done").length;
-  const anyUploading = items.some((i) => i.upload.status === "uploading");
+  const offline = useNetworkQuality() === "offline";
+  const readyCount = items.filter(isShareable).length;
+  // Offline an upload cannot finish, so waiting for it would block Share for good: it saves the files for later instead.
+  const anyUploading = !offline && items.some((i) => i.upload.status === "uploading");
 
   return (
     // Portaled by Sheet into the root overlay host (src/components/overlay-root.tsx) on the sheet layer: never inside
@@ -1007,6 +1106,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
 
             {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
             {postingNote && <p role="status" className="mt-2 text-xs text-foreground-soft">{postingNote}</p>}
+            {offline && <p role="status" className="mt-2 text-xs text-foreground-soft">{storyText.outbox.offlineHint}</p>}
 
             <button
               type="button"
@@ -1225,6 +1325,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
 
         {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
         {postingNote && <p role="status" className="mt-2 text-xs text-foreground-soft">{postingNote}</p>}
+        {offline && <p role="status" className="mt-2 text-xs text-foreground-soft">{storyText.outbox.offlineHint}</p>}
 
         <button
           type="button"

@@ -33,12 +33,15 @@ export function shouldRefreshOnReturn({
   awayMs,
   pickerActive,
   reloading,
+  online = true,
 }: {
   awayMs: number | null;
   pickerActive: boolean;
   reloading: boolean;
+  /** False while the device is offline: a refresh would fail and put the page's error screen up for nothing. */
+  online?: boolean;
 }): boolean {
-  if (awayMs === null || pickerActive || reloading) return false;
+  if (awayMs === null || pickerActive || reloading || !online) return false;
   return awayMs >= RESUME_REFRESH_AFTER_MS;
 }
 

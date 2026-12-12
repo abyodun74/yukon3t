@@ -1,5 +1,5 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
-import { postingRetrying, postingWaiting } from "@/lib/i18n/sw/common";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/sw/common";
 
 export const storyUpload: typeof storyUploadEn = {
   retrying: postingRetrying,
@@ -19,4 +19,37 @@ export const storyUpload: typeof storyUploadEn = {
   shareTexts: "one: Shiriki Story # | other: Shiriki Story #",
   postingOf: "Inachapisha {current} kati ya {total}…",
   textPartial: "{posted} kati ya {total} zimeshirikiwa. Zilizobaki bado ziko hapa: {reason}",
+  outbox: {
+    label: "Machapisho yanayosubiri kutumwa",
+    kinds: { story: "Story", muse: "Muse", post: "Chapisho", collab: "Chapisho la Collab" },
+    waitingOffline: "Itatumwa utakaporudi mtandaoni",
+    waiting: "Inasubiri kutumwa…",
+    retryingSoon: "Haijaweza kutumwa bado. Itajaribiwa tena hivi karibuni…",
+    uploading: "Inapakiwa…",
+    sending: "Inachapishwa…",
+    failedTitle: "Haikuweza kuchapishwa",
+    retry: "Jaribu tena",
+    discard: "Futa",
+    retryLabel: "Jaribu tena: {kind}",
+    discardLabel: "Futa: {kind}",
+    memoryOnly: "Imehifadhiwa kwenye skrini hii tu. Itatumwa tu programu ikiwa wazi.",
+    memoryOnlyQuota: "Kifaa hiki kina nafasi ndogo, kwa hiyo hiki kinahifadhiwa tu programu ikiwa wazi.",
+    dropped: "Chapisho ambalo halikuweza kutumwa kwa siku 7 limeondolewa.",
+    dismiss: "Funga",
+    offlineHint: "Huna mtandao. Kushiriki kunahifadhi na kutuma utakaporudi mtandaoni.",
+    limit: "Machapisho mengi yanasubiri. Acha mengine yatumwe kwanza.",
+    signedOut: "Ingia ili uchapishe.",
+    saved: "Imehifadhiwa. Itatumwa utakaporudi mtandaoni.",
+    savedNow: "Imehifadhiwa. Inatumwa sasa.",
+    /** Every code a queued post can end on: the posting failures, plus the server's refusals. */
+    errors: {
+      ...postingErrors,
+      too_large: "Faili hilo ni kubwa mno.",
+      moderation: "Hilo halikupitisha miongozo yetu ya maudhui.",
+      invalid: "Haikuweza kuchapishwa. Chagua faili tena.",
+      frameFailed: "Video hii haikuweza kuandaliwa kwenye kifaa hiki. Ichague tena.",
+      device_check: "Chapisho hili linahitaji ukaguzi wa usalama. Lifute na uchapishe tena kupitia kihariri.",
+      other: "Kuna hitilafu. Jaribu tena.",
+    },
+  },
 };

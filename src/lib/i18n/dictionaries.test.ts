@@ -96,7 +96,7 @@ const CHESS_LABELS = ["games.chess.square"];
 // only placeholders and a preposition shared with English; some car colours are the same word ("coral", "violet", "gold").
 const RACING_LINE = ["games.racing.share.ghostLine"];
 const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
-  es: [...RACING_LINE, "games.racing.carColors.coral",
+  es: ["storyUpload.outbox.kinds.muse", ...RACING_LINE, "games.racing.carColors.coral",
     ...SNOOKER_NAME,
     ...POOL_NAME,
     ...FOUR_LABELS,
@@ -121,7 +121,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "ui.eventTools.csv.no",
   ],
   // French puts a space before the colon, so its "{name} : {text}" differs.
-  fr: ["games.racing.carColors.violet",
+  fr: ["storyUpload.outbox.kinds.story", "storyUpload.outbox.kinds.muse", "games.racing.carColors.violet",
     ...SNOOKER_NAME,
     ...GAME_NAMES,
     ...POSITION_THEN_DIGIT,
@@ -188,7 +188,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     // "Occasions" (Settings -> Gifts) is the French word too.
     "settings.gifts.occasionsHeading",
   ],
-  pt: [...RACING_LINE, "games.racing.carColors.coral",
+  pt: ["storyUpload.outbox.kinds.story", "storyUpload.outbox.kinds.muse", ...RACING_LINE, "games.racing.carColors.coral",
     ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
@@ -216,10 +216,10 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "vocab.collabTypes.Networking",
     "feed.createPicker.story",
   ],
-  ar: [...RACING_LINE, ...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...NAMES_KEPT, ...FOUR_LABELS],
+  ar: ["storyUpload.outbox.kinds.muse", ...RACING_LINE, ...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...NAMES_KEPT, ...FOUR_LABELS],
   // German uses these English words as they are (loanwords, the months spelled alike, "Name", "Text", "Event",
   // "Option", "Details (optional)", "Online", "Story", "Challenges"...).
-  de: [...RACING_LINE, "games.racing.carColors.gold", "games.racing.share.mineLine",
+  de: ["storyUpload.outbox.kinds.story", "storyUpload.outbox.kinds.muse", ...RACING_LINE, "games.racing.carColors.gold", "games.racing.share.mineLine",
     ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
@@ -299,7 +299,7 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "vocab.languages.Tagalog",
   ],
   // Italian uses "Privacy", "Password", "Home", "Co-admin", "Co-host", "Badge", "Sticker", "Emoji" and "No" as they are.
-  it: [...RACING_LINE, "games.racing.share.mineLine",
+  it: ["storyUpload.outbox.kinds.muse", "storyUpload.outbox.kinds.post", ...RACING_LINE, "games.racing.share.mineLine",
     ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,
@@ -360,9 +360,9 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
     "vocab.languages.Tagalog",
   ],
   // Devanagari, so only the Latin-script names, "GIF", "PIN" and the list separator are shared.
-  hi: [...RACING_LINE, ...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...GIF_LABELS, "ui.listSeparator", ...NAMES_KEPT, "messages.hidden.pin", ...POSITION_THEN_DIGIT, ...FOUR_LABELS, ...CHESS_LABELS],
+  hi: ["storyUpload.outbox.kinds.muse", ...RACING_LINE, ...PRODUCT_NAME_TITLES, ...NAME_THEN_TEXT, ...GIF_LABELS, "ui.listSeparator", ...NAMES_KEPT, "messages.hidden.pin", ...POSITION_THEN_DIGIT, ...FOUR_LABELS, ...CHESS_LABELS],
   // Swahili uses "Video", "Story", "Emoji", "Yoga" and "Marimba" as they are.
-  sw: [...RACING_LINE,
+  sw: ["storyUpload.outbox.kinds.story", "storyUpload.outbox.kinds.muse", ...RACING_LINE,
     ...POOL_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,

@@ -77,6 +77,11 @@ describe("shouldRefreshOnReturn", () => {
     expect(shouldRefreshOnReturn({ awayMs: 10 * 60_000, pickerActive: false, reloading: true })).toBe(false);
     expect(shouldRefreshOnReturn({ awayMs: null, pickerActive: false, reloading: false })).toBe(false);
   });
+
+  it("not while the device is offline (a refresh that cannot reach the server would only trip the error screen)", () => {
+    expect(shouldRefreshOnReturn({ awayMs: 10 * 60_000, pickerActive: false, reloading: false, online: false })).toBe(false);
+    expect(shouldRefreshOnReturn({ awayMs: 10 * 60_000, pickerActive: false, reloading: false, online: true })).toBe(true);
+  });
 });
 
 describe("hidden chats on the way back", () => {
@@ -147,7 +152,7 @@ describe("source guards", () => {
     const bridge = read("components/capacitor-bridge.tsx");
     expect(bridge).not.toMatch(/router\.(push|replace)\(\s*["']\/home["']/);
     expect(bridge).not.toMatch(/NO_HOME_RESET_PREFIXES|RESUME_HOME_RESET_DELAY_MS|leavingForDocumentAt|resolveStuckImperativePicker/);
-    expect(bridge).toMatch(/shouldRefreshOnReturn\(\{ awayMs, pickerActive, reloading \}\)\) router\.refresh\(\)/);
+    expect(bridge).toMatch(/shouldRefreshOnReturn\(\{ awayMs, pickerActive, reloading, online: navigator\.onLine !== false \}\)\) router\.refresh\(\)/);
     expect(bridge).toMatch(/planAppReturn\(/);
   });
 

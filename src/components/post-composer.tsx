@@ -34,6 +34,10 @@ import {
   type RetryAdvice,
 } from "@/lib/post-submit-attempt";
 import { submitCreatePost } from "@/lib/post-create-client";
+import { isQueueableCode } from "@/lib/post-outbox";
+import { postEnqueueInput } from "@/lib/post-outbox-enqueue";
+import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { useStoryUploadText } from "@/components/story-upload-text";
 import {
   stashFailedPostDraft,
   subscribeFailedPostDraft,
@@ -177,6 +181,7 @@ export function PostComposer({
   const { t, locale } = useFeedText();
   const { t: shell } = useShellText();
   const { t: postUpload } = usePostUploadText();
+  const { t: outboxText } = useStoryUploadText();
   const placeholder = placeholderProp ?? (circleId ? t.composer.circlePlaceholder : t.composer.placeholder);
   // A whole number of minutes is said in minutes, anything else in seconds.
   const inMinutesOrSeconds = (seconds: number, minuteForms: string, secondForms: string) =>
@@ -580,6 +585,10 @@ export function PostComposer({
         return postUpload.somethingWrong;
       case "unauthorized":
         return postUpload.unauthorized;
+      case "outbox_limit":
+        return outboxText.outbox.limit;
+      case "outbox_signed_out":
+        return outboxText.outbox.signedOut;
       // Each upload cause has its own sentence (upload-errors.ts): offline, a stalled upload, storage down or refusing
       // the file, an upload address that could not be made.
       case "forbidden":
@@ -1070,8 +1079,18 @@ export function PostComposer({
     if (answer.kind === "error") {
       return { ok: false, failure: { step: "create", code: answer.code, outcome: answer.outcome } };
     }
+    resetAfterPost(optimisticId, t.composer.posted);
+    return { ok: true, value: "posted" };
+  }
+
+  /**
+   * The composer after a post that is done with: posted, or saved to the outbox (src/lib/post-outbox.ts) where it is
+   * sent by itself. Withdraws the optimistic placeholder (the outbox tray is the indicator for a saved one), announces
+   * `announcement`, and empties the composer.
+   */
+  function resetAfterPost(optimisticId: string | undefined, announcement: string) {
     if (optimisticId) removeOptimisticPost(optimisticId);
-    announce(t.composer.posted);
+    announce(announcement);
     setStatus("idle");
     setErrorText(null);
     setFailureAdvice(null);
@@ -1098,7 +1117,6 @@ export function PostComposer({
     formRef.current?.reset();
     setAudienceChanged(false);
     router.refresh();
-    return { ok: true, value: "posted" };
   }
 
   /**
@@ -1269,7 +1287,8 @@ export function PostComposer({
         });
         if (!ticket) return;
         const { attempt, reusedKey } = ticket;
-        fd.set("clientRequestId", ticket.key);
+        const requestKey = ticket.key;
+        fd.set("clientRequestId", requestKey);
 
         // Optimistic path: a plain Home post (not a Circle post — Circle
         // pages don't render PostFeedSection/ProfilePostsList, nothing
@@ -1340,8 +1359,11 @@ export function PostComposer({
             const p = pendingUploadPhase(files);
             return p === "uploads-settled" || p === "no-files" ? "collect-uploads" : p;
           });
+          // Offline there is nothing to wait for: the post is saved on the device and sent by itself when the network is back.
+          if (isDeviceOffline()) return saveForLater();
           const media = await uploadAll();
           if ("error" in media) {
+            if (isQueueableCode(media.error)) return saveForLater();
             return { ok: false, failure: { step: media.step, code: media.error, outcome: "no_post" } };
           }
           // The attempt's lease ran out while uploading: it has already been reported as a timeout, so never send a
@@ -1363,7 +1385,60 @@ export function PostComposer({
             onTry: (n) => setPhase(`create-${n >= 3 ? "3+" : n}`),
           });
           setPhase("settling");
-          return handleCreateAnswer(answer, fd, optimisticId ?? undefined);
+          const handled = handleCreateAnswer(answer, fd, optimisticId ?? undefined);
+          // A try that failed for the connection or our servers is not an error to show: the same post, with the same
+          // clientRequestId and the uploads that already finished, goes to the outbox and is sent by itself.
+          if (!handled.ok && isQueueableCode(handled.failure.code)) {
+            return saveForLater({
+              imageUrls: media.mediaUrls.slice(0, images.length),
+              videoUrl: media.videoUrl,
+              thumbUrl: media.videoThumbnailUrl,
+            });
+          }
+          return handled;
+        }
+
+        /**
+         * Saves this post to the device's outbox (src/lib/post-outbox.ts). `uploaded` is whatever already reached
+         * storage, so it is not uploaded again. The composer is emptied the same way a posted post empties it.
+         */
+        async function saveForLater(
+          uploaded?: { imageUrls?: string[]; videoUrl?: string; thumbUrl?: string },
+        ): Promise<AttemptBodyResult<"posted" | "device">> {
+          const mediaType = pendingGif
+            ? "GIF"
+            : imageCount > 0
+              ? "IMAGE"
+              : nativeVideoUpload || video
+                ? "VIDEO"
+                : embedUrl
+                  ? parseVideoEmbedUrl(embedUrl)
+                    ? "EMBED"
+                    : "LINK"
+                  : "NONE";
+          const saved = await sendLater(
+            postEnqueueInput({
+              entries: fd.entries(),
+              mediaType,
+              images,
+              urlImages,
+              video,
+              videoDurationSeconds,
+              nativeVideo: nativeVideoUpload,
+              gifUrl: pendingGif,
+              embedUrl,
+              uploaded,
+              label: content,
+              destination: circleId ? "circle" : "feed",
+              clientRequestId: requestKey,
+            }),
+          );
+          if (!saved.ok) {
+            const code = saved.code === "limit" ? "outbox_limit" : saved.code === "signed_out" ? "outbox_signed_out" : "file_unreadable";
+            return { ok: false, failure: { step: "create", code, outcome: "no_post" } };
+          }
+          resetAfterPost(optimisticId ?? undefined, outboxText.outbox.saved);
+          return { ok: true, value: "posted" };
         }
 
         function onAttemptFailed(failure: AttemptFailure, diagnostics?: LeaseTimeoutDiagnostics) {
