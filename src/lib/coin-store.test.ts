@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COIN_STORE_MIN_ACCOUNT_AGE_MS,
   coinLimitRefusal,
@@ -78,6 +78,68 @@ describe("coinStoreEnabledFor: the gate matrix", () => {
     expect(coinStorePubliclyOpen({ mode: "all", giftsOpen: false })).toBe(false);
     expect(coinStorePubliclyOpen({ mode: "admin", giftsOpen: true })).toBe(false);
     expect(coinStorePubliclyOpen({ mode: "off", giftsOpen: true })).toBe(false);
+  });
+});
+
+describe("COIN_STORE x GIFTS_OPEN, read from the real environment (no injected options)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const env = (coinStore: string | undefined, giftsOpen: string | undefined) => {
+    vi.stubEnv("COIN_STORE", coinStore);
+    vi.stubEnv("GIFTS_OPEN", giftsOpen);
+  };
+  const buyer: CoinBuyerFacts = {
+    isAdmin: false,
+    isGuestPreview: false,
+    isAppReviewDemo: false,
+    status: "ACTIVE",
+    emailVerified: new Date("2026-01-01"),
+    birthDate: new Date("1990-05-05"),
+    createdAt: new Date(NOW.getTime() - 30 * DAY),
+    coinStoreBlocked: false,
+  };
+
+  it("giftsOpenToEveryone follows GIFTS_OPEN", () => {
+    env(undefined, undefined);
+    expect(giftsOpenToEveryone()).toBe(false);
+    env(undefined, "admin");
+    expect(giftsOpenToEveryone()).toBe(false);
+    env(undefined, "all");
+    expect(giftsOpenToEveryone()).toBe(true);
+  });
+
+  it("COIN_STORE=admin is NOT widened by GIFTS_OPEN=all: an ordinary member still cannot buy, an admin can", () => {
+    env("admin", "all");
+    expect(coinStoreEnabledFor(member)).toBe(false);
+    expect(coinStoreEnabledFor(admin)).toBe(true);
+    expect(coinStorePubliclyOpen()).toBe(false);
+    expect(coinPurchaseRefusal(buyer, NOW)).toBe("disabled");
+    expect(coinPurchaseRefusal({ ...buyer, isAdmin: true }, NOW)).toBeNull();
+  });
+
+  it("COIN_STORE unset or off stays off for everyone with GIFTS_OPEN=all", () => {
+    for (const coinStore of [undefined, "", "off"]) {
+      env(coinStore, "all");
+      expect(coinStoreEnabledFor(admin), String(coinStore)).toBe(false);
+      expect(coinStoreEnabledFor(member), String(coinStore)).toBe(false);
+      expect(coinStorePubliclyOpen(), String(coinStore)).toBe(false);
+    }
+  });
+
+  it("COIN_STORE=all takes effect only with GIFTS_OPEN=all (until then it is admin)", () => {
+    env("all", undefined);
+    expect(coinStoreEnabledFor(member)).toBe(false);
+    expect(coinStoreEnabledFor(admin)).toBe(true);
+    expect(coinStorePubliclyOpen()).toBe(false);
+    env("all", "admin");
+    expect(coinStoreEnabledFor(member)).toBe(false);
+    expect(coinStorePubliclyOpen()).toBe(false);
+    env("all", "all");
+    expect(coinStoreEnabledFor(member)).toBe(true);
+    expect(coinStoreEnabledFor(guest)).toBe(false);
+    expect(coinStorePubliclyOpen()).toBe(true);
+    expect(coinPurchaseRefusal(buyer, NOW)).toBeNull();
   });
 });
 

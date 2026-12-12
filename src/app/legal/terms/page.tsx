@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { absoluteUrl } from "@/lib/seo";
 import { isViewOnceConfigured } from "@/lib/storage";
 import { HideInNativeApp } from "@/components/hide-in-native-app";
-import { coinStorePubliclyOpen } from "@/lib/coin-store";
+import { coinStorePubliclyOpen, giftsOpenToEveryone } from "@/lib/coin-store";
 
 const title = "Terms of Service | YuKon3t";
 const description =
@@ -32,6 +32,8 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   // The purchase terms below appear only once coins can really be bought (COIN_STORE=all and gifts open to everyone).
   const coinStoreOpen = coinStorePubliclyOpen();
+  // Gifts open to every member (GIFTS_OPEN=all): 9A then stops saying they are rolling out gradually.
+  const giftsOpen = giftsOpenToEveryone();
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Terms of Service</h1>
@@ -261,10 +263,9 @@ export default function TermsPage() {
 
       <h2 className="mt-8 font-semibold">9A. Digital gifts and challenges</h2>
       <p className="mt-2 text-foreground-soft">
-        YuKon3t is rolling out digital gifts (stickers, profile frames,
-        badges, live-stream effects and boxes of them) and challenges
-        gradually, so they may not be available to you, and we may change,
-        limit, pause or withdraw them, or any individual gift, at any time.
+        {giftsOpen
+          ? "YuKon3t offers digital gifts (stickers, profile frames, badges, live-stream effects and boxes of them) and challenges to its members, and we may change, limit, pause or withdraw them, or any individual gift, at any time. "
+          : "YuKon3t is rolling out digital gifts (stickers, profile frames, badges, live-stream effects and boxes of them) and challenges gradually, so they may not be available to you, and we may change, limit, pause or withdraw them, or any individual gift, at any time."}
         {coinStoreOpen
           ? "Paid gifts are sent with Y3T Coins; the kind words and Thank You are free."
           : "Gifts and Y3T Coins can't be bought with money: paid gifts are sent with Y3T Coins, which only YuKon3t grants, and the kind words and Thank You are free. If we ever open purchasing, the terms that apply to it will be added here before it opens."}

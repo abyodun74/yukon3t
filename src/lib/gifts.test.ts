@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GIFT_MESSAGE_MAX,
   LIVE_GIFT_QUEUE_MAX,
@@ -49,6 +49,99 @@ describe("giftsEnabledFor (the one feature gate)", () => {
     expect(giftsEnabledFor({ isAdmin: true, isGuestPreview: true })).toBe(false);
     expect(giftsEnabledFor(null)).toBe(false);
     expect(giftsEnabledFor(undefined)).toBe(false);
+  });
+});
+
+describe("the GIFTS_OPEN switch (giftsEnabledFor in both modes)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const member = { isAdmin: false, isGuestPreview: false };
+  const admin = { isAdmin: true, isGuestPreview: false };
+
+  it("unset, empty, admin or an unknown value: admins only, exactly as before; never the guest", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const value of [undefined, "", "admin", "ADMIN", "everyone", "true", "1", "off"]) {
+      vi.unstubAllEnvs();
+      if (value === undefined) vi.stubEnv("GIFTS_OPEN", undefined);
+      else vi.stubEnv("GIFTS_OPEN", value);
+      expect(giftsEnabledFor(admin), `${value}: admin`).toBe(true);
+      expect(giftsEnabledFor(member), `${value}: member`).toBe(false);
+      expect(giftsEnabledFor({ isAdmin: false }), `${value}: member, no guest flag`).toBe(false);
+      expect(giftsEnabledFor({ isAdmin: true, isGuestPreview: true }), `${value}: guest admin`).toBe(false);
+      expect(giftsEnabledFor({ isAdmin: false, isGuestPreview: true }), `${value}: guest`).toBe(false);
+      expect(giftsEnabledFor(null), `${value}: nobody`).toBe(false);
+    }
+    error.mockRestore();
+  });
+
+  it("all: every member, admins still; never the guest identity or nobody", () => {
+    vi.stubEnv("GIFTS_OPEN", "all");
+    expect(giftsEnabledFor(member)).toBe(true);
+    expect(giftsEnabledFor({ isAdmin: false })).toBe(true);
+    expect(giftsEnabledFor(admin)).toBe(true);
+    expect(giftsEnabledFor({ isAdmin: false, isGuestPreview: true })).toBe(false);
+    expect(giftsEnabledFor({ isAdmin: true, isGuestPreview: true })).toBe(false);
+    expect(giftsEnabledFor(null)).toBe(false);
+    expect(giftsEnabledFor(undefined)).toBe(false);
+  });
+
+  it("admin mode: an ordinary sender is refused and an ordinary recipient is unavailable, as before", () => {
+    vi.stubEnv("GIFTS_OPEN", "admin");
+    const sender = party({ isAdmin: false });
+    const to = recipient({ isAdmin: false });
+    expect(giftSendRefusal({ ...base, sender, recipient: to })).toBe("disabled");
+    expect(giftSendRefusal({ ...base, recipient: to })).toBe("unavailable");
+    expect(systemAwardRefusal(to)).toBe("unavailable");
+  });
+
+  describe("all mode: two ordinary members, every per-send rule still applies", () => {
+    beforeEach(() => {
+      vi.stubEnv("GIFTS_OPEN", "all");
+    });
+    const sender = party({ isAdmin: false });
+    const to = (over: Partial<GiftParty> & { giftsFrom?: GiftsFromValue } = {}) => recipient({ isAdmin: false, ...over });
+    const open = { ...base, sender, recipient: to() };
+
+    it("an adult member can send to an adult connection", () => {
+      expect(giftSendRefusal(open)).toBeNull();
+      expect(systemAwardRefusal(to())).toBeNull();
+    });
+    it("the guest identity never sends or receives", () => {
+      expect(giftSendRefusal({ ...open, sender: party({ isAdmin: false, isGuestPreview: true }) })).toBe("disabled");
+      expect(giftSendRefusal({ ...open, recipient: to({ isGuestPreview: true }) })).toBe("unavailable");
+      expect(systemAwardRefusal(to({ isGuestPreview: true }))).toBe("unavailable");
+    });
+    it("a suspended or banned recipient is unavailable (also at delivery and for awards)", () => {
+      for (const status of ["SUSPENDED", "BANNED", "DELETED"]) {
+        expect(giftSendRefusal({ ...open, recipient: to({ status }) }), status).toBe("unavailable");
+        expect(giftSendRefusal({ ...open, recipient: to({ status }), atDelivery: true }), status).toBe("unavailable");
+        expect(systemAwardRefusal(to({ status })), status).toBe("unavailable");
+      }
+    });
+    it("a block either way is refused", () => {
+      expect(giftSendRefusal({ ...open, blocked: true })).toBe("unavailable");
+      expect(giftSendRefusal({ ...open, blocked: true, atDelivery: true })).toBe("unavailable");
+    });
+    it("only a known adult sends", () => {
+      expect(giftSendRefusal({ ...open, sender: party({ isAdmin: false, birthDate: null }) })).toBe("adult_only");
+      expect(giftSendRefusal({ ...open, sender: party({ isAdmin: false, birthDate: minorBirth }) })).toBe("adult_only");
+    });
+    it("an under-18 receives only from a connection and never in a live stream, whatever giftsFrom says", () => {
+      const minor = to({ birthDate: minorBirth, giftsFrom: "EVERYONE" });
+      expect(giftSendRefusal({ ...open, recipient: minor, connected: false })).toBe("not_accepting");
+      expect(giftSendRefusal({ ...open, recipient: minor, connected: true, context: "LIVE" })).toBe("not_accepting");
+      expect(giftSendRefusal({ ...open, recipient: to({ birthDate: null, giftsFrom: "EVERYONE" }), connected: false })).toBe("not_accepting");
+      expect(giftSendRefusal({ ...open, recipient: minor, connected: true })).toBeNull();
+    });
+    it("the recipient's giftsFrom decides (default CONNECTIONS keeps strangers out)", () => {
+      expect(giftSendRefusal({ ...open, recipient: to({ giftsFrom: "NOBODY" }) })).toBe("not_accepting");
+      expect(giftSendRefusal({ ...open, connected: false })).toBe("not_accepting");
+      expect(giftSendRefusal({ ...open, connected: false, recipient: to({ giftsFrom: "EVERYONE" }) })).toBeNull();
+    });
+    it("a gift to yourself is still refused", () => {
+      expect(giftSendRefusal({ ...open, recipient: to({ id: sender.id }) })).toBe("self");
+    });
   });
 });
 

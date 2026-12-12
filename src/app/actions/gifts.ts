@@ -64,7 +64,7 @@ import {
 } from "@/lib/validations";
 
 // Digital gifts (rules: src/lib/gifts.ts; delivery: src/lib/gift-delivery.ts). Every action re-derives the user from
-// the session and refuses unless giftsEnabledFor says gifts are on for them (Phase 1: site admins only), whatever the
+// the session and refuses unless giftsEnabledFor says gifts are on for them (GIFTS_OPEN: admins, or every member), whatever the
 // UI shows. Answers carry only what the screen needs: never a User row, and the sender of a gift only to its recipient.
 // A paid gift is paid with Y3T Coins (src/lib/coins.ts; granted by YuKon3t, never bought): the price is read from the
 // database and the total computed here, never taken from the browser.

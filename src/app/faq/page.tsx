@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { HideInIosApp } from "@/components/hide-in-ios-app";
 import { HideInNativeApp } from "@/components/hide-in-native-app";
-import { coinStorePubliclyOpen } from "@/lib/coin-store";
+import { coinStorePubliclyOpen, giftsOpenToEveryone } from "@/lib/coin-store";
 import { resolveCoinOrigin } from "./content/coin-origin";
+import { resolveGiftsRollout } from "./content/gifts-rollout";
 import { BackButton } from "@/components/back-button";
 import { ACCORDION_CARD, ACCORDION_GROUP, ACCORDION_LABEL, AccordionIndicator } from "@/components/accordion";
 import { auth } from "@/lib/auth";
@@ -56,6 +57,9 @@ type Faq = {
 
 // Read once per server instance: the switch is an environment variable, so a change needs a deploy anyway.
 const COIN_STORE_OPEN = coinStorePubliclyOpen();
+// Gifts open to every member (GIFTS_OPEN=all): what-are-gifts-can-i-use then says so instead of "rolling out gradually".
+// Translations use ⦃ ⦄ / ⦅ ⦆ (content/gifts-rollout.ts). Read once per server instance, like the coin store switch.
+const GIFTS_OPEN = giftsOpenToEveryone();
 // hideInIosApp: the ad-booking Q&A points at a web/Stripe purchase flow, which the native iOS app doesn't surface (see HideInIosApp).
 type Section = { id: FaqSectionId; title: string; items: Faq[]; hideInIosApp?: boolean };
 
@@ -4120,8 +4124,10 @@ const sections: Section[] = [
             some gifts look simpler for now.
             <br />
             <br />
-            Gifts are rolling out gradually, so you may not see them yet: a gift
-            can only be sent between two people who both have gifts. Paid gifts
+            {GIFTS_OPEN
+              ? "Gifts are open to every member; sending one needs a verified account, and the rules below say who can send and receive them. "
+              : "Gifts are rolling out gradually, so you may not see them yet: a gift can only be sent between two people who both have gifts. "}
+            Paid gifts
             are sent with Y3T Coins
             {COIN_STORE_OPEN ? "" : ", which are granted by YuKon3t: there is no way to buy coins or gifts with money"}
             . The kind words and Thank You stay free.
@@ -4901,7 +4907,8 @@ export default async function FaqPage() {
     (viewOnceAvailable || !item.requiresViewOnce) &&
     (privateChatMedia || !item.requiresPrivateChatMedia) &&
     (COIN_STORE_OPEN || !item.requiresCoinStore);
-  const translatedAnswer = (id: FaqId) => resolveCoinOrigin(translated!.items[id].a, COIN_STORE_OPEN);
+  const translatedAnswer = (id: FaqId) =>
+    resolveGiftsRollout(resolveCoinOrigin(translated!.items[id].a, COIN_STORE_OPEN), GIFTS_OPEN);
   const chatMediaNote = (item: Faq) => (privateChatMedia && item.privateChatMediaNote ? PRIVATE_CHAT_MEDIA_NOTE[locale] : "");
   // Structured data: the questions this page shows, in order, with the same answer text. Sections hidden in the iOS
   // app are left out, so nothing is marked up that a reader of this page might not see.

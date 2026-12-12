@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // app/actions/gifts.ts against a mocked database: the gate refuses non-admins in every action, every rule is checked
 // before any coin moves (the note is not checked automatically since 2026-12-07), the limiters are wired, a paid gift is paid with Y3T Coins at the
@@ -40,7 +40,11 @@ const redirect = vi.fn((url: string) => {
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ RedirectType: { push: "push", replace: "replace" }, redirect: (url: string) => redirect(url) }));
 vi.mock("@/lib/auth-guards", () => ({
-  requireVerifiedUser: async () => user,
+  // The real guard throws for an unverified account (and the session guard for a non-ACTIVE one); `unverified` stands in.
+  requireVerifiedUser: async () => {
+    if (user.unverified) throw new Error("Verify your account to use this feature.");
+    return user;
+  },
   requireUser: async () => user,
 }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (name: string, id: string) => checkRateLimit(name, id) }));
@@ -176,6 +180,112 @@ describe("the gate (giftsEnabledFor): non-admins get nothing from any action", (
 
 const REQ = { clientRequestId: "req-0000000001" };
 const DIRECT = { context: "DIRECT" as const };
+
+describe("the GIFTS_OPEN switch at the actions", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  const member = () => ({ ...user, isAdmin: false });
+
+  it("unset, admin or an unknown value: an ordinary member is refused everywhere, exactly as before; an admin is let in", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const value of [undefined, "", "admin", "everyone"]) {
+      vi.stubEnv("GIFTS_OPEN", value);
+      user = member();
+      recipient = { ...recipient!, isAdmin: false };
+      expect(await getGiftCatalog(BOB), String(value)).toEqual({ error: "disabled" });
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ), String(value)).toEqual({ error: "disabled" });
+      expect(await openGift(SEND), String(value)).toEqual({ error: "disabled" });
+      expect(await getGiftChatCard(SEND), String(value)).toEqual({ error: "disabled" });
+      // An admin sender to an ordinary recipient: the recipient is unavailable (gifts aren't on for them).
+      user = { ...user, isAdmin: true };
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ), String(value)).toEqual({ error: "unavailable" });
+      // Admin to admin works.
+      recipient = { ...recipient!, isAdmin: true };
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ), String(value)).toMatchObject({ error: null, delivered: true });
+    }
+    expect(spendCoinsOnGift).toHaveBeenCalledTimes(4);
+    error.mockRestore();
+  });
+
+  describe("all: an ordinary ACTIVE verified member", () => {
+    beforeEach(() => {
+      vi.stubEnv("GIFTS_OPEN", "all");
+      user = member();
+      recipient = { ...recipient!, isAdmin: false };
+    });
+
+    it("can open the picker and send to an ordinary member, paid with coins through the same path", async () => {
+      expect(await getGiftCatalog(BOB)).toMatchObject({ error: null });
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toMatchObject({ error: null, delivered: true });
+      expect(spendCoinsOnGift).toHaveBeenCalledTimes(1);
+      expect(deliverGiftPurchase).toHaveBeenCalledWith("purchase1");
+      expect(await openGift(SEND)).toMatchObject({ error: null });
+    });
+
+    it("with too few coins nothing is spent or delivered (coins are not created by opening gifts)", async () => {
+      spendCoinsOnGift.mockResolvedValue({ outcome: "insufficient", balance: 0 });
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "insufficient_coins", coinBalance: 0, total: 25 });
+      expect(deliverGiftPurchase).not.toHaveBeenCalled();
+    });
+
+    it("the guest preview identity is still refused", async () => {
+      user = { ...user, isGuestPreview: true };
+      expect(await getGiftCatalog(BOB)).toEqual({ error: "disabled" });
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "disabled" });
+    });
+
+    it("an unverified account is refused by the guard before anything happens", async () => {
+      user = { ...user, unverified: true };
+      await expect(createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).rejects.toThrow("Verify your account");
+      await expect(getGiftCatalog(BOB)).rejects.toThrow("Verify your account");
+      expect(spendCoinsOnGift).not.toHaveBeenCalled();
+    });
+
+    it("a suspended or banned recipient is unavailable", async () => {
+      for (const status of ["SUSPENDED", "BANNED"]) {
+        recipient = { ...recipient!, status };
+        expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ), status).toEqual({ error: "unavailable" });
+      }
+      expect(spendCoinsOnGift).not.toHaveBeenCalled();
+    });
+
+    it("a block either way is refused, as plain unavailable", async () => {
+      blocked = true;
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "unavailable" });
+      expect(await getGiftCatalog(BOB)).toEqual({ error: "unavailable" });
+      expect(spendCoinsOnGift).not.toHaveBeenCalled();
+    });
+
+    it("the age rules still apply: an under-18 or unknown-age sender can't send; an under-18 only from a connection", async () => {
+      user = { ...user, birthDate: null };
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "adult_only" });
+      user = { ...user, birthDate: new Date("2012-01-01T00:00:00Z") };
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "adult_only" });
+      user = { ...user, birthDate: adult };
+      recipient = { ...recipient!, birthDate: new Date("2012-01-01T00:00:00Z"), giftsFrom: "EVERYONE" };
+      connected = false;
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "not_accepting" });
+      expect(spendCoinsOnGift).not.toHaveBeenCalled();
+    });
+
+    it("the recipient's giftsFrom still decides: NOBODY, and CONNECTIONS for a stranger", async () => {
+      recipient = { ...recipient!, giftsFrom: "NOBODY" };
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "not_accepting" });
+      recipient = { ...recipient!, giftsFrom: "CONNECTIONS" };
+      connected = false;
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "not_accepting" });
+      expect(await getGiftCatalog(BOB)).toEqual({ error: "not_accepting" });
+      expect(spendCoinsOnGift).not.toHaveBeenCalled();
+    });
+
+    it("the limiters still apply", async () => {
+      limits.giftIntent = false;
+      expect(await createGiftIntent("sticker.wave", BOB, null, DIRECT, REQ)).toEqual({ error: "rate_limited" });
+      expect(spendCoinsOnGift).not.toHaveBeenCalled();
+    });
+  });
+});
 
 describe("createGiftIntent (paid with Y3T Coins)", () => {
   it("spends the server's own price x quantity once, then delivers through the one delivery path", async () => {

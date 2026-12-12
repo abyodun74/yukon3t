@@ -400,8 +400,8 @@ export default async function SettingsPage({
           </form>
         </CollapsibleSection>
 
-        {/* Digital gifts (src/lib/gifts.ts): only while gifts are on for this account (giftsEnabledFor; Phase 1: site
-            admins). Under-18s only ever receive from connections whatever this says (giftSendRefusal). */}
+        {/* Digital gifts (src/lib/gifts.ts): only while gifts are on for this account (giftsEnabledFor; GIFTS_OPEN:
+            admins, or every member). Under-18s only ever receive from connections whatever this says (giftSendRefusal). */}
         {giftsEnabledFor(user) && (
           <CollapsibleSection id="gifts" page="settings" title={t.gifts.heading}>
             <p className="text-sm text-foreground-soft">{t.gifts.intro}</p>

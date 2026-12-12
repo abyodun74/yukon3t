@@ -3,7 +3,7 @@ import { loadGiftMarketplace } from "@/lib/gift-market-data";
 import { GiftMarketplace } from "@/components/gift-marketplace";
 import { coinStoreEnabledFor } from "@/lib/coin-store";
 
-// The gift marketplace home. Behind the same gate as every gift surface (giftsEnabledFor: today, site admins only):
+// The gift marketplace home. Behind the same gate as every gift surface (giftsEnabledFor; GIFTS_OPEN admin or all):
 // for anyone else, and the guest preview, the page doesn't exist.
 export default async function GiftMarketplacePage() {
   const user = await requireGiftsUser();

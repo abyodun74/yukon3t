@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHALLENGE_EDIT_WINDOW_MS,
   CHALLENGE_MIN_PARTICIPANTS,
@@ -50,6 +50,24 @@ describe("challengesEnabledFor (the gate)", () => {
     for (const user of cases) expect(challengesEnabledFor(user)).toBe(giftsEnabledFor(user));
     expect(challengesEnabledFor({ isAdmin: true })).toBe(true);
     expect(challengesEnabledFor({ isAdmin: false })).toBe(false);
+  });
+
+  describe("follows the GIFTS_OPEN switch", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+    it("admin (and unset): members get nothing", () => {
+      vi.stubEnv("GIFTS_OPEN", "admin");
+      expect(challengesEnabledFor({ isAdmin: false })).toBe(false);
+      expect(challengesEnabledFor({ isAdmin: true })).toBe(true);
+    });
+    it("all: every member, never the guest identity", () => {
+      vi.stubEnv("GIFTS_OPEN", "all");
+      expect(challengesEnabledFor({ isAdmin: false, isGuestPreview: false })).toBe(true);
+      expect(challengesEnabledFor({ isAdmin: true })).toBe(true);
+      expect(challengesEnabledFor({ isAdmin: false, isGuestPreview: true })).toBe(false);
+      expect(challengesEnabledFor(null)).toBe(false);
+    });
   });
 });
 

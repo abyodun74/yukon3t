@@ -10,8 +10,8 @@ import { isAdultOn, localDateTime } from "@/lib/birthdays";
 //   admin: site admins only (the live test purchase and refund).
 //   all:   everyone who is eligible, BUT ONLY WHILE GIFTS ARE OPEN TO EVERYONE. Owner decision (2026-12-07): the store stays
 //          held back until gifts are open to all users, so while `giftsEnabledFor` is still admin-only, `all` behaves
-//          exactly like `admin`. Opening gifts (changing giftsEnabledFor's body) is what lets `all` take effect; nothing
-//          else needs to change.
+//          exactly like `admin`. Opening gifts (GIFTS_OPEN=all, src/lib/gifts-open-flag.ts) is what lets `all` take
+//          effect; nothing else needs to change. GIFTS_OPEN=all does NOT widen `admin` (or `off`).
 // Coins are only spent on gifts, so a store open to everyone while gifts are closed would sell something nobody can use.
 
 export type CoinStoreMode = "off" | "admin" | "all";

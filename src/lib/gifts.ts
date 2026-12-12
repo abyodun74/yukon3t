@@ -1,4 +1,5 @@
 import { isAdultOn, localDateTime } from "@/lib/birthdays";
+import { giftsOpenMode } from "@/lib/gifts-open-flag";
 
 // Digital gifts: pure rules, unit-tested (gifts.test.ts) and client-safe. The server half is gift-delivery.ts
 // (deliverGiftPurchase, the one way a purchase becomes owned gifts) and the actions are app/actions/gifts.ts. The
@@ -25,12 +26,14 @@ export const LIVE_GIFT_EFFECT_MS = 3_200;
 /**
  * THE feature gate: whether gifts exist for this person at all. Every action (app/actions/gifts.ts) and every UI entry
  * point (profile, chat, live room, Settings) goes through this one function, and a gift can only be sent between two
- * people it is on for. Phase 1: site admins only. Phase 2/3 change this body (and nothing else) to open gifts to
- * everyone; the guest-preview identity never gets them.
+ * people it is on for. The rollout switch GIFTS_OPEN (src/lib/gifts-open-flag.ts) decides: `admin` (the default, also
+ * unset or unknown) = site admins only; `all` = every member. The guest-preview identity never gets them. Account status
+ * and verification are checked by the callers (the session guard, giftSendRefusal's recipient status), as before.
  */
 export function giftsEnabledFor(user: { isAdmin: boolean; isGuestPreview?: boolean } | null | undefined): boolean {
   if (!user || user.isGuestPreview) return false;
-  return user.isAdmin;
+  if (user.isAdmin) return true;
+  return giftsOpenMode() === "all";
 }
 
 export type GiftsFromValue = "EVERYONE" | "CONNECTIONS" | "NOBODY";
