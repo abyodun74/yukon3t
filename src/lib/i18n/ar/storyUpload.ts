@@ -1,6 +1,9 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
+import { postingRetrying, postingWaiting } from "@/lib/i18n/ar/common";
 
 export const storyUpload: typeof storyUploadEn = {
+  retrying: postingRetrying,
+  waiting: postingWaiting,
   frameFailed:
     "تعذّر تجهيز هذا الفيديو على هذا الجهاز، لذا لا يمكن نشره بعد. اضغط للمحاولة مرة أخرى، أو احفظه في الصور أو الملفات واختره من هناك.",
   imageUnreadable: "تعذّر فتح هذه الصورة على هذا الجهاز. جرّب لقطة شاشة لها أو نسخة بصيغة JPEG أو PNG.",

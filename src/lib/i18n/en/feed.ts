@@ -1,4 +1,4 @@
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/en/common";
+import { serverUnreachable, newVersionAvailable, postingErrors } from "@/lib/i18n/en/common";
 
 /**
  * Posts, the post composer, sharing, stories, the live strip and the small people controls (connect, subscribe, trust
@@ -353,6 +353,7 @@ export const feedEn = {
       partial: "{posted} of {total} posted. {failed} failed: {reason}",
       partialReason: "try again.",
       errors: {
+      ...postingErrors,
         too_large: "That file is too large.",
         moderation: "That didn't pass our content guidelines.",
         rate_limited: "You're posting stories too fast — slow down a little.",

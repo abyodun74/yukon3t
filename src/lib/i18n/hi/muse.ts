@@ -1,5 +1,5 @@
 import type { museEn } from "@/lib/i18n/en/muse";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/hi/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/hi/common";
 
 // "Muse" stays as it is (Latin), as in the notifications. Home is "होम", the label the nav gives it.
 export const muse: typeof museEn = {
@@ -89,7 +89,10 @@ export const muse: typeof museEn = {
     unreadable: "इस वीडियो की लंबाई नहीं पढ़ी जा सकी। कोई दूसरी फ़ाइल चुनें।",
     tooLong:
       "one: Muse ज़्यादा से ज़्यादा # मिनट का हो सकता है। कोई छोटी क्लिप चुनें। | other: Muse ज़्यादा से ज़्यादा # मिनट का हो सकता है। कोई छोटी क्लिप चुनें।",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "वह वीडियो बहुत बड़ा है।",
       moderation: "यह पोस्ट नहीं हो सका, हो सकता है यह हमारे कंटेंट नियमों के ख़िलाफ़ हो।",
       rate_limited: "आप बहुत तेज़ी से पोस्ट कर रहे हैं। थोड़ी देर बाद फिर कोशिश करें।",

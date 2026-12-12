@@ -260,10 +260,9 @@ export async function shareToStory(postId: string) {
 export async function shareToMuse(postId: string) {
   const user = await requireVerifiedUser();
 
-  // Reuses postCreate's bucket, not share's — this creates a new Muse row
-  // (real content, same as createMuse itself), not just a lightweight share
-  // log entry.
-  const allowed = await checkRateLimit("postCreate", user.id);
+  // The reshare bucket, not share's and not Muse's own: this creates a new Muse row (real content), not just a
+  // lightweight share log entry, but it must not draw down createMuse's or a Feed post's budget either.
+  const allowed = await checkRateLimit("postReshare", user.id);
   if (!allowed) {
     return { error: "rate_limited" as const };
   }

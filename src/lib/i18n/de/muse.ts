@@ -1,5 +1,5 @@
 import type { museEn } from "@/lib/i18n/en/muse";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/de/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/de/common";
 
 // "Muse" stays as it is, neuter ("ein Muse", "die Muses"). Home is "Start", the label the nav gives it.
 export const muse: typeof museEn = {
@@ -89,7 +89,10 @@ export const muse: typeof museEn = {
     unreadable: "Wir konnten die Dauer dieses Videos nicht lesen. Probiere eine andere Datei.",
     tooLong:
       "one: Ein Muse darf höchstens # Minute lang sein. Wähle einen kürzeren Clip. | other: Ein Muse darf höchstens # Minuten lang sein. Wähle einen kürzeren Clip.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "Dieses Video ist zu groß.",
       moderation: "Es konnte nicht gepostet werden: Es verstößt möglicherweise gegen unsere Inhaltsrichtlinien.",
       rate_limited: "Du postest zu schnell. Versuche es gleich noch einmal.",

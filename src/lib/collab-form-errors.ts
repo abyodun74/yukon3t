@@ -42,19 +42,6 @@ export function collabFieldsFromIssues(issues: readonly { path: readonly Propert
   return sortByFormOrder(found);
 }
 
-/** Reads the `fields` query value back: unknown names and repeats are dropped, order follows the form. */
-export function parseCollabFields(raw: string | string[] | null | undefined): CollabFormField[] {
-  const text = Array.isArray(raw) ? raw[0] : raw;
-  if (!text) return [];
-  return sortByFormOrder(text.split(",").filter((f): f is CollabFormField => FIELD_SET.has(f)));
-}
-
-/** The error redirect for a failed validation, naming the inputs to send the person back to. */
-export function collabInvalidPath(fields: readonly CollabFormField[]): string {
-  const list = sortByFormOrder(fields).join(",");
-  return list ? `/collab/new?error=invalid&fields=${list}` : "/collab/new?error=invalid";
-}
-
 export type CollabFormValues = {
   title: string;
   description: string;
@@ -83,49 +70,4 @@ export function validateCollabFormValues(v: CollabFormValues): CollabFormField[]
   if (hasTime && !hasDays) bad.add("scheduleDays");
   if (description.length < 20 || description.length > 2000) bad.add("description");
   return sortByFormOrder(bad);
-}
-
-/** What the create form keeps in sessionStorage across a failed-submit redirect so the person does not retype everything. */
-export type CollabDraft = {
-  title: string;
-  description: string;
-  type: string;
-  worldwide: boolean;
-  countries: string[];
-  visibility: "PUBLIC" | "PRIVATE";
-  inviteeIds: string[];
-  circleIds: string[];
-  scheduleDays: number[];
-  scheduleTime: string;
-};
-
-function strings(value: unknown, max: number): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.length <= 100).slice(0, max) : [];
-}
-
-/** Parses a stored draft defensively (it is only ever a convenience, so anything odd is dropped or ignored). */
-export function parseCollabDraft(json: string | null): CollabDraft | null {
-  if (!json) return null;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  return {
-    title: typeof r.title === "string" ? r.title.slice(0, 100) : "",
-    description: typeof r.description === "string" ? r.description.slice(0, 2000) : "",
-    type: typeof r.type === "string" ? r.type.slice(0, 60) : "",
-    worldwide: r.worldwide === true,
-    countries: strings(r.countries, 20),
-    visibility: r.visibility === "PRIVATE" ? "PRIVATE" : "PUBLIC",
-    inviteeIds: strings(r.inviteeIds, 50),
-    circleIds: strings(r.circleIds, 5),
-    scheduleDays: Array.isArray(r.scheduleDays)
-      ? r.scheduleDays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6).slice(0, 7)
-      : [],
-    scheduleTime: typeof r.scheduleTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.scheduleTime) ? r.scheduleTime : "",
-  };
 }

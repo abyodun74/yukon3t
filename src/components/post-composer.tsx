@@ -4,7 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition, type Clipbo
 import { useRouter } from "next/navigation";
 import { Calendar, Camera, Circle, ImageDown, ImagePlus, Link as LinkIcon, Mic, Music2, Palette, Upload, Video, X } from "lucide-react";
 import { confirmPostDeviceChallenge } from "@/app/actions/circles";
-import { abortMultipartUpload, addImageFromUrl, completeMultipartUpload, startNativeVideoUpload } from "@/app/actions/media";
+import { addImageFromUrl } from "@/app/actions/media";
+import { abortMultipartViaRoute, completeMultipartViaRoute, startNativeVideoViaRoute } from "@/lib/upload-routes-client";
+import { presignFailureCode } from "@/lib/upload-errors";
 import { resolveSharedVideoLink } from "@/app/actions/embeds";
 import {
   uploadFileDirect,
@@ -578,6 +580,15 @@ export function PostComposer({
         return postUpload.somethingWrong;
       case "unauthorized":
         return postUpload.unauthorized;
+      // Each upload cause has its own sentence (upload-errors.ts): offline, a stalled upload, storage down or refusing
+      // the file, an upload address that could not be made.
+      case "forbidden":
+      case "offline":
+      case "upload_timeout":
+      case "storage_unavailable":
+      case "storage_rejected":
+      case "presign_failed":
+        return postUpload.errors[failure.code];
       case "rate_limited":
         return attempt >= 2 ? postUpload.rateLimitedRetry : t.composer.errors.rate_limited;
       case "background_too_long":
@@ -873,10 +884,12 @@ export function PostComposer({
       fd.set("kind", "post-video");
       fd.set("contentType", native.mimeType);
       fd.set("size", String(native.size));
-      const started = await startNativeVideoUpload(fd).catch(() => ({ error: "network" as const }));
-      if (started.error !== null) {
+      const started = await withRetry(() => startNativeVideoViaRoute(fd), 2, 800).catch(() => ({
+        error: presignFailureCode({ kind: "reject" }, typeof navigator === "undefined" || navigator.onLine !== false),
+      }));
+      if (started.error !== null || !("uploadId" in started)) {
         setStatus("error");
-        setErrorText(byCode(t.composer.errors, started.error));
+        setErrorText(failureMessage({ code: started.error ?? "other" } as AttemptFailure, 1));
         return;
       }
       const ref = new FormData();
@@ -885,17 +898,17 @@ export function PostComposer({
 
       const uploaded = await uploadVideoNative(native.uri, started.partUrl, native.mimeType);
       if (!uploaded) {
-        void abortMultipartUpload(ref).catch(() => {});
+        void abortMultipartViaRoute(ref).catch(() => {});
         setStatus("error");
-        setErrorText(byCode(t.composer.errors, "network"));
+        setErrorText(failureMessage({ code: "upload_failed" } as AttemptFailure, 1));
         return;
       }
       ref.set("partCount", "1");
-      const completed = await withRetry(() => completeMultipartUpload(ref), 3, 800).catch(() => ({ error: "network" as const }));
+      const completed = await withRetry(() => completeMultipartViaRoute(ref), 3, 800).catch(() => ({ error: "network" as const }));
       if (completed.error !== null) {
-        void abortMultipartUpload(ref).catch(() => {});
+        void abortMultipartViaRoute(ref).catch(() => {});
         setStatus("error");
-        setErrorText(byCode(t.composer.errors, completed.error === "network" ? "network" : "upload_failed"));
+        setErrorText(failureMessage({ code: completed.error === "network" ? "network" : "upload_failed" } as AttemptFailure, 1));
         return;
       }
 

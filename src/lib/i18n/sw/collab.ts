@@ -1,5 +1,5 @@
 import type { collabEn } from "@/lib/i18n/en/collab";
-import { multiSelect } from "@/lib/i18n/sw/common";
+import { multiSelect, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/sw/common";
 
 // A collaboration is an "ushirikiano", its live meeting a "kipindi". Whoever runs it is "mwandalizi"; the people
 // someone is connected with are "wasiliani", as everywhere else; participants are "washiriki".
@@ -29,7 +29,10 @@ export const collab: typeof collabEn = {
       "Kubadilishana ujuzi, ushauri wa kuongoza, huduma za kitaalamu, matukio na miradi inayovuka mipaka.",
     editTitle: "Hariri ushirikiano",
     editIntro: "Mabadiliko hutekelezwa mara moja, hata kama watu tayari wamejiunga au kipindi kimeanza.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       rate_limited: "Unachapisha haraka mno. Jaribu tena baada ya muda mfupi.",
       moderation: "Hilo halifuati kanuni zetu za maudhui.",
       too_large: "Circle uliyochagua ingetuma mialiko mipya zaidi ya 200 kwa wakati mmoja. Chagua ndogo zaidi.",

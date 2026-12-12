@@ -1,4 +1,4 @@
-import { captchaUnavailable, serverUnreachable } from "@/lib/i18n/en/common";
+import { captchaUnavailable, serverUnreachable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/en/common";
 
 /**
  * The app shell and the overlays any screen can open: the nav and footer, the error boundary, the offline banner, the
@@ -170,13 +170,17 @@ export const shellEn = {
     noFriendMatch: "No friends match",
     storyNeedsMedia: "Stories need a photo or video.",
     museNeedsVideo: "Muse needs a video.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     uploadErrors: {
+      ...postingErrors,
       too_large: "That file is too large.",
       not_configured: "Media uploads aren't set up yet.",
       stale_deployment: "This app needs an update — reopen it and try again.",
       other: "Couldn't upload that — check your connection and try again.",
     },
     postErrors: {
+      ...postingErrors,
       moderation: "That didn't pass our content guidelines and wasn't posted.",
       frame_required: "Couldn't read a preview frame from that video, so it wasn't shared. Try another video, or save it as MP4 first.",
       upload_check_failed: "We couldn't confirm your upload because of a problem on our side. Nothing is wrong with your post — please try again in a moment.",

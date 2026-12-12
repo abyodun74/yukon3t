@@ -1,17 +1,18 @@
 "use client";
 
+import { discardUploads, requestPrivateAvatarUpload } from "@/app/actions/media";
 import {
-  startMultipartUpload,
-  completeMultipartUpload,
-  abortMultipartUpload,
-  discardUploads,
-  requestPrivateAvatarUpload,
-} from "@/app/actions/media";
+  abortMultipartViaRoute,
+  completeMultipartViaRoute,
+  startMultipartViaRoute,
+} from "@/lib/upload-routes-client";
+import { clampRateWaitMs } from "@/lib/posting-outcome";
+import { presignFailureCode, uploadFailureCode, type UploadTryFailure } from "@/lib/upload-errors";
 import { requestViewOnceUpload } from "@/app/actions/view-once";
 import type { UploadKind } from "@/lib/storage";
 import { holdReload, looksLikeStaleServerActionError } from "@/lib/stale-build";
 import { VIEW_ONCE_FRAME_CONTENT_TYPE, type ViewOnceMediaType } from "@/lib/view-once";
-import { backoffDelayMs } from "@/lib/fetch-retry";
+import { backoffDelayMs, FetchTimeoutError } from "@/lib/fetch-retry";
 import { putAttemptOutcome, WRITE_ONCE_UPLOAD_PROTOCOL } from "@/lib/write-once-upload";
 import { UPLOAD_ROUTE_HEADER } from "@/lib/upload-route-guard";
 import {
@@ -295,10 +296,40 @@ function attemptTimeoutMs(fileSizeBytes: number): number {
 }
 
 /** fetch() with a hard ceiling on how long a single attempt is allowed to hang before being treated as failed. */
-function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    // Our own timer firing is a timeout (its own failure code), not a dropped connection.
+    if (timedOut) throw new FetchTimeoutError(timeoutMs);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A thrown failure of one try, as the upload error codes see it. */
+class UploadStatusError extends Error {
+  constructor(public readonly status: number) {
+    super(`HTTP ${status}`);
+    this.name = "UploadStatusError";
+  }
+}
+
+function tryFailureOf(err: unknown): UploadTryFailure {
+  if (err instanceof UploadStatusError) return { kind: "status", status: err.status };
+  if (err instanceof FetchTimeoutError || (err instanceof Error && err.message === "timeout")) return { kind: "timeout" };
+  return { kind: "reject" };
+}
+
+function browserOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
 /**
@@ -335,14 +366,21 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 // the PUT must send them exactly, or R2 refuses it as a bad signature.
 type RequestUploadUrlFn = (
   fd: FormData,
-) => Promise<{ error: string | null; uploadUrl?: string; publicUrl?: string; key?: string; headers?: Record<string, string> }>;
+) => Promise<{ error: string | null; retryAfterMs?: number; uploadUrl?: string; publicUrl?: string; key?: string; headers?: Record<string, string> }>;
 
 // --- Batched presigning -----------------------------------------------------
 // Next.js runs one browser's Server Action calls strictly one after another. A post with five photos, or a video plus
 // its thumbnail, used to make five/two presign calls in a row — each a full round trip through auth, the rate limit
 // and R2 signing — before the last file could even start uploading. Every presign request made in the same instant
 // (callers use Promise.all) is now coalesced into ONE requestUploadUrls call.
-type PresignResult = { error: string | null; uploadUrl?: string; publicUrl?: string; key?: string; headers?: Record<string, string> };
+type PresignResult = {
+  error: string | null;
+  retryAfterMs?: number;
+  uploadUrl?: string;
+  publicUrl?: string;
+  key?: string;
+  headers?: Record<string, string>;
+};
 type PendingPresign = {
   item: { kind: string; contentType: string };
   resolve: (r: PresignResult) => void;
@@ -359,6 +397,22 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
  * request suspended with the app and never failed on resume) blocked every later upload until a reload. Resolves with
  * the action's answer, or rejects (network, timeout, 5xx) so withRetry in uploadToStorage tries again.
  */
+/** Waits `ms`; resolves false at once (and clears the timer) if `signal` aborts first, true when the time was waited out. */
+export function abortableSleep(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 async function presignViaRoute(items: { kind: string; contentType: string }[]) {
   const res = await fetchWithTimeout(
     "/api/uploads/presign",
@@ -373,9 +427,17 @@ async function presignViaRoute(items: { kind: string; contentType: string }[]) {
   );
   // The route isn't on this server: a newer client than the deploy answering it.
   if (res.status === 404) return { error: "stale_deployment" as const };
-  if (res.status === 401 || res.status === 403) return { error: "unauthorized" as const };
-  if (!res.ok) throw new Error(`presign_${res.status}`);
-  return (await res.json()) as { error: string | null; items?: PresignResult[] };
+  if (res.status === 401) return { error: "unauthorized" as const };
+  if (res.status === 403) return { error: "forbidden" as const };
+  if (res.status === 429) return { error: "rate_limited" as const };
+  // 5xx, 408 and a body that isn't ours are worth another try (the caller's withRetry); anything else (413, 400) is final.
+  if (res.status >= 500 || res.status === 408) throw new UploadStatusError(res.status);
+  if (!res.ok) return { error: "presign_failed" as const };
+  try {
+    return (await res.json()) as { error: string | null; retryAfterMs?: number; items?: PresignResult[] };
+  } catch {
+    throw new UploadStatusError(502);
+  }
 }
 
 async function flushPresigns() {
@@ -390,7 +452,7 @@ async function flushPresigns() {
       if (items) {
         chunk.forEach((p, idx) => p.resolve(items[idx] ?? { error: "invalid" }));
       } else {
-        chunk.forEach((p) => p.resolve({ error: res.error }));
+        chunk.forEach((p) => p.resolve({ error: res.error, retryAfterMs: "retryAfterMs" in res ? res.retryAfterMs : undefined }));
       }
     } catch (err) {
       chunk.forEach((p) => p.reject(err));
@@ -444,15 +506,13 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
 
   let started;
   try {
-    started = await withRetry(
-      () => withTimeout(startMultipartUpload(startFd), MIN_ATTEMPT_TIMEOUT_MS),
-      2,
-      800,
-      false,
-      (err) => !looksLikeStaleServerActionError(err),
-    );
+    started = await withRetry(() => startMultipartViaRoute(startFd), 2, 800);
   } catch {
     return null;
+  }
+  // Said so by the server: the single PUT below would meet the same answer, so say it instead of falling back.
+  if (started.error === "stale_deployment" || started.error === "unauthorized" || started.error === "forbidden" || started.error === "rate_limited") {
+    return { ok: false, error: started.error, step: "multipart" };
   }
   if (started.error || !("uploadId" in started)) return null;
   const { key, uploadId, partSize, partUrls } = started;
@@ -461,10 +521,11 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
   const ref = new FormData();
   ref.set("key", key);
   ref.set("uploadId", uploadId);
-  const abort = () => void abortMultipartUpload(ref).catch(() => {});
+  const abort = () => void abortMultipartViaRoute(ref).catch(() => {});
 
   let nextPart = 0;
   let failed = false;
+  let lastPartFailure: UploadTryFailure = { kind: "reject" };
   const worker = async () => {
     while (!failed && nextPart < partUrls.length) {
       const index = nextPart++;
@@ -472,12 +533,17 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
       try {
         await withRetry(
           async () => {
-            const res = await fetchWithTimeout(
-              partUrls[index],
-              { method: "PUT", body: blob },
-              multipartPartTimeoutMs(partSize, partUrls.length),
-            );
-            if (!res.ok) throw new Error(`part_${index + 1}_${res.status}`);
+            try {
+              const res = await fetchWithTimeout(
+                partUrls[index],
+                { method: "PUT", body: blob },
+                multipartPartTimeoutMs(partSize, partUrls.length),
+              );
+              if (!res.ok) throw new UploadStatusError(res.status);
+            } catch (err) {
+              lastPartFailure = tryFailureOf(err);
+              throw err;
+            }
           },
           PART_ATTEMPTS,
           800,
@@ -491,7 +557,9 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
   await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, partUrls.length) }, worker));
   if (failed) {
     abort();
-    return { ok: false, error: "network", step: "multipart" };
+    // The file itself gone (Android content:// invalidated, iOS temp copy removed) is its own answer.
+    if (!(await isFileReadable(file))) return { ok: false, error: "file_unreadable", step: "multipart" };
+    return { ok: false, error: uploadFailureCode(lastPartFailure, browserOnline()), step: "multipart" };
   }
 
   const doneFd = new FormData();
@@ -499,14 +567,17 @@ async function uploadMultipart(file: File, kind: UploadKind, contentType: string
   doneFd.set("uploadId", uploadId);
   doneFd.set("partCount", String(partUrls.length));
   try {
-    const done = await withRetry(() => withTimeout(completeMultipartUpload(doneFd), 60_000), 3, 800);
+    const done = await withRetry(() => completeMultipartViaRoute(doneFd), 3, 800);
     if (done.error) {
       abort();
+      if (done.error === "stale_deployment" || done.error === "unauthorized" || done.error === "forbidden" || done.error === "rate_limited") {
+        return { ok: false, error: done.error, step: "multipart" };
+      }
       return { ok: false, error: "upload_failed", step: "multipart" };
     }
-  } catch {
+  } catch (err) {
     abort();
-    return { ok: false, error: "network", step: "multipart" };
+    return { ok: false, error: uploadFailureCode(tryFailureOf(err), browserOnline()), step: "multipart" };
   }
   return { ok: true, publicUrl, key };
 }
@@ -520,10 +591,11 @@ async function uploadNow(
   kind: UploadKind,
   requestUrlFn?: RequestUploadUrlFn,
   onStage?: (stage: UploadStage) => void,
+  signal?: AbortSignal,
 ): Promise<ClientUploadResult> {
   const release = holdReload("work");
   try {
-    return await uploadToStorage(file, kind, requestUrlFn, onStage);
+    return await uploadToStorage(file, kind, requestUrlFn, onStage, signal);
   } catch {
     return { ok: false, error: "upload_failed", step: "exception" };
   } finally {
@@ -553,6 +625,8 @@ async function uploadToStorage(
   // no signed-in user to attribute the upload to there.
   requestUrlFn: RequestUploadUrlFn = requestUploadUrlBatched,
   onStage?: (stage: UploadStage) => void,
+  // Aborted when the pick is discarded (removed, replaced, composer closed): ends the quiet limiter wait below.
+  signal?: AbortSignal,
 ): Promise<ClientUploadResult> {
   // Diagnostics only: must never affect the upload.
   const stage = (s: UploadStage) => {
@@ -583,21 +657,32 @@ async function uploadToStorage(
   fd.set("contentType", uploadFile.type);
 
   stage("presign");
-  let result;
-  try {
-    // A stale Server Action id (see looksLikeStaleServerActionError in stale-build.ts) is excluded from
-    // retrying — no number of attempts will make the old-deploy request
-    // resolve, so failing fast here just gets to the (actionable) error
-    // sooner instead of burning the whole retry budget on it.
-    result = await withRetry(
-      () => withTimeout(requestUrlFn(fd), MIN_ATTEMPT_TIMEOUT_MS),
-      2,
-      800,
-      false,
-      (err) => !looksLikeStaleServerActionError(err),
-    );
-  } catch (err) {
-    return { ok: false, error: looksLikeStaleServerActionError(err) ? "stale_deployment" : "network", step: "presign" };
+  let result: Awaited<ReturnType<RequestUploadUrlFn>>;
+  // A limiter saying "not yet" is waited out quietly (up to three times), not shown as a failure.
+  for (let rateWaits = 0; ; rateWaits++) {
+    try {
+      // A stale Server Action id (see looksLikeStaleServerActionError in stale-build.ts) is excluded from
+      // retrying — no number of attempts will make the old-deploy request resolve, so failing fast here just gets to
+      // the (actionable) error sooner instead of burning the whole retry budget on it.
+      result = await withRetry(
+        () => withTimeout(requestUrlFn(fd), MIN_ATTEMPT_TIMEOUT_MS),
+        2,
+        800,
+        false,
+        (err) => !looksLikeStaleServerActionError(err),
+      );
+    } catch (err) {
+      if (looksLikeStaleServerActionError(err)) return { ok: false, error: "stale_deployment", step: "presign" };
+      const code = presignFailureCode(tryFailureOf(err), browserOnline());
+      return { ok: false, error: code, step: "presign" };
+    }
+    if (result.error === "rate_limited" && rateWaits < 3) {
+      if (!(await abortableSleep(clampRateWaitMs(result?.retryAfterMs), signal))) {
+        return { ok: false, error: "aborted", step: "presign" };
+      }
+      continue;
+    }
+    break;
   }
   const privateKind = isChatBucketKind(kind);
   if (result.error || !result.uploadUrl || (!privateKind && !result.publicUrl) || !result.key || !result.headers) {
@@ -634,6 +719,8 @@ async function uploadToStorage(
 
   stage("put");
   let stored: boolean;
+  // How the last try failed, so the final code says what happened (offline, timeout, storage 5xx, storage refusal).
+  let lastPutFailure: UploadTryFailure = { kind: "reject" };
   try {
     // Retrying re-sends to the exact same presigned URL/key (not a fresh
     // request-upload-url round trip). The key is write-once (the URL signs
@@ -652,19 +739,26 @@ async function uploadToStorage(
     stored = await withRetry(
       async () => {
         attempt++;
-        const res = await fetchWithTimeout(
-          uploadUrl,
-          {
-            method: "PUT",
-            headers: { ...signedHeaders, "Content-Type": uploadFile.type },
-            body: putBody,
-          },
-          timeoutMs,
-        );
+        let res: Response;
+        try {
+          res = await fetchWithTimeout(
+            uploadUrl,
+            {
+              method: "PUT",
+              headers: { ...signedHeaders, "Content-Type": uploadFile.type },
+              body: putBody,
+            },
+            timeoutMs,
+          );
+        } catch (err) {
+          lastPutFailure = tryFailureOf(err);
+          throw err;
+        }
+        lastPutFailure = { kind: "status", status: res.status };
         // A storage-side 5xx/429 is as transient as a dropped connection;
         // anything else (403 expired URL, 400, a first-attempt 412) is final.
         const outcome = putAttemptOutcome(res.status, attempt);
-        if (outcome === "retry") throw new Error(`PUT ${res.status}`);
+        if (outcome === "retry") throw new UploadStatusError(res.status);
         return outcome === "ok";
       },
       putAttempts,
@@ -675,11 +769,12 @@ async function uploadToStorage(
     // Every PUT attempt failed in transit. If the file itself has become unreadable meanwhile (iOS removed its
     // temporary copy), say so: retrying the same File can never work.
     if (!(await isFileReadable(uploadFile))) return { ok: false, error: "file_unreadable", step: "read" };
-    return { ok: false, error: "network", step: "put" };
+    return { ok: false, error: uploadFailureCode(lastPutFailure, browserOnline()), step: "put" };
   }
 
   if (!stored) {
-    return { ok: false, error: "upload_failed", step: "put" };
+    // The storage host answered with a refusal that repeating can't change (403 expired or bad signature, 400, 412).
+    return { ok: false, error: uploadFailureCode(lastPutFailure, browserOnline()), step: "put" };
   }
 
   return { ok: true, publicUrl, key };
@@ -701,6 +796,8 @@ type EagerEntry = {
    * sending it again, and removing the attachment afterwards deletes it).
    */
   consumed: boolean;
+  /** Aborted by discardUpload so a quiet wait inside the upload (a limiter's "not yet") ends with the pick. */
+  controller: AbortController;
   /** Where the upload is (diagnostics only: a lease timeout reports it). */
   stage: UploadStage | "queued" | "done" | "failed";
   thumbStage: UploadStage | "frame" | "done" | "failed" | null;
@@ -724,11 +821,12 @@ function startEntry(
     main: Promise.resolve({ ok: false, error: "upload_failed" }),
     thumb: null,
     consumed: false,
+    controller: new AbortController(),
     stage: "queued",
     thumbStage: null,
   };
   // uploadNow never rejects.
-  entry.main = uploadNow(file, kind, undefined, (s) => (entry.stage = s)).then((r) => {
+  entry.main = uploadNow(file, kind, undefined, (s) => (entry.stage = s), entry.controller.signal).then((r) => {
     entry.stage = r.ok ? "done" : "failed";
     return r;
   });
@@ -738,7 +836,7 @@ function startEntry(
   } else if (withThumb) {
     entry.thumbStage = "frame";
     entry.thumb = captureVideoFrameFromFile(file)
-      .then((frame) => (frame ? uploadNow(frame, thumbKindFor(kind), undefined, (s) => (entry.thumbStage = s)) : null))
+      .then((frame) => (frame ? uploadNow(frame, thumbKindFor(kind), undefined, (s) => (entry.thumbStage = s), entry.controller.signal) : null))
       .then((r) => {
         entry.thumbStage = r?.ok ? "done" : "failed";
         return r;
@@ -758,6 +856,7 @@ const NOT_WORTH_AN_IMMEDIATE_RETRY = new Set([
   "stale_deployment",
   "rate_limited",
   "unauthorized",
+  "forbidden",
   "not_configured",
   "too_large",
 ]);
@@ -868,6 +967,8 @@ export function discardUpload(file: File) {
   // is that submit's. The entry stays so a failed submit can put the file back and reuse what was uploaded.
   if (entry.consumed) return;
   eagerUploads.delete(file);
+  // A limiter wait inside this pick's upload ends now; an upload already past it finishes and is deleted below.
+  entry.controller.abort();
   void Promise.all([entry.main, entry.thumb ?? Promise.resolve(null)])
     .then((results) => {
       // Never a key a createPost request carried while it is in flight, or after an answer that didn't prove nothing

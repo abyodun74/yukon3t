@@ -12,7 +12,7 @@ const checkRateLimit = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-guards", () => ({ requireVerifiedUser: async () => ({ id: "user1" }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
-vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkRateLimit(...a) }));
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkRateLimit(...a), rateLimitRetryAfterMs: () => 6000 }));
 vi.mock("@/lib/moderation", () => ({ moderateImage: vi.fn() }));
 vi.mock("@/lib/trust", () => ({ recomputeTrustScore: vi.fn() }));
 vi.mock("@/lib/upload-records", () => ({ recordUploads: (...a: unknown[]) => recordUploads(...a) }));

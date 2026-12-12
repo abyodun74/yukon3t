@@ -298,7 +298,7 @@ export async function shareStoryToFeed(storyId: string) {
   const existing = await existingPostFor(user.id, storyRepostRequestId(storyId, "feed"));
   if (existing) return { error: null, postId: existing.id, already: true };
 
-  if (!(await checkRateLimit("postCreate", user.id))) return { error: "rate_limited" as const };
+  if (!(await checkRateLimit("postReshare", user.id))) return { error: "rate_limited" as const };
 
   const source = await loadRepostSource(user.id, storyId);
   if (source.error) return { error: source.error };
@@ -391,7 +391,7 @@ export async function shareStoryToMuse(storyId: string) {
   const existing = await existingMuse();
   if (existing) return { error: null, museId: existing.id, already: true };
 
-  if (!(await checkRateLimit("postCreate", user.id))) return { error: "rate_limited" as const };
+  if (!(await checkRateLimit("postReshare", user.id))) return { error: "rate_limited" as const };
 
   const source = await loadRepostSource(user.id, storyId);
   if (source.error) return { error: source.error };

@@ -1,9 +1,12 @@
+import { postingRetrying, postingWaiting } from "@/lib/i18n/en/common";
 /**
  * The Story composer's photo/video errors that need more than feed.stories.upload.errors has: each failure on a
  * phone gets its own sentence (story-upload-modal.tsx; share-target-gate.tsx uses frameFailed too). Mounted by
  * StoryUploadTextProvider in the root layout, since the composer opens from Home, a profile and the share sheet.
  */
 export const storyUploadEn = {
+  retrying: postingRetrying,
+  waiting: postingWaiting,
   frameFailed:
     "This video couldn't be prepared on this device, so it can't be posted yet. Tap to try again, or save it to Photos or Files and pick it from there.",
   imageUnreadable: "This photo couldn't be opened on this device. Try a screenshot of it, or a JPEG or PNG copy.",

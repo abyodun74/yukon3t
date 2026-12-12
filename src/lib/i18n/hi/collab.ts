@@ -1,5 +1,5 @@
 import type { collabEn } from "@/lib/i18n/en/collab";
-import { multiSelect } from "@/lib/i18n/hi/common";
+import { multiSelect, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/hi/common";
 
 // A collaboration is a "कोलैबोरेशन", its live meeting a "सेशन". Whoever runs it is the "ऑर्गनाइज़र"; wording
 // toward the reader is gender-neutral; the people someone is connected with are "कॉन्टैक्ट्स", as everywhere else.
@@ -29,7 +29,10 @@ export const collab: typeof collabEn = {
       "स्किल एक्सचेंज, मेंटरशिप, प्रोफ़ेशनल सेवाएँ, इवेंट और सीमाओं के पार चलने वाले प्रोजेक्ट।",
     editTitle: "कोलैबोरेशन बदलें",
     editIntro: "बदलाव तुरंत लागू होते हैं, भले ही लोग जुड़ चुके हों या कोई सेशन शुरू हो चुका हो।",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       rate_limited: "आप बहुत तेज़ी से पोस्ट कर रहे हैं। कुछ देर बाद फिर कोशिश करें।",
       moderation: "यह हमारी कंटेंट नीति के अनुसार नहीं है।",
       too_large: "आपने जो Circle चुना है, उससे एक बार में 200 से ज़्यादा नए इनवाइट जाएँगे। कोई छोटा Circle चुनें।",

@@ -30,3 +30,27 @@ export const multiSelect = {
   remove: "إزالة {label}",
   selected: "تم اختيار {count} من {max}",
 };
+
+// Why a Story, Muse, Collab, share-in or upload failed, by the code posting-outcome.ts / upload-errors.ts give it. Each
+// composer spreads this into its own errors map (its own words for too_large, moderation... win). `network` is ONLY a
+// true failure to reach the server; a timeout, a storage refusal, a stalled upload and an offline device each have their
+// own sentence.
+export const postingErrors = {
+  network: serverUnreachable,
+  stale_deployment: newVersionAvailable,
+  timeout: "استغرق الأمر وقتًا طويلًا وتوقّف. حاول مرة أخرى.",
+  server_error: "حدث خطأ من جانبنا. حاول مرة أخرى بعد قليل. إذا كان قد نُشر بالفعل فلن يُنشر مرتين.",
+  unauthorized: "تم تسجيل خروجك. سجّل الدخول مرة أخرى ثم حاول من جديد.",
+  forbidden: "تم حظر هذا الطلب لأسباب أمنية ولم يُرسل. أعد تحميل التطبيق وحاول مرة أخرى. وإذا استمرت المشكلة فتواصل مع الدعم.",
+  offline: "أنت غير متصل بالإنترنت. أعد الاتصال ثم حاول مرة أخرى.",
+  upload_timeout: "تعثّر الرفع وتوقّف. حاول مرة أخرى، ويُفضَّل باتصال أكثر استقرارًا.",
+  storage_unavailable: "لم يستجب تخزين الملفات لدينا. حاول مرة أخرى بعد قليل.",
+  storage_rejected: "رُفض الرفع، لذا لم يمرّ الملف. اختره مرة أخرى وأعد المحاولة.",
+  presign_failed: "تعذّر بدء الرفع. حاول مرة أخرى بعد قليل.",
+  file_unreadable: "لم يعد بالإمكان قراءة هذه الصورة أو الفيديو على هذا الجهاز. اخترها مرة أخرى.",
+  rate_limited: "أنت تفعل ذلك بسرعة كبيرة. انتظر قليلًا ثم حاول مرة أخرى.",
+};
+
+// Quiet status lines while a post is retried by itself (not errors).
+export const postingRetrying = "هناك مشكلة في الاتصال. جارٍ إعادة المحاولة…";
+export const postingWaiting = "عدد كبير من الطلبات دفعة واحدة. ننتظر لحظة ثم نعيد المحاولة…";

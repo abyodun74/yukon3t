@@ -1,6 +1,9 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
+import { postingRetrying, postingWaiting } from "@/lib/i18n/sw/common";
 
 export const storyUpload: typeof storyUploadEn = {
+  retrying: postingRetrying,
+  waiting: postingWaiting,
   frameFailed:
     "Video hii haikuweza kutayarishwa kwenye kifaa hiki, kwa hiyo bado haiwezi kuchapishwa. Gusa ili ujaribu tena, au ihifadhi kwenye Picha au Faili kisha uichague kutoka huko.",
   imageUnreadable: "Picha hii haikuweza kufunguliwa kwenye kifaa hiki. Jaribu picha ya skrini au nakala ya JPEG au PNG.",

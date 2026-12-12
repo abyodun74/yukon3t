@@ -1,6 +1,9 @@
 import type { storyUploadEn } from "@/lib/i18n/en/storyUpload";
+import { postingRetrying, postingWaiting } from "@/lib/i18n/it/common";
 
 export const storyUpload: typeof storyUploadEn = {
+  retrying: postingRetrying,
+  waiting: postingWaiting,
   frameFailed:
     "Impossibile preparare questo video su questo dispositivo, quindi non può ancora essere pubblicato. Tocca per riprovare, oppure salvalo in Foto o File e sceglilo da lì.",
   imageUnreadable: "Impossibile aprire questa foto su questo dispositivo. Prova con uno screenshot o una copia in JPEG o PNG.",

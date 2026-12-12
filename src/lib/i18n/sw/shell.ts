@@ -1,5 +1,5 @@
 import type { shellEn } from "@/lib/i18n/en/shell";
-import { captchaUnavailable, serverUnreachable } from "@/lib/i18n/sw/common";
+import { captchaUnavailable, serverUnreachable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/sw/common";
 
 export const shell: typeof shellEn = {
   common: {
@@ -161,13 +161,17 @@ export const shell: typeof shellEn = {
     noFriendMatch: "Hakuna rafiki anayelingana",
     storyNeedsMedia: "Story zinahitaji picha au video.",
     museNeedsVideo: "Muse inahitaji video.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     uploadErrors: {
+      ...postingErrors,
       too_large: "Faili hiyo ni kubwa mno.",
       not_configured: "Kupakia faili bado hakupatikani.",
       stale_deployment: "Programu hii inahitaji kusasishwa. Ifungue tena kisha ujaribu tena.",
       other: "Hatukuweza kuipakia. Angalia muunganisho wako kisha ujaribu tena.",
     },
     postErrors: {
+      ...postingErrors,
       moderation: "Hilo halifuati kanuni zetu za maudhui na halikuchapishwa.",
       frame_required: "Hatukuweza kusoma fremu ya onyesho la awali ya video hiyo, kwa hiyo haikushirikiwa. Jaribu video nyingine au ihifadhi kwanza kama MP4.",
       upload_check_failed: "Hatukuweza kuthibitisha faili yako kwa sababu ya tatizo upande wetu. Hakuna kasoro kwenye chapisho lako; jaribu tena baada ya muda mfupi.",

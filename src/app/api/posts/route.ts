@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createPost } from "@/app/actions/circles";
 import { AuthError } from "@/lib/auth-guards";
+import { reportForbiddenRequest } from "@/lib/forbidden-request-report";
 import { isSameOriginUploadRequest } from "@/lib/upload-route-guard";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -15,6 +16,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
  */
 export async function POST(request: NextRequest) {
   if (!isSameOriginUploadRequest(request.headers)) {
+    reportForbiddenRequest("api/posts", request.headers);
     return NextResponse.json({ error: "forbidden" }, { status: 403, headers: NO_STORE });
   }
   let formData: FormData;

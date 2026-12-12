@@ -123,7 +123,13 @@ const limiterDefinitions = {
   checklistChange: makeLimiter(120, "10 m", "checklistChange"),
   // The forward picker's list of chats (getForwardTargets).
   messageForwardTargets: makeLimiter(60, "10 m", "messageForwardTargets"),
+  // One bucket per posting surface (they used to share postCreate, so a burst of Muses or a Collab could starve the
+  // next Feed post): the same 10 per 5 minutes each. postCreate is Feed / Circle posts (createPost).
   postCreate: makeLimiter(10, "5 m"),
+  museCreate: makeLimiter(10, "5 m", "museCreate"),
+  collabCreate: makeLimiter(10, "5 m", "collabCreate"),
+  // Reposts that make a new Post or Muse row: Story -> Feed/Muse (story-reshare.ts) and Post -> Muse (shares.ts).
+  postReshare: makeLimiter(10, "5 m", "postReshare"),
   report: makeLimiter(10, "10 m"),
   connectionRequest: makeLimiter(20, "10 m"),
   subscribe: makeLimiter(30, "10 m"),
@@ -143,7 +149,11 @@ const limiterDefinitions = {
   e2eeToggle: makeLimiter(30, "10 m", "e2eeToggle"),
   groupChatCreate: makeLimiter(5, "1 h"),
   // Uploads now start when a file is picked (see prefetchUpload), so trying out and removing attachments costs uploads too.
-  mediaUpload: makeLimiter(40, "10 m"),
+  // 120 (was 40): one Story batch costs a presign per photo, two per video (the file and its frame) and a multipart
+  // start per large video, so a legitimate batch of ten videos alone needed ~20-30 of the old 40. A presign batch is
+  // charged in one call (checkRateLimit rate: n) that consumes nothing when it doesn't fit, so waiting and sending it
+  // again is not charged twice. Abuse is still bounded: 12 uploads a minute per user, every file size-checked and swept.
+  mediaUpload: makeLimiter(120, "10 m"),
   like: makeLimiter(60, "1 m"),
   rsvp: makeLimiter(30, "1 m"),
   comment: makeLimiter(20, "5 m"),
@@ -485,6 +495,16 @@ export const rateLimiters = Object.fromEntries(
 ) as { [K in keyof typeof limiterDefinitions]: ReturnType<typeof buildLimiter> };
 
 export type LimiterName = keyof typeof limiterDefinitions;
+
+/**
+ * How long a client should wait before trying again after `limiter` refused it: about the time one slot of the window
+ * takes to free up (window / limit), kept between 2 s and 60 s. The sliding window doesn't report its reset time, so this
+ * is an estimate; a client that tries too early is just told to wait again.
+ */
+export function rateLimitRetryAfterMs(limiter: LimiterName): number {
+  const def = limiterDefinitions[limiter];
+  return Math.min(60_000, Math.max(2_000, Math.ceil(windowToMs(def.window) / def.limit)));
+}
 
 /**
  * Limiters that FAIL CLOSED when Upstash errors or times out, and fall back to a counter in Postgres

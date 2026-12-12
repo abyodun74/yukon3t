@@ -3,10 +3,11 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X, Video, Music, Upload } from "lucide-react";
-import { createMuse } from "@/app/actions/muse";
-import { probeVideoDuration, uploadFileDirect, uploadVideoWithThumb, withRetry } from "@/lib/upload-client";
+import { probeVideoDuration, uploadFileDirect, uploadVideoWithThumb } from "@/lib/upload-client";
 import { useEagerUploads } from "@/lib/use-eager-uploads";
-import { looksLikeStaleServerActionError } from "@/lib/stale-build";
+import { submitCreateMuse, type PostingStatus } from "@/lib/posting-client";
+import { newClientRequestId } from "@/lib/client-request-id";
+import { useReloadHold } from "@/lib/stale-build-client";
 import { EmojiPickerButton } from "@/components/emoji-picker-button";
 import { EmojiTypeSuggestions } from "@/components/emoji-type-suggestions";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,14 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
   const [caption, setCaption] = useState("");
   const [status, setStatus] = useState<"idle" | "busy" | "done" | "error">("idle");
   const [errorText, setErrorText] = useState<string | null>(null);
+  // A quiet line while the post is retried by itself ("trying again...", "waiting a moment..."): not an error.
+  const [postingNote, setPostingNote] = useState<string | null>(null);
+  // One clientRequestId per draft (the same video, sound and caption), kept across taps of Post Muse: a tap after a lost
+  // answer sends the same key, so the server answers with the Muse it already made instead of making a second one.
+  const requestKeyRef = useRef<{ fingerprint: string; id: string } | null>(null);
+  // Reloads for a stale build wait while posting (work) and while a picked video isn't posted yet (media).
+  useReloadHold("work", status === "busy");
+  useReloadHold("media", video !== null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
 
@@ -78,10 +87,13 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
       setCaption("");
       setStatus("idle");
       setErrorText(null);
+      // A new open is a new Muse: never reuse the key of one posted (or abandoned) before.
+      requestKeyRef.current = null;
     }
   }
 
   async function pickVideo(file: File) {
+    requestKeyRef.current = null; // a newly picked clip is a new Muse, even if it is the same file and caption
     setVideo(file);
     setVideoDurationSeconds(null);
     setStatus("idle");
@@ -142,34 +154,40 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
       return;
     }
 
+    const fingerprint = JSON.stringify([
+      video.name,
+      video.size,
+      video.lastModified,
+      customAudioFile ? [customAudioFile.name, customAudioFile.size, customAudioFile.lastModified] : null,
+      caption.trim(),
+      videoDurationSeconds,
+    ]);
+    if (requestKeyRef.current?.fingerprint !== fingerprint) {
+      requestKeyRef.current = { fingerprint, id: newClientRequestId() };
+    }
     const fd = new FormData();
+    fd.set("clientRequestId", requestKeyRef.current.id);
     fd.set("videoUrl", videoResult.publicUrl);
     if (thumbnailResult?.ok) fd.set("videoThumbnailUrl", thumbnailResult.publicUrl);
     fd.set("videoDurationSeconds", String(videoDurationSeconds ?? 0));
     if (caption.trim()) fd.set("caption", caption.trim());
     if (audioResult?.ok) fd.set("audioUrl", audioResult.publicUrl);
 
-    let result;
-    try {
-      result = await withRetry(
-        () => createMuse(fd),
-        3,
-        1000,
-        false,
-        (err) => !looksLikeStaleServerActionError(err),
-      );
-    } catch (err) {
+    // POST /api/muse (not the createMuse Server Action, which runs in the tab's one-at-a-time action queue with no
+    // timeout): network trouble, timeouts and 5xx are retried quietly with the same key, a limiter's "not yet" is waited
+    // out, and only what retrying can't fix is shown, with its own cause.
+    const result = await submitCreateMuse(fd, {
+      onStatus: (status: PostingStatus | null) =>
+        setPostingNote(status === "retrying" ? t.retrying : status === "waiting" ? t.waiting : null),
+    });
+    setPostingNote(null);
+    if (!result.ok) {
       setStatus("error");
-      setErrorText(errorMessage(looksLikeStaleServerActionError(err) ? "stale_deployment" : "network"));
+      setErrorText(errorMessage(result.code));
       return;
     }
 
-    if (result.error) {
-      setStatus("error");
-      setErrorText(errorMessage(result.error));
-      return;
-    }
-
+    requestKeyRef.current = null; // posted: the next Muse (even the same clip and caption) gets its own key
     setStatus("done");
     router.push("/muse");
     router.refresh();
@@ -228,6 +246,7 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
             <button
               type="button"
               onClick={() => {
+                requestKeyRef.current = null;
                 setVideo(null);
                 setVideoDurationSeconds(null);
               }}
@@ -332,6 +351,7 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
         </div>
 
         {errorText && <p role="alert" className="mt-2 text-xs text-danger">{errorText}</p>}
+        {postingNote && <p role="status" className="mt-2 text-xs text-foreground-soft">{postingNote}</p>}
         {status === "done" && <p className="mt-2 text-xs text-accent">{t.posted}</p>}
 
         <button

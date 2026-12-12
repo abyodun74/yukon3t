@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { bestEffort } from "@/lib/best-effort";
 import { requireVerifiedUser, requireVerifiedViewer } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { findDirectConversationId } from "@/lib/direct-conversation";
@@ -31,6 +32,8 @@ import { loadViewableStory } from "@/lib/profile-access-server";
 import { collabChatVisibleWhere } from "@/lib/collab-visibility";
 import { loadStoryLikersForAuthor, storyLikeStateForViewer } from "@/lib/story-likes-server";
 import { mergeViewersWithLikers } from "@/lib/story-likes";
+import { parseClientRequestId } from "@/lib/client-request-id";
+import { isUniqueConstraintError } from "@/lib/prisma-errors";
 
 /**
  * Groups active stories from the caller's accepted connections (plus their
@@ -141,8 +144,28 @@ export async function getConnectionsStories() {
   return { groups };
 }
 
+/** The Story this author already created for `clientRequestId`, if any. */
+async function storyForRequest(authorId: string, clientRequestId: string) {
+  return prisma.story.findUnique({
+    where: { authorId_clientRequestId: { authorId, clientRequestId } },
+    select: { id: true },
+  });
+}
+
+/**
+ * Creates a Story for POST /api/stories (story-upload-modal, share-in). Idempotent on `clientRequestId` (one per item,
+ * the same for every retry of it): a key that already has a Story answers success with that Story's id before anything
+ * else runs (no checks, no upload deletion, no second notification), so a retry after a lost answer never doubles it.
+ * An answer of `server_error` means nothing was stored and the uploads are KEPT, so the same key can be sent again.
+ */
 export async function createStory(formData: FormData) {
   const user = await requireVerifiedUser();
+
+  const clientRequestId = parseClientRequestId(formData.get("clientRequestId"));
+  if (clientRequestId) {
+    const existing = await storyForRequest(user.id, clientRequestId);
+    if (existing) return { error: null, storyId: existing.id };
+  }
 
   const parsed = storySchema.safeParse({
     mediaType: formData.get("mediaType"),
@@ -167,20 +190,35 @@ export async function createStory(formData: FormData) {
     if (!embed) {
       return { error: "invalid" as const };
     }
-    const story = await prisma.story.create({
-      data: {
-        authorId: user.id,
-        mediaType: "EMBED",
-        embedProvider: embed.provider,
-        embedId: embed.id,
-        caption: caption || undefined,
-        expiresAt: new Date(Date.now() + STORY_LIFETIME_MS),
-      },
+    let story;
+    try {
+      story = await prisma.story.create({
+        data: {
+          authorId: user.id,
+          mediaType: "EMBED",
+          embedProvider: embed.provider,
+          embedId: embed.id,
+          caption: caption || undefined,
+          expiresAt: new Date(Date.now() + STORY_LIFETIME_MS),
+          clientRequestId,
+        },
+      });
+    } catch (err) {
+      // A concurrent try of the same submission won the (authorId, clientRequestId) unique: that one is the Story.
+      if (clientRequestId && isUniqueConstraintError(err)) {
+        const existing = await storyForRequest(user.id, clientRequestId);
+        if (existing) return { error: null, storyId: existing.id };
+      }
+      console.error("[createStory] failed to create embed story row", err);
+      await captureError(err, { action: "createStory", mediaType: "EMBED", userId: user.id });
+      return { error: "server_error" as const };
+    }
+    await bestEffort("createStory", () => notifySubscribers(user.id, "SUBSCRIPTION_STORY", { storyId: story.id }), { userId: user.id });
+    await bestEffort("createStory", () => {
+      revalidatePath(`/u/${user.id}`);
+      revalidatePath("/home");
     });
-    await notifySubscribers(user.id, "SUBSCRIPTION_STORY", { storyId: story.id });
-    revalidatePath(`/u/${user.id}`);
-    revalidatePath("/home");
-    return { error: null };
+    return { error: null, storyId: story.id };
   }
 
   const uploadedUrls = [mediaUrl!, ...(mediaType === "VIDEO" && mediaThumbnailUrl ? [mediaThumbnailUrl] : [])];
@@ -242,18 +280,21 @@ export async function createStory(formData: FormData) {
         videoDurationSeconds: mediaType === "VIDEO" ? storedDurationSeconds : undefined,
         caption: caption || undefined,
         expiresAt: new Date(Date.now() + STORY_LIFETIME_MS),
+        clientRequestId,
       },
     });
   } catch (err) {
-    // The upload already succeeded by this point (media is sitting in R2) —
-    // an uncaught exception here would propagate to the client as a thrown
-    // promise rejection, which the client's generic catch-all then
-    // misreports as "couldn't reach the server," hiding that the real
-    // failure was this DB write, not the upload. Surface it as its own
-    // distinct error instead, and don't orphan the just-uploaded media.
+    // A concurrent try of the same submission won the (authorId, clientRequestId) unique: that one is the Story and it
+    // uses these very uploads, so they are not touched.
+    if (clientRequestId && isUniqueConstraintError(err)) {
+      const existing = await storyForRequest(user.id, clientRequestId);
+      if (existing) return { error: null, storyId: existing.id };
+    }
+    // The upload already succeeded by this point (media is sitting in R2). Surface the failed write as its own distinct
+    // error, and KEEP the uploads: the client retries this same request (same key) and would otherwise find its
+    // media deleted. Uploads no retry ever uses are removed by the upload sweep.
     console.error("[createStory] failed to create story row after successful upload", err);
     await captureError(err, { action: "createStory", userId: user.id });
-    await cleanupUploads();
     return { error: "server_error" as const };
   }
 
@@ -264,16 +305,18 @@ export async function createStory(formData: FormData) {
   // they're always connections-only via getStoriesForTray's own query), so
   // there's no separate connections-only case to add here the way
   // createPost's CONNECTIONS_ONLY branch needs.
-  await notifySubscribers(user.id, "SUBSCRIPTION_STORY", { storyId: story.id });
+  await bestEffort("createStory", () => notifySubscribers(user.id, "SUBSCRIPTION_STORY", { storyId: story.id }), { userId: user.id });
 
   // /home's story tray (the "Your story" ring + its "add more" badge, see
   // story-tray.tsx) reads hasStories off this same data — without this,
   // that tray only picks up a freshly-posted story via the client's own
   // router.refresh() in this browser tab right now, not for a reload, a new
   // tab, or the native app's WebView navigating there fresh.
-  revalidatePath(`/u/${user.id}`);
-  revalidatePath("/home");
-  return { error: null };
+  await bestEffort("createStory", () => {
+    revalidatePath(`/u/${user.id}`);
+    revalidatePath("/home");
+  });
+  return { error: null, storyId: story.id };
 }
 
 /** Author or admin: removes a story before its natural 24h expiry. */

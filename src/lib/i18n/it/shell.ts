@@ -1,5 +1,5 @@
 import type { shellEn } from "@/lib/i18n/en/shell";
-import { captchaUnavailable, serverUnreachable } from "@/lib/i18n/it/common";
+import { captchaUnavailable, serverUnreachable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/it/common";
 
 export const shell: typeof shellEn = {
   common: {
@@ -161,13 +161,17 @@ export const shell: typeof shellEn = {
     noFriendMatch: "Nessun amico corrisponde",
     storyNeedsMedia: "Le storie richiedono una foto o un video.",
     museNeedsVideo: "Per Muse serve un video.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     uploadErrors: {
+      ...postingErrors,
       too_large: "Questo file è troppo grande.",
       not_configured: "Il caricamento dei file non è ancora disponibile.",
       stale_deployment: "Questa app ha bisogno di un aggiornamento. Riaprila e riprova.",
       other: "Non siamo riusciti a caricarlo. Controlla la connessione e riprova.",
     },
     postErrors: {
+      ...postingErrors,
       moderation: "Questo non rispetta le nostre regole sui contenuti e non è stato pubblicato.",
       frame_required: "Non siamo riusciti a leggere un fotogramma di anteprima di questo video, quindi non è stato condiviso. Prova con un altro video o salvalo prima come MP4.",
       upload_check_failed: "Non siamo riusciti a verificare il tuo file per un problema da parte nostra. Il tuo post non ha nulla che non va; riprova fra un momento.",

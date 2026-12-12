@@ -22,3 +22,27 @@ export const multiSelect = {
   remove: "Rimuovi {label}",
   selected: "{count}/{max} selezionati",
 };
+
+// Why a Story, Muse, Collab, share-in or upload failed, by the code posting-outcome.ts / upload-errors.ts give it. Each
+// composer spreads this into its own errors map (its own words for too_large, moderation... win). `network` is ONLY a
+// true failure to reach the server; a timeout, a storage refusal, a stalled upload and an offline device each have their
+// own sentence.
+export const postingErrors = {
+  network: serverUnreachable,
+  stale_deployment: newVersionAvailable,
+  timeout: "Ci ha messo troppo ed è stato interrotto. Riprova.",
+  server_error: "Qualcosa è andato storto da parte nostra. Riprova tra un attimo. Se era già stato pubblicato, non verrà pubblicato due volte.",
+  unauthorized: "Sei uscito dall'account. Accedi di nuovo, poi riprova.",
+  forbidden: "Questa richiesta è stata bloccata per sicurezza e non è stata inviata. Ricarica l'app e riprova. Se succede ancora, contatta l'assistenza.",
+  offline: "Sei offline. Riconnettiti, poi riprova.",
+  upload_timeout: "Il caricamento si è bloccato ed è stato interrotto. Riprova, meglio con una connessione più stabile.",
+  storage_unavailable: "Il nostro archivio file non ha risposto. Riprova tra un attimo.",
+  storage_rejected: "Il caricamento è stato rifiutato, quindi il file non è passato. Sceglilo di nuovo e riprova.",
+  presign_failed: "Non è stato possibile avviare il caricamento. Riprova tra un attimo.",
+  file_unreadable: "Questa foto o questo video non si può più leggere su questo dispositivo. Sceglilo di nuovo.",
+  rate_limited: "Lo stai facendo troppo in fretta. Aspetta un momento, poi riprova.",
+};
+
+// Quiet status lines while a post is retried by itself (not errors).
+export const postingRetrying = "Problemi di connessione. Nuovo tentativo…";
+export const postingWaiting = "Molte azioni insieme. Attendo un momento e riprovo…";

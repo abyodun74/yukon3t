@@ -1,5 +1,5 @@
 import type { collabEn } from "@/lib/i18n/en/collab";
-import { multiSelect } from "@/lib/i18n/it/common";
+import { multiSelect, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/it/common";
 
 // A collaboration is a "collaborazione", its live meeting a "sessione". Whoever runs it is "chi organizza", so
 // nothing agrees in gender with that person; the people someone is connected with are "contatti", as everywhere else.
@@ -29,7 +29,10 @@ export const collab: typeof collabEn = {
       "Scambi di competenze, mentoring, servizi professionali, eventi e progetti che superano i confini.",
     editTitle: "Modifica collaborazione",
     editIntro: "Le modifiche si applicano subito, anche se hanno già aderito delle persone o è iniziata una sessione.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       rate_limited: "Stai pubblicando troppo velocemente. Riprova fra un momento.",
       moderation: "Questo non rispetta le nostre regole sui contenuti.",
       too_large: "Un Circle che hai scelto invierebbe più di 200 nuovi inviti in una volta. Scegline uno più piccolo.",

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, rateLimitRetryAfterMs } from "@/lib/rate-limit";
 import { moderateImage } from "@/lib/moderation";
 import { recomputeTrustScore } from "@/lib/trust";
 import {
@@ -76,10 +76,10 @@ export async function requestUploadUrls(items: { kind: string; contentType: stri
     return { error: "invalid" as const };
   }
 
-  for (let i = 0; i < parsed.data.length; i++) {
-    if (!(await checkRateLimit("mediaUpload", user.id))) {
-      return { error: "rate_limited" as const };
-    }
+  // One charge for the whole batch: a batch that doesn't fit consumes nothing, so sending it again after the wait is
+  // not charged twice (the loop this replaced charged item by item and kept what the refused batch had already used).
+  if (parsed.data.length > 0 && !(await checkRateLimit("mediaUpload", user.id, { rate: parsed.data.length }))) {
+    return { error: "rate_limited" as const, retryAfterMs: rateLimitRetryAfterMs("mediaUpload") };
   }
 
   const results = await Promise.all(
@@ -129,7 +129,7 @@ export async function startMultipartUpload(formData: FormData) {
     return { error: "not_configured" as const };
   }
   if (!(await checkRateLimit("mediaUpload", user.id))) {
-    return { error: "rate_limited" as const };
+    return { error: "rate_limited" as const, retryAfterMs: rateLimitRetryAfterMs("mediaUpload") };
   }
 
   const parsed = startMultipartSchema.safeParse({
@@ -178,7 +178,7 @@ export async function startNativeVideoUpload(formData: FormData) {
     return { error: "not_configured" as const };
   }
   if (!(await checkRateLimit("mediaUpload", user.id))) {
-    return { error: "rate_limited" as const };
+    return { error: "rate_limited" as const, retryAfterMs: rateLimitRetryAfterMs("mediaUpload") };
   }
 
   const parsed = startNativeVideoUploadSchema.safeParse({

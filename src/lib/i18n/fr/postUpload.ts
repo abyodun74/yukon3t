@@ -1,6 +1,9 @@
 import type { postUploadEn } from "@/lib/i18n/en/postUpload";
+import { postingErrors } from "@/lib/i18n/fr/common";
 
 export const postUpload: typeof postUploadEn = {
+  // Upload failure codes with a sentence of their own (offline, upload_timeout, storage_*, presign_failed...).
+  errors: postingErrors,
   retry: "Réessayer",
   retrying: "Nouvel essai...",
   restored: "Ta publication n'a pas été envoyée. Elle est de retour dans l'éditeur.",

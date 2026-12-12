@@ -1,5 +1,5 @@
 import type { museEn } from "@/lib/i18n/en/muse";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/ar/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/ar/common";
 
 // A Muse is "مقطع Muse", as in the notifications, and Home is "الرئيسية", the label the nav gives it. A count is
 // written label first ("التعليقات: 3") where it labels a button. A Muse lasts at most 5 minutes today; the plural
@@ -91,7 +91,10 @@ export const muse: typeof museEn = {
     unreadable: "تعذّرت قراءة مدة هذا الفيديو. جرّب ملفًا آخر.",
     tooLong:
       "zero: يجب ألا تزيد مدة مقطع Muse على # دقيقة. اختر مقطعًا أقصر. | one: يجب ألا تزيد مدة مقطع Muse على دقيقة واحدة. اختر مقطعًا أقصر. | two: يجب ألا تزيد مدة مقطع Muse على دقيقتين. اختر مقطعًا أقصر. | few: يجب ألا تزيد مدة مقطع Muse على # دقائق. اختر مقطعًا أقصر. | many: يجب ألا تزيد مدة مقطع Muse على # دقيقة. اختر مقطعًا أقصر. | other: يجب ألا تزيد مدة مقطع Muse على # دقيقة. اختر مقطعًا أقصر.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "هذا الفيديو كبير جدًا.",
       moderation: "تعذّر النشر، فقد يكون هذا المحتوى مخالفًا لإرشادات المحتوى لدينا.",
       rate_limited: "أنت تنشر بسرعة كبيرة. حاول مرة أخرى بعد قليل.",

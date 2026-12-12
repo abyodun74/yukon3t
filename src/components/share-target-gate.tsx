@@ -10,14 +10,13 @@ import { holdReload } from "@/lib/stale-build";
 import { setPendingShareMedia } from "@/lib/share-target-store";
 import { getMyConversationsForShare } from "@/app/actions/messages";
 import { sendToConversations } from "@/app/actions/share-to-chats";
-import { createPost, getShareTargetCircles } from "@/app/actions/circles";
-import { createStory } from "@/app/actions/stories";
-import { createMuse } from "@/app/actions/muse";
-import { uploadFileDirect, captureVideoFrameDetailed, probeVideoDuration, withRetry } from "@/lib/upload-client";
+import { getShareTargetCircles } from "@/app/actions/circles";
+import { submitCreatePost } from "@/lib/post-create-client";
+import { submitCreateMuse, submitCreateStory } from "@/lib/posting-client";
+import { uploadFileDirect, captureVideoFrameDetailed, probeVideoDuration } from "@/lib/upload-client";
 import { normalizeVideoFile } from "@/lib/video-file";
 import { normalizeMediaType, safeUploadName, wholeSeconds } from "@/lib/media-file";
 import { reportMediaUploadFailure } from "@/lib/media-upload-diagnostics";
-import { looksLikeStaleServerActionError } from "@/lib/stale-build";
 import {
   addOptimisticPost,
   removeOptimisticPost,
@@ -373,6 +372,7 @@ export function ShareTargetGate({
   // that return.
   function close() {
     setShare(null);
+    requestKeysRef.current.clear();
     setCaption("");
     setView("root");
     setConversations(null);
@@ -429,14 +429,31 @@ export function ShareTargetGate({
         if (media.videoDurationSeconds) fd.set("videoDurationSeconds", String(media.videoDurationSeconds));
       }
     }
-    // One key per submission, kept by withRetry's retries: createPost answers a key it already posted with success.
+    // One key per submission, kept by submitCreatePost's retries: createPost answers a key it already posted with success.
     fd.set("clientRequestId", newRequestId());
     return fd;
   }
 
+  // POST /api/posts with its own timeout per try and retries (post-create-client.ts), never the createPost Server Action.
   function submitPost(fd: FormData) {
-    return withRetry(() => createPost(fd), 3, 1000, false, (err) => !looksLikeStaleServerActionError(err));
+    return submitCreatePost(fd);
   }
+
+  // Story and Muse: one clientRequestId per submission (the same media and caption), kept while the sheet is open, so a
+  // second tap after a lost answer sends the same key and the server answers with what it already made.
+  const requestKeysRef = useRef(new Map<string, { fingerprint: string; id: string }>());
+  function requestKeyFor(slot: "story" | "muse", fd: FormData): string {
+    const fingerprint = JSON.stringify([...fd.entries()].map(([k, v]) => [k, typeof v === "string" ? v : "file"]));
+    const kept = requestKeysRef.current.get(slot);
+    if (kept && kept.fingerprint === fingerprint) return kept.id;
+    const id = newRequestId();
+    requestKeysRef.current.set(slot, { fingerprint, id });
+    return id;
+  }
+  // The quiet "trying again..." / "waiting a moment..." line while a Story or Muse is retried by itself.
+  const [postingNote, setPostingNote] = useState<string | null>(null);
+  const onPostingStatus = (status: "retrying" | "waiting" | null) =>
+    setPostingNote(status === "retrying" ? t.shareTarget.retrying : status === "waiting" ? t.shareTarget.waiting : null);
 
   // The composer takes over for the new-device code step, with the caption the person typed (an embed keeps its link).
   function handOffToComposer(target: Parameters<typeof composerHandOffPath>[0]) {
@@ -474,24 +491,15 @@ export function ShareTargetGate({
         }
         media = uploaded.media;
       }
-      let result;
-      try {
-        result = await submitPost(postFormData(media));
-      } catch (err) {
-        markOptimisticPostError(
-          localId,
-          looksLikeStaleServerActionError(err) ? t.shareTarget.uploadErrors.stale_deployment : publishError("network"),
-        );
-        return;
-      }
-      if (result.error === "device_verification_required") {
+      const answer = await submitPost(postFormData(media));
+      if (answer.kind === "device") {
         removeOptimisticPost(localId);
         setPendingShareMedia({ ...current, text: embed ? current.text : postCaption || null });
         router.push(composerHandOffPath({ kind: "feed", userId }));
         return;
       }
-      if (result.error) {
-        markOptimisticPostError(localId, publishError(result.error));
+      if (answer.kind === "error") {
+        markOptimisticPostError(localId, publishError(answer.code));
         return;
       }
       removeOptimisticPost(localId);
@@ -515,23 +523,14 @@ export function ShareTargetGate({
     const fd = postFormData(media);
     fd.set("circleId", circle.id);
     fd.set("channelId", channel.id);
-    let result;
-    try {
-      result = await submitPost(fd);
-    } catch (err) {
-      setStatus("error");
-      setErrorText(
-        looksLikeStaleServerActionError(err) ? t.shareTarget.uploadErrors.stale_deployment : publishError("network"),
-      );
-      return;
-    }
-    if (result.error === "device_verification_required") {
+    const answer = await submitPost(fd);
+    if (answer.kind === "device") {
       handOffToComposer({ kind: "circle", circleSlug: circle.slug, channelSlug: channel.slug });
       return;
     }
-    if (result.error) {
+    if (answer.kind === "error") {
       setStatus("error");
-      setErrorText(publishError(result.error));
+      setErrorText(publishError(answer.code));
       return;
     }
     setStatus("done");
@@ -645,13 +644,16 @@ export function ShareTargetGate({
     }
     // storySchema caps captions at 200 chars: cut rather than fail the whole story with a generic "invalid".
     if (postCaption) fd.set("caption", postCaption.slice(0, STORY_CAPTION_MAX_CHARS));
-    const result = await createStory(fd);
-    if (result.error) {
-      reportMediaUploadFailure({ surface: "share-target", step: "create_story", code: result.error, file: current.video ?? current.images[0] ?? null });
+    fd.set("clientRequestId", requestKeyFor("story", fd));
+    const result = await submitCreateStory(fd, { onStatus: onPostingStatus });
+    setPostingNote(null);
+    if (!result.ok) {
+      reportMediaUploadFailure({ surface: "share-target", step: "create_story", code: result.code, file: current.video ?? current.images[0] ?? null });
       setStatus("error");
-      setErrorText(publishError(result.error));
+      setErrorText(publishError(result.code));
       return;
     }
+    requestKeysRef.current.clear(); // posted: a later share, even the same link or caption, gets its own keys
     setStatus("done");
     router.push("/home");
     router.refresh();
@@ -682,12 +684,15 @@ export function ShareTargetGate({
       if (uploaded.media.videoDurationSeconds) fd.set("videoDurationSeconds", String(uploaded.media.videoDurationSeconds));
     }
     if (postCaption) fd.set("caption", postCaption);
-    const result = await createMuse(fd);
-    if (result.error) {
+    fd.set("clientRequestId", requestKeyFor("muse", fd));
+    const result = await submitCreateMuse(fd, { onStatus: onPostingStatus });
+    setPostingNote(null);
+    if (!result.ok) {
       setStatus("error");
-      setErrorText(publishError(result.error));
+      setErrorText(publishError(result.code));
       return;
     }
+    requestKeysRef.current.clear(); // posted: a later share, even the same link or caption, gets its own keys
     setStatus("done");
     router.push("/muse");
     router.refresh();
@@ -783,6 +788,7 @@ export function ShareTargetGate({
         )}
 
         {errorText && <p role="alert" className="mt-3 text-xs text-danger">{errorText}</p>}
+        {postingNote && <p role="status" className="mt-3 text-xs text-foreground-soft">{postingNote}</p>}
         {status === "busy" && <p className="mt-3 text-xs text-foreground-soft">{t.shareTarget.posting}</p>}
         {status === "done" && <p role="status" className="mt-3 text-xs text-success">{t.shareTarget.posted}</p>}
 

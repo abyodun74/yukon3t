@@ -1,24 +1,17 @@
 import { getOnboardedUserOrRedirect } from "@/lib/page-guards";
 import { prisma } from "@/lib/prisma";
 import { getHiddenPeerIds } from "@/lib/hidden-chats";
-import { createCollabPost } from "@/app/actions/collab";
 import { CollabCreateForm } from "@/components/collab-create-form";
-import { parseCollabFields } from "@/lib/collab-form-errors";
 import { COLLAB_TYPES } from "@/lib/collab-types";
 import { vocabName } from "@/lib/i18n/language-names";
 import { getDictionary, getLocale } from "@/lib/i18n/server";
 import { getOwnedCircleOptions } from "@/lib/collab-circle-options";
 import { GuestGatedScreen } from "@/components/guest-preview";
 
-export default async function NewCollabPostPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string; fields?: string }>;
-}) {
+export default async function NewCollabPostPage() {
   const me = await getOnboardedUserOrRedirect();
   // Members only: a guest preview session (src/lib/guest-preview.ts) sees why, and how to join.
   if (me.isGuestPreview) return <GuestGatedScreen kind="create" />;
-  const { error, fields } = await searchParams;
   const dictionary = await getDictionary();
   const locale = await getLocale();
   const t = dictionary.collab.form;
@@ -49,9 +42,6 @@ export default async function NewCollabPostPage({
       </p>
 
       <CollabCreateForm
-        action={createCollabPost}
-        errorCode={error ?? null}
-        initialFields={parseCollabFields(fields)}
         typeOptions={typeOptions}
         inviteeCandidates={inviteeCandidates}
         circleCandidates={circleCandidates}

@@ -1,5 +1,5 @@
 import type { feedEn } from "@/lib/i18n/en/feed";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/it/common";
+import { serverUnreachable, newVersionAvailable, postingErrors } from "@/lib/i18n/it/common";
 
 export const feed: typeof feedEn = {
   categories: {
@@ -346,6 +346,7 @@ export const feed: typeof feedEn = {
       partial: "{posted} su {total} pubblicati. {failed} non riusciti: {reason}",
       partialReason: "riprova.",
       errors: {
+      ...postingErrors,
         too_large: "Questo file è troppo grande.",
         moderation: "Questo non rispetta le nostre regole sui contenuti.",
         rate_limited: "Stai pubblicando storie troppo velocemente. Vai un po' più piano.",

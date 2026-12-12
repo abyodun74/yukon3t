@@ -1825,6 +1825,11 @@ model CollabBoardPost {
   conversationId String?       @unique
   conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
 
+  // A per-submission key from the create form (POST /api/collab): a retried or double-sent submission with the same key
+  // resolves to the Collab already created instead of making a second one. Unique per author, like
+  // Post.clientRequestId. Null for every older Collab.
+  clientRequestId String?
+
   author              User                       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   participants        CollabParticipant[]
   sessionParticipants CollabSessionParticipant[]
@@ -1841,6 +1846,7 @@ model CollabBoardPost {
   @@index([visibility])
   @@index([nextSessionAt])
   @@index([authorId])
+  @@unique([authorId, clientRequestId])
 }
 
 /**
@@ -2388,6 +2394,10 @@ model Story {
   // (`not_shareable`). Stories created before this column existed default to false (a transitional gap of at most 24h,
   // their lifetime).
   isReshare    Boolean @default(false)
+  // A per-submission key from the Story composer (POST /api/stories -> createStory): a retried or double-sent submission
+  // with the same key resolves to the Story already created instead of making a second one. Unique per author, like
+  // Post.clientRequestId. Null for every Story made without one (older ones, shares).
+  clientRequestId String?
 
   author     User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
   sharedPost Post?           @relation(fields: [sharedPostId], references: [id], onDelete: SetNull)
@@ -2408,6 +2418,7 @@ model Story {
   @@index([mediaUrl])
   @@index([mediaThumbnailUrl])
   @@index([audioUrl])
+  @@unique([authorId, clientRequestId])
 }
 
 /**

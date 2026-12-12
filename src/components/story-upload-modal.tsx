@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Camera, Loader2, Plus, Upload, Video, X } from "lucide-react";
-import { createStory } from "@/app/actions/stories";
 import { uploadFileDirect, captureVideoFrameDetailed, probeVideoDuration, resizeImageFile } from "@/lib/upload-client";
 import { MediaPickerButton } from "@/components/media-picker-button";
 import { pickImagesNative } from "@/lib/native-gallery-picker";
@@ -13,7 +12,11 @@ import {
   canOpenPicker,
   shouldUseAndroidNativePicker,
 } from "@/lib/native-picker-activity";
-import { looksLikeStaleServerActionError } from "@/lib/stale-build";
+import { submitCreateStory, type PostingStatus } from "@/lib/posting-client";
+import { newClientRequestId } from "@/lib/client-request-id";
+import { requestKeyFor, type KeptRequestKey } from "@/lib/posting-request-key";
+import { shouldStopBatch, summarizeBatch, type BatchItemOutcome } from "@/lib/posting-batch";
+import { useReloadHold } from "@/lib/stale-build-client";
 import {
   TEXT_STORY_MAX_CHARS,
   TEXT_STORY_MAX_SLIDES,
@@ -63,8 +66,9 @@ type StoryUploadCode = (typeof STORY_UPLOAD_CODES)[number];
 function isStoryUploadCode(code: string): code is StoryUploadCode {
   return (STORY_UPLOAD_CODES as readonly string[]).includes(code);
 }
-// createStory has no batch endpoint — each item is its own upload + DB row —
-// and story creation itself has no rate limit (unlimited uploads over
+// createStory (POST /api/stories) has no batch endpoint — each item is its own upload + DB row, with its own
+// clientRequestId, so an item can be retried (or the whole batch run again) without ever posting twice — and story
+// creation itself has no rate limit (unlimited uploads over
 // time). There's deliberately no cap on how many items one picker
 // selection can queue up either; NATIVE_PICKER_LIMIT below only bounds the
 // single call to Android's native picker (it needs *some* integer), not
@@ -85,6 +89,10 @@ type StoryItem = {
   upload: UploadState;
   /** The probed length (diagnostics only; Infinity/unknown is allowed through, the server doesn't need it). */
   durationSeconds: number | null;
+  /** The Story's clientRequestId: made once with the item, the same for every try of posting it (never reused for another item). */
+  requestId: string;
+  /** Set when the last "Share" did not post this item: why, in words. Cleared at the next Share. */
+  postFailure?: string;
 };
 
 /** A picked file that couldn't be added: the error code, and what a failure report may say about it. */
@@ -251,6 +259,7 @@ async function processImageFile(raw: File): Promise<ProcessResult> {
       previewUrl: URL.createObjectURL(resized),
       upload: { status: "uploading" },
       durationSeconds: null,
+      requestId: newClientRequestId(),
     },
   };
 }
@@ -277,6 +286,7 @@ async function processVideoFile(raw: File): Promise<ProcessResult> {
       previewUrl: URL.createObjectURL(f),
       upload: { status: "uploading" },
       durationSeconds: duration,
+      requestId: newClientRequestId(),
     },
   };
 }
@@ -326,7 +336,20 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
   const [slides, setSlides] = useState<TextStorySlide[]>(() => [makeEmptySlide(0)]);
   const [activeSlideId, setActiveSlideId] = useState(() => slides[0].id);
   const [textPosting, setTextPosting] = useState(false);
+  // A quiet line while a post is being retried by itself ("trying again...", "waiting a moment..."): not an error.
+  const [postingNote, setPostingNote] = useState<string | null>(null);
+  const onPostingStatus = (status: PostingStatus | null) =>
+    setPostingNote(status === "retrying" ? storyText.retrying : status === "waiting" ? storyText.waiting : null);
+  // A text slide's upload and key, kept per slide while its text and color are unchanged: a retry of the same slide
+  // sends the same clientRequestId (never a second Story) and does not upload the picture again.
+  // A picture item's key and the caption it was sent with: editing the caption after a failed attempt is new content, so
+  // it gets a new key (an unedited retry keeps its key; the item's first key is the one made when it was picked).
+  const itemKeyRef = useRef(new Map<string, KeptRequestKey>());
+  const textPostRef = useRef(new Map<string, { fingerprint: string; requestId: string; mediaUrl?: string }>());
   const [textProgress, setTextProgress] = useState<{ current: number; total: number } | null>(null);
+  // Stale-build reloads wait while a Story is being posted (work) and while picked or typed Stories aren't sent (media).
+  useReloadHold("work", isPending || textPosting);
+  useReloadHold("media", items.length > 0 || slides.some((sl) => sl.text.trim().length > 0));
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const slideStripRef = useRef<HTMLUListElement>(null);
   const activeSlide = slides.find((s) => s.id === activeSlideId) ?? slides[0];
@@ -579,9 +602,22 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     });
   }
 
-  /** Posts one already-uploaded item's story row — isolated so one failure never blocks the rest of the batch (see submit()). */
-  async function postOneStory(item: StoryItem & { upload: { status: "done"; mediaUrl: string; mediaThumbnailUrl?: string } }) {
+  /**
+   * Posts one already-uploaded item's story row, through POST /api/stories with the item's own clientRequestId: network
+   * trouble, timeouts and 5xx are retried by themselves (quietly), a limiter's "not yet" is waited out, and a repeat of
+   * an item that already went through answers success without a second Story. Isolated, so one failure never blocks the
+   * rest of the batch (see submit()). A failure carries its real cause, never "couldn't reach the server" unless the
+   * request itself could not reach it.
+   */
+  async function postOneStory(
+    item: StoryItem & { upload: { status: "done"; mediaUrl: string; mediaThumbnailUrl?: string } },
+  ): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
     const fd = new FormData();
+    const cleanCaption = caption.trim();
+    const kept = itemKeyRef.current.get(item.id);
+    const key = kept ? requestKeyFor(kept, cleanCaption, newClientRequestId) : { fingerprint: cleanCaption, id: item.requestId };
+    itemKeyRef.current.set(item.id, key);
+    fd.set("clientRequestId", key.id);
     fd.set("mediaType", item.mediaType);
     fd.set("mediaUrl", item.upload.mediaUrl);
     if (item.upload.mediaThumbnailUrl) fd.set("mediaThumbnailUrl", item.upload.mediaThumbnailUrl);
@@ -592,55 +628,58 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     }
     if (caption.trim()) fd.set("caption", caption.trim());
 
-    try {
-      const result = await createStory(fd);
-      if (result.error) {
-        reportMediaUploadFailure({ surface: "story", step: "create_story", code: result.error, file: item.file, duration: item.durationSeconds });
-        return { ok: false as const, message: errorMessage(result.error === "frame_required" ? "frameFailed" : result.error) };
-      }
-      return { ok: true as const };
-    } catch (err) {
-      const code = looksLikeStaleServerActionError(err) ? "stale_deployment" : "network";
-      reportMediaUploadFailure({ surface: "story", step: "create_story", code, file: item.file, duration: item.durationSeconds });
-      return { ok: false as const, message: byCode(t.stories.upload.errors, code) };
+    const result = await submitCreateStory(fd, { onStatus: onPostingStatus });
+    if (result.ok) {
+      itemKeyRef.current.delete(item.id);
+      return { ok: true };
     }
+    const code = result.code === "frame_required" ? "frameFailed" : result.code;
+    reportMediaUploadFailure({ surface: "story", step: "create_story", code, file: item.file, duration: item.durationSeconds });
+    return { ok: false, code, message: errorMessage(code) };
   }
 
-  /** Rasterizes one text slide into an image, then posts it through the exact same upload+createStory path as any picked photo. */
-  async function postTextSlide(slide: TextStorySlide): Promise<{ ok: true } | { ok: false; message: string }> {
+  /** Rasterizes one text slide into an image, then posts it through the exact same upload + POST /api/stories path as any picked photo. */
+  async function postTextSlide(slide: TextStorySlide): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
     const trimmed = slide.text.trim();
+    const fingerprint = `${slide.bgIndex}|${trimmed}`;
+    let kept = textPostRef.current.get(slide.id);
+    if (!kept || kept.fingerprint !== fingerprint) {
+      kept = { fingerprint, requestId: newClientRequestId() };
+      textPostRef.current.set(slide.id, kept);
+    }
     try {
       // Long text: the image shows an excerpt (large, readable font) and the full text rides along as the caption,
       // which the viewer collapses behind "Show more".
       const needsCaption = textStoryNeedsCaption(trimmed);
-      const file = await renderTextStoryImage(
-        needsCaption ? textStoryExcerpt(trimmed) : trimmed,
-        TEXT_STORY_BACKGROUNDS[slide.bgIndex] ?? TEXT_STORY_BACKGROUNDS[0],
-        needsCaption,
-      );
-      const result = await uploadFileDirect(file, "story-image");
-      if (!result.ok) return { ok: false, message: byCode(t.stories.upload.errors, result.error) };
+      if (!kept.mediaUrl) {
+        const file = await renderTextStoryImage(
+          needsCaption ? textStoryExcerpt(trimmed) : trimmed,
+          TEXT_STORY_BACKGROUNDS[slide.bgIndex] ?? TEXT_STORY_BACKGROUNDS[0],
+          needsCaption,
+        );
+        const result = await uploadFileDirect(file, "story-image");
+        if (!result.ok) return { ok: false, code: result.error, message: errorMessage(result.error) };
+        kept.mediaUrl = result.publicUrl;
+      }
       const fd = new FormData();
+      fd.set("clientRequestId", kept.requestId);
       fd.set("mediaType", "IMAGE");
-      fd.set("mediaUrl", result.publicUrl);
+      fd.set("mediaUrl", kept.mediaUrl);
       if (needsCaption) fd.set("caption", trimmed);
-      const created = await createStory(fd);
-      if (created.error) return { ok: false, message: byCode(t.stories.upload.errors, created.error) };
+      const created = await submitCreateStory(fd, { onStatus: onPostingStatus });
+      if (!created.ok) return { ok: false, code: created.code, message: errorMessage(created.code) };
       return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        message: looksLikeStaleServerActionError(err)
-          ? byCode(t.stories.upload.errors, "stale_deployment")
-          : byCode(t.stories.upload.errors, "network"),
-      };
+    } catch {
+      // Drawing the picture itself failed (canvas): nothing to do with the connection.
+      return { ok: false, code: "other", message: errorMessage("other") };
     }
   }
 
   /**
-   * Posts every text slide that has text, one at a time in list order (so the Stories keep that order; createStory
-   * isn't idempotent, so never in parallel). The first failure stops the run: slides already posted leave the list
-   * so a retry can't post them twice, and the failed one and the rest stay, with the reason shown.
+   * Posts every text slide that has text, one at a time in list order (so the Stories keep that order). Each slide is
+   * retried on its own (own clientRequestId) and one that cannot be posted does not stop the rest, unless the failure
+   * would hit them all (offline, signed out, stale build: shouldStopBatch). Slides already posted leave the list, so a
+   * run again can't post them twice; the ones that failed or were never tried stay, with the reason shown.
    */
   async function submitText() {
     const toPost = postableSlides(slides);
@@ -648,36 +687,46 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     setTextPosting(true);
     setError(null);
     const total = toPost.length;
-    const postedIds = new Set<string>();
-    let failure: { id: string; message: string } | null = null;
+    const outcomes: BatchItemOutcome[] = [];
+    const messages = new Map<string, string>();
     try {
       for (let i = 0; i < toPost.length; i++) {
         if (total > 1) setTextProgress({ current: i + 1, total });
         const outcome = await postTextSlide(toPost[i]);
-        if (!outcome.ok) {
-          failure = { id: toPost[i].id, message: outcome.message };
-          break;
+        if (outcome.ok) {
+          outcomes.push({ id: toPost[i].id, ok: true });
+          textPostRef.current.delete(toPost[i].id);
+        } else {
+          outcomes.push({ id: toPost[i].id, ok: false, code: outcome.code });
+          messages.set(toPost[i].id, outcome.message);
+          if (shouldStopBatch(outcome.code)) break;
         }
-        postedIds.add(toPost[i].id);
       }
     } finally {
       setTextPosting(false);
       setTextProgress(null);
+      setPostingNote(null);
     }
-    if (!failure) {
+    const summary = summarizeBatch(
+      toPost.map((sl) => sl.id),
+      outcomes,
+    );
+    if (summary.failed.length === 0) {
       router.refresh();
       onClose();
       return;
     }
     // The editor is read-only while posting, so `slides` is still the list this run started from.
-    const next = slidesAfterPosting(slides, postedIds, failure.id, () => makeEmptySlide(0));
+    const firstFailed = summary.failed[0];
+    const next = slidesAfterPosting(slides, new Set(summary.posted), firstFailed.id, () => makeEmptySlide(0));
     setSlides(next.slides);
     setActiveSlideId(next.activeId);
-    if (postedIds.size > 0) {
-      setError(format(storyText.textPartial, { posted: postedIds.size, total, reason: failure.message }));
+    const reason = messages.get(firstFailed.id) ?? errorMessage("other");
+    if (summary.posted.length > 0) {
+      setError(format(storyText.textPartial, { posted: summary.posted.length, total, reason }));
       router.refresh();
     } else {
-      setError(failure.message);
+      setError(reason);
     }
   }
 
@@ -724,36 +773,46 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     startTransition(async () => {
       const total = ready.length;
       setProgress({ done: 0, total });
-      const postedIds = new Set<string>();
-      let firstFailureMessage: string | null = null;
+      const outcomes: BatchItemOutcome[] = [];
+      const failures = new Map<string, string>();
 
-      // Sequential, not Promise.all: each createStory call isn't
-      // idempotent, so items post one at a time and a failure partway
-      // through leaves the earlier successes in place rather than racing
-      // duplicate writes on a blind retry.
+      // One at a time, in the order shown, so the Stories keep that order. Each item has its own clientRequestId and is
+      // retried by itself, so a failure partway through leaves the earlier successes in place and never blocks the rest
+      // (unless it would hit them all: offline, signed out, stale build). Items already posted leave the grid, so
+      // Share again posts only what is left, and the keys make a repeat of one that did go through harmless.
       for (const item of ready) {
         const outcome = await postOneStory(item);
         if (outcome.ok) {
-          postedIds.add(item.id);
+          outcomes.push({ id: item.id, ok: true });
           URL.revokeObjectURL(item.previewUrl);
         } else {
-          firstFailureMessage ??= outcome.message;
+          outcomes.push({ id: item.id, ok: false, code: outcome.code });
+          failures.set(item.id, outcome.message);
         }
         setProgress((p) => (p ? { done: p.done + 1, total: p.total } : p));
+        if (!outcome.ok && shouldStopBatch(outcome.code)) break;
       }
 
       setProgress(null);
-      setItems((prev) => prev.filter((i) => !postedIds.has(i.id)));
+      setPostingNote(null);
+      const summary = summarizeBatch(
+        ready.map((i) => i.id),
+        outcomes,
+      );
+      const postedIds = new Set(summary.posted);
+      // Failed items stay, marked with why; items never tried stay as they were.
+      setItems((prev) => prev.filter((i) => !postedIds.has(i.id)).map((i) => ({ ...i, postFailure: failures.get(i.id) })));
 
-      if (postedIds.size < total) {
+      if (summary.failed.length > 0 || summary.notTried.length > 0) {
         setError(
           format(t.stories.upload.partial, {
-            posted: postedIds.size,
+            posted: summary.posted.length,
             total,
-            failed: total - postedIds.size,
-            reason: firstFailureMessage ?? t.stories.upload.partialReason,
+            failed: total - summary.posted.length,
+            reason: failures.get(summary.failed[0]?.id ?? "") ?? t.stories.upload.partialReason,
           }),
         );
+        if (summary.posted.length > 0) router.refresh();
         return;
       }
 
@@ -947,6 +1006,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
             )}
 
             {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
+            {postingNote && <p role="status" className="mt-2 text-xs text-foreground-soft">{postingNote}</p>}
 
             <button
               type="button"
@@ -1052,6 +1112,17 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
                   </button>
                 )}
 
+                {item.postFailure && item.upload.status === "done" && (
+                  <span
+                    role="img"
+                    aria-label={item.postFailure}
+                    title={item.postFailure}
+                    className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-danger/90 py-0.5 text-white"
+                  >
+                    <AlertCircle size={12} />
+                  </span>
+                )}
+
                 <button
                   type="button"
                   onClick={() => removeItem(item.id)}
@@ -1153,6 +1224,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
         )}
 
         {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
+        {postingNote && <p role="status" className="mt-2 text-xs text-foreground-soft">{postingNote}</p>}
 
         <button
           type="button"

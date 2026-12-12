@@ -1,4 +1,4 @@
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/en/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/en/common";
 
 /**
  * Muse: the feed and its player, a Muse's comments, its share sheet and the composer. MuseTextProvider hands it to
@@ -94,7 +94,10 @@ export const museEn = {
     unreadable: "Couldn't read this video's length — try picking a different file.",
     tooLong:
       "one: A Muse can be at most # minute — pick a shorter clip. | other: A Muse can be at most # minutes — pick a shorter clip.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "That video is too large.",
       moderation: "This couldn't be posted — it may violate our content guidelines.",
       rate_limited: "You're posting too fast — try again in a bit.",

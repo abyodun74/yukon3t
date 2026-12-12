@@ -4,6 +4,7 @@ import {
   FAIL_CLOSED_WITH_DB_FALLBACK,
   checkRateLimit,
   rateLimiters,
+  rateLimitRetryAfterMs,
   registerRateLimitFallback,
   unavailableBehaviour,
 } from "@/lib/rate-limit";
@@ -324,5 +325,45 @@ describe("chatMediaDownload (saving chat photos/videos)", () => {
 
   it("fails open during an Upstash outage, like other reads of media the viewer already has", () => {
     expect(unavailableBehaviour("chatMediaDownload")).toBe("open");
+  });
+});
+
+describe("per-surface posting buckets (posting reliability)", () => {
+  it("Feed posts, Muses, Collabs and reshares each have their own 10 per 5 minutes", async () => {
+    const user = `test-surfaces-${Math.random()}`;
+    for (const name of ["postCreate", "museCreate", "collabCreate", "postReshare"] as const) {
+      for (let i = 0; i < 10; i++) expect(await checkRateLimit(name, user)).toBe(true);
+      expect(await checkRateLimit(name, user)).toBe(false);
+    }
+  });
+
+  it("a burst on one surface does not starve another", async () => {
+    const user = `test-starve-${Math.random()}`;
+    for (let i = 0; i < 12; i++) await checkRateLimit("museCreate", user);
+    expect(await checkRateLimit("museCreate", user)).toBe(false);
+    expect(await checkRateLimit("postCreate", user)).toBe(true);
+    expect(await checkRateLimit("collabCreate", user)).toBe(true);
+  });
+
+  it("mediaUpload is generous (120 per 10 minutes) and a batch that does not fit consumes nothing", async () => {
+    const user = `test-media-${Math.random()}`;
+    expect(await checkRateLimit("mediaUpload", user, { rate: 100 })).toBe(true);
+    expect(await checkRateLimit("mediaUpload", user, { rate: 30 })).toBe(false);
+    expect(await checkRateLimit("mediaUpload", user, { rate: 20 })).toBe(true);
+    expect(await checkRateLimit("mediaUpload", user)).toBe(false);
+  });
+
+  it("the new buckets fail open during an Upstash outage", () => {
+    for (const name of ["museCreate", "collabCreate", "postReshare", "mediaUpload"] as const) {
+      expect(unavailableBehaviour(name)).toBe("open");
+    }
+  });
+
+  it("rateLimitRetryAfterMs stays between 2 s and 60 s", () => {
+    for (const name of ["museCreate", "mediaUpload", "postCreate"] as const) {
+      const ms = rateLimitRetryAfterMs(name);
+      expect(ms).toBeGreaterThanOrEqual(2000);
+      expect(ms).toBeLessThanOrEqual(60_000);
+    }
   });
 });

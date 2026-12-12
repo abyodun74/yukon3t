@@ -1,5 +1,5 @@
 import type { shellEn } from "@/lib/i18n/en/shell";
-import { captchaUnavailable, serverUnreachable } from "@/lib/i18n/hi/common";
+import { captchaUnavailable, serverUnreachable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/hi/common";
 
 export const shell: typeof shellEn = {
   common: {
@@ -161,13 +161,17 @@ export const shell: typeof shellEn = {
     noFriendMatch: "कोई दोस्त मेल नहीं खाता",
     storyNeedsMedia: "स्टोरी के लिए फ़ोटो या वीडियो चाहिए।",
     museNeedsVideo: "Muse के लिए वीडियो चाहिए।",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     uploadErrors: {
+      ...postingErrors,
       too_large: "यह फ़ाइल बहुत बड़ी है।",
       not_configured: "फ़ाइल अपलोड अभी उपलब्ध नहीं है।",
       stale_deployment: "इस ऐप को अपडेट करना होगा। इसे दोबारा खोलें और फिर कोशिश करें।",
       other: "इसे अपलोड नहीं किया जा सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
     },
     postErrors: {
+      ...postingErrors,
       moderation: "यह हमारे कंटेंट नियमों के अनुसार नहीं है और पोस्ट नहीं हुआ।",
       frame_required: "हम उस वीडियो का प्रीव्यू फ़्रेम नहीं पढ़ सके, इसलिए वह शेयर नहीं हुआ। कोई दूसरा वीडियो आज़माएँ या पहले उसे MP4 के रूप में सेव करें।",
       upload_check_failed: "हमारी तरफ़ की एक समस्या के कारण हम आपकी फ़ाइल की पुष्टि नहीं कर सके। आपकी पोस्ट में कोई गड़बड़ी नहीं है; थोड़ी देर बाद फिर कोशिश करें।",

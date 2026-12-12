@@ -74,21 +74,21 @@ describe("createStory: the 2-minute video cap, server-side", () => {
 
   it("keeps a measured length within the cap (one second of rounding grace) on the Story", async () => {
     probeStoredVideoSeconds.mockResolvedValue(121);
-    expect(await createStory(videoForm())).toEqual({ error: null });
+    expect(await createStory(videoForm())).toEqual({ error: null, storyId: "cstory00000001" });
     expect(storedSeconds()).toBe(121);
     expect(deleteOwnedUploads).not.toHaveBeenCalled();
   });
 
   it("falls back to the phone's length when the file can't be measured", async () => {
     probeStoredVideoSeconds.mockResolvedValue(null);
-    expect(await createStory(videoForm(45))).toEqual({ error: null });
+    expect(await createStory(videoForm(45))).toEqual({ error: null, storyId: "cstory00000001" });
     expect(storedSeconds()).toBe(45);
     expect(await createStory(videoForm(150))).toEqual({ error: "videoTooLong" });
   });
 
   it("accepts a video whose length nothing could read (no length stored)", async () => {
     probeStoredVideoSeconds.mockResolvedValue(null);
-    expect(await createStory(videoForm())).toEqual({ error: null });
+    expect(await createStory(videoForm())).toEqual({ error: null, storyId: "cstory00000001" });
     expect(storedSeconds()).toBeUndefined();
   });
 });

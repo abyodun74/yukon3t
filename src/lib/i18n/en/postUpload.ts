@@ -1,9 +1,12 @@
+import { postingErrors } from "@/lib/i18n/en/common";
 /**
  * The post composer's failure and retry wording (post-composer.tsx): a post that couldn't be sent goes back into the
  * composer with one specific sentence and a Retry button. Mounted by PostUploadTextProvider in FeedLayout, next to the
  * feed wording the composer already uses.
  */
 export const postUploadEn = {
+  // Upload failure codes with a sentence of their own (offline, upload_timeout, storage_*, presign_failed...).
+  errors: postingErrors,
   retry: "Retry",
   retrying: "Retrying...",
   restored: "Your post wasn't sent. It's back in the composer.",

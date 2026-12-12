@@ -16,6 +16,13 @@ vi.mock("@/app/actions/media", () => ({
   discardUploads: vi.fn(async () => ({ error: null })),
   requestPrivateAvatarUpload: vi.fn(),
 }));
+// The multipart calls go through their routes now (upload-routes-client.ts); the same mocks stand in for them.
+vi.mock("@/lib/upload-routes-client", () => ({
+  startMultipartViaRoute: (fd: FormData) => startMultipartUpload(fd),
+  completeMultipartViaRoute: () => completeMultipartUpload(),
+  abortMultipartViaRoute: vi.fn(async () => ({ error: null })),
+  startNativeVideoViaRoute: vi.fn(),
+}));
 vi.mock("@/app/actions/view-once", () => ({ requestViewOnceUpload: vi.fn() }));
 
 import { multipartPartTimeoutMs, thumbKindFor, uploadFileDirect } from "@/lib/upload-client";

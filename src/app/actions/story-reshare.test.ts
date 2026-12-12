@@ -223,11 +223,11 @@ describe("who may repost", () => {
     expect(postData().content).toBe("Sunset");
   });
 
-  it("checks the rate limit (postCreate for Feed and Muse, shareToCircle for a Circle)", async () => {
+  it("checks the rate limit (postReshare for Feed and Muse, shareToCircle for a Circle)", async () => {
     checkRateLimit.mockResolvedValue(false);
     expect(await shareStoryToFeed(STORY)).toEqual({ error: "rate_limited" });
     expect(await shareStoryToCircle(STORY, CIRCLE)).toEqual({ error: "rate_limited" });
-    expect(checkRateLimit).toHaveBeenCalledWith("postCreate", ME);
+    expect(checkRateLimit).toHaveBeenCalledWith("postReshare", ME);
     expect(checkRateLimit).toHaveBeenCalledWith("shareToCircle", ME);
   });
 });

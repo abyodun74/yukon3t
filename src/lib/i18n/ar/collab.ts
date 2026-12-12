@@ -1,5 +1,5 @@
 import type { collabEn } from "@/lib/i18n/en/collab";
-import { multiSelect } from "@/lib/i18n/ar/common";
+import { multiSelect, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/ar/common";
 
 // A collaboration is a "مشروع تعاوني" (as in the notifications), its live meeting a "جلسة", the people in it
 // "المشاركون" and whoever runs it "المنظِّم". The people someone is connected with are "جهات الاتصال". A sentence
@@ -30,7 +30,10 @@ export const collab: typeof collabEn = {
     newIntro: "تبادل للمهارات، وإرشاد، وخدمات مهنية، وفعاليات، ومشاريع عابرة للحدود.",
     editTitle: "تعديل المشروع التعاوني",
     editIntro: "تُطبَّق التغييرات فورًا، حتى لو انضم أشخاص بالفعل أو بدأت جلسة.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       rate_limited: "أنت تنشر بسرعة كبيرة. حاول مرة أخرى بعد لحظات.",
       moderation: "هذا المحتوى لا يتوافق مع إرشادات المحتوى لدينا.",
       too_large: "سيُرسل Circle الذي اخترته أكثر من 200 دعوة جديدة دفعة واحدة. اختر Circle أصغر.",

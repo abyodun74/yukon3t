@@ -23,3 +23,27 @@ export const multiSelect = {
   remove: "Ondoa {label}",
   selected: "{count}/{max} vimechaguliwa",
 };
+
+// Why a Story, Muse, Collab, share-in or upload failed, by the code posting-outcome.ts / upload-errors.ts give it. Each
+// composer spreads this into its own errors map (its own words for too_large, moderation... win). `network` is ONLY a
+// true failure to reach the server; a timeout, a storage refusal, a stalled upload and an offline device each have their
+// own sentence.
+export const postingErrors = {
+  network: serverUnreachable,
+  stale_deployment: newVersionAvailable,
+  timeout: "Ilichukua muda mrefu sana na ikasimamishwa. Jaribu tena.",
+  server_error: "Kuna hitilafu upande wetu. Jaribu tena baada ya muda mfupi. Ikiwa tayari ilichapishwa, haitachapishwa mara mbili.",
+  unauthorized: "Umetoka kwenye akaunti. Ingia tena kisha ujaribu tena.",
+  forbidden: "Ombi hili lilizuiwa kwa usalama na halikutumwa. Pakia upya programu kisha ujaribu tena. Ikiendelea, wasiliana na msaada.",
+  offline: "Hujaunganishwa kwenye intaneti. Unganisha tena kisha ujaribu tena.",
+  upload_timeout: "Upakiaji ulikwama na ukasimamishwa. Jaribu tena, ikiwezekana kwa muunganisho thabiti zaidi.",
+  storage_unavailable: "Hifadhi yetu ya faili haikujibu. Jaribu tena baada ya muda mfupi.",
+  storage_rejected: "Upakiaji ulikataliwa, kwa hiyo faili haikupita. Ichague tena kisha ujaribu tena.",
+  presign_failed: "Imeshindwa kuanza upakiaji. Jaribu tena baada ya muda mfupi.",
+  file_unreadable: "Picha au video hii haiwezi kusomwa tena kwenye kifaa hiki. Ichague tena.",
+  rate_limited: "Unafanya hivyo haraka sana. Subiri kidogo kisha ujaribu tena.",
+};
+
+// Quiet status lines while a post is retried by itself (not errors).
+export const postingRetrying = "Tatizo la muunganisho. Inajaribu tena…";
+export const postingWaiting = "Mambo mengi kwa wakati mmoja. Inasubiri kidogo kisha inajaribu tena…";

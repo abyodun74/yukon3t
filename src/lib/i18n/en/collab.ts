@@ -1,4 +1,5 @@
 import { sharedEn } from "@/lib/i18n/en/shared";
+import { postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/en/common";
 
 /**
  * Collab Boards (/collab/…): the board, the create and edit forms, and a collaboration's own page with its session
@@ -32,7 +33,10 @@ export const collabEn = {
     newIntro: "Skill exchanges, mentorship, professional services, events, and projects that cross borders.",
     editTitle: "Edit collaboration",
     editIntro: "Changes apply immediately, even if people have already joined or a session has started.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       rate_limited: "You're posting too fast — try again shortly.",
       moderation: "That didn't pass our content guidelines.",
       too_large: "A Circle you picked would send more than 200 new invites at once — pick a smaller one.",

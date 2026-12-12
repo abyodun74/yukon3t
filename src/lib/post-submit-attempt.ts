@@ -173,7 +173,8 @@ export function classifyCreateAnswer(
     return { kind: "error", code: typeof error === "string" ? error : "other", outcome: "no_post", retryable: false };
   }
   if (status === 404) return { kind: "error", code: "stale_deployment", outcome: "no_post", retryable: false };
-  if (status === 401 || status === 403) return { kind: "error", code: "unauthorized", outcome: "no_post", retryable: false };
+  if (status === 401) return { kind: "error", code: "unauthorized", outcome: "no_post", retryable: false };
+  if (status === 403) return { kind: "error", code: "forbidden", outcome: "no_post", retryable: false };
   if (status === 429) return { kind: "error", code: "rate_limited", outcome: "no_post", retryable: false };
   return { kind: "error", code: "server_error", outcome: "unknown", retryable: true };
 }

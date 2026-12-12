@@ -1,5 +1,5 @@
 import type { museEn } from "@/lib/i18n/en/muse";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/es/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/es/common";
 
 // "Muse" stays as it is, masculine ("un Muse", "los Muses"), as in the notifications. Home is "Inicio", the label
 // the nav gives it.
@@ -90,7 +90,10 @@ export const muse: typeof museEn = {
     unreadable: "No pudimos leer la duración de este video. Prueba con otro archivo.",
     tooLong:
       "one: Un Muse puede durar # minuto como máximo. Elige un clip más corto. | other: Un Muse puede durar # minutos como máximo. Elige un clip más corto.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "Ese video es demasiado grande.",
       moderation: "No se pudo publicar: puede que infrinja nuestras normas de contenido.",
       rate_limited: "Estás publicando muy rápido. Inténtalo de nuevo en un momento.",

@@ -1,23 +1,23 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CollabCountriesField } from "@/components/collab-countries-field";
 import { CollabFieldError, CollabFormErrorsProvider, collabInvalidProps } from "@/components/collab-form-errors";
 import { CollabScheduleField } from "@/components/collab-schedule-field";
-import { CollabSubmitButton } from "@/components/collab-submit-button";
 import { useCollabText } from "@/components/collab-text";
 import { CollabVisibilityField } from "@/components/collab-visibility-field";
 import { MultiSelect } from "@/components/multi-select";
 import {
   COLLAB_FORM_FIELDS,
-  parseCollabDraft,
   validateCollabFormValues,
-  type CollabDraft,
+  type CollabFormValues,
   type CollabFormField,
 } from "@/lib/collab-form-errors";
 import { byCode, format } from "@/lib/i18n/locales";
-
-const DRAFT_KEY = "yukon3t.collab-new-draft";
+import { newClientRequestId } from "@/lib/client-request-id";
+import { submitCreateCollab, type PostingStatus } from "@/lib/posting-client";
+import { useReloadHold } from "@/lib/stale-build-client";
 
 /** Inputs to try, in order, when taking the person to a failed field; the wrapper div is the last resort (it can only be scrolled to). */
 const FOCUS_IDS: Record<CollabFormField, string[]> = {
@@ -40,7 +40,7 @@ const FIELD_OF_INPUT: Record<string, CollabFormField> = {
   scheduleTime: "scheduleTime",
 };
 
-function readDraft(form: HTMLFormElement): CollabDraft {
+function readValues(form: HTMLFormElement): CollabFormValues & { visibility: "PUBLIC" | "PRIVATE" } {
   const data = new FormData(form);
   const text = (name: string) => (typeof data.get(name) === "string" ? (data.get(name) as string) : "");
   const list = (name: string) => data.getAll(name).filter((v): v is string => typeof v === "string");
@@ -60,51 +60,35 @@ function readDraft(form: HTMLFormElement): CollabDraft {
 
 /**
  * The create form for /collab/new. A failed submit is shown three ways: a banner naming the fields, a message under
- * each one (aria-invalid + error border) and focus on the first. The list comes from the server (`?fields=` on the
- * error redirect, so the server stays the source of truth) or from the same rules run here before submitting. Fields
- * are native uncontrolled inputs, so what was typed is parked in sessionStorage on submit and put back if the server
- * sends the person back with an error.
+ * each one (aria-invalid + error border) and focus on the first. The list comes from the server (its `invalid` answer
+ * names the fields, so the server stays the source of truth) or from the same rules run here before submitting.
+ *
+ * It posts to POST /api/collab (posting-client.ts) instead of a Server Action: its own timeout per try, quiet retries on
+ * network trouble / 5xx / a limiter's "not yet", and one clientRequestId per set of field values, so a repeat after a
+ * lost answer returns the Collab already made instead of a second one. The form stays mounted on a failure, so what
+ * was typed is simply still there. A success replaces this page with the new Collab.
  */
 export function CollabCreateForm({
-  action,
-  errorCode,
-  initialFields,
   typeOptions,
   inviteeCandidates,
   circleCandidates,
 }: {
-  action: (formData: FormData) => void | Promise<void>;
-  errorCode: string | null;
-  initialFields: CollabFormField[];
   typeOptions: { value: string; label: string }[];
   inviteeCandidates: { value: string; label: string }[];
   circleCandidates: { value: string; label: string }[];
 }) {
   const { locale, t: collab } = useCollabText();
   const t = collab.form;
-  const [invalid, setInvalid] = useState<CollabFormField[]>(initialFields);
-  const [draft, setDraft] = useState<CollabDraft | null>(null);
-  const [draftVersion, setDraftVersion] = useState(0);
-  const [focusRequest, setFocusRequest] = useState<{ field: CollabFormField; n: number } | null>(
-    initialFields.length > 0 ? { field: initialFields[0], n: 0 } : null,
-  );
-
-  // Put back what was typed before the server sent the person back; a visit without an error discards it.
-  useEffect(() => {
-    let stored: string | null = null;
-    try {
-      stored = window.sessionStorage.getItem(DRAFT_KEY);
-      window.sessionStorage.removeItem(DRAFT_KEY);
-    } catch {
-      // Storage blocked: the form just starts empty.
-    }
-    const restored = errorCode ? parseCollabDraft(stored) : null;
-    if (restored) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage only exists after mount; remounting the fields is how the defaults get applied
-      setDraft(restored);
-      setDraftVersion(1);
-    }
-  }, [errorCode]);
+  const router = useRouter();
+  const [invalid, setInvalid] = useState<CollabFormField[]>([]);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [postingNote, setPostingNote] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ field: CollabFormField; n: number } | null>(null);
+  // One key per set of field values: changed values are a different submission, the same values a retry of one.
+  const requestKeyRef = useRef<{ fingerprint: string; id: string } | null>(null);
+  // A stale-build reload waits while the Collab is being posted.
+  useReloadHold("work", posting);
 
   // After a failed submit: scroll to the first failing input and focus it. The effect runs after the flags render,
   // so aria-invalid and the message are already in place when a screen reader lands on it.
@@ -118,23 +102,54 @@ export function CollabCreateForm({
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
     target.focus({ preventScroll: true });
-  }, [focusRequest, draftVersion]);
+  }, [focusRequest]);
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    const values = readDraft(e.currentTarget);
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (posting) return;
+    const form = e.currentTarget;
+    const values = readValues(form);
     const bad = validateCollabFormValues(values);
     if (bad.length > 0) {
-      // Stay on the page; the server action never runs, so nothing is double-submitted.
-      e.preventDefault();
+      // Stay on the page; nothing is sent.
       setInvalid(bad);
+      setErrorCode(null);
       setFocusRequest((prev) => ({ field: bad[0], n: (prev?.n ?? 0) + 1 }));
       return;
     }
     setInvalid([]);
+    setErrorCode(null);
+    setPosting(true);
     try {
-      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(values));
+      const fingerprint = JSON.stringify(values);
+      if (requestKeyRef.current?.fingerprint !== fingerprint) {
+        requestKeyRef.current = { fingerprint, id: newClientRequestId() };
+      }
+      const fd = new FormData(form);
+      fd.set("clientRequestId", requestKeyRef.current.id);
+      const result = await submitCreateCollab(fd, {
+        onStatus: (status: PostingStatus | null) =>
+          setPostingNote(status === "retrying" ? t.retrying : status === "waiting" ? t.waiting : null),
+      });
+      setPostingNote(null);
+      if (result.ok && typeof result.json.collabId === "string") {
+        requestKeyRef.current = null; // made: a later form never reuses this key
+        // Stays "posting" (button disabled) until the new page replaces this one.
+        router.replace(`/collab/${result.json.collabId}`);
+        return;
+      }
+      const fields = result.ok ? [] : fieldsOf(result.json);
+      if (!result.ok && result.code === "invalid" && fields.length > 0) {
+        setInvalid(fields);
+        setFocusRequest((prev) => ({ field: fields[0], n: (prev?.n ?? 0) + 1 }));
+      } else {
+        setErrorCode(result.ok ? "other" : result.code);
+      }
+      setPosting(false);
     } catch {
-      // Storage blocked: an error redirect will come back with an empty form.
+      setPostingNote(null);
+      setErrorCode("other");
+      setPosting(false);
     }
   }
 
@@ -149,12 +164,7 @@ export function CollabCreateForm({
     COLLAB_FORM_FIELDS.filter((f) => flagged.has(f)).map((f) => t.fieldLabels[f]),
   );
   // A server "invalid" that named fields is fully described by the field list; once those are fixed there is nothing to say.
-  const bannerText =
-    invalid.length > 0
-      ? format(t.fixFields, { fields: names })
-      : errorCode && !(errorCode === "invalid" && initialFields.length > 0)
-        ? byCode(t.errors, errorCode)
-        : null;
+  const bannerText = invalid.length > 0 ? format(t.fixFields, { fields: names }) : errorCode ? byCode(t.errors, errorCode) : null;
 
   const inputClass = (field: CollabFormField) =>
     `mt-1 w-full rounded-lg border bg-surface px-4 py-2.5 text-sm outline-none focus:border-accent ${
@@ -171,13 +181,12 @@ export function CollabCreateForm({
 
       {/* noValidate: the checks above replace the browser's bubbles so every failure looks and reads the same. */}
       <form
-        action={action}
         noValidate
         onSubmit={onSubmit}
         onChange={onFieldChange}
         className="mt-6 space-y-4"
       >
-        <Fragment key={draftVersion}>
+        <>
           <div id="collab-field-title">
             <label htmlFor="collab-title" className="block text-sm font-medium">
               {t.title}
@@ -187,7 +196,7 @@ export function CollabCreateForm({
               name="title"
               dir="auto"
               maxLength={100}
-              defaultValue={draft?.title}
+              
               {...collabInvalidProps(flagged.has("title"), "title")}
               className={inputClass("title")}
             />
@@ -203,7 +212,7 @@ export function CollabCreateForm({
                 name="type"
                 id="collab-type"
                 options={typeOptions}
-                defaultValues={draft?.type ? [draft.type] : undefined}
+                
                 placeholder={t.typePlaceholder}
                 max={1}
                 labels={collab.controls.multiSelect}
@@ -213,19 +222,12 @@ export function CollabCreateForm({
             </div>
             <CollabFieldError field="type" />
           </div>
-          <CollabCountriesField defaultWorldwide={draft?.worldwide} defaultCountries={draft?.countries} />
+          <CollabCountriesField />
           <CollabVisibilityField
             candidates={inviteeCandidates}
             circleCandidates={circleCandidates}
-            defaultVisibility={draft?.visibility}
-            defaultInviteeIds={draft?.inviteeIds}
-            defaultCircleIds={draft?.circleIds}
           />
-          <CollabScheduleField
-            defaultDays={draft?.scheduleDays}
-            defaultTime={draft?.scheduleTime || null}
-            defaultEnabled={draft ? draft.scheduleDays.length > 0 || draft.scheduleTime !== "" : undefined}
-          />
+          <CollabScheduleField />
           <div id="collab-field-description">
             <label htmlFor="collab-description" className="block text-sm font-medium">
               {t.description}
@@ -238,15 +240,31 @@ export function CollabCreateForm({
               maxLength={2000}
               rows={5}
               placeholder={t.descriptionPlaceholder}
-              defaultValue={draft?.description}
               {...collabInvalidProps(flagged.has("description"), "description")}
               className={inputClass("description")}
             />
             <CollabFieldError field="description" />
           </div>
-        </Fragment>
-        <CollabSubmitButton label={t.submit} pendingLabel={t.submitting} />
+        </>
+        {postingNote && (
+          <p role="status" className="text-xs text-foreground-soft">
+            {postingNote}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={posting}
+          className="w-full rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-accent-ink disabled:opacity-50"
+        >
+          {posting ? t.submitting : t.submit}
+        </button>
       </form>
     </CollabFormErrorsProvider>
   );
+}
+
+/** The field names a server `invalid` answer carries, kept to the known allowlist. */
+function fieldsOf(json: Record<string, unknown> | null): CollabFormField[] {
+  const list = json && Array.isArray(json.fields) ? json.fields : [];
+  return COLLAB_FORM_FIELDS.filter((f) => list.includes(f));
 }

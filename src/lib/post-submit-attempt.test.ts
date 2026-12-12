@@ -172,7 +172,7 @@ describe("classifyCreateAnswer", () => {
       code: "unauthorized",
       outcome: "no_post",
     });
-    expect(classifyCreateAnswer({ kind: "ok", status: 403, json: null })).toMatchObject({ code: "unauthorized" });
+    expect(classifyCreateAnswer({ kind: "ok", status: 403, json: null })).toMatchObject({ code: "forbidden", outcome: "no_post" });
     expect(classifyCreateAnswer({ kind: "ok", status: 429, json: null })).toMatchObject({ code: "rate_limited", outcome: "no_post" });
   });
 });

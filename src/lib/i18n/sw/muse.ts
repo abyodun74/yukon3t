@@ -1,5 +1,5 @@
 import type { museEn } from "@/lib/i18n/en/muse";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/sw/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/sw/common";
 
 // "Muse" stays as it is (class 9/10, invariable: "Muse yako", "Muse zako"). Home is "Mwanzo", the label the nav gives it.
 export const muse: typeof museEn = {
@@ -89,7 +89,10 @@ export const muse: typeof museEn = {
     unreadable: "Hatukuweza kusoma muda wa video hii. Jaribu faili nyingine.",
     tooLong:
       "one: Muse inaweza kuwa na muda wa dakika # kwa upeo. Chagua klipu fupi zaidi. | other: Muse inaweza kuwa na muda wa dakika # kwa upeo. Chagua klipu fupi zaidi.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "Video hiyo ni kubwa mno.",
       moderation: "Haikuweza kuchapishwa: huenda inakiuka kanuni zetu za maudhui.",
       rate_limited: "Unachapisha haraka mno. Jaribu tena baada ya muda mfupi.",

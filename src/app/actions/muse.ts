@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { bestEffort } from "@/lib/best-effort";
 import { requireVerifiedUser, requireVerifiedViewer } from "@/lib/auth-guards";
 import { prisma } from "@/lib/prisma";
 import { museSchema } from "@/lib/validations";
@@ -24,6 +25,7 @@ import { notifySubscribers } from "@/lib/notify-subscribers";
 import { publishEvent } from "@/lib/realtime-server";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
+import { parseClientRequestId } from "@/lib/client-request-id";
 import { parseVideoEmbedUrl } from "@/lib/video-embed";
 import { captureError } from "@/lib/error-tracking";
 import { museFileRefusal } from "@/lib/muse-download";
@@ -43,6 +45,14 @@ import {
   unlikeGroup,
 } from "@/lib/like-groups";
 
+/** The Muse this author already created for `clientRequestId`, if any. */
+async function museForRequest(authorId: string, clientRequestId: string) {
+  return prisma.muse.findUnique({
+    where: { authorId_clientRequestId: { authorId, clientRequestId } },
+    select: { id: true },
+  });
+}
+
 /**
  * Creates a new short-form public Muse video. Modeled closely on createStory
  * (src/app/actions/stories.ts) rather than createPost — no device step-up
@@ -55,7 +65,16 @@ import {
 export async function createMuse(formData: FormData) {
   const user = await requireVerifiedUser();
 
-  const allowed = await checkRateLimit("postCreate", user.id);
+  // Idempotent on clientRequestId (one per submission, the same for every retry; POST /api/muse): a key that already has
+  // a Muse answers success with it BEFORE the limiter, the checks and the notification, so a retry after a lost answer
+  // never doubles it, never spends the budget and never notifies twice.
+  const clientRequestId = parseClientRequestId(formData.get("clientRequestId"));
+  if (clientRequestId) {
+    const existing = await museForRequest(user.id, clientRequestId);
+    if (existing) return { error: null, museId: existing.id };
+  }
+
+  const allowed = await checkRateLimit("museCreate", user.id);
   if (!allowed) {
     return { error: "rate_limited" as const };
   }
@@ -96,16 +115,23 @@ export async function createMuse(formData: FormData) {
           embedProvider: embed.provider,
           embedId: embed.id,
           moderationStatus: "PUBLISHED",
+          clientRequestId,
         },
       });
     } catch (err) {
+      if (clientRequestId && isUniqueConstraintError(err)) {
+        const existing = await museForRequest(user.id, clientRequestId);
+        if (existing) return { error: null, museId: existing.id };
+      }
       console.error("[createMuse] failed to create embed muse row", err);
       await captureError(err, { action: "createMuse", mediaType: "EMBED", userId: user.id });
       return { error: "server_error" as const };
     }
-    await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id });
-    revalidatePath("/muse");
-    revalidatePath(`/u/${user.id}`);
+    await bestEffort("createMuse", () => notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id }), { userId: user.id });
+    await bestEffort("createMuse", () => {
+      revalidatePath("/muse");
+      revalidatePath(`/u/${user.id}`);
+    });
     return { error: null, museId: muse.id };
   }
   if (!videoUrl || !videoDurationSeconds) {
@@ -184,16 +210,19 @@ export async function createMuse(formData: FormData) {
         videoDurationSeconds,
         audioUrl,
         moderationStatus: "PUBLISHED",
+        clientRequestId,
       },
     });
   } catch (err) {
-    // Same reasoning as createStory's own try/catch: the upload already
-    // succeeded by this point, so an uncaught DB failure here shouldn't
-    // orphan the just-uploaded media or get misreported client-side as an
-    // upload failure.
+    // A concurrent try of the same submission won the unique: that Muse uses these very uploads, so leave them.
+    if (clientRequestId && isUniqueConstraintError(err)) {
+      const existing = await museForRequest(user.id, clientRequestId);
+      if (existing) return { error: null, museId: existing.id };
+    }
+    // Same reasoning as createStory: the upload already succeeded, so the failed write is reported as its own error and
+    // the uploads are KEPT for the client's retry of this same request (the upload sweep removes any that no retry uses).
     console.error("[createMuse] failed to create muse row after successful upload", err);
     await captureError(err, { action: "createMuse", mediaType: "VIDEO", userId: user.id });
-    await cleanupUploads();
     return { error: "server_error" as const };
   }
 
@@ -202,10 +231,15 @@ export async function createMuse(formData: FormData) {
   // already reaches every accepted connection too, not just declared
   // subscribers (accepting a connection request auto-subscribes both
   // sides — see respondToConnectionRequest in actions/connections.ts).
-  await notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id });
+  await bestEffort("createMuse", () => notifySubscribers(user.id, "SUBSCRIPTION_MUSE", { museId: muse.id }), { userId: user.id });
 
-  revalidatePath("/muse");
-  revalidatePath(`/u/${user.id}`);
+  await bestEffort("createMuse", () => {
+
+    revalidatePath("/muse");
+
+    revalidatePath(`/u/${user.id}`);
+
+  });
 
   return { error: null, museId: muse.id };
 }

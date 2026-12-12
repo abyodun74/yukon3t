@@ -1,5 +1,5 @@
 import type { museEn } from "@/lib/i18n/en/muse";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/it/common";
+import { serverUnreachable, newVersionAvailable, postingErrors, postingRetrying, postingWaiting } from "@/lib/i18n/it/common";
 
 // "Muse" stays as it is, feminine ("una Muse", "le Muse"), invariable in the plural. Home stays "Home", the label
 // the nav gives it.
@@ -90,7 +90,10 @@ export const muse: typeof museEn = {
     unreadable: "Non siamo riusciti a leggere la durata di questo video. Prova con un altro file.",
     tooLong:
       "one: Una Muse può durare al massimo # minuto. Scegli una clip più breve. | other: Una Muse può durare al massimo # minuti. Scegli una clip più breve.",
+    retrying: postingRetrying,
+    waiting: postingWaiting,
     errors: {
+      ...postingErrors,
       too_large: "Questo video è troppo grande.",
       moderation: "Impossibile pubblicare: potrebbe violare le nostre regole sui contenuti.",
       rate_limited: "Stai pubblicando troppo velocemente. Riprova fra un momento.",

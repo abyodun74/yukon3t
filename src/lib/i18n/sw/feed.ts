@@ -1,5 +1,5 @@
 import type { feedEn } from "@/lib/i18n/en/feed";
-import { serverUnreachable, newVersionAvailable } from "@/lib/i18n/sw/common";
+import { serverUnreachable, newVersionAvailable, postingErrors } from "@/lib/i18n/sw/common";
 
 export const feed: typeof feedEn = {
   categories: {
@@ -346,6 +346,7 @@ export const feed: typeof feedEn = {
       partial: "{posted} kati ya {total} zimechapishwa. {failed} zimeshindwa: {reason}",
       partialReason: "jaribu tena.",
       errors: {
+      ...postingErrors,
         too_large: "Faili hiyo ni kubwa mno.",
         moderation: "Hilo halifuati kanuni zetu za maudhui.",
         rate_limited: "Unachapisha Story haraka mno. Punguza kasi kidogo.",
