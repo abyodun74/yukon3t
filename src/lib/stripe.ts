@@ -234,6 +234,36 @@ export async function expireCoinCheckoutSession(sessionId: string): Promise<Coin
   }
 }
 
+export type CoinCheckoutStatus = "paid" | "open" | "expired" | "unpaid_complete" | "not_found" | "failed";
+
+/**
+ * Reads a coin Checkout Session's state, READ-ONLY (it never expires, refunds or changes anything). For the reconciliation
+ * check (src/lib/coin-reconcile.ts). Never throws. Answers:
+ * - "paid": `status === "complete"` AND `payment_status === "paid"` (and only then);
+ * - "unpaid_complete": complete but not paid (a delayed method still paying, or no payment required);
+ * - "open" / "expired": the session's own status;
+ * - "not_found": Stripe says it does not exist for this key (`resource_missing` + HTTP 404, as expireCoinCheckoutSession);
+ * - "failed": anything else (network, auth, an unknown status): nothing is known.
+ * Nothing from an error (which can carry request details) is returned or logged here.
+ */
+export async function retrieveCoinCheckoutStatus(sessionId: string): Promise<CoinCheckoutStatus> {
+  let stripe: Stripe;
+  try {
+    stripe = client();
+  } catch {
+    return "failed";
+  }
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session.status === "complete") return session.payment_status === "paid" ? "paid" : "unpaid_complete";
+    if (session.status === "open") return "open";
+    if (session.status === "expired") return "expired";
+    return "failed";
+  } catch (err) {
+    return isStripeResourceMissing(err) ? "not_found" : "failed";
+  }
+}
+
 /**
  * The coin purchase id a payment intent belongs to, from the metadata set at Checkout (null: not a coin payment, e.g. an
  * ad). THROWS when Stripe can't be reached; the webhook's caller (purchaseIdForCharge in coin-webhook.ts) catches that and,

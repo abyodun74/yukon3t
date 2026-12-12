@@ -10,6 +10,7 @@ import { refundCoinPayment } from "@/lib/stripe";
 import { finalizeCoinRefund } from "@/lib/coin-wallet";
 import { clawbackShortfall, clearCoinStoreLock, reverseCoinPurchase } from "@/lib/coin-reversal";
 import { closeStaleCoinPurchases, COIN_STALE_MAX_LIMIT, type CoinStaleSweepResult } from "@/lib/coin-stale";
+import { reconcilePendingCoinPurchases, type CoinReconcileResult } from "@/lib/coin-reconcile";
 
 // Admin tools for coin purchases (/admin/coin-purchases). Refunds are admin-initiated only (owner decision: every sale is
 // final except where the law requires, so a refund is a decision, never a button a buyer has). Each action re-checks
@@ -92,5 +93,31 @@ export async function closeStaleCoinPurchasesAdmin() {
   done(
     `stale=1&examined=${r.examined}&closed=${r.closed}&paid=${r.leftPaid}&unreachable=${r.leftUnreachable}` +
       `&recent=${r.leftUnknownTooRecent}&changed=${r.leftChanged}`,
+  );
+}
+
+/**
+ * "Check Stripe for unpaid-looking orders": runs the reconciliation check (src/lib/coin-reconcile.ts) for every account and
+ * shows the counts. ALERT-ONLY, like the cron: it asks Stripe about PENDING purchases 15 minutes to 7 days old (at most 20
+ * per click) and lists the ones paid at Stripe but still PENDING here (purchase id and age; each reported to Sentry once).
+ * It never credits, refunds or changes a purchase: crediting stays the webhook's job (redeliver the event from Stripe).
+ */
+export async function reconcileCoinPurchasesAdmin() {
+  await requireAdmin();
+  let r: CoinReconcileResult | null;
+  try {
+    r = await reconcilePendingCoinPurchases({ now: new Date() });
+  } catch (err) {
+    await captureError(err, { where: "reconcileCoinPurchasesAdmin" });
+    r = null;
+  }
+  if (!r) done("error=reconcile_failed");
+  if (r.skipped) done(`reconcile=1&skipped=${r.reason}`);
+  // Ids are our own cuids (no buyer details); ages in whole minutes, as of this run.
+  const uncredited = r.paidUncredited.map((p) => `${p.id}:${p.ageMinutes}`).join(",");
+  done(
+    `reconcile=1&checked=${r.checked}&open=${r.open}&expired=${r.expired}&unpaid=${r.unpaidComplete}` +
+      `&notfound=${r.notFound}&unreachable=${r.failed}&meanwhile=${r.resolvedMeanwhile}` +
+      (uncredited ? `&uncredited=${encodeURIComponent(uncredited)}` : ""),
   );
 }

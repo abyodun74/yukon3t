@@ -15,7 +15,8 @@ import { coinStoreMode } from "@/lib/coin-store";
 // existed). If THAT lookup fails, the event is retried (5xx) unless our ad table knows the intent: see purchaseIdForCharge.
 //
 // Stripe events the owner must enable on the endpoint: checkout.session.completed, checkout.session.async_payment_succeeded,
-// checkout.session.async_payment_failed, charge.refunded, charge.dispute.created, charge.dispute.closed.
+// checkout.session.async_payment_failed, charge.refunded, charge.dispute.created, charge.dispute.closed, and (alert-only,
+// 2026-12-11) charge.refund.updated.
 //
 // Delivery is at-least-once and unordered, so every step is idempotent and guarded (coin-wallet.ts creditCoinPurchase,
 // coin-reversal.ts). A thrown error makes the route answer 5xx and Stripe retries, which is what we want for anything
@@ -32,6 +33,8 @@ export const COIN_CHARGE_EVENTS: ReadonlySet<string> = new Set([
   "charge.refunded",
   "charge.dispute.created",
   "charge.dispute.closed",
+  // Alert-only: a refund Stripe later reports as FAILED (see handleRefundUpdated). Writes nothing.
+  "charge.refund.updated",
 ]);
 
 export type StripeEventRoute = "coin_checkout" | "coin_charge" | "other";
@@ -250,8 +253,55 @@ async function purchaseIdForCharge(eventType: string, paymentIntentId: string | 
   return coinId;
 }
 
+export const COIN_REFUND_FAILED_MESSAGE = "Coin refund failed at Stripe: settle manually";
+/** Refund ids already reported by this server instance (bounded; Sentry's fingerprint per refund still groups repeats). */
+const reportedFailedRefunds = new Set<string>();
+const REPORTED_FAILED_REFUNDS_MAX = 5000;
+
+/** Tests only: forgets which failed refunds this instance already reported. */
+export function resetCoinRefundFailedMemory(): void {
+  reportedFailedRefunds.clear();
+}
+
+/**
+ * charge.refund.updated (2026-12-11), ALERT-ONLY. A refund can be accepted and later FAIL at Stripe (closed card etc.):
+ * the buyer keeps the money although the refund already clawed the coins back here. Only `status === "failed"` matters;
+ * every other status (pending, succeeded, canceled, requires_action) returns before any lookup (no database, no Stripe
+ * call). A failed one is matched to a purchase exactly like the other charge events (purchaseIdForCharge: our rows by
+ * payment intent or charge id first; Stripe only for an unknown payment while the store is on; an ad's or any non-coin
+ * payment is null, so the event answers 200 quietly) and, if it is a coin purchase, reported ONCE (per refund id: a
+ * per-instance Set plus an explicit Sentry fingerprint), ids only. NOTHING is written: no wallet, ledger, status or audit
+ * change (no existing AuditAction honestly means "refund failed"); an admin refunds by hand in the Stripe dashboard.
+ */
+async function handleRefundUpdated(event: Stripe.Event): Promise<void> {
+  const refund = event.data.object as Stripe.Refund;
+  if (refund.status !== "failed") return;
+  const paymentIntentId = idOf(refund.payment_intent);
+  const chargeId = idOf(refund.charge);
+  const purchaseId = await purchaseIdForCharge(event.type, paymentIntentId, chargeId);
+  if (!purchaseId) return;
+  const refundId = typeof refund.id === "string" && refund.id ? refund.id : null;
+  const dedupeKey = refundId ?? `${purchaseId}:unknown-refund`;
+  if (reportedFailedRefunds.has(dedupeKey)) return;
+  if (reportedFailedRefunds.size >= REPORTED_FAILED_REFUNDS_MAX) reportedFailedRefunds.clear();
+  reportedFailedRefunds.add(dedupeKey);
+  const detail = {
+    where: "stripe-webhook",
+    eventType: event.type,
+    eventId: event.id,
+    coinPurchaseId: purchaseId,
+    refundId,
+    paymentIntentId,
+    chargeId,
+    amount: typeof refund.amount === "number" ? refund.amount : null,
+  };
+  console.error("[stripe-webhook] coin refund FAILED at Stripe; nothing changed here, refund by hand in the Stripe dashboard", detail);
+  await captureError(new Error(COIN_REFUND_FAILED_MESSAGE), detail, { fingerprint: ["coin-refund-failed", dedupeKey] });
+}
+
 async function handleCharge(event: Stripe.Event): Promise<void> {
   const now = new Date();
+  if (event.type === "charge.refund.updated") return handleRefundUpdated(event);
   if (event.type === "charge.refunded") {
     const charge = event.data.object as Stripe.Charge;
     const purchaseId = await purchaseIdForCharge(event.type, idOf(charge.payment_intent), charge.id ?? null);

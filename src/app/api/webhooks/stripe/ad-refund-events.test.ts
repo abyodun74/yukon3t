@@ -70,6 +70,15 @@ describe.each([["off", ""], ["admin", "admin"], ["all", "all"]])("COIN_STORE=%s"
     expect(captureError).not.toHaveBeenCalled();
   });
 
+  it("answers 200 quietly for an ad's charge.refund.updated, every refund status, even though Stripe's lookup throws", async () => {
+    for (const status of ["pending", "succeeded", "failed", "canceled", "requires_action"]) {
+      const res = await deliver("charge.refund.updated", { id: "re_ad", object: "refund", status, payment_intent: "pi_ad", charge: "ch_ad", amount: 4900 });
+      expect(res.status, `${status} ${value}`).toBe(200);
+      expect(await res.json()).toEqual({ received: true });
+    }
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
   it("answers 200 for unrelated Stripe events", async () => {
     for (const type of ["payment_intent.succeeded", "charge.succeeded", "invoice.paid", "checkout.session.expired"]) {
       expect((await deliver(type, { id: "x", payment_intent: "pi_x", metadata: { kind: "coin_pack" } })).status, type).toBe(200);
@@ -164,5 +173,57 @@ describe("a refund or dispute of a payment nothing can identify while Stripe's l
     }
     expect(lookup).not.toHaveBeenCalled();
     expect(adFindFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe("charge.refund.updated for an ad payment (or any non-coin payment)", () => {
+  const adRefundUpdated = (status: string, over: Record<string, unknown> = {}) => ({
+    id: "re_ad",
+    object: "refund",
+    status,
+    payment_intent: "pi_ad",
+    charge: "ch_ad",
+    amount: 4900,
+    ...over,
+  });
+
+  it("a non-failed refund update is never even looked up (no database, no Stripe)", async () => {
+    vi.stubEnv("COIN_STORE", "admin");
+    for (const status of ["pending", "succeeded", "canceled", "requires_action"]) {
+      expect((await deliver("charge.refund.updated", adRefundUpdated(status))).status, status).toBe(200);
+    }
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("a FAILED ad refund answers 200 with no alert when Stripe's lookup works and says 'not a coin payment'", async () => {
+    vi.stubEnv("COIN_STORE", "admin");
+    lookup.mockResolvedValue(null);
+    expect((await deliver("charge.refund.updated", adRefundUpdated("failed"))).status).toBe(200);
+    expect(lookup).toHaveBeenCalledWith("pi_ad");
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("a FAILED ad refund answers 200 with no alert when Stripe's lookup throws (the ad table knows the intent), store on or off", async () => {
+    for (const value of ["", "admin", "all"]) {
+      vi.stubEnv("COIN_STORE", value);
+      expect((await deliver("charge.refund.updated", adRefundUpdated("failed"))).status, value).toBe(200);
+    }
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("a FAILED refund of an unknown payment with the store off answers 200 and does nothing (no Stripe call)", async () => {
+    vi.stubEnv("COIN_STORE", "");
+    expect((await deliver("charge.refund.updated", adRefundUpdated("failed", { payment_intent: "pi_x", charge: "ch_x" }))).status).toBe(200);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("a FAILED refund with a null payment_intent and an unknown charge answers 200 quietly (nothing to ask Stripe about)", async () => {
+    vi.stubEnv("COIN_STORE", "admin");
+    expect((await deliver("charge.refund.updated", adRefundUpdated("failed", { payment_intent: null, charge: "ch_x" }))).status).toBe(200);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
   });
 });

@@ -22,11 +22,23 @@
  * dynamic import keeps every export of @sentry/nextjs, so the browser got an extra ~89KB gzipped chunk (Session
  * Replay, Feedback, Profiling, none of which this app uses) the first time anything was reported.
  */
-export async function captureError(error: unknown, context?: Record<string, unknown>) {
+export async function captureError(
+  error: unknown,
+  context?: Record<string, unknown>,
+  /**
+   * `fingerprint`: an explicit, stable Sentry grouping key (e.g. one per purchase), so repeated reports of the same
+   * condition land in ONE issue and alert once. Omitted: Sentry's default grouping, exactly as before.
+   */
+  options?: { fingerprint?: string[] },
+) {
   if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;
   try {
     const { captureException } = await import("@sentry/nextjs");
-    captureException(error, context ? { extra: context } : undefined);
+    if (options?.fingerprint && options.fingerprint.length > 0) {
+      captureException(error, { ...(context ? { extra: context } : {}), fingerprint: options.fingerprint });
+    } else {
+      captureException(error, context ? { extra: context } : undefined);
+    }
   } catch {
     // Never let error reporting itself become a new source of errors.
   }

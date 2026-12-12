@@ -44,7 +44,14 @@ vi.mock("@/lib/stripe", () => ({
 vi.mock("@/lib/error-tracking", () => ({ captureError: (...a: unknown[]) => captureError(...a) }));
 
 import type Stripe from "stripe";
-import { handleCoinStripeEvent, resetCoinWebhookReportThrottle, routeStripeEvent, stripeKeyLivemode } from "@/lib/coin-webhook";
+import {
+  COIN_REFUND_FAILED_MESSAGE,
+  handleCoinStripeEvent,
+  resetCoinRefundFailedMemory,
+  resetCoinWebhookReportThrottle,
+  routeStripeEvent,
+  stripeKeyLivemode,
+} from "@/lib/coin-webhook";
 
 const purchase = { id: "cp1", stripeSessionId: "cs_1", amountMinor: 999, currency: "usd", status: "PENDING" };
 const paidSession = {
@@ -64,6 +71,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   for (const m of [findUnique, findFirst, finalizeCoinRefund, markDisputedPurchaseMismatch, updateMany, creditCoinPurchase, reverseCoinPurchase, restoreCoinPurchaseAfterDispute, recordCoinDisputeLost, adFindFirst, refundCoinPayment, coinPurchaseIdForPaymentIntent, captureError]) m.mockClear();
   resetCoinWebhookReportThrottle();
+  resetCoinRefundFailedMemory();
   adFindFirst.mockResolvedValue(null);
   recordCoinDisputeLost.mockResolvedValue({ outcome: "recorded", shortfall: 0 });
   findUnique.mockImplementation(async () => ({ ...purchase }));
@@ -92,8 +100,8 @@ describe("routeStripeEvent", () => {
     }
   });
 
-  it("takes the three charge / dispute events, and ignores everything else Stripe sends", () => {
-    for (const type of ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"]) expect(routeStripeEvent(event(type, {})), type).toBe("coin_charge");
+  it("takes the four charge / dispute / refund-update events, and ignores everything else Stripe sends", () => {
+    for (const type of ["charge.refunded", "charge.dispute.created", "charge.dispute.closed", "charge.refund.updated"]) expect(routeStripeEvent(event(type, {})), type).toBe("coin_charge");
     for (const type of ["payment_intent.succeeded", "charge.succeeded", "charge.dispute.funds_withdrawn", "checkout.session.expired", "invoice.paid"]) {
       expect(routeStripeEvent(event(type, { metadata: { kind: "coin_pack" } })), type).toBe("other");
     }
@@ -603,5 +611,109 @@ describe("events from the other mode (test vs live) or from a connected account"
     expect(creditCoinPurchase).not.toHaveBeenCalled();
     expect(reverseCoinPurchase).not.toHaveBeenCalled();
     expect(captureError).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("charge.refund.updated (alert-only)", () => {
+  // The event's data.object is a Refund (stripe-node 22.4.0: id, status, payment_intent, charge, amount).
+  const refundUpdated = (status: string | null, over: Record<string, unknown> = {}) =>
+    event("charge.refund.updated", { id: "re_1", object: "refund", status, payment_intent: "pi_1", charge: "ch_1", amount: 999, ...over });
+  const nothingWritten = () => {
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(creditCoinPurchase).not.toHaveBeenCalled();
+    expect(reverseCoinPurchase).not.toHaveBeenCalled();
+    expect(restoreCoinPurchaseAfterDispute).not.toHaveBeenCalled();
+    expect(recordCoinDisputeLost).not.toHaveBeenCalled();
+    expect(finalizeCoinRefund).not.toHaveBeenCalled();
+    expect(markDisputedPurchaseMismatch).not.toHaveBeenCalled();
+    expect(refundCoinPayment).not.toHaveBeenCalled();
+  };
+
+  it("a FAILED refund of a coin purchase raises ONE loud alert (fixed message, ids only, fingerprint per refund) and writes nothing", async () => {
+    findFirst.mockResolvedValue({ id: "cp1" });
+    await handleCoinStripeEvent(refundUpdated("failed"), "coin_charge");
+    expect(findFirst).toHaveBeenCalledWith({ where: { OR: [{ stripePaymentIntentId: "pi_1" }, { stripeChargeId: "ch_1" }] }, select: { id: true } });
+    expect(captureError).toHaveBeenCalledTimes(1);
+    const [err, ctx, opts] = captureError.mock.calls[0] as [Error, Record<string, unknown>, unknown];
+    expect(err.message).toBe("Coin refund failed at Stripe: settle manually");
+    expect(COIN_REFUND_FAILED_MESSAGE).toBe(err.message);
+    expect(ctx).toEqual({
+      where: "stripe-webhook",
+      eventType: "charge.refund.updated",
+      eventId: "evt_1",
+      coinPurchaseId: "cp1",
+      refundId: "re_1",
+      paymentIntentId: "pi_1",
+      chargeId: "ch_1",
+      amount: 999,
+    });
+    expect(opts).toEqual({ fingerprint: ["coin-refund-failed", "re_1"] });
+    expect(coinPurchaseIdForPaymentIntent).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it("alerts once per refund id across redeliveries; another failed refund alerts again", async () => {
+    findFirst.mockResolvedValue({ id: "cp1" });
+    await handleCoinStripeEvent(refundUpdated("failed"), "coin_charge");
+    await handleCoinStripeEvent(refundUpdated("failed"), "coin_charge");
+    expect(captureError).toHaveBeenCalledTimes(1);
+    await handleCoinStripeEvent(refundUpdated("failed", { id: "re_2" }), "coin_charge");
+    expect(captureError).toHaveBeenCalledTimes(2);
+    nothingWritten();
+  });
+
+  it("every other status does nothing at all: no lookup, no Stripe call, no alert, no write", async () => {
+    findFirst.mockResolvedValue({ id: "cp1" });
+    for (const status of ["pending", "succeeded", "canceled", "requires_action", null]) {
+      await expect(handleCoinStripeEvent(refundUpdated(status), "coin_charge"), String(status)).resolves.toBeUndefined();
+    }
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(coinPurchaseIdForPaymentIntent).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it("a payment_intent given as an expanded object or null still works (null falls back to the charge id)", async () => {
+    findFirst.mockResolvedValue({ id: "cp1" });
+    await handleCoinStripeEvent(refundUpdated("failed", { payment_intent: { id: "pi_obj" } }), "coin_charge");
+    expect(findFirst).toHaveBeenLastCalledWith({ where: { OR: [{ stripePaymentIntentId: "pi_obj" }, { stripeChargeId: "ch_1" }] }, select: { id: true } });
+    await handleCoinStripeEvent(refundUpdated("failed", { id: "re_3", payment_intent: null }), "coin_charge");
+    expect(findFirst).toHaveBeenLastCalledWith({ where: { OR: [{ stripeChargeId: "ch_1" }] }, select: { id: true } });
+    // No intent: Stripe is never asked.
+    expect(coinPurchaseIdForPaymentIntent).not.toHaveBeenCalled();
+    expect(captureError).toHaveBeenCalledTimes(2);
+    nothingWritten();
+  });
+
+  it("a failed refund of an unknown payment: the store off does nothing (no Stripe call)", async () => {
+    vi.stubEnv("COIN_STORE", "");
+    await handleCoinStripeEvent(refundUpdated("failed"), "coin_charge");
+    expect(coinPurchaseIdForPaymentIntent).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it("a failed refund of a non-coin payment (Stripe: no coin metadata, e.g. an ad) does nothing and resolves", async () => {
+    coinPurchaseIdForPaymentIntent.mockResolvedValue(null);
+    await expect(handleCoinStripeEvent(refundUpdated("failed"), "coin_charge")).resolves.toBeUndefined();
+    expect(coinPurchaseIdForPaymentIntent).toHaveBeenCalledWith("pi_1");
+    expect(captureError).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it("a failed refund of an ad payment our ad table knows resolves quietly even when Stripe's lookup throws", async () => {
+    coinPurchaseIdForPaymentIntent.mockRejectedValue(new Error("stripe down"));
+    adFindFirst.mockResolvedValue({ id: "cad1" });
+    await expect(handleCoinStripeEvent(refundUpdated("failed"), "coin_charge")).resolves.toBeUndefined();
+    expect(captureError).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it("a failed refund found through Stripe's metadata (no row by intent yet) still alerts and writes nothing", async () => {
+    coinPurchaseIdForPaymentIntent.mockResolvedValue("cp1");
+    await handleCoinStripeEvent(refundUpdated("failed"), "coin_charge");
+    expect(captureError).toHaveBeenCalledTimes(1);
+    expect((captureError.mock.calls[0]?.[1] as Record<string, unknown>).coinPurchaseId).toBe("cp1");
+    nothingWritten();
   });
 });

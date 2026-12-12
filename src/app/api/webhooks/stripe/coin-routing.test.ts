@@ -78,8 +78,8 @@ describe("coin events", () => {
     expect(adUpdateMany).not.toHaveBeenCalled();
   });
 
-  it("sends charge and dispute events to the coin handler", async () => {
-    for (const type of ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"]) {
+  it("sends charge, dispute and refund-update events to the coin handler", async () => {
+    for (const type of ["charge.refunded", "charge.dispute.created", "charge.dispute.closed", "charge.refund.updated"]) {
       coinHandler.mockClear();
       await deliver(type, { id: "ch_1", payment_intent: "pi_coin" });
       expect(coinHandler, type).toHaveBeenCalledWith(event, "coin_charge");

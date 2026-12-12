@@ -7,6 +7,7 @@ import {
   adminClearCoinStoreLock,
   adminRefundCoinPurchase,
   closeStaleCoinPurchasesAdmin,
+  reconcileCoinPurchasesAdmin,
 } from "@/app/actions/coin-purchases-admin";
 import { coinStoreMode, effectiveCoinStoreMode, giftsOpenToEveryone } from "@/lib/coin-store";
 import { formatCoinPackPrice } from "@/lib/coin-packs";
@@ -24,7 +25,28 @@ const MESSAGES: Record<string, string> = {
   nothing_owed: "Nothing is owed on that purchase.",
   not_locked: "That account is not locked.",
   stale_failed: "Closing stale purchases stopped on an error (see Sentry). Anything already closed stays closed; try again.",
+  reconcile_failed: "The Stripe check stopped on an error (see Sentry). Nothing was changed; try again.",
 };
+
+const RECONCILE_SKIPPED: Record<string, string> = {
+  store_off: "COIN_STORE is off, so Stripe was not asked.",
+  not_configured: "STRIPE_SECRET_KEY is not set, so Stripe was not asked.",
+  nothing_pending: "No pending purchase between 15 minutes and 7 days old, so Stripe was not asked.",
+};
+
+/** The action's `uncredited` list ("<purchase id>:<age in minutes>,..."); anything malformed is dropped, at most 20. */
+function parseUncredited(v: string | undefined): Array<{ id: string; ageMinutes: number }> {
+  if (!v) return [];
+  return v
+    .split(",")
+    .slice(0, 20)
+    .map((part) => /^([A-Za-z0-9_-]{1,64}):(\d{1,7})$/.exec(part))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ id: m[1], ageMinutes: Number(m[2]) }));
+}
+
+const ageLabel = (minutes: number) =>
+  minutes < 120 ? `${minutes} min` : minutes < 48 * 60 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 1440)} days`;
 
 const count = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : 0);
 
@@ -69,6 +91,7 @@ export default async function AdminCoinPurchasesPage({
     }),
   ]);
   const mode = coinStoreMode();
+  const uncredited = parseUncredited(params.uncredited);
   const label = (u: { username: string | null; name: string | null } | null) => (u ? (u.username ? `@${u.username}` : (u.name ?? "an account")) : "a deleted account");
 
   return (
@@ -98,6 +121,39 @@ export default async function AdminCoinPurchasesPage({
           because Stripe could not be reached, {count(params.recent)} unknown to Stripe but less than a day old
           {count(params.changed) > 0 ? `, ${count(params.changed)} changed meanwhile` : ""}.
         </p>
+      )}
+      {params.reconcile && (
+        <div role="status" className="mt-4 rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          {params.skipped ? (
+            <p>Stripe check skipped: {RECONCILE_SKIPPED[params.skipped] ?? "nothing to check."}</p>
+          ) : (
+            <>
+              <p>
+                Checked {count(params.checked)} pending purchase(s) at Stripe: <b>{uncredited.length} paid but not credited</b>,{" "}
+                {count(params.open)} still open, {count(params.expired)} expired
+                {count(params.unpaid) > 0 ? `, ${count(params.unpaid)} complete but still paying` : ""}
+                {count(params.notfound) > 0 ? `, ${count(params.notfound)} unknown to Stripe` : ""}
+                {count(params.unreachable) > 0 ? `, ${count(params.unreachable)} Stripe could not answer` : ""}
+                {count(params.meanwhile) > 0 ? `, ${count(params.meanwhile)} credited meanwhile` : ""}. Nothing was changed.
+              </p>
+              {uncredited.length > 0 && (
+                <>
+                  <p className="mt-2 text-danger">
+                    Paid at Stripe but still PENDING here (the webhook did not credit them; each is in Sentry). Check the webhook
+                    endpoint and redeliver the event from the Stripe dashboard: that credits it. Do not credit by hand.
+                  </p>
+                  <ul className="mt-1 list-disc pl-5 text-xs">
+                    {uncredited.map((p) => (
+                      <li key={p.id}>
+                        {p.id}, started {ageLabel(p.ageMinutes)} ago
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </div>
       )}
       {params.error && (
         <p role="alert" className="mt-4 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-danger">
@@ -190,6 +246,15 @@ export default async function AdminCoinPurchasesPage({
         </button>
         <span className="text-xs text-foreground-soft">
           PENDING for over an hour (the Checkout ran out). Stripe is asked first; a paid one is never closed. Up to 25 per click.
+        </span>
+      </form>
+      <form action={reconcileCoinPurchasesAdmin} className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="submit" className="rounded-lg border border-line px-3 py-1.5 text-xs">
+          Check Stripe for unpaid-looking orders
+        </button>
+        <span className="text-xs text-foreground-soft">
+          Asks Stripe about PENDING purchases 15 minutes to 7 days old and lists any paid but not credited. Changes nothing. Up to 20
+          per click; also runs every 10 minutes.
         </span>
       </form>
       {purchases.length === 0 ? (

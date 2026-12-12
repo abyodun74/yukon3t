@@ -28,6 +28,10 @@ vi.mock("@/lib/coin-stale", () => ({
   COIN_STALE_MAX_LIMIT: 25,
   closeStaleCoinPurchases: (...a: unknown[]) => closeStaleCoinPurchases(...a),
 }));
+const reconcilePendingCoinPurchases = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+vi.mock("@/lib/coin-reconcile", () => ({
+  reconcilePendingCoinPurchases: (...a: unknown[]) => reconcilePendingCoinPurchases(...a),
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: { coinPurchase: { findUnique: async () => purchase } } }));
 vi.mock("@/lib/error-tracking", () => ({ captureError: async () => {} }));
 vi.mock("@/lib/stripe", () => ({ refundCoinPayment: (...a: unknown[]) => refundCoinPayment(...a) }));
@@ -38,7 +42,7 @@ vi.mock("@/lib/coin-reversal", () => ({
   clearCoinStoreLock: async () => true,
 }));
 
-const { adminRefundCoinPurchase, closeStaleCoinPurchasesAdmin } = await import("./coin-purchases-admin");
+const { adminRefundCoinPurchase, closeStaleCoinPurchasesAdmin, reconcileCoinPurchasesAdmin } = await import("./coin-purchases-admin");
 
 function form(over: Record<string, string> = {}) {
   const f = new FormData();
@@ -60,7 +64,22 @@ const row = (over: Record<string, unknown> = {}) => ({ id: "cp1", status: "PAID"
 
 beforeEach(() => {
   isAdmin = true;
-  for (const m of [refundCoinPayment, reverseCoinPurchase, finalizeCoinRefund, closeStaleCoinPurchases]) m.mockReset();
+  for (const m of [refundCoinPayment, reverseCoinPurchase, finalizeCoinRefund, closeStaleCoinPurchases, reconcilePendingCoinPurchases]) m.mockReset();
+  reconcilePendingCoinPurchases.mockResolvedValue({
+    skipped: false,
+    checked: 5,
+    paidUncredited: [
+      { id: "cp7", ageMinutes: 42 },
+      { id: "cp8", ageMinutes: 3000 },
+    ],
+    alerted: 2,
+    open: 1,
+    expired: 1,
+    unpaidComplete: 0,
+    notFound: 1,
+    failed: 0,
+    resolvedMeanwhile: 0,
+  });
   reverseCoinPurchase.mockResolvedValue({ outcome: "applied", clawedBack: 1, shortfall: 0, status: "REFUNDED", locked: false });
   finalizeCoinRefund.mockResolvedValue(true);
   closeStaleCoinPurchases.mockResolvedValue({ examined: 4, closed: 2, leftPaid: 1, leftUnreachable: 1, leftUnknownTooRecent: 0, leftChanged: 0 });
@@ -151,5 +170,49 @@ describe("closeStaleCoinPurchasesAdmin", () => {
   it("an error is reported and shown, never thrown at the admin", async () => {
     closeStaleCoinPurchases.mockRejectedValue(new Error("db down"));
     expect(await runStale()).toContain("error=stale_failed");
+  });
+});
+
+describe("reconcileCoinPurchasesAdmin", () => {
+  async function runReconcile() {
+    try {
+      await reconcileCoinPurchasesAdmin();
+    } catch (err) {
+      if (err instanceof Redirected) return err.message;
+      throw err;
+    }
+    return "no redirect";
+  }
+
+  it("requires an admin: Stripe is not asked otherwise", async () => {
+    isAdmin = false;
+    await expect(reconcileCoinPurchasesAdmin()).rejects.toThrow("forbidden");
+    expect(reconcilePendingCoinPurchases).not.toHaveBeenCalled();
+  });
+
+  it("runs the same check and shows the counts and the paid-but-uncredited ids with their ages; refunds and credits nothing", async () => {
+    const url = await runReconcile();
+    expect(reconcilePendingCoinPurchases).toHaveBeenCalledTimes(1);
+    expect(reconcilePendingCoinPurchases).toHaveBeenCalledWith({ now: expect.any(Date) });
+    const q = new URLSearchParams(url.split("?")[1]);
+    expect(q.get("reconcile")).toBe("1");
+    expect(q.get("checked")).toBe("5");
+    expect(q.get("open")).toBe("1");
+    expect(q.get("expired")).toBe("1");
+    expect(q.get("notfound")).toBe("1");
+    expect(q.get("uncredited")).toBe("cp7:42,cp8:3000");
+    expect(refundCoinPayment).not.toHaveBeenCalled();
+    expect(reverseCoinPurchase).not.toHaveBeenCalled();
+    expect(finalizeCoinRefund).not.toHaveBeenCalled();
+  });
+
+  it("shows why a check was skipped", async () => {
+    reconcilePendingCoinPurchases.mockResolvedValue({ skipped: true, reason: "store_off" });
+    expect(await runReconcile()).toContain("reconcile=1&skipped=store_off");
+  });
+
+  it("an error is reported and shown, never thrown at the admin", async () => {
+    reconcilePendingCoinPurchases.mockRejectedValue(new Error("db down"));
+    expect(await runReconcile()).toContain("error=reconcile_failed");
   });
 });
