@@ -16,7 +16,18 @@ vi.mock("next/navigation", () => ({
   RedirectType: { replace: "replace" },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("@/lib/auth-guards", () => ({ requireAdmin: async () => ({ id: "admin1" }) }));
+let isAdmin = true;
+vi.mock("@/lib/auth-guards", () => ({
+  requireAdmin: async () => {
+    if (!isAdmin) throw new Error("forbidden");
+    return { id: "admin1" };
+  },
+}));
+const closeStaleCoinPurchases = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+vi.mock("@/lib/coin-stale", () => ({
+  COIN_STALE_MAX_LIMIT: 25,
+  closeStaleCoinPurchases: (...a: unknown[]) => closeStaleCoinPurchases(...a),
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: { coinPurchase: { findUnique: async () => purchase } } }));
 vi.mock("@/lib/error-tracking", () => ({ captureError: async () => {} }));
 vi.mock("@/lib/stripe", () => ({ refundCoinPayment: (...a: unknown[]) => refundCoinPayment(...a) }));
@@ -27,7 +38,7 @@ vi.mock("@/lib/coin-reversal", () => ({
   clearCoinStoreLock: async () => true,
 }));
 
-const { adminRefundCoinPurchase } = await import("./coin-purchases-admin");
+const { adminRefundCoinPurchase, closeStaleCoinPurchasesAdmin } = await import("./coin-purchases-admin");
 
 function form(over: Record<string, string> = {}) {
   const f = new FormData();
@@ -48,7 +59,11 @@ async function run(f = form()) {
 const row = (over: Record<string, unknown> = {}) => ({ id: "cp1", status: "PAID", paidAt: new Date(), stripePaymentIntentId: "pi_1", ...over });
 
 beforeEach(() => {
-  for (const m of [refundCoinPayment, reverseCoinPurchase, finalizeCoinRefund]) m.mockClear();
+  isAdmin = true;
+  for (const m of [refundCoinPayment, reverseCoinPurchase, finalizeCoinRefund, closeStaleCoinPurchases]) m.mockReset();
+  reverseCoinPurchase.mockResolvedValue({ outcome: "applied", clawedBack: 1, shortfall: 0, status: "REFUNDED", locked: false });
+  finalizeCoinRefund.mockResolvedValue(true);
+  closeStaleCoinPurchases.mockResolvedValue({ examined: 4, closed: 2, leftPaid: 1, leftUnreachable: 1, leftUnknownTooRecent: 0, leftChanged: 0 });
   refundCoinPayment.mockResolvedValue("refunded");
   purchase = row();
 });
@@ -100,5 +115,41 @@ describe("adminRefundCoinPurchase", () => {
     expect(reverseCoinPurchase).not.toHaveBeenCalled();
     purchase = null;
     expect(await run()).toContain("error=not_found");
+  });
+});
+
+describe("closeStaleCoinPurchasesAdmin", () => {
+  async function runStale() {
+    try {
+      await closeStaleCoinPurchasesAdmin();
+    } catch (err) {
+      if (err instanceof Redirected) return err.message;
+      throw err;
+    }
+    return "no redirect";
+  }
+
+  it("requires an admin: nothing is closed otherwise", async () => {
+    isAdmin = false;
+    await expect(closeStaleCoinPurchasesAdmin()).rejects.toThrow("forbidden");
+    expect(closeStaleCoinPurchases).not.toHaveBeenCalled();
+  });
+
+  it("sweeps every account (no userId), at most 25 per click, and shows the counts", async () => {
+    const url = await runStale();
+    expect(closeStaleCoinPurchases).toHaveBeenCalledTimes(1);
+    const arg = closeStaleCoinPurchases.mock.calls[0][0] as { userId?: string; limit: number; now: Date };
+    expect(arg.userId).toBeUndefined();
+    expect(arg.limit).toBe(25);
+    expect(arg.now).toBeInstanceOf(Date);
+    expect(url).toContain("stale=1");
+    expect(url).toContain("closed=2");
+    expect(url).toContain("paid=1");
+    expect(url).toContain("unreachable=1");
+  });
+
+  it("an error is reported and shown, never thrown at the admin", async () => {
+    closeStaleCoinPurchases.mockRejectedValue(new Error("db down"));
+    expect(await runStale()).toContain("error=stale_failed");
   });
 });

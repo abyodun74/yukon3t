@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { CoinMark } from "@/components/coin-amount";
@@ -14,6 +15,7 @@ import { coinPurchaseStatusLabel, COIN_CHECKOUT_MESSAGES } from "@/lib/coin-purc
 import { formatCoinPackPrice } from "@/lib/coin-packs";
 import { isStripeTaxEnabled } from "@/lib/stripe";
 import { listOpenCoinPurchases } from "@/lib/coin-cancel";
+import { closeOwnStaleCoinPurchasesQuietly } from "@/lib/coin-stale";
 
 // The coin store page (web only). Gate: coinStoreEnabledFor (COIN_STORE off = 404, admin = admins, all = everyone once
 // gifts are open to all). In the native iOS and Android apps it renders NOTHING about buying: only the balance and one
@@ -26,6 +28,11 @@ export default async function CoinsPage({ searchParams }: { searchParams: Promis
   const params = await searchParams;
   const nativeGuess = isLikelyNativeAppUserAgent((await headers()).get("user-agent"));
   const now = new Date();
+  // Self-heal: close this member's OWN stale unpaid purchases (Checkout ran out, never paid) after the response is sent,
+  // so the list stops showing "Processing" for them. Never blocks or breaks the page (rate limited, bounded, errors
+  // reported and swallowed; src/lib/coin-stale.ts). This render still shows them; the next visit shows "Not completed".
+  const viewerId = user.id;
+  after(() => closeOwnStaleCoinPurchasesQuietly(viewerId, now));
   const [balance, purchases, openPurchases] = await Promise.all([
     getCoinBalance(user.id),
     nativeGuess

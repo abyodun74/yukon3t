@@ -2,7 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUserOrRedirect } from "@/lib/page-guards";
 import { prisma } from "@/lib/prisma";
-import { adminClawbackCoinShortfall, adminClearCoinStoreLock, adminRefundCoinPurchase } from "@/app/actions/coin-purchases-admin";
+import {
+  adminClawbackCoinShortfall,
+  adminClearCoinStoreLock,
+  adminRefundCoinPurchase,
+  closeStaleCoinPurchasesAdmin,
+} from "@/app/actions/coin-purchases-admin";
 import { coinStoreMode, effectiveCoinStoreMode, giftsOpenToEveryone } from "@/lib/coin-store";
 import { formatCoinPackPrice } from "@/lib/coin-packs";
 
@@ -18,7 +23,10 @@ const MESSAGES: Record<string, string> = {
   stripe: "Stripe did not refund it (see Sentry). Nothing was changed.",
   nothing_owed: "Nothing is owed on that purchase.",
   not_locked: "That account is not locked.",
+  stale_failed: "Closing stale purchases stopped on an error (see Sentry). Anything already closed stays closed; try again.",
 };
+
+const count = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : 0);
 
 export default async function AdminCoinPurchasesPage({
   searchParams,
@@ -81,6 +89,14 @@ export default async function AdminCoinPurchasesPage({
           {params.refunded ? `Refunded.${params.shortfall ? ` Shortfall: ${params.shortfall} coins were already spent.` : ""}` : ""}
           {params.clawed ? `Took ${params.clawed} coins; ${params.remaining ?? 0} still owed.` : ""}
           {params.unlocked ? "Lock cleared." : ""}
+        </p>
+      )}
+      {params.stale && (
+        <p role="status" className="mt-4 rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          Looked at {count(params.examined)} stale pending purchase(s): closed {count(params.closed)} as FAILED; left alone{" "}
+          {count(params.paid)} because Stripe says they were paid (see Sentry: the webhook must credit them), {count(params.unreachable)}{" "}
+          because Stripe could not be reached, {count(params.recent)} unknown to Stripe but less than a day old
+          {count(params.changed) > 0 ? `, ${count(params.changed)} changed meanwhile` : ""}.
         </p>
       )}
       {params.error && (
@@ -168,6 +184,14 @@ export default async function AdminCoinPurchasesPage({
       )}
 
       <h2 className="mt-8 text-sm font-semibold">Recent purchases</h2>
+      <form action={closeStaleCoinPurchasesAdmin} className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="submit" className="rounded-lg border border-line px-3 py-1.5 text-xs">
+          Close stale pending purchases
+        </button>
+        <span className="text-xs text-foreground-soft">
+          PENDING for over an hour (the Checkout ran out). Stripe is asked first; a paid one is never closed. Up to 25 per click.
+        </span>
+      </form>
       {purchases.length === 0 ? (
         <p className="mt-2 text-sm text-foreground-soft">No purchases yet.</p>
       ) : (

@@ -9,6 +9,7 @@ import { captureError } from "@/lib/error-tracking";
 import { refundCoinPayment } from "@/lib/stripe";
 import { finalizeCoinRefund } from "@/lib/coin-wallet";
 import { clawbackShortfall, clearCoinStoreLock, reverseCoinPurchase } from "@/lib/coin-reversal";
+import { closeStaleCoinPurchases, COIN_STALE_MAX_LIMIT, type CoinStaleSweepResult } from "@/lib/coin-stale";
 
 // Admin tools for coin purchases (/admin/coin-purchases). Refunds are admin-initiated only (owner decision: every sale is
 // final except where the law requires, so a refund is a decision, never a button a buyer has). Each action re-checks
@@ -71,4 +72,25 @@ export async function adminClearCoinStoreLock(formData: FormData) {
   if (!id.success) done("error=invalid");
   const cleared = await clearCoinStoreLock({ userId: id.data, actor: admin.id });
   done(cleared ? "unlocked=1" : "error=not_locked");
+}
+
+/**
+ * Closes stale unpaid purchases for every account (PENDING past the Checkout's lifetime; src/lib/coin-stale.ts), oldest
+ * first, at most COIN_STALE_MAX_LIMIT per click. A Checkout Stripe says is complete is never closed (reported to Sentry);
+ * one Stripe can't answer for is left for a later click. Shows the counts.
+ */
+export async function closeStaleCoinPurchasesAdmin() {
+  await requireAdmin();
+  let r: CoinStaleSweepResult | null;
+  try {
+    r = await closeStaleCoinPurchases({ now: new Date(), limit: COIN_STALE_MAX_LIMIT });
+  } catch (err) {
+    await captureError(err, { where: "closeStaleCoinPurchasesAdmin" });
+    r = null;
+  }
+  if (!r) done("error=stale_failed");
+  done(
+    `stale=1&examined=${r.examined}&closed=${r.closed}&paid=${r.leftPaid}&unreachable=${r.leftUnreachable}` +
+      `&recent=${r.leftUnknownTooRecent}&changed=${r.leftChanged}`,
+  );
 }

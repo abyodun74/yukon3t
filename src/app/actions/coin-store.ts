@@ -9,7 +9,7 @@ import { isLikelyNativeAppUserAgent } from "@/lib/ios-app";
 import { COIN_PACK_IDS, coinPackById, formatCoinPackPrice } from "@/lib/coin-packs";
 import { coinPurchaseRefusal, coinStoreEnabledFor } from "@/lib/coin-store";
 import { reserveCoinPurchase, type CoinOpenPurchase } from "@/lib/coin-checkout";
-import { cancelOpenCoinPurchase, listOpenCoinPurchases } from "@/lib/coin-cancel";
+import { cancelOpenCoinPurchase, listOpenCoinPurchases, reportCoinCompleteButPending } from "@/lib/coin-cancel";
 import { captureError } from "@/lib/error-tracking";
 import { createCoinCheckoutSession, expireCoinCheckoutSession, isPaymentsConfigured, isStripeTaxEnabled } from "@/lib/stripe";
 
@@ -93,7 +93,7 @@ export async function startCoinCheckout(packId: unknown, options?: unknown): Pro
     // Close every open purchase first. Any doubt stops here: nothing new is created.
     for (const open of await listOpenCoinPurchases(user.id, now)) {
       const outcome = await cancelOpenCoinPurchase(open.id, user.id);
-      if (outcome === "already_paid") await reportCompleteButPending(open.id, "startCoinCheckout");
+      if (outcome === "already_paid") await reportCoinCompleteButPending(open.id, "startCoinCheckout");
       if (outcome === "already_paid" || outcome === "not_cancellable") return { error: "previous_paid" };
       if (outcome === "failed") {
         await captureError(new Error("Coin purchase replace: Stripe could not confirm the old Checkout is closed"), {
@@ -185,22 +185,9 @@ export async function cancelCoinPurchase(purchaseId: unknown): Promise<CoinCance
       });
       return { error: "failed" };
     case "already_paid":
-      await reportCompleteButPending(parsed.data, "cancelCoinPurchase");
+      await reportCoinCompleteButPending(parsed.data, "cancelCoinPurchase");
       return { error: outcome };
     default:
       return { error: outcome };
   }
-}
-
-/**
- * Stripe says this purchase's Checkout is complete, yet our row is still PENDING. A card Checkout completes only once it is
- * paid, and its webhook usually credits it within seconds, so this normally means the webhook is late or was missed (an
- * event not enabled on the endpoint, or deliveries failing): the buyer paid and has no coins yet. Reported (ids only) so a
- * person looks, instead of the buyer being told "added automatically" with nobody watching.
- */
-async function reportCompleteButPending(purchaseId: string, where: string): Promise<void> {
-  await captureError(new Error("Coin purchase is complete at Stripe but still PENDING here: check the webhook delivered it"), {
-    where,
-    coinPurchaseId: purchaseId,
-  });
 }

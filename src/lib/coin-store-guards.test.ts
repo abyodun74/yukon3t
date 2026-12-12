@@ -156,6 +156,37 @@ describe("duplicate-purchase guard and cancel (2026-12-11)", () => {
   });
 });
 
+describe("stale purchases: closed after the response, only by guarded writes", () => {
+  const coinsPage = read("src/app/coins/page.tsx");
+  const staleLib = read("src/lib/coin-stale.ts");
+
+  it("the /coins page runs the viewer's own sweep inside after(), never awaited during render", () => {
+    expect(coinsPage).toMatch(/import \{ after \} from "next\/server";/);
+    expect(coinsPage).toMatch(/after\(\(\) => closeOwnStaleCoinPurchasesQuietly\(viewerId, now\)\);/);
+    expect(coinsPage).toContain("const viewerId = user.id;");
+    expect(coinsPage).not.toMatch(/await closeOwnStaleCoinPurchasesQuietly|closeStaleCoinPurchases\(/);
+  });
+
+  it("every close is an updateMany guarded on id, PENDING and the session id, setting only FAILED", () => {
+    const writes = staleLib.match(/updateMany\(\{[\s\S]*?\}\);/g) ?? [];
+    expect(writes.length).toBe(3);
+    for (const w of writes) {
+      expect(w).toMatch(/id: row\.id/);
+      expect(w).toMatch(/status: "PENDING"/);
+      expect(w).toMatch(/stripeSessionId: (null|row\.stripeSessionId)/);
+      expect(w).toMatch(/data: \{ status: "FAILED" \}/);
+    }
+    expect(staleLib).not.toMatch(/\.update\(|coinWallet|coinLedgerEntry|\$executeRaw|\$queryRaw/);
+    // A Checkout complete at Stripe is reported, never closed.
+    expect(staleLib).toMatch(/answer === "already_complete"\) \{\s*result\.leftPaid\+\+;\s*await reportCoinCompleteButPending/);
+  });
+
+  it("the admin sweep is an admin-only action", () => {
+    const actions = read("src/app/actions/coin-purchases-admin.ts");
+    expect(actions).toMatch(/export async function closeStaleCoinPurchasesAdmin\(\) \{\s*await requireAdmin\(\);/);
+  });
+});
+
 describe("FAQ in all nine languages", () => {
   const LANGS = Object.keys(FAQ_CONTENT) as Array<keyof typeof FAQ_CONTENT>;
 

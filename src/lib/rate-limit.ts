@@ -383,6 +383,10 @@ const limiterDefinitions = {
   // Cancelling one's own unpaid coin purchase (each one a Stripe expire call); fails open like any ordinary limiter:
   // cancelling only ever closes an unpaid Checkout, and Stripe's own rate limits sit behind it.
   coinCancel: makeLimiter(10, "10 m"),
+  // /coins closing the viewer's own stale PENDING purchases after the response (src/lib/coin-stale.ts; each one can be a
+  // Stripe expire call). One sweep per account per 5 minutes; fails open like any ordinary limiter: each sweep is already
+  // bounded (a few rows, the account's own stale ones only), so an Upstash outage can't amplify Stripe calls much.
+  coinStaleSweep: makeLimiter(1, "5 m"),
   // Phase A (app/actions/gifts.ts). Free gifts and Thank Yous: giftFreeDaily per sender (FREE_GIFT_DAILY_MAX) and
   // giftFreeToSameRecipient per sender x recipient (FREE_GIFT_PER_RECIPIENT_DAILY_MAX), both on the database
   // fallback: free must never mean unlimited. giftCatalog: opening the picker (it reads occasions), fails open.

@@ -179,7 +179,18 @@ export async function refundCoinPayment(paymentIntentId: string, purchaseId: str
   }
 }
 
-export type CoinCheckoutExpireResult = "expired" | "already_expired" | "already_complete" | "failed";
+export type CoinCheckoutExpireResult = "expired" | "already_expired" | "already_complete" | "not_found" | "failed";
+
+/**
+ * Whether a Stripe error says the object does not exist for this key (`code` "resource_missing", HTTP 404): e.g. a Checkout
+ * Session created under another key, mode or account (a sandbox key held before the live one). Only the error's structured
+ * `code` and `statusCode` are read, never its message.
+ */
+function isStripeResourceMissing(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const { code, statusCode } = err as { code?: unknown; statusCode?: unknown };
+  return code === "resource_missing" && statusCode === 404;
+}
 
 /**
  * Expires a coin Checkout Session so it can never be paid (the buyer cancelled an unpaid purchase, or replaced it with a new
@@ -188,7 +199,11 @@ export type CoinCheckoutExpireResult = "expired" | "already_expired" | "already_
  * - "already_expired": it had already expired (its hour ran out, or an earlier cancel already did it);
  * - "already_complete": the buyer finished Checkout (paid, or a delayed method is still paying), so it can't be expired:
  *   the webhook credits it, the caller must change nothing;
- * - "failed": anything else (network, auth, unknown session, still open after an error): nothing is known, retry later.
+ * - "not_found": Stripe says this session does not exist for the current key (the read-back failed with `resource_missing`,
+ *   HTTP 404): it was created under another key, mode or account (e.g. a sandbox key), so it can never be paid through this
+ *   one. Only the stale-purchase sweep (src/lib/coin-stale.ts) acts on it, and only for rows older than a day; every other
+ *   caller treats it like "failed";
+ * - "failed": anything else (network, auth, still open after an error): nothing is known, retry later.
  * Stripe has no stable error code for "this session is not open", so after ANY error from the expire call the session
  * itself is read back and its `status` decides; an error message is never parsed, and nothing from an error (which can
  * carry request details) is returned or logged here.
@@ -213,8 +228,8 @@ export async function expireCoinCheckoutSession(sessionId: string): Promise<Coin
       if (session.status === "expired") return "already_expired";
       if (session.status === "complete") return "already_complete";
       return "failed";
-    } catch {
-      return "failed";
+    } catch (readErr) {
+      return isStripeResourceMissing(readErr) ? "not_found" : "failed";
     }
   }
 }

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { captureError } from "@/lib/error-tracking";
 import { expireCoinCheckoutSession } from "@/lib/stripe";
 import { COIN_OPEN_PURCHASE_SELECT, openCoinPurchaseWhere, type CoinOpenPurchase } from "@/lib/coin-checkout";
 
@@ -60,8 +61,9 @@ export async function cancelOpenCoinPurchase(purchaseId: string, userId: string)
 
     const expired = await expireCoinCheckoutSession(row.stripeSessionId);
     if (expired === "already_complete") return "already_paid";
-    if (expired === "failed") return "failed";
-    // "expired" / "already_expired": the session can never be paid now, so the row may be closed.
+    // Only "expired" / "already_expired" close the row. Anything else, including "not_found" (a session unknown to this
+    // key; only the stale-purchase sweep in src/lib/coin-stale.ts closes those, and only after a day), changes nothing.
+    if (expired !== "expired" && expired !== "already_expired") return "failed";
     const closed = await prisma.coinPurchase.updateMany({
       where: { id: purchaseId, userId, status: "PENDING", stripeSessionId: row.stripeSessionId },
       data: { status: "FAILED" },
@@ -74,4 +76,17 @@ export async function cancelOpenCoinPurchase(purchaseId: string, userId: string)
     return now.status === "PENDING" ? "failed" : "not_cancellable";
   }
   return "failed";
+}
+
+/**
+ * Stripe says this purchase's Checkout is complete, yet our row is still PENDING. A card Checkout completes only once it is
+ * paid, and its webhook usually credits it within seconds, so this normally means the webhook is late or was missed (an
+ * event not enabled on the endpoint, or deliveries failing): the buyer paid and has no coins yet. Reported (ids only) so a
+ * person looks, instead of the buyer being told "added automatically" with nobody watching.
+ */
+export async function reportCoinCompleteButPending(purchaseId: string, where: string): Promise<void> {
+  await captureError(new Error("Coin purchase is complete at Stripe but still PENDING here: check the webhook delivered it"), {
+    where,
+    coinPurchaseId: purchaseId,
+  });
 }
