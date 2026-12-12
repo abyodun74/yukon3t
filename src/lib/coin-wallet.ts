@@ -449,7 +449,8 @@ export async function creditCoinPurchase(input: {
       if (input.reopenDisputed) {
         await tx.coinPurchase.updateMany({
           where: { id: input.purchaseId, status: "DISPUTED", paidAt: null, stripeSessionId: input.sessionId },
-          data: { status: "PENDING" },
+          // refundedAt null: a late win on a dispute recorded as lost (coin-reversal.ts recordCoinDisputeLost) is no longer lost.
+          data: { status: "PENDING", refundedAt: null },
         });
       }
       const claimed = await tx.coinPurchase.updateMany({
@@ -508,7 +509,7 @@ export async function creditCoinPurchase(input: {
       };
       const closed = await prisma.coinPurchase.updateMany({ where: { id: input.purchaseId, status: "PENDING" }, data });
       if (closed.count === 0 && input.reopenDisputed) {
-        await prisma.coinPurchase.updateMany({ where: { id: input.purchaseId, status: "DISPUTED", paidAt: null }, data });
+        await prisma.coinPurchase.updateMany({ where: { id: input.purchaseId, status: "DISPUTED", paidAt: null }, data: { ...data, refundedAt: null } });
       }
       return { outcome: err.reason, paymentIntentId: input.paymentIntentId };
     }

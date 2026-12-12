@@ -89,6 +89,73 @@ describe("native apps: no buy UI, no link, no mention", () => {
   });
 });
 
+describe("duplicate-purchase guard and cancel (2026-12-11)", () => {
+  const packList = read("src/components/coin-pack-list.tsx");
+  const cancelButton = read("src/components/coin-cancel-purchase.tsx");
+  const notice = read("src/app/coins/coin-open-purchase-notice.tsx");
+  const success = read("src/components/coin-success-status.tsx");
+  const coinsPage = read("src/app/coins/page.tsx");
+  const cancelLib = read("src/lib/coin-cancel.ts");
+
+  it("asks with the owner's exact wording in the shared (aria-modal) Sheet, Yes / No, focus on No", () => {
+    const view = read("src/lib/coin-purchase-view.ts");
+    expect(view).toContain(
+      `question: "You have a transaction that is processing. Are you sure you don't want to wait for the transaction to complete?"`,
+    );
+    expect(view).toMatch(/yes: "Yes"/);
+    expect(view).toMatch(/no: "No"/);
+    expect(packList).toContain("<Sheet open={prompt !== null} onClose={keepWaiting}");
+    expect(packList).toContain("COIN_OPEN_PURCHASE_PROMPT.question");
+    expect(packList).toContain("COIN_OPEN_PURCHASE_PROMPT.help");
+    expect(packList).toContain("ref={noRef}");
+    expect(packList).toContain("startCoinCheckout(packId, replace ? { replace: true } : undefined)");
+    expect(read("src/components/sheet.tsx")).toContain('aria-modal={isPresent ? "true" : undefined}');
+  });
+
+  it("uses no browser dialogs, 44px buttons, announced messages and the ref lock", () => {
+    for (const [name, src] of [["pack list", packList], ["cancel button", cancelButton], ["notice", notice], ["success", success]] as const) {
+      expect(src, name).not.toMatch(/window\.(confirm|alert|prompt)\(|\bconfirm\(|\balert\(/);
+    }
+    for (const [name, src] of [["pack list", packList], ["cancel button", cancelButton]] as const) {
+      const buttons = src.match(/<button[\s\S]*?className="[^"]*"/g) ?? [];
+      expect(buttons.length, name).toBe((src.match(/<button\b/g) ?? []).length);
+      expect(buttons.length, name).toBeGreaterThan(0);
+      for (const b of buttons) expect(b, name).toContain("min-h-11");
+      expect(src, name).toContain('role="alert"');
+      expect(src, name).toContain("lock.current");
+    }
+    expect(notice).toMatch(/min-h-11[^"]*"\s*>\s*Check status/);
+  });
+
+  it("the open-purchase notice is part of the web store view only, fed by a narrow select without Stripe ids", () => {
+    expect(coinsPage.indexOf("<CoinOpenPurchaseNotice")).toBeGreaterThan(coinsPage.indexOf("const storeView"));
+    expect(coinsPage).toContain("nativeGuess ? Promise.resolve([]) : listOpenCoinPurchases(user.id, now)");
+    expect(coinsPage).not.toContain("stripeSessionId");
+    expect(read("src/lib/coin-checkout.ts")).toContain("COIN_OPEN_PURCHASE_SELECT = { id: true, coins: true, amountMinor: true, createdAt: true }");
+    expect(notice).toContain("/coins/success?p=${encodeURIComponent(purchase.id)}");
+    expect(notice).toContain("router.refresh()");
+    // The clock-dependent text is rendered in the browser only.
+    expect(notice).toMatch(/useSyncExternalStore\(subscribeNothing, \(\) => true, \(\) => false\)/);
+  });
+
+  it("the success page offers Cancel only for a purchase still PENDING after it stopped asking", () => {
+    expect(success).toMatch(/\{status === "PENDING" && gaveUp && \(\s*<CoinCancelPurchaseButton/);
+    expect((success.match(/<CoinCancelPurchaseButton/g) ?? []).length).toBe(1);
+  });
+
+  it("a purchase is closed only by guarded writes, and one with a session only after Stripe's expire answer", () => {
+    const writes = cancelLib.match(/updateMany\(\{[\s\S]*?\}\);/g) ?? [];
+    expect(writes.length).toBe(2);
+    for (const w of writes) {
+      expect(w).toMatch(/status: "PENDING"/);
+      expect(w).toMatch(/data: \{ status: "FAILED" \}/);
+      expect(w).toMatch(/userId/);
+    }
+    expect(cancelLib.indexOf("expireCoinCheckoutSession(row.stripeSessionId)")).toBeLessThan(cancelLib.lastIndexOf("updateMany("));
+    expect(cancelLib).not.toMatch(/coinWallet|coinLedgerEntry/);
+  });
+});
+
 describe("FAQ in all nine languages", () => {
   const LANGS = Object.keys(FAQ_CONTENT) as Array<keyof typeof FAQ_CONTENT>;
 

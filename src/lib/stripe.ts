@@ -99,7 +99,8 @@ export function isStripeTaxEnabled(): boolean {
  * PENDING purchase row created just before; nothing from the browser. The receipt goes to `customerEmail`. No promotion
  * codes (the payment check accepts no discount). With Stripe Tax on, the price is `COIN_TAX_BEHAVIOR` (exclusive by
  * default: tax is added at Checkout) with COIN_TAX_CODE, and Stripe collects the address it needs. The session expires
- * after COIN_CHECKOUT_TTL_SECONDS.
+ * after COIN_CHECKOUT_TTL_SECONDS. Cards only and no Adaptive Pricing (see the comments in the call), whatever the
+ * Dashboard's settings are.
  */
 export async function createCoinCheckoutSession({
   purchaseId,
@@ -139,6 +140,14 @@ export async function createCoinCheckoutSession({
         },
       ],
       ...(taxEnabled ? { automatic_tax: { enabled: true } } : {}),
+      // Cards only (Apple Pay and Google Pay are card wallets, so they stay). Pinned here rather than left to the Dashboard's
+      // payment method settings: a delayed method (bank debit, vouchers, ...) completes Checkout UNPAID and pays days later,
+      // so its purchase would sit PENDING past the duplicate-purchase guard's one-hour window and the buyer could pay twice.
+      // A card is paid (or refused) before Checkout completes, so `checkout.session.completed` is the payment.
+      payment_method_types: ["card"],
+      // USD only, whatever the Dashboard says: Adaptive Pricing would charge in the buyer's currency, and the payment check
+      // (coinPaymentVerdict) refuses any currency but the purchase's, so the buyer would pay and get no coins (MISMATCH).
+      adaptive_pricing: { enabled: false },
       // Same reason as the ad Checkout: newer accounts default to Managed Payments, which needs a supported tax code.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       managed_payments: { enabled: false } as any,
@@ -170,10 +179,50 @@ export async function refundCoinPayment(paymentIntentId: string, purchaseId: str
   }
 }
 
+export type CoinCheckoutExpireResult = "expired" | "already_expired" | "already_complete" | "failed";
+
+/**
+ * Expires a coin Checkout Session so it can never be paid (the buyer cancelled an unpaid purchase, or replaced it with a new
+ * one). Never throws. Answers:
+ * - "expired": Stripe expired it just now;
+ * - "already_expired": it had already expired (its hour ran out, or an earlier cancel already did it);
+ * - "already_complete": the buyer finished Checkout (paid, or a delayed method is still paying), so it can't be expired:
+ *   the webhook credits it, the caller must change nothing;
+ * - "failed": anything else (network, auth, unknown session, still open after an error): nothing is known, retry later.
+ * Stripe has no stable error code for "this session is not open", so after ANY error from the expire call the session
+ * itself is read back and its `status` decides; an error message is never parsed, and nothing from an error (which can
+ * carry request details) is returned or logged here.
+ */
+export async function expireCoinCheckoutSession(sessionId: string): Promise<CoinCheckoutExpireResult> {
+  let stripe: Stripe;
+  try {
+    stripe = client();
+  } catch {
+    return "failed";
+  }
+  try {
+    const session = await stripe.checkout.sessions.expire(sessionId);
+    if (session.status === "expired") return "expired";
+    if (session.status === "complete") return "already_complete";
+    return "failed";
+  } catch {
+    // Refused (the session isn't open) or not answered (network, rate limit, a lost response to an expire that did
+    // happen): read the session back and let its status decide. Still open, or unreadable, is "failed".
+    try {
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      if (session.status === "expired") return "already_expired";
+      if (session.status === "complete") return "already_complete";
+      return "failed";
+    } catch {
+      return "failed";
+    }
+  }
+}
+
 /**
  * The coin purchase id a payment intent belongs to, from the metadata set at Checkout (null: not a coin payment, e.g. an
- * ad). THROWS when Stripe can't be reached; the webhook's caller (purchaseIdForCharge in coin-webhook.ts) catches that, logs it
- * and treats the payment as not ours, so an ad's or unrelated event still answers 200 exactly as before the coin store.
+ * ad). THROWS when Stripe can't be reached; the webhook's caller (purchaseIdForCharge in coin-webhook.ts) catches that and,
+ * unless our ad table knows the intent (an ad's event: still 200), asks Stripe to redeliver the event (5xx).
  */
 export async function coinPurchaseIdForPaymentIntent(paymentIntentId: string): Promise<string | null> {
   const pi = await client().paymentIntents.retrieve(paymentIntentId);

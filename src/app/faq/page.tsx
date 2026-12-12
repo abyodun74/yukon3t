@@ -4163,7 +4163,9 @@ const sections: Section[] = [
             gift marketplace, pick a pack and pay on a secure Stripe page. The
             coins are added to your balance as soon as the payment is confirmed,
             usually within a minute; if the page still says it is processing, you
-            can leave it and they are added automatically. Packs run from $4.99
+            can leave it and they are added automatically. If you started a
+            checkout and didn&apos;t pay, you can cancel it on the Coins page;
+            nothing is charged. Packs run from $4.99
             to $99.99, the larger ones with bonus coins, and depending on where
             you live, sales tax or VAT may be added at checkout.
             <br />

@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The REAL webhook route with the REAL coin handler: an ad's refund or dispute, and unrelated Stripe events, still answer
 // 200 exactly as they did before the coin store existed, whatever COIN_STORE is and even when Stripe's payment-intent
-// lookup throws; and a genuine failure of a coin event still answers 5xx.
+// lookup throws (an ad's payment intent is in our ad table: the ad branch records it when the campaign is paid); and a
+// genuine failure of a coin event, or a refund / dispute of a payment nothing can identify while Stripe's lookup fails,
+// answers 5xx so Stripe redelivers.
 
 let event: { id: string; type: string; data: { object: Record<string, unknown> } };
 const findFirst = vi.fn<(...a: unknown[]) => Promise<unknown>>(async () => null);
+const adFindFirst = vi.fn(async ({ where }: { where: { stripePaymentIntentId?: string } }) =>
+  where.stripePaymentIntentId === "pi_ad" ? { id: "cad1" } : null,
+);
 const lookup = vi.fn<(...a: unknown[]) => Promise<string | null>>(async () => {
   throw new Error("stripe is down");
 });
@@ -19,12 +24,17 @@ vi.mock("@/lib/stripe", () => ({
 vi.mock("@/lib/error-tracking", () => ({ captureError: (...a: unknown[]) => captureError(...a) }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    adCampaign: { findUnique: async () => null, updateMany: async () => ({ count: 0 }) },
+    adCampaign: {
+      findUnique: async () => null,
+      updateMany: async () => ({ count: 0 }),
+      findFirst: (a: { where: { stripePaymentIntentId?: string } }) => adFindFirst(a),
+    },
     coinPurchase: { findFirst: (...a: unknown[]) => findFirst(...a) },
   },
 }));
 
 const { POST } = await import("./route");
+const { resetCoinWebhookReportThrottle } = await import("@/lib/coin-webhook");
 
 function deliver(type: string, object: Record<string, unknown>) {
   event = { id: "evt_1", type, data: { object } };
@@ -35,7 +45,8 @@ const adDispute = { id: "dp_ad", charge: "ch_ad", payment_intent: "pi_ad", statu
 
 beforeEach(() => {
   vi.unstubAllEnvs();
-  for (const m of [findFirst, lookup, captureError]) m.mockClear();
+  for (const m of [findFirst, lookup, captureError, adFindFirst]) m.mockClear();
+  resetCoinWebhookReportThrottle();
   findFirst.mockResolvedValue(null);
   lookup.mockImplementation(async () => {
     throw new Error("stripe is down");
@@ -101,9 +112,57 @@ describe("when our own coin purchase lookup fails", () => {
     }
   });
 
-  it("and even if Stripe's lookup fails too", async () => {
+  it("and even if Stripe's lookup fails too (the ad table knows the payment)", async () => {
     findFirst.mockRejectedValue(new Error("db down"));
     vi.stubEnv("COIN_STORE", "admin");
     expect((await deliver("charge.refunded", adRefund)).status).toBe(200);
+  });
+});
+
+describe("a refund or dispute of a payment nothing can identify while Stripe's lookup fails (could be a coin purchase)", () => {
+  const unknownRefund = { id: "ch_x", payment_intent: "pi_x", amount: 999, amount_refunded: 999 };
+  const unknownDispute = { id: "dp_x", charge: "ch_x", payment_intent: "pi_x", status: "needs_response" };
+
+  it("answers 5xx with the store on, so Stripe redelivers it instead of it being lost; reported with ids only", async () => {
+    for (const value of ["admin", "all"]) {
+      vi.stubEnv("COIN_STORE", value);
+      for (const [type, object] of [
+        ["charge.refunded", unknownRefund],
+        ["charge.dispute.created", unknownDispute],
+        ["charge.dispute.closed", { ...unknownDispute, status: "won" }],
+      ] as const) {
+        const res = await deliver(type, { ...object });
+        expect(res.status, `${type} ${value}`).toBe(500);
+        expect(await res.json()).toEqual({ error: "coin_handler_failed" });
+      }
+    }
+    expect(adFindFirst).toHaveBeenCalledWith({ where: { stripePaymentIntentId: "pi_x" }, select: { id: true } });
+    expect(JSON.stringify(captureError.mock.calls)).not.toMatch(/stripe is down/);
+    // the route's own report of the thrown error: a fixed message with the event's ids
+    expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ message: "coin_charge_lookup_unavailable" }), {
+      where: "stripe-webhook",
+      eventType: "charge.refunded",
+      eventId: "evt_1",
+    });
+  });
+
+  it("answers 200 exactly as before with the store off (no Stripe call), or once Stripe answers 'not a coin payment'", async () => {
+    vi.stubEnv("COIN_STORE", "");
+    expect((await deliver("charge.refunded", unknownRefund)).status).toBe(200);
+    expect(lookup).not.toHaveBeenCalled();
+    vi.stubEnv("COIN_STORE", "admin");
+    lookup.mockResolvedValue(null);
+    expect((await deliver("charge.refunded", unknownRefund)).status).toBe(200);
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("an ad's Checkout events never reach that lookup (they are not coin events): 200 even while it throws", async () => {
+    vi.stubEnv("COIN_STORE", "admin");
+    for (const type of ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"]) {
+      const res = await deliver(type, { id: "cs_ad", payment_status: "paid", payment_intent: "pi_x", metadata: { campaignId: "cad1" } });
+      expect(res.status, type).toBe(200);
+    }
+    expect(lookup).not.toHaveBeenCalled();
+    expect(adFindFirst).not.toHaveBeenCalled();
   });
 });

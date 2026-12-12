@@ -380,6 +380,9 @@ const limiterDefinitions = {
   // Web coin store (app/actions/coin-store.ts): Checkouts one account may start. Each one is a Stripe session and a
   // PENDING row, and a stolen card is tested with them, so it fails CLOSED with the database fallback (below).
   coinCheckout: makeLimiter(6, "1 h"),
+  // Cancelling one's own unpaid coin purchase (each one a Stripe expire call); fails open like any ordinary limiter:
+  // cancelling only ever closes an unpaid Checkout, and Stripe's own rate limits sit behind it.
+  coinCancel: makeLimiter(10, "10 m"),
   // Phase A (app/actions/gifts.ts). Free gifts and Thank Yous: giftFreeDaily per sender (FREE_GIFT_DAILY_MAX) and
   // giftFreeToSameRecipient per sender x recipient (FREE_GIFT_PER_RECIPIENT_DAILY_MAX), both on the database
   // fallback: free must never mean unlimited. giftCatalog: opening the picker (it reads occasions), fails open.

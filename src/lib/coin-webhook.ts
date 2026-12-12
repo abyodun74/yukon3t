@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { captureError } from "@/lib/error-tracking";
 import { coinDisputeCreditVerdict, coinPaymentVerdict, COIN_PAYMENT_EVENTS } from "@/lib/coin-payment";
 import { creditCoinPurchase, finalizeCoinRefund, markDisputedPurchaseMismatch } from "@/lib/coin-wallet";
-import { restoreCoinPurchaseAfterDispute, reverseCoinPurchase } from "@/lib/coin-reversal";
+import { recordCoinDisputeLost, restoreCoinPurchaseAfterDispute, reverseCoinPurchase } from "@/lib/coin-reversal";
 import { coinPurchaseIdForPaymentIntent, refundCoinPayment } from "@/lib/stripe";
 import { coinStoreMode } from "@/lib/coin-store";
 
@@ -11,8 +11,8 @@ import { coinStoreMode } from "@/lib/coin-store";
 // payment one, which this file never touches: a Checkout event belongs to the coins only when its session metadata says
 // kind = coin_pack; the charge / dispute events carry no metadata, so those are matched to a purchase by our own rows
 // first (stored payment intent or charge id). Only when we have no such row, and the store is switched on, is Stripe asked
-// which payment the intent was (an ad's has no coin metadata and is ignored); a failure of THAT lookup is swallowed (logged)
-// so an ad's or an unrelated refund / dispute event answers 200 exactly as before the coin store existed.
+// which payment the intent was (an ad's has no coin metadata and is ignored, answering 200 exactly as before the coin store
+// existed). If THAT lookup fails, the event is retried (5xx) unless our ad table knows the intent: see purchaseIdForCharge.
 //
 // Stripe events the owner must enable on the endpoint: checkout.session.completed, checkout.session.async_payment_succeeded,
 // checkout.session.async_payment_failed, charge.refunded, charge.dispute.created, charge.dispute.closed.
@@ -128,7 +128,30 @@ async function handleCheckout(event: Stripe.Event): Promise<void> {
   }
 
   const verdict = coinPaymentVerdict(session, purchase);
-  if (verdict === "awaiting_payment") return;
+  // A purchase closed as FAILED (its buyer cancelled it, which happens only after Stripe confirmed the session expired;
+  // its Checkout never started; or a delayed payment failed) should never be paid. If Stripe says one was, the credit
+  // below would quietly answer "already done" and the money would sit at Stripe unnoticed: report it loudly instead and
+  // change nothing (no credit, no automatic refund); an admin settles it at Stripe.
+  if (purchase.status === "FAILED" && verdict === "paid") {
+    const detail = { where: "stripe-webhook", eventType: event.type, coinPurchaseId: purchase.id, sessionId: session.id };
+    console.error("[stripe-webhook] payment received for a coin purchase closed as FAILED; not credited, needs an admin", detail);
+    await captureError(new Error("Stripe payment received for a coin purchase closed as FAILED: not credited, settle by hand"), detail);
+    return;
+  }
+  if (verdict === "awaiting_payment") {
+    // Checkout completed but the money hasn't arrived (a delayed method; coin Checkouts take cards only, so this is a
+    // backstop). Remember its payment intent on the row (guarded: still PENDING, this session, none recorded yet): the
+    // duplicate-purchase guard (openCoinPurchaseWhere) then keeps treating it as open past the Checkout's hour, so the buyer
+    // isn't invited to pay a second time while this one is still paying. Nothing is credited here.
+    const paymentIntentId = idOf(session.payment_intent);
+    if (paymentIntentId && purchase.status === "PENDING") {
+      await prisma.coinPurchase.updateMany({
+        where: { id: purchase.id, status: "PENDING", stripeSessionId: session.id, stripePaymentIntentId: null },
+        data: { stripePaymentIntentId: paymentIntentId },
+      });
+    }
+    return;
+  }
   if (verdict === "mismatch") {
     await prisma.coinPurchase.updateMany({ where: { id: purchase.id, status: "PENDING" }, data: { status: "MISMATCH" } });
     const detail = {
@@ -148,51 +171,90 @@ async function handleCheckout(event: Stripe.Event): Promise<void> {
   await creditOrRefund({ purchaseId: purchase.id, sessionId: session.id, paymentIntentId: idOf(session.payment_intent) });
 }
 
+// Sentry reports for an outage-shaped condition: at most one per kind per 10 minutes per server instance, so a Stripe API
+// outage doesn't send one event per webhook delivery (the turnstile.ts pattern). console lines are not throttled.
+const REPORT_EVERY_MS = 10 * 60_000;
+const lastReportedAt = new Map<string, number>();
+async function reportThrottled(kind: string, error: Error, context: Record<string, unknown>): Promise<void> {
+  const now = Date.now();
+  if (now - (lastReportedAt.get(kind) ?? -Infinity) < REPORT_EVERY_MS) return;
+  lastReportedAt.set(kind, now);
+  await captureError(error, context);
+}
+
+/** Tests only: forgets the throttle above, so each test sees its first report. */
+export function resetCoinWebhookReportThrottle(): void {
+  lastReportedAt.clear();
+}
+
+/** Whether an ad campaign recorded this payment intent (the ad branch writes it when the campaign is paid). Never throws. */
+async function isKnownAdPayment(paymentIntentId: string): Promise<boolean> {
+  try {
+    const campaign = await prisma.adCampaign.findFirst({ where: { stripePaymentIntentId: paymentIntentId }, select: { id: true } });
+    return campaign !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The coin purchase a charge or dispute event is about, or null. Our own rows first (stored payment intent, or charge id from
  * an earlier event): no Stripe call at all for those, nor when the store is off and we hold no row (an ad's refund or dispute).
- * Otherwise Stripe is asked which payment the intent was (a refund can beat its own checkout event); that lookup failing is
- * logged and swallowed, never an error for the event.
+ * Otherwise Stripe is asked which payment the intent was (a refund or dispute can beat its own checkout event). Stripe's
+ * answer "not a coin payment" (an ad's, anything else) is null: the event answers 200 exactly as before.
+ *
+ * If that Stripe lookup THROWS, nothing can tell whether the money was a coin purchase. Answering 200 then would lose a
+ * refund or dispute that beat its credit, and the later checkout.session.completed would credit coins for money that went
+ * back. So, unless our ad table already knows the intent (an ad's refund or dispute: the ad branch ignores charge events, so
+ * it stays a plain 200), this THROWS: the route answers 5xx and Stripe redelivers until the lookup works. Reported to Sentry
+ * (ids only, throttled). The same applies when our own lookup failed too.
  */
-async function purchaseIdForCharge(paymentIntentId: string | null, chargeId: string | null): Promise<string | null> {
+async function purchaseIdForCharge(eventType: string, paymentIntentId: string | null, chargeId: string | null): Promise<string | null> {
   const or: Array<{ stripePaymentIntentId: string } | { stripeChargeId: string }> = [];
   if (paymentIntentId) or.push({ stripePaymentIntentId: paymentIntentId });
   if (chargeId) or.push({ stripeChargeId: chargeId });
   if (or.length === 0) return null;
-  let own: { id: string } | null;
+  let dbError: unknown = null;
   try {
-    own = await prisma.coinPurchase.findFirst({ where: { OR: or }, select: { id: true } });
-  } catch (dbError) {
-    // Our own lookup failed, so we can't tell whether this is a coin payment. Ask Stripe (when the store is on): a coin
-    // payment must be retried (rethrow); an ad's or unrelated event, or no answer at all, is not ours: log, answer 200.
-    console.error("[stripe-webhook] coin purchase lookup failed", { message: dbError instanceof Error ? dbError.message : "unknown" });
-    if (!paymentIntentId || coinStoreMode() === "off") return null;
-    let coinId: string | null = null;
-    try {
-      coinId = await coinPurchaseIdForPaymentIntent(paymentIntentId);
-    } catch {
-      return null;
-    }
+    const own = await prisma.coinPurchase.findFirst({ where: { OR: or }, select: { id: true } });
+    if (own) return own.id;
+  } catch (err) {
+    // Our own lookup failed, so we can't tell whether this is a coin payment. Ask Stripe (when the store is on) below: a coin
+    // payment must be retried (rethrow); an ad's or unrelated event is not ours: answer 200.
+    dbError = err;
+    console.error("[stripe-webhook] coin purchase lookup failed", { message: err instanceof Error ? err.message : "unknown" });
+  }
+  if (!paymentIntentId || coinStoreMode() === "off") return null;
+  let coinId: string | null;
+  try {
+    coinId = await coinPurchaseIdForPaymentIntent(paymentIntentId);
+  } catch (err) {
+    console.error("[stripe-webhook] could not tell whether a payment is a coin purchase", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+    if (await isKnownAdPayment(paymentIntentId)) return null;
+    await reportThrottled("charge_lookup_failed", new Error("Stripe coin charge event: payment lookup failed; asked Stripe to retry"), {
+      where: "stripe-webhook",
+      eventType,
+      paymentIntentId,
+      chargeId,
+      ownLookupFailed: dbError !== null,
+    });
+    // A fixed message (nothing from Stripe's error): the route reports and answers 5xx.
+    throw new Error("coin_charge_lookup_unavailable");
+  }
+  if (dbError) {
     if (coinId) throw dbError;
     return null;
   }
-  if (own) return own.id;
-  if (!paymentIntentId || coinStoreMode() === "off") return null;
-  try {
-    return await coinPurchaseIdForPaymentIntent(paymentIntentId);
-  } catch (err) {
-    console.error("[stripe-webhook] could not tell whether a payment is a coin purchase; ignoring the event", {
-      message: err instanceof Error ? err.message : "unknown",
-    });
-    return null;
-  }
+  return coinId;
 }
 
 async function handleCharge(event: Stripe.Event): Promise<void> {
   const now = new Date();
   if (event.type === "charge.refunded") {
     const charge = event.data.object as Stripe.Charge;
-    const purchaseId = await purchaseIdForCharge(idOf(charge.payment_intent), charge.id ?? null);
+    const purchaseId = await purchaseIdForCharge(event.type, idOf(charge.payment_intent), charge.id ?? null);
     if (!purchaseId) return;
     const result = await reverseCoinPurchase({
       purchaseId,
@@ -215,7 +277,7 @@ async function handleCharge(event: Stripe.Event): Promise<void> {
   }
 
   const dispute = event.data.object as Stripe.Dispute;
-  const purchaseId = await purchaseIdForCharge(idOf(dispute.payment_intent), idOf(dispute.charge));
+  const purchaseId = await purchaseIdForCharge(event.type, idOf(dispute.payment_intent), idOf(dispute.charge));
   if (!purchaseId) return;
   if (event.type === "charge.dispute.created") {
     const result = await reverseCoinPurchase({
@@ -233,9 +295,18 @@ async function handleCharge(event: Stripe.Event): Promise<void> {
         locked: result.locked,
       });
     }
+    // Some disputes open already lost (the network allows no response). Record it like a closed lost one (after the
+    // clawback above, which is what made it DISPUTED); a failure throws and the retry finds the clawback done.
+    if (dispute.status === "lost") {
+      await recordCoinDisputeLost({ purchaseId, disputeId: dispute.id, actor: "stripe-webhook", now });
+    }
     return;
   }
-  // charge.dispute.closed: only a win changes anything (the coins return); a loss leaves the clawback and the lock for an admin.
+  // charge.dispute.closed: only a win changes anything (the coins return). A loss keeps the clawback and the lock for an
+  // admin and only records that the dispute is over. Everything else, including warning_closed, restores nothing and is
+  // reported for an admin: an inquiry that escalates can be closed as warning_closed while Stripe opens a SECOND dispute on
+  // the same charge, and the purchase row stores only one dispute state, so restoring here could hand the coins back while
+  // that chargeback is still live (and its later loss would claw nothing back from a PAID row).
   if (dispute.status === "won") {
     const result = await restoreCoinPurchaseAfterDispute({ purchaseId, disputeId: dispute.id, actor: "stripe-webhook", now });
     if (result.outcome === "credit_needed") {
@@ -264,6 +335,9 @@ async function handleCharge(event: Stripe.Event): Promise<void> {
       });
     }
   } else {
+    if (dispute.status === "lost") {
+      await recordCoinDisputeLost({ purchaseId, disputeId: dispute.id, actor: "stripe-webhook", now });
+    }
     await captureError(new Error("Coin dispute closed without a win: review the purchase"), {
       where: "stripe-webhook",
       coinPurchaseId: purchaseId,
@@ -272,8 +346,40 @@ async function handleCharge(event: Stripe.Event): Promise<void> {
   }
 }
 
+/**
+ * Whether the configured secret key is a live one (`sk_live_` / `rk_live_`: true), a test one (`sk_test_` / `rk_test_`:
+ * false), or unknown (null: unset or another shape, then no mode check is possible).
+ */
+export function stripeKeyLivemode(key: string | undefined = process.env.STRIPE_SECRET_KEY): boolean | null {
+  const k = (key ?? "").trim();
+  if (k.startsWith("sk_live_") || k.startsWith("rk_live_")) return true;
+  if (k.startsWith("sk_test_") || k.startsWith("rk_test_")) return false;
+  return null;
+}
+
+/**
+ * Why an event must not touch a coin purchase although its signature checked out, or null: it is from the other mode than
+ * our key (a TEST event must never credit, refund-claw or dispute anything in a live deployment, and the other way round),
+ * or from a connected account (Connect) rather than this account. Defence in depth: each webhook endpoint has its own
+ * signing secret, so neither should ever be delivered here.
+ */
+export function foreignCoinEventReason(event: { livemode?: boolean | null; account?: string | null }): "mode" | "account" | null {
+  const keyLive = stripeKeyLivemode();
+  if (keyLive !== null && (event.livemode === true) !== keyLive) return "mode";
+  if (event.account) return "account";
+  return null;
+}
+
 /** Handles one coin-store event (route === coin_checkout | coin_charge). Throws on anything transient so Stripe retries. */
 export async function handleCoinStripeEvent(event: Stripe.Event, route: StripeEventRoute): Promise<void> {
+  const foreign = foreignCoinEventReason(event);
+  if (foreign) {
+    // Ids only. Answered 200 (a redelivery would be refused the same way); reported so a misconfigured endpoint is seen.
+    const detail = { where: "stripe-webhook", eventType: event.type, eventId: event.id, reason: foreign, livemode: event.livemode };
+    console.error("[stripe-webhook] coin event from another mode or account; ignored", detail);
+    await captureError(new Error("Stripe coin event from another mode or account: ignored"), detail);
+    return;
+  }
   if (route === "coin_checkout") return handleCheckout(event);
   if (route === "coin_charge") return handleCharge(event);
 }

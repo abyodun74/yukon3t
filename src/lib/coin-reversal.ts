@@ -220,13 +220,31 @@ export type CoinRestoreOutcome =
   | { outcome: "not_found" };
 
 /**
+ * The account's purchases whose dispute still holds the coin store lock in place, so a won (or inquiry-closed) dispute on
+ * ANOTHER purchase must not lift it: every DISPUTED purchase whose dispute is still open, and a DISPUTED purchase whose
+ * dispute was LOST (refundedAt set by recordCoinDisputeLost: the money went back to the buyer) only while that dispute's
+ * shortfall is still unrecovered (spent coins we lost the money for: the owner's rule is that such a lock waits for an
+ * admin). A lost dispute whose coins were all taken back caused no lock and no longer blocks the automatic unlock.
+ * No status of its own: a lost dispute stays DISPUTED, so a late win (Stripe can turn a lost dispute into a won one)
+ * still restores it.
+ */
+export function lockHoldingDisputesWhere(userId: string) {
+  return {
+    userId,
+    status: "DISPUTED" as const,
+    OR: [{ refundedAt: null }, { disputeShortfallCoins: { gt: 0 } }],
+  };
+}
+
+/**
  * A dispute that YuKon3t won (charge.dispute.closed, status won): the money stays, so what the DISPUTE took returns and the
- * purchase is PAID again. Only the dispute's own part (disputeClawedBackCoins) is restored, never what an earlier partial
- * refund took, and never above COIN_BALANCE_MAX (the part that doesn't fit is reported as `forgone`). The compensating
- * PURCHASE row's key carries the dispute id (coinrestore:<purchase>:<dispute>), so a later dispute on the same purchase
- * restores under its own key. The lock is lifted only when no other purchase of the account is still DISPUTED. Never for a
- * purchase that isn't DISPUTED. A purchase disputed BEFORE it was ever credited (no paidAt) gave no coins to restore: the
- * caller credits it through creditCoinPurchase (cap and idempotency rules), which reopens it in the same transaction.
+ * purchase is PAID again. (Never called for warning_closed: see the comment in coin-webhook.ts handleCharge.) Only the dispute's own part (disputeClawedBackCoins) is restored, never what an earlier
+ * partial refund took, and never above COIN_BALANCE_MAX (the part that doesn't fit is reported as `forgone`). The
+ * compensating PURCHASE row's key carries the dispute id (coinrestore:<purchase>:<dispute>), so a later dispute on the
+ * same purchase restores under its own key. The lock is lifted only when no other purchase of the account still holds it
+ * (lockHoldingDisputesWhere). Never for a purchase that isn't DISPUTED. A purchase disputed BEFORE it was ever credited
+ * (no paidAt) gave no coins to restore: the caller credits it through creditCoinPurchase (cap and idempotency rules),
+ * which reopens it in the same transaction. A late win on a dispute recorded as lost clears that mark (refundedAt).
  */
 export async function restoreCoinPurchaseAfterDispute(input: {
   purchaseId: string;
@@ -297,6 +315,8 @@ export async function restoreCoinPurchaseAfterDispute(input: {
       where: { id: p.id },
       data: {
         status: "PAID",
+        // A late win on a dispute recorded as lost: it is no longer lost.
+        refundedAt: null,
         clawedBackCoins: { decrement: p.disputeClawedBackCoins },
         shortfallCoins: { decrement: p.disputeShortfallCoins },
         disputeClawedBackCoins: 0,
@@ -313,8 +333,8 @@ export async function restoreCoinPurchaseAfterDispute(input: {
         `Coin purchase ${p.id}: dispute won, ${restored} coins restored${forgone > 0 ? `, ${forgone} not restored (balance cap)` : ""}`,
         input.actor,
       );
-      const stillDisputed = await tx.coinPurchase.count({ where: { userId: p.userId, status: "DISPUTED" } });
-      if (stillDisputed === 0) {
+      const stillHolding = await tx.coinPurchase.count({ where: lockHoldingDisputesWhere(p.userId) });
+      if (stillHolding === 0) {
         const res = await tx.user.updateMany({ where: { id: p.userId, coinStoreBlocked: true }, data: { coinStoreBlocked: false } });
         if (res.count === 1) {
           unlocked = true;
@@ -323,6 +343,54 @@ export async function restoreCoinPurchaseAfterDispute(input: {
       }
     }
     return { outcome: "restored" as const, coins: restored, forgone, unlocked };
+  });
+}
+
+export type CoinDisputeLostOutcome =
+  | { outcome: "recorded"; shortfall: number }
+  /** Not DISPUTED here (nothing to mark), or already recorded as lost. */
+  | { outcome: "no_change" }
+  | { outcome: "not_found" };
+
+/**
+ * A dispute YuKon3t LOST (charge.dispute.closed status lost, or a dispute that opened already lost): nothing about the
+ * coins changes (the clawback and any shortfall stay, no credit, no restore, the lock stays for an admin). It only records
+ * that this purchase's dispute is over, on the existing `refundedAt` column (the money went back to the buyer; never set on
+ * a DISPUTED purchase otherwise) and in the audit log, so lockHoldingDisputesWhere stops counting it as an open dispute
+ * once its shortfall is recovered. The status stays DISPUTED (no new status), so a late win still restores. Guarded and
+ * idempotent: only a DISPUTED purchase not yet marked.
+ */
+export async function recordCoinDisputeLost(input: {
+  purchaseId: string;
+  disputeId: string;
+  actor: string;
+  now: Date;
+}): Promise<CoinDisputeLostOutcome> {
+  return prisma.$transaction(async (tx) => {
+    await lockPurchase(tx, input.purchaseId);
+    const p = await tx.coinPurchase.findUnique({
+      where: { id: input.purchaseId },
+      select: { id: true, userId: true, status: true, refundedAt: true, disputeShortfallCoins: true },
+    });
+    if (!p) return { outcome: "not_found" as const };
+    if (p.status !== "DISPUTED" || p.refundedAt) return { outcome: "no_change" as const };
+    const marked = await tx.coinPurchase.updateMany({
+      where: { id: p.id, status: "DISPUTED", refundedAt: null },
+      data: { refundedAt: input.now },
+    });
+    if (marked.count !== 1) return { outcome: "no_change" as const };
+    if (p.userId) {
+      await audit(
+        tx,
+        p.userId,
+        "COIN_CLAWBACK",
+        `Coin purchase ${p.id}: dispute ${input.disputeId} lost, clawback kept${
+          p.disputeShortfallCoins > 0 ? `, ${p.disputeShortfallCoins} coins still owed` : ""
+        }; any coin store lock stays for admin review`,
+        input.actor,
+      );
+    }
+    return { outcome: "recorded" as const, shortfall: p.disputeShortfallCoins };
   });
 }
 

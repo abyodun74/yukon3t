@@ -59,8 +59,17 @@ function apply(row: Record<string, unknown>, data: Record<string, unknown>) {
     }
   }
 }
-const matchPurchase = (p: Purchase, where: Record<string, unknown>) =>
-  Object.entries(where).every(([k, v]) => (p as unknown as Record<string, unknown>)[k] === v);
+// Equality per field, plus the two Prisma shapes the coin code uses in a where: OR: [...] and { gt: n }.
+const matchValue = (actual: unknown, cond: unknown) =>
+  cond !== null && typeof cond === "object" && !(cond instanceof Date) && "gt" in cond
+    ? typeof actual === "number" && actual > (cond as { gt: number }).gt
+    : actual === cond;
+const matchPurchase = (p: Purchase, where: Record<string, unknown>): boolean =>
+  Object.entries(where).every(([k, v]) =>
+    k === "OR"
+      ? (v as Record<string, unknown>[]).some((w) => matchPurchase(p, w))
+      : matchValue((p as unknown as Record<string, unknown>)[k], v),
+  );
 
 const client = {
   coinPurchase: {
@@ -168,7 +177,14 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/prisma-errors", () => ({ isUniqueConstraintError: (err: unknown) => (err as { code?: string })?.code === "P2002" }));
 
 import { creditCoinPurchase, finalizeCoinRefund, markDisputedPurchaseMismatch } from "@/lib/coin-wallet";
-import { clawbackShortfall, clearCoinStoreLock, coinsOwedForRefund, restoreCoinPurchaseAfterDispute, reverseCoinPurchase } from "@/lib/coin-reversal";
+import {
+  clawbackShortfall,
+  clearCoinStoreLock,
+  coinsOwedForRefund,
+  recordCoinDisputeLost,
+  restoreCoinPurchaseAfterDispute,
+  reverseCoinPurchase,
+} from "@/lib/coin-reversal";
 import { COIN_BALANCE_MAX } from "@/lib/coins";
 
 const ME = "cme00000000001";
@@ -573,6 +589,78 @@ describe("restoreCoinPurchaseAfterDispute / clawbackShortfall / clearCoinStoreLo
     db.purchases.push(purchase({ id: "cp2", status: "DISPUTED", stripeSessionId: "cs_2" }));
     expect((await restoreCoinPurchaseAfterDispute({ purchaseId: "cp1", disputeId: "dp_1", actor: "a", now: NOW })) as { unlocked: boolean }).toMatchObject({ unlocked: false });
     expect(db.users.get(ME)!.coinStoreBlocked).toBe(true);
+  });
+
+  describe("a LOST dispute (recordCoinDisputeLost)", () => {
+    const lost = (purchaseId = "cp1", disputeId = "dp_1") => recordCoinDisputeLost({ purchaseId, disputeId, actor: "stripe-webhook", now: NOW });
+    const winCp1 = () => restoreCoinPurchaseAfterDispute({ purchaseId: "cp1", disputeId: "dp_1", actor: "stripe-webhook", now: NOW });
+
+    it("records only that it is over (refundedAt + an audit row): no coins move, it stays DISPUTED, the lock stays; idempotent", async () => {
+      await disputed(100); // 100 clawed back, 1000 shortfall, locked
+      const before = { balance: balance(), ledger: db.ledger.length, purchase: { ...db.purchases[0] } };
+      expect(await lost()).toEqual({ outcome: "recorded", shortfall: 1000 });
+      expect(db.purchases[0]).toEqual({ ...before.purchase, refundedAt: NOW });
+      expect(db.purchases[0].status).toBe("DISPUTED");
+      expect(balance()).toBe(before.balance);
+      expect(db.ledger).toHaveLength(before.ledger);
+      expect(db.users.get(ME)!.coinStoreBlocked).toBe(true);
+      expect(db.audit.at(-1)).toMatchObject({ action: "COIN_CLAWBACK", targetId: ME });
+      expect(String(db.audit.at(-1)!.reason)).toMatch(/dispute dp_1 lost.*1000 coins still owed/);
+      const audit = db.audit.length;
+      expect(await lost()).toEqual({ outcome: "no_change" });
+      expect(db.audit).toHaveLength(audit);
+      // never credited afterwards
+      expect(await credit()).toEqual({ outcome: "already_done" });
+    });
+
+    it("changes nothing on a purchase that isn't DISPUTED, or that doesn't exist", async () => {
+      await credit();
+      expect(await lost()).toEqual({ outcome: "no_change" });
+      expect(db.purchases[0]).toMatchObject({ status: "PAID", refundedAt: null });
+      expect(await lost("nope")).toEqual({ outcome: "not_found" });
+    });
+
+    it("a lost dispute whose coins were all taken back no longer blocks the automatic unlock when another dispute is won", async () => {
+      await disputed(0); // cp1: 1100 shortfall, locked
+      db.purchases.push(purchase({ id: "cp2", status: "DISPUTED", stripeSessionId: "cs_2", paidAt: NOW, clawedBackCoins: 1100, disputeClawedBackCoins: 1100 }));
+      expect(await lost("cp2", "dp_2")).toEqual({ outcome: "recorded", shortfall: 0 });
+      expect(await winCp1()).toMatchObject({ outcome: "restored", unlocked: true });
+      expect(db.users.get(ME)!.coinStoreBlocked).toBe(false);
+      expect(db.audit.at(-1)).toMatchObject({ action: "COIN_STORE_UNLOCKED" });
+      expect(db.purchases[1]).toMatchObject({ status: "DISPUTED", refundedAt: NOW, clawedBackCoins: 1100 }); // the lost one is untouched
+    });
+
+    it("a lost dispute whose spent coins are still unrecovered keeps holding the lock (the owner's rule: an admin decides)", async () => {
+      await disputed(0);
+      db.purchases.push(purchase({ id: "cp2", status: "DISPUTED", stripeSessionId: "cs_2", paidAt: NOW, shortfallCoins: 500, disputeShortfallCoins: 500 }));
+      await lost("cp2", "dp_2");
+      expect(await winCp1()).toMatchObject({ outcome: "restored", unlocked: false });
+      expect(db.users.get(ME)!.coinStoreBlocked).toBe(true);
+    });
+
+    it("an open dispute on another purchase still holds the lock whatever its shortfall", async () => {
+      await disputed(0);
+      db.purchases.push(purchase({ id: "cp2", status: "DISPUTED", stripeSessionId: "cs_2", paidAt: NOW, clawedBackCoins: 1100, disputeClawedBackCoins: 1100 }));
+      expect(await winCp1()).toMatchObject({ outcome: "restored", unlocked: false });
+      expect(db.users.get(ME)!.coinStoreBlocked).toBe(true);
+    });
+
+    it("a late win on a lost dispute still restores, and clears the lost mark", async () => {
+      await disputed(300);
+      await lost();
+      expect(await winCp1()).toEqual({ outcome: "restored", coins: 300, forgone: 0, unlocked: true });
+      expect(db.purchases[0]).toMatchObject({ status: "PAID", refundedAt: null });
+      expect(balance()).toBe(300);
+    });
+
+    it("a late win on a lost dispute of a never-credited purchase credits it once and clears the mark", async () => {
+      await reverseCoinPurchase({ purchaseId: "cp1", kind: "dispute", actor: "w", now: NOW });
+      await lost();
+      expect(db.purchases[0]).toMatchObject({ status: "DISPUTED", refundedAt: NOW, paidAt: null });
+      expect((await winCp1()).outcome).toBe("credit_needed");
+      expect(await credit({ reopenDisputed: true })).toMatchObject({ outcome: "credited", balance: 1100 });
+      expect(db.purchases[0]).toMatchObject({ status: "PAID", refundedAt: null });
+    });
   });
 
   it("only a DISPUTED purchase can be restored", async () => {

@@ -40,4 +40,29 @@ export const COIN_CHECKOUT_MESSAGES: Record<string, string> = {
   balance_cap: "That would take your balance over the maximum a balance can hold.",
   not_configured: "Buying coins isn't set up yet.",
   failed: "We couldn't start the checkout. Nothing was charged. Please try again.",
+  previous_paid: "That earlier purchase just went through, so we didn't start a new one. Check your balance.",
+  cancel_failed: "We couldn't cancel your earlier purchase, so we didn't start a new one. Nothing was charged. Please try again.",
+};
+
+/** The duplicate-purchase question, asked when a pack is tapped while an earlier Checkout can still be paid. */
+export const COIN_OPEN_PURCHASE_PROMPT = {
+  title: "Purchase in progress",
+  question: "You have a transaction that is processing. Are you sure you don't want to wait for the transaction to complete?",
+  help: "No keeps waiting: you can check on it from this page. Yes starts a new purchase and cancels the earlier unpaid one first.",
+  yes: "Yes",
+  no: "No",
+  working: "Working...",
+} as const;
+
+/** The messages for cancelling an unpaid purchase (code -> sentence). */
+export const COIN_CANCEL_MESSAGES: Record<string, string> = {
+  cancelled: "Purchase cancelled. Nothing was charged.",
+  unavailable: "Cancelling isn't available right now.",
+  invalid: "That purchase can't be found.",
+  not_found: "That purchase can't be found.",
+  rate_limited: "Too many tries. Please wait a few minutes and try again.",
+  not_configured: "Cancelling isn't available right now.",
+  already_paid: "This purchase was already paid or is being processed, so it can't be cancelled. Your coins are added automatically.",
+  not_cancellable: "This purchase is already finished, so it can't be cancelled.",
+  failed: "We couldn't cancel it right now. Nothing changed. Please try again.",
 };
