@@ -69,7 +69,8 @@ export function parentPathFor(path: string, userId: string): string {
     case "settings":
       return segments.length >= 2 ? "/settings" : "/home";
     case "gift-marketplace":
-      return segments.length >= 2 ? "/gift-marketplace" : "/home";
+      // The marketplace is opened from Settings -> Gifts, so its parent is Settings (whose parent is Home).
+      return segments.length >= 2 ? "/gift-marketplace" : "/settings";
     default:
       // Discover, Connections, Games, Search, Notifications, a post, a live room, FAQ, legal, admin...: Home.
       return "/home";

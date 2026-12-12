@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { RotateCcw } from "lucide-react";
 import { GiftArt } from "@/components/gift-art";
 import { GiftOpenOverlay } from "@/components/gift-open-overlay";
@@ -94,9 +94,7 @@ export function GiftHistoryView() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-10 pt-4">
-      <Link href="/gift-marketplace" className="text-xs text-accent hover:underline">
-        {m.backToMarket}
-      </Link>
+      <BackButton fallbackHref="/gift-marketplace" />
       <h1 className="mt-1 text-xl font-semibold">{m.history.title}</h1>
       <div role="tablist" aria-label={m.history.title} className="mt-4 flex gap-1 rounded-xl border border-line p-1">
         {tabButton("sent", m.history.sent)}

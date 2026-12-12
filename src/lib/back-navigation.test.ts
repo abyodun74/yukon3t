@@ -69,7 +69,7 @@ describe("parentPathFor", () => {
     ["/settings/ambient", "/settings"],
     ["/settings", "/home"],
     ["/gift-marketplace/flowers", "/gift-marketplace"],
-    ["/gift-marketplace", "/home"],
+    ["/gift-marketplace", "/settings"],
     ["/post/p1", "/home"],
     ["/live/l1", "/home"],
     ["/discover", "/home"],

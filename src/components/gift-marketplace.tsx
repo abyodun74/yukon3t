@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { BackButton } from "@/components/back-button";
 import { HideInNativeApp } from "@/components/hide-in-native-app";
 import { useReducedMotion } from "motion/react";
 import { Heart, History, Search, SlidersHorizontal, X } from "lucide-react";
@@ -184,13 +185,9 @@ export function GiftMarketplace({
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-10 pt-4">
+      <BackButton fallbackHref={category ? "/gift-marketplace" : "/settings"} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          {category && (
-            <Link href="/gift-marketplace" className="text-xs text-accent hover:underline">
-              {m.backToMarket}
-            </Link>
-          )}
           <h1 className="text-xl font-semibold">{category ? m.categories[category] : m.title}</h1>
           {!category && <p className="text-sm text-foreground-soft">{m.intro}</p>}
         </div>
