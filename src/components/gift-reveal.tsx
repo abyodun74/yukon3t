@@ -15,11 +15,11 @@ import {
   type ReactNode,
 } from "react";
 import { useReducedMotion } from "motion/react";
-import { RotateCcw, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { Maximize2, Minimize2, Play, RotateCcw, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { OverlayPortal, useOverlayZ } from "@/components/overlay-root";
 import { GiftStage, useLowEndDevice } from "@/components/gift-stage";
 import { useGiftsText } from "@/components/gifts-text";
-import { focusWrapIndex } from "@/lib/birthday-moment";
+import { revealFocusTarget } from "@/lib/gift-reveal-focus";
 import {
   giftEffectPlan,
   giftRevealArtSize,
@@ -55,6 +55,8 @@ function subscribeViewport(onChange: () => void) {
   return () => window.removeEventListener("resize", onChange);
 }
 const readArtSize = () => giftRevealArtSize({ width: window.innerWidth, height: window.innerHeight });
+/** Art-only view: the gift as large as the screen allows (the text is hidden), never beyond what the art's files hold. */
+const readFocusArtSize = () => Math.min(560, Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.85));
 
 /**
  * THE gift reveal: one component for the marketplace's Preview (`mode="preview"`, a labelled sample sender and note)
@@ -80,6 +82,7 @@ export function GiftReveal({
   giftName,
   sender,
   message,
+  messagePlaceholder,
   announcement,
   details,
   primary,
@@ -94,6 +97,8 @@ export function GiftReveal({
   /** "sample": the preview's labelled stand-in sender. */
   sender: GiftRevealSender | "sample";
   message: string | null;
+  /** Preview only: shown, muted and dashed, where the sender's own message will go when there is no real message. */
+  messagePlaceholder?: string;
   /** What the live region reads once it has opened (after the name and sender line). */
   announcement: string;
   /** Extra lines under the note (the box's contents, a preview's description and price). */
@@ -106,12 +111,26 @@ export function GiftReveal({
   const m = t.market;
   const z = useOverlayZ("viewer");
   const titleId = useId();
-  const reduce = useReducedMotion() ?? false;
+  const osReduce = useReducedMotion() ?? false;
+  // The preview only: a person whose phone reports "reduce motion" (Android's Remove animations or Battery saver set it
+  // without the person ever choosing it for this app) can tap "Play animation" to watch this one short sample move.
+  // That is user-initiated, lasts until the preview closes, and never changes the setting itself; the recipient's
+  // open screen has no such control and always obeys it.
+  const [forcePlay, setForcePlay] = useState(false);
+  const canForcePlay = mode === "preview" && osReduce && !forcePlay;
+  const reduce = osReduce && !(mode === "preview" && forcePlay);
   const lowEnd = useLowEndDevice();
-  const artSize = useSyncExternalStore(subscribeViewport, readArtSize, () => 190);
+  const baseArtSize = useSyncExternalStore(subscribeViewport, readArtSize, () => 190);
+  const focusArtSize = useSyncExternalStore(subscribeViewport, readFocusArtSize, () => 320);
+  // The "art only" toggle: hides every line of text and button but the toggle, mute and close, so the gift fills the
+  // screen. Only layout changes (the stage stays mounted, playKey is untouched), so the animation, its sound and the
+  // Play animation control are not interrupted. It ends with the reveal (state is local), and Replay is only reachable
+  // with the text showing.
+  const [artOnly, setArtOnly] = useState(false);
+  const artSize = artOnly ? focusArtSize : baseArtSize;
   const stageTier = tier ?? "COMMON";
   const plan = giftEffectPlan(stageTier, { reduce, lowEnd });
-  const timeline = giftRevealTimeline(plan, { hasMessage: Boolean(message) });
+  const timeline = giftRevealTimeline(plan, { hasMessage: Boolean(message) || Boolean(messagePlaceholder) });
   const delays = new Map(timeline.steps.map((s) => [s.step, s.delayMs]));
   const step = (name: GiftRevealStep) => ({ "--step-delay": `${delays.get(name) ?? 0}ms` }) as CSSProperties;
   const [playKey, setPlayKey] = useState(0);
@@ -204,7 +223,9 @@ export function GiftReveal({
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "Tab") return;
     const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const to = focusWrapIndex(focusable.indexOf(document.activeElement as HTMLElement), focusable.length, e.shiftKey);
+    // The art-only view hides the text column (display: none, inert): its buttons are not Tab stops.
+    const visible = focusable.map((el) => el.getClientRects().length > 0 && !el.closest("[inert]"));
+    const to = revealFocusTarget(visible, focusable.indexOf(document.activeElement as HTMLElement), e.shiftKey);
     if (to === null) return;
     e.preventDefault();
     focusable[to].focus();
@@ -235,7 +256,7 @@ export function GiftReveal({
           data-reveal-panel=""
           className="gift-reveal-panel relative flex h-full w-full flex-col overflow-hidden text-white sm:h-[min(92dvh,62rem)] sm:max-w-2xl sm:rounded-3xl sm:border sm:border-white/10 lg:h-[min(86dvh,46rem)] lg:max-w-6xl lg:flex-row"
         >
-          <div className="relative flex min-h-36 flex-1 flex-col pt-[var(--reveal-safe-top)] sm:pt-0" style={{ "--reveal-safe-top": safeTop } as CSSProperties}>
+          <div className={`relative flex flex-col pt-[var(--reveal-safe-top)] sm:pt-0 ${artOnly ? "min-h-0 flex-1" : "min-h-[clamp(15rem,36dvh,26rem)] flex-none sm:min-h-[19rem] lg:min-h-0 lg:flex-1"}`} style={{ "--reveal-safe-top": safeTop } as CSSProperties}>
             {plan.motion === "full" && sound.climaxCount > 0 && (
               <span key={sound.climaxCount} className="gift-reveal-climax" aria-hidden />
             )}
@@ -253,7 +274,9 @@ export function GiftReveal({
 
           <div
             key={playKey}
-            className="gift-reveal-info relative flex min-h-0 shrink flex-col items-center gap-3 overflow-y-auto overscroll-contain px-6 pb-[max(1.25rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))] pt-4 text-center sm:px-10 sm:pb-8 lg:w-[28rem] lg:shrink-0 lg:justify-center lg:border-s lg:border-white/10 lg:py-10"
+            inert={artOnly}
+            aria-hidden={artOnly || undefined}
+            className={`gift-reveal-info relative ${artOnly ? "hidden" : "flex"} min-h-0 shrink flex-col items-center gap-3 overflow-y-auto [&>*]:shrink-0 overscroll-contain px-6 pb-[max(1.25rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))] pt-4 text-center sm:px-10 sm:pb-8 lg:w-[28rem] lg:shrink-0 lg:justify-center lg:border-s lg:border-white/10 lg:py-10`}
           >
             <p
               className="gift-reveal-step gift-reveal-header flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-white/85 sm:text-sm"
@@ -274,7 +297,7 @@ export function GiftReveal({
             <h2
               id={titleId}
               dir="auto"
-              className="gift-reveal-step gift-reveal-name relative max-w-full break-words font-display text-3xl font-bold uppercase leading-tight sm:text-4xl lg:text-5xl"
+              className="gift-reveal-step gift-reveal-name relative max-w-full shrink-0 text-balance break-words font-display text-3xl font-bold uppercase leading-tight sm:text-4xl lg:text-5xl"
               style={step("name")}
             >
               {giftName}
@@ -283,19 +306,55 @@ export function GiftReveal({
             <p dir="auto" className="gift-reveal-step max-w-full break-words text-base text-white/90 sm:text-lg" style={step("sender")}>
               {senderLine}
             </p>
-            {message && (
+            {(message || messagePlaceholder) && (
               <figure className="gift-reveal-step w-full max-w-sm" style={step("message")}>
                 <figcaption className="text-[11px] font-semibold uppercase tracking-wider text-white/55">{t.open.messageHeading}</figcaption>
-                <blockquote
-                  dir="auto"
-                  className="ph-no-capture mt-1 whitespace-pre-wrap break-words rounded-2xl bg-white/10 px-4 py-2.5 text-sm text-white"
-                >
-                  {message}
-                </blockquote>
+                {message ? (
+                  <blockquote
+                    dir="auto"
+                    className="ph-no-capture mt-1 whitespace-pre-wrap break-words rounded-2xl bg-white/10 px-4 py-2.5 text-sm text-white"
+                  >
+                    {message}
+                  </blockquote>
+                ) : (
+                  <blockquote
+                    data-reveal-message-placeholder=""
+                    dir="auto"
+                    className="mt-1 whitespace-pre-wrap break-words rounded-2xl border border-dashed border-white/25 px-4 py-2.5 text-sm italic text-white/50"
+                  >
+                    {messagePlaceholder}
+                  </blockquote>
+                )}
               </figure>
             )}
             <div className="gift-reveal-step flex w-full max-w-sm flex-col items-center gap-2" style={step("actions")}>
               {details}
+              {mode === "preview" && osReduce && (
+                <div className="flex flex-col items-center gap-2">
+                  {!forcePlay && (
+                    <p role="note" className="text-[11px] text-white/60">
+                      {m.preview.reducedMotion}
+                    </p>
+                  )}
+                  {canForcePlay && (
+                    <button
+                      type="button"
+                      data-reveal-play=""
+                      onClick={() => {
+                        setForcePlay(true);
+                        // Same tap-started restart as Replay: the score begins with the now-full timeline (it stops any
+                        // earlier play first, so nothing doubles).
+                        sound.replay();
+                        setPlayKey((k) => k + 1);
+                      }}
+                      className="flex h-10 items-center gap-1.5 rounded-full border border-white/30 px-4 text-sm font-medium text-white hover:border-white/60"
+                    >
+                      <Play size={14} aria-hidden />
+                      {m.preview.playAnimation}
+                    </button>
+                  )}
+                </div>
+              )}
               <p role="note" className="text-[11px] text-white/60">
                 {sound.muted ? t.sound.mutedNote : t.sound.notes[stageTier]}{" "}
                 {sound.muted ? t.sound.unmuteHint : t.sound.muteHint}
@@ -334,11 +393,23 @@ export function GiftReveal({
           )}
           <button
             type="button"
+            data-reveal-art-only=""
+            onClick={() => setArtOnly((v) => !v)}
+            aria-expanded={!artOnly}
+            aria-label={artOnly ? t.open.showText : t.open.hideText}
+            title={artOnly ? t.open.showText : t.open.hideText}
+            className="absolute end-[6.75rem] top-[calc(0.5rem+var(--reveal-safe-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white/85 hover:text-white sm:top-3"
+            style={{ "--reveal-safe-top": safeTop } as CSSProperties}
+          >
+            {artOnly ? <Minimize2 size={20} aria-hidden /> : <Maximize2 size={20} aria-hidden />}
+          </button>
+          <button
+            type="button"
             onClick={sound.toggleMuted}
             aria-pressed={sound.muted}
             aria-label={t.sound.mute}
             title={t.sound.mute}
-            className="absolute end-14 top-[calc(0.5rem+var(--reveal-safe-top))] rounded-full bg-black/45 p-2 text-white/85 hover:text-white sm:top-3"
+            className="absolute end-[3.75rem] top-[calc(0.5rem+var(--reveal-safe-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white/85 hover:text-white sm:top-3"
             style={{ "--reveal-safe-top": safeTop } as CSSProperties}
           >
             {sound.muted ? <VolumeX size={22} aria-hidden /> : <Volume2 size={22} aria-hidden />}
@@ -347,7 +418,7 @@ export function GiftReveal({
             type="button"
             onClick={() => close()}
             aria-label={t.close}
-            className="absolute end-3 top-[calc(0.5rem+var(--reveal-safe-top))] rounded-full bg-black/45 p-2 text-white/85 hover:text-white sm:top-3"
+            className="absolute end-3 top-[calc(0.5rem+var(--reveal-safe-top))] flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white/85 hover:text-white sm:top-3"
             style={{ "--reveal-safe-top": safeTop } as CSSProperties}
           >
             <X size={22} aria-hidden />

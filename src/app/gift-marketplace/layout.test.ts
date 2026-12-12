@@ -192,7 +192,9 @@ describe("gift-marketplace structure", () => {
     expect(src).toContain("<GiftReveal");
     expect(src).toContain('mode="preview"');
     expect(src).toContain('sender="sample"');
-    expect(src).toContain("message={m.preview.sampleMessage}");
+    expect(src).toContain("message={null}");
+    expect(src).toContain("messagePlaceholder={t.messagePlaceholder}");
+    expect(src).not.toContain("sampleMessage");
     expect(src).not.toMatch(/senderName|senderUsername|OpenedGift/);
   });
 

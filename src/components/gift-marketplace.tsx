@@ -361,7 +361,8 @@ export function GiftMarketplace({
           items={preview.items}
           giftName={nameOf(preview)}
           sender="sample"
-          message={m.preview.sampleMessage}
+          message={null}
+          messagePlaceholder={t.messagePlaceholder}
           announcement={`${format(m.preview.stageLabel, { name: nameOf(preview) })}. ${m.preview.sampleNote}`}
           onClose={() => setPreviewSku(null)}
           details={
@@ -373,11 +374,6 @@ export function GiftMarketplace({
               <p role="note" className="text-[11px] text-white/60">
                 {m.preview.sampleNote} {m.preview.previewOnly}
               </p>
-              {reduce && (
-                <p role="note" className="text-[11px] text-white/60">
-                  {m.preview.reducedMotion}
-                </p>
-              )}
               {!reduce && lowEnd && (
                 <p role="note" className="text-[11px] text-white/60">
                   {m.preview.lowEnd}

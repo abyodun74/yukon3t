@@ -1129,27 +1129,28 @@ img[data-press-highlight] {
   position: relative;
   z-index: 1;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .gift-stage-art {
-    animation: gift-stage-in 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-  .gift-stage-halo {
-    animation: gift-halo-turn 16s linear infinite;
-  }
-  .gift-stage-particles {
-    animation: gift-particles-rise 12s linear infinite;
-  }
-  .gift-stage-sweep {
-    animation: gift-light-sweep 5.5s ease-in-out infinite;
-  }
-  /* The grid's small cards stay still; only the open preview moves. */
-  .gift-stage-still .gift-stage-art,
-  .gift-stage-still .gift-stage-halo,
-  .gift-stage-still .gift-stage-particles,
-  .gift-stage-still .gift-stage-sweep {
-    animation: none;
-  }
+/* Not gated by prefers-reduced-motion: GiftReveal / GiftStage decide in JS (giftEffectPlan, the .gift-fx-still class),
+   so the preview's Play animation control can run it on a phone whose OS reports reduced motion. */
+.gift-stage-art {
+  animation: gift-stage-in 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+.gift-stage-halo {
+  animation: gift-halo-turn 16s linear infinite;
+}
+.gift-stage-particles {
+  animation: gift-particles-rise 12s linear infinite;
+}
+.gift-stage-sweep {
+  animation: gift-light-sweep 5.5s ease-in-out infinite;
+}
+/* The grid's small cards stay still; only the open preview moves. */
+.gift-stage-still .gift-stage-art,
+.gift-stage-still .gift-stage-halo,
+.gift-stage-still .gift-stage-particles,
+.gift-stage-still .gift-stage-sweep {
+  animation: none;
+}
+
 @keyframes gift-stage-in {
   from {
     opacity: 0;
@@ -1259,52 +1260,59 @@ img[data-press-highlight] {
   bottom: 0;
   transform-origin: bottom;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .gift-fx-full .gift-stage-art,
-  .gift-fx-light .gift-stage-art {
-    animation-duration: min(var(--fx-ms), 900ms);
-  }
-  .gift-fx-light .gift-stage-halo {
-    animation: none;
-  }
-  .gift-fx-full .gift-fx-sparkle,
-  .gift-fx-light .gift-fx-sparkle {
-    opacity: 0;
-    animation: gift-fx-twinkle 2400ms ease-in-out var(--d) infinite;
-  }
-  .gift-fx-light .gift-fx-sparkle {
-    animation-duration: 3200ms;
-  }
-  .gift-fx-full .gift-fx-ring {
-    animation: gift-fx-ring-in calc(var(--fx-ms) * 0.5) cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 140ms) backwards;
-  }
-  .gift-fx-light .gift-fx-ring {
-    animation: gift-fx-ring-in 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-  .gift-fx-tilt-on {
-    animation: gift-fx-tilt 6s ease-in-out infinite;
-  }
-  .gift-fx-light .gift-fx-tilt-on {
-    animation: none;
-  }
-  .gift-fx-cinematic .gift-fx-bar-top,
-  .gift-fx-cinematic .gift-fx-bar-bottom {
-    animation: gift-fx-bar var(--fx-ms) ease-in-out forwards;
-  }
-  .gift-fx-cinematic .gift-fx-bloom {
-    animation: gift-fx-bloom 1100ms ease-out 900ms backwards;
-  }
-  .gift-fx-cinematic .gift-fx-rays {
-    animation: gift-halo-turn 40s linear infinite, gift-fx-fade 1400ms ease-out 600ms backwards;
-  }
-  .gift-fx-cinematic .gift-stage-art {
-    animation-duration: 900ms;
-    animation-delay: 1000ms;
-  }
-  .gift-stage-still .gift-fx-sparkle,
-  .gift-stage-still .gift-fx-tilt-on {
-    animation: none;
-  }
+/* Not gated by prefers-reduced-motion: GiftReveal / GiftStage decide in JS (giftEffectPlan, the .gift-fx-still class),
+   so the preview's Play animation control can run it on a phone whose OS reports reduced motion. */
+.gift-fx-full .gift-stage-art,
+.gift-fx-light .gift-stage-art {
+  animation-duration: min(var(--fx-ms), 900ms);
+}
+.gift-fx-light .gift-stage-halo {
+  animation: none;
+}
+.gift-fx-full .gift-fx-sparkle,
+.gift-fx-light .gift-fx-sparkle {
+  opacity: 0;
+  animation: gift-fx-twinkle 2400ms ease-in-out var(--d) infinite;
+}
+.gift-fx-light .gift-fx-sparkle {
+  animation-duration: 3200ms;
+}
+.gift-fx-full .gift-fx-ring {
+  animation: gift-fx-ring-in calc(var(--fx-ms) * 0.5) cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 140ms) backwards;
+}
+.gift-fx-light .gift-fx-ring {
+  animation: gift-fx-ring-in 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.gift-fx-tilt-on {
+  animation: gift-fx-tilt 6s ease-in-out infinite;
+}
+.gift-fx-light .gift-fx-tilt-on {
+  animation: none;
+}
+.gift-fx-cinematic .gift-fx-bar-top,
+.gift-fx-cinematic .gift-fx-bar-bottom {
+  animation: gift-fx-bar var(--fx-ms) ease-in-out forwards;
+}
+.gift-fx-cinematic .gift-fx-bloom {
+  animation: gift-fx-bloom 1100ms ease-out 900ms backwards;
+}
+.gift-fx-cinematic .gift-fx-rays {
+  animation: gift-halo-turn 40s linear infinite, gift-fx-fade 1400ms ease-out 600ms backwards;
+}
+.gift-fx-cinematic .gift-stage-art {
+  animation-duration: 900ms;
+  animation-delay: 1000ms;
+}
+.gift-stage-still .gift-fx-sparkle,
+.gift-stage-still .gift-fx-tilt-on {
+  animation: none;
+}
+
+.gift-fx-still .gift-stage-halo,
+.gift-fx-still .gift-stage-particles,
+.gift-fx-still .gift-stage-sweep,
+.gift-fx-still .gift-fx-tilt-on {
+  animation: none;
 }
 .gift-fx-still .gift-stage-art {
   animation: gift-fx-fade var(--fx-ms) ease-out backwards;
@@ -1406,7 +1414,9 @@ img[data-press-highlight] {
   background: color-mix(in srgb, var(--gift-tier) 22%, transparent);
 }
 .gift-reveal-name {
-  overflow: hidden;
+  /* clip, not hidden: hidden makes the heading a scroll container with min-height 0, so the info column's flex layout
+     squeezed it and cut a wrapped name in half. clip only trims the shine sweep at the sides. */
+  overflow: clip;
   padding-block: 0.1em;
 }
 .gift-tier-legendary .gift-reveal-name {
@@ -1423,23 +1433,24 @@ img[data-press-highlight] {
   background: linear-gradient(105deg, transparent 35%, rgba(255, 248, 226, 0.5) 50%, transparent 65%);
   transform: translateX(-120%);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .gift-reveal-full .gift-reveal-panel,
-  .gift-reveal-light .gift-reveal-panel {
-    animation: gift-reveal-panel-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-  .gift-reveal-full .gift-reveal-step,
-  .gift-reveal-light .gift-reveal-step {
-    animation: gift-reveal-rise var(--text-ms) cubic-bezier(0.22, 1, 0.36, 1) var(--step-delay) backwards;
-  }
-  .gift-reveal-full .gift-reveal-shine {
-    animation: gift-light-sweep 4.5s ease-in-out calc(var(--step-delay) + var(--text-ms)) infinite;
-  }
-  .gift-reveal-full.gift-tier-epic .gift-reveal-spark,
-  .gift-reveal-full.gift-tier-legendary .gift-reveal-spark {
-    animation: gift-reveal-glint 1.6s ease-in-out infinite alternate;
-  }
+/* Not gated by prefers-reduced-motion: GiftReveal / GiftStage decide in JS (giftEffectPlan, the .gift-fx-still class),
+   so the preview's Play animation control can run it on a phone whose OS reports reduced motion. */
+.gift-reveal-full .gift-reveal-panel,
+.gift-reveal-light .gift-reveal-panel {
+  animation: gift-reveal-panel-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+.gift-reveal-full .gift-reveal-step,
+.gift-reveal-light .gift-reveal-step {
+  animation: gift-reveal-rise var(--text-ms) cubic-bezier(0.22, 1, 0.36, 1) var(--step-delay) backwards;
+}
+.gift-reveal-full .gift-reveal-shine {
+  animation: gift-light-sweep 4.5s ease-in-out calc(var(--step-delay) + var(--text-ms)) infinite;
+}
+.gift-reveal-full.gift-tier-epic .gift-reveal-spark,
+.gift-reveal-full.gift-tier-legendary .gift-reveal-spark {
+  animation: gift-reveal-glint 1.6s ease-in-out infinite alternate;
+}
+
 .gift-reveal-still .gift-reveal-step {
   animation: gift-fx-fade var(--text-ms) ease-out backwards;
 }
@@ -1480,11 +1491,12 @@ img[data-press-highlight] {
   opacity: 0;
   background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--gift-tier) 45%, transparent), transparent 62%);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .gift-reveal-full .gift-reveal-climax {
-    animation: gift-reveal-climax 2400ms ease-in-out backwards;
-  }
+/* Not gated by prefers-reduced-motion: GiftReveal / GiftStage decide in JS (giftEffectPlan, the .gift-fx-still class),
+   so the preview's Play animation control can run it on a phone whose OS reports reduced motion. */
+.gift-reveal-full .gift-reveal-climax {
+  animation: gift-reveal-climax 2400ms ease-in-out backwards;
 }
+
 @keyframes gift-reveal-climax {
   0% {
     opacity: 0;
