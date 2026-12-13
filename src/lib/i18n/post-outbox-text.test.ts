@@ -6,7 +6,7 @@ import { UPLOAD_ERROR_CODES } from "@/lib/upload-errors";
 // The posting outbox's wording (tray, offline hints, calm offline screen) exists in every language.
 
 const STRINGS = [
-  "label", "waitingOffline", "waiting", "retryingSoon", "uploading", "sending", "failedTitle", "retry", "discard",
+  "label", "waitingOffline", "backgroundSending", "waiting", "retryingSoon", "uploading", "sending", "failedTitle", "retry", "discard",
   "retryLabel", "discardLabel", "memoryOnly", "memoryOnlyQuota", "dropped", "dismiss", "offlineHint", "limit", "signedOut", "saved", "savedNow",
 ] as const;
 const ERRORS = ["network", "stale_deployment", "timeout", "server_error", "unauthorized", "forbidden", "rate_limited", ...UPLOAD_ERROR_CODES, "too_large", "moderation", "invalid", "frameFailed", "device_check", "other"];

@@ -23,6 +23,7 @@ export const storyUpload: typeof storyUploadEn = {
     label: "भेजे जाने के इंतज़ार में पोस्ट",
     kinds: { story: "स्टोरी", muse: "Muse", post: "पोस्ट", collab: "Collab पोस्ट" },
     waitingOffline: "ऑनलाइन होते ही भेज दिया जाएगा",
+    backgroundSending: "बैकग्राउंड में भेजना जारी रहेगा",
     waiting: "भेजने का इंतज़ार…",
     retryingSoon: "अभी भेजा नहीं जा सका। जल्द फिर कोशिश होगी…",
     uploading: "अपलोड हो रहा है…",

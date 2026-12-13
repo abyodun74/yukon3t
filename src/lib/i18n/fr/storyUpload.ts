@@ -23,6 +23,7 @@ export const storyUpload: typeof storyUploadEn = {
     label: "Publications en attente d'envoi",
     kinds: { story: "Story", muse: "Muse", post: "Publication", collab: "Publication Collab" },
     waitingOffline: "Sera envoyé dès que vous serez de nouveau en ligne",
+    backgroundSending: "Continuera de s'envoyer en arrière-plan",
     waiting: "En attente d'envoi…",
     retryingSoon: "Envoi impossible pour l'instant. Nouvelle tentative bientôt…",
     uploading: "Téléversement…",

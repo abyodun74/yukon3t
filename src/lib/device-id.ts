@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { DEVICE_ID_COOKIE, DEVICE_ID_HEADER } from "@/lib/device-id-constants";
+import { getBackgroundBearer } from "@/lib/background-bearer";
 
 /**
  * The current request's device id. Never null in practice — proxy.ts's
@@ -8,6 +9,10 @@ import { DEVICE_ID_COOKIE, DEVICE_ID_HEADER } from "@/lib/device-id-constants";
  * case proxy.ts's matcher and a caller's route ever drift.
  */
 export async function getDeviceId(): Promise<string | null> {
+  // A background bearer request has no device cookie: it carries the device the attested, device-checked foreground
+  // session was on when the token was minted (background-upload-token.ts), so the new-device step-up sees that device.
+  const bearer = getBackgroundBearer();
+  if (bearer) return bearer.deviceId;
   const cookieStore = await cookies();
   const fromCookie = cookieStore.get(DEVICE_ID_COOKIE)?.value;
   if (fromCookie) return fromCookie;

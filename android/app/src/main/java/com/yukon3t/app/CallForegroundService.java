@@ -1,5 +1,6 @@
 package com.yukon3t.app;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.media.AudioAttributes;
@@ -24,6 +26,8 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
+
+import com.yukon3t.app.ActiveCallLifecycle.Mode;
 
 /**
  * Keeps the process alive and Doze-exempt while a call is ringing, so the
@@ -68,28 +72,91 @@ public class CallForegroundService extends Service {
     private static final String ACTION_STOP_RINGING = "com.yukon3t.app.action.STOP_RINGING";
     private static final String ACTION_START_ACTIVE_CALL = "com.yukon3t.app.action.START_ACTIVE_CALL";
     private static final String ACTION_STOP_ACTIVE_CALL = "com.yukon3t.app.action.STOP_ACTIVE_CALL";
+    private static final String ACTION_HANG_UP = "com.yukon3t.app.action.HANG_UP";
+    private static final String ACTION_ACTIVITY_GONE = "com.yukon3t.app.action.ACTIVITY_GONE";
+    private static final String CALL_ENDED_CHANNEL_ID = "call_ended";
+    private static final int CALL_ENDED_NOTIFICATION_ID = 9003;
     private static final String EXTRA_CALL_ID = "callId";
     private static final String EXTRA_CALLER_NAME = "callerName";
     private static final String EXTRA_LABEL = "label";
     private static final String EXTRA_IS_VIDEO = "isVideo";
     private static final String EXTRA_CAN_REPLY = "canReply";
     private static final String EXTRA_RING_MS = "ringMs";
+    private static final String EXTRA_USES_MIC = "usesMic";
+    private static final String EXTRA_TXT_TITLE = "txtTitle";
+    private static final String EXTRA_TXT_ACTION = "txtAction";
+    private static final String EXTRA_TXT_ENDING = "txtEnding";
+    private static final String EXTRA_TXT_STUCK = "txtStuck";
+    private static final String EXTRA_TXT_ENDED_TITLE = "txtEndedTitle";
+    private static final String EXTRA_TXT_ENDED_TEXT = "txtEndedText";
+
+    /**
+     * The wording of the ongoing-call notification and of the "call ended because the app was closed" one, handed over
+     * by the page in the reader's language (src/lib/call-background-rules.ts callNotificationText). English only when
+     * the page sent none (an older web build).
+     */
+    static final class CallTexts {
+        final String title;
+        final String action;
+        final String ending;
+        final String stuck;
+        final String endedTitle;
+        final String endedText;
+
+        CallTexts(String title, String action, String ending, String stuck, String endedTitle, String endedText) {
+            this.title = title;
+            this.action = action;
+            this.ending = ending;
+            this.stuck = stuck;
+            this.endedTitle = endedTitle;
+            this.endedText = endedText;
+        }
+    }
+
+    private static String orDefault(String value, String fallback) {
+        return value != null && !value.trim().isEmpty() ? value : fallback;
+    }
+
+    private static CallTexts textsFrom(Intent intent, boolean isVideo) {
+        return new CallTexts(
+            orDefault(intent.getStringExtra(EXTRA_TXT_TITLE), isVideo ? "Video call in progress" : "Call in progress"),
+            orDefault(intent.getStringExtra(EXTRA_TXT_ACTION), "Hang up"),
+            orDefault(intent.getStringExtra(EXTRA_TXT_ENDING), "Ending call..."),
+            orDefault(intent.getStringExtra(EXTRA_TXT_STUCK), "Couldn't hang up here - tap to open the call and end it"),
+            orDefault(intent.getStringExtra(EXTRA_TXT_ENDED_TITLE), "Call ended because the app was closed"),
+            orDefault(intent.getStringExtra(EXTRA_TXT_ENDED_TEXT), "Tap to open YuKon3t again")
+        );
+    }
+
+    private static volatile CallTexts activeTexts =
+        new CallTexts("Call in progress", "Hang up", "Ending call...", "Couldn't hang up here - tap to open the call and end it",
+            "Call ended because the app was closed", "Tap to open YuKon3t again");
+    // Which line the ongoing notification shows (NOTIFICATION_STATE_*): kept so a late caller picture re-posts it as it is.
+    private static volatile int activeNotificationState;
 
     // Which of the two notifications (they're mutually exclusive in
     // practice — a call is either ringing or answered, never both) is
     // currently holding this service in the foreground, so stopRinging()
     // and stopActiveCall() each only ever tear down their own.
-    private enum Mode {
-        NONE,
-        RINGING,
-        ACTIVE_CALL,
-    }
-
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable timeoutRunnable = this::onRingTimedOut;
     private MediaPlayer ringtonePlayer;
+    private final CallAudioSession callAudio = new CallAudioSession();
+    private final ActiveCallLifecycle lifecycle = new ActiveCallLifecycle(new ActiveCallLifecycle.CallResources() {
+        @Override
+        public void acquire() {
+            callAudio.start(CallForegroundService.this);
+        }
+
+        @Override
+        public void release() {
+            callAudio.stop();
+        }
+    });
+    private final Runnable hangUpNoAnswerRunnable = this::onHangUpNoAnswer;
+    // True from an accepted call's start until it ends: read by MainActivity (keeps the WebView's timers running).
+    private static volatile boolean activeCallUp;
     private String activeCallId;
-    private Mode mode = Mode.NONE;
 
     // What the caller's picture (CallAvatarLoader, which finishes at some
     // unknown later moment) may still be added to. Guarded by
@@ -142,13 +209,44 @@ public class CallForegroundService extends Service {
     /** Called by CallForegroundPlugin.startActiveCall() once a call/live-stream
      * session actually joins (see call-session.tsx's startSession) — distinct
      * from startRinging(), which only covers the pre-answer ring. */
-    public static void startActiveCall(Context context, String callId, String label, boolean isVideo) {
+    public static void startActiveCall(
+        Context context,
+        String callId,
+        String label,
+        boolean isVideo,
+        boolean usesMic,
+        String[] texts
+    ) {
         Intent intent = new Intent(context, CallForegroundService.class)
             .setAction(ACTION_START_ACTIVE_CALL)
             .putExtra(EXTRA_CALL_ID, callId)
             .putExtra(EXTRA_LABEL, label)
-            .putExtra(EXTRA_IS_VIDEO, isVideo);
+            .putExtra(EXTRA_IS_VIDEO, isVideo)
+            .putExtra(EXTRA_USES_MIC, usesMic);
+        if (texts != null && texts.length >= 6) {
+            intent
+                .putExtra(EXTRA_TXT_TITLE, texts[0])
+                .putExtra(EXTRA_TXT_ACTION, texts[1])
+                .putExtra(EXTRA_TXT_ENDING, texts[2])
+                .putExtra(EXTRA_TXT_STUCK, texts[3])
+                .putExtra(EXTRA_TXT_ENDED_TITLE, texts[4])
+                .putExtra(EXTRA_TXT_ENDED_TEXT, texts[5]);
+        }
         ContextCompat.startForegroundService(context, intent);
+    }
+
+    /** Whether a call is being held by the active-call mode right now (any thread). */
+    static boolean isActiveCallUp() {
+        return activeCallUp;
+    }
+
+    /** The Activity (and with it the WebView carrying the call) is finishing during a call: the call is over. */
+    static void endCallActivityGone(Context context) {
+        try {
+            context.startService(new Intent(context, CallForegroundService.class).setAction(ACTION_ACTIVITY_GONE));
+        } catch (Throwable t) {
+            Log.e(TAG, "could not tell the call service its Activity is gone", t);
+        }
     }
 
     public static void stopActiveCall(Context context) {
@@ -258,7 +356,7 @@ public class CallForegroundService extends Service {
                 } else if (activeCallKey != null && activeCallKey.equals(activeCallKeyFor(callId))) {
                     manager.notify(
                         ACTIVE_CALL_NOTIFICATION_ID,
-                        buildActiveCallNotification(context, activeLabel, activeIsVideo, avatar)
+                        buildActiveCallNotification(context, activeLabel, activeIsVideo, avatar, activeCallKey, activeNotificationState)
                     );
                 }
             }
@@ -337,9 +435,9 @@ public class CallForegroundService extends Service {
             // (e.g. a second ring started before this stop was processed),
             // and don't clobber an active-call notification that's since
             // taken over this same service instance.
-            if (mode == Mode.RINGING && (activeCallId == null || activeCallId.equals(callId))) {
+            if (lifecycle.mode() == Mode.RINGING && (activeCallId == null || activeCallId.equals(callId))) {
                 stopSelfCleanly();
-            } else if (mode == Mode.NONE) {
+            } else if (lifecycle.mode() == Mode.NONE) {
                 // Started only to deliver this stop (nothing was ringing): don't stay running idle.
                 stopSelf();
             }
@@ -347,13 +445,27 @@ public class CallForegroundService extends Service {
         }
 
         if (ACTION_STOP_ACTIVE_CALL.equals(action)) {
-            if (mode == Mode.ACTIVE_CALL) {
+            if (lifecycle.mode() == Mode.ACTIVE_CALL) {
                 stopSelfCleanly();
-            } else if (mode == Mode.NONE) {
+            } else if (lifecycle.mode() == Mode.NONE) {
                 stopSelf();
             }
             // The call is over: no later notification needs its picture.
             CallAvatarLoader.clear();
+            return START_NOT_STICKY;
+        }
+
+        if (ACTION_ACTIVITY_GONE.equals(action)) {
+            if (lifecycle.mode() == Mode.ACTIVE_CALL) {
+                endBecauseAppClosed();
+            } else if (lifecycle.mode() == Mode.NONE) {
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
+
+        if (ACTION_HANG_UP.equals(action)) {
+            handleHangUp(callId);
             return START_NOT_STICKY;
         }
 
@@ -364,8 +476,9 @@ public class CallForegroundService extends Service {
             // sitting alongside "Call in progress".
             stopRingtone();
             handler.removeCallbacks(timeoutRunnable);
-            mode = Mode.ACTIVE_CALL;
             activeCallId = callId;
+            activeTexts = textsFrom(intent, intent.getBooleanExtra(EXTRA_IS_VIDEO, false));
+            activeNotificationState = NOTIFICATION_STATE_NORMAL;
             // The ring for the call being joined is over: never raised again when the app is left.
             if (callId != null && callId.startsWith("call:")) {
                 IncomingRing.resolved(callId.substring("call:".length()));
@@ -389,7 +502,23 @@ public class CallForegroundService extends Service {
                 activeLabel = label != null ? label : "Call";
                 activeIsVideo = isVideo;
             }
-            showActiveCallNotification(label != null ? label : "Call", isVideo, avatarForActiveKey(callId));
+            boolean usesMic = intent.getBooleanExtra(EXTRA_USES_MIC, true);
+            if (!showActiveCallNotification(label != null ? label : "Call", isVideo, avatarForActiveKey(callId), usesMic)) {
+                // No foreground state could be entered: stop at once rather than leave a started foreground service
+                // that never called startForeground (Android kills the app for that).
+                stopSelfCleanly();
+                return START_NOT_STICKY;
+            }
+            lifecycle.beginActive(usesMic);
+            activeCallUp = true;
+            return START_NOT_STICKY;
+        }
+
+        if (lifecycle.mode() == Mode.ACTIVE_CALL) {
+            // A ring during a call never takes the service (or its notification, key, audio or wake lock) from it: it is
+            // shown as a plain notification for its ring window, and its Accept opens the app, where the "end current
+            // session and answer?" prompt (src/lib/session-switch.ts) decides. No ringtone loop: the channel's own sound.
+            showRingDuringCall(intent, callId);
             return START_NOT_STICKY;
         }
 
@@ -398,7 +527,7 @@ public class CallForegroundService extends Service {
             return START_NOT_STICKY;
         }
 
-        mode = Mode.RINGING;
+        lifecycle.beginRinging();
         activeCallId = callId;
         String callerName = intent.getStringExtra(EXTRA_CALLER_NAME);
         boolean isVideo = intent.getBooleanExtra(EXTRA_IS_VIDEO, false);
@@ -422,6 +551,147 @@ public class CallForegroundService extends Service {
         handler.postDelayed(timeoutRunnable, ringMs);
 
         return START_NOT_STICKY;
+    }
+
+    private void showRingDuringCall(Intent intent, String callId) {
+        if (callId == null) return;
+        String callerName = intent.getStringExtra(EXTRA_CALLER_NAME);
+        boolean isVideo = intent.getBooleanExtra(EXTRA_IS_VIDEO, false);
+        boolean canReply = intent.getBooleanExtra(EXTRA_CAN_REPLY, false);
+        String shownName = callerName != null ? callerName : "Someone";
+        ensureChannel();
+        synchronized (NOTIFICATION_LOCK) {
+            Notification n = buildRingingNotification(
+                this, callId, shownName, isVideo, canReply, CallAvatarLoader.cached(callId), false
+            );
+            NotificationManagerCompat.from(this).notify(notificationId(callId), n);
+        }
+        long ringMs = intent.getLongExtra(EXTRA_RING_MS, RING_TIMEOUT_MS);
+        ringMs = Math.max(1_000L, Math.min(ringMs, RING_TIMEOUT_MS));
+        final Context app = getApplicationContext();
+        handler.postDelayed(() -> cancelRingingNotification(app, callId), ringMs);
+    }
+
+    /**
+     * Hang up tapped in the ongoing-call notification. The call's media lives in the page (Daily in the WebView), so
+     * the page is asked to end it through its own hang-up path (CallForegroundPlugin "hangUpRequested" ->
+     * call-session.tsx hangUp); this service ends when the page then calls stopActiveCall. If no page is listening
+     * (nothing to hang up natively: the media died with the WebView) the call notification is just cleared. If the page
+     * does not end the call within HANG_UP_ACK_MS (a frozen WebView) the notification says so and a tap opens the app.
+     */
+    private void handleHangUp(String callId) {
+        if (lifecycle.mode() != Mode.ACTIVE_CALL) {
+            if (lifecycle.mode() == Mode.NONE) stopSelf();
+            return;
+        }
+        String key;
+        synchronized (NOTIFICATION_LOCK) {
+            key = activeCallKey;
+        }
+        if (!ActiveCallPolicy.hangUpMatches(key, callId)) return;
+        if (!CallForegroundPlugin.requestHangUp(key)) {
+            stopSelfCleanly();
+            CallAvatarLoader.clear();
+            return;
+        }
+        postActiveCallNotification(NOTIFICATION_STATE_ENDING);
+        handler.removeCallbacks(hangUpNoAnswerRunnable);
+        handler.postDelayed(hangUpNoAnswerRunnable, ActiveCallPolicy.HANG_UP_ACK_MS);
+    }
+
+    private void onHangUpNoAnswer() {
+        if (lifecycle.mode() != Mode.ACTIVE_CALL) return;
+        postActiveCallNotification(NOTIFICATION_STATE_HANG_UP_STUCK);
+    }
+
+    private static final int NOTIFICATION_STATE_NORMAL = 0;
+    private static final int NOTIFICATION_STATE_ENDING = 1;
+    private static final int NOTIFICATION_STATE_HANG_UP_STUCK = 2;
+
+    /** Re-posts the ongoing notification in place (same id, so it stays the foreground one) with a state line. */
+    private void postActiveCallNotification(int state) {
+        activeNotificationState = state;
+        String label;
+        boolean isVideo;
+        String key;
+        synchronized (NOTIFICATION_LOCK) {
+            label = activeLabel != null ? activeLabel : "Call";
+            isVideo = activeIsVideo;
+            key = activeCallKey;
+        }
+        try {
+            Notification n = buildActiveCallNotification(this, label, isVideo, avatarForActiveKey(key), key, state);
+            NotificationManagerCompat.from(this).notify(ACTIVE_CALL_NOTIFICATION_ID, n);
+        } catch (Throwable t) {
+            Log.e(TAG, "re-posting the call notification failed", t);
+        }
+    }
+
+    /**
+     * The app's task was removed (swiped from Recents) while a call was up. The activity is destroyed with it and with
+     * it the WebView that carries the call's media, so the call cannot go on: be honest about it. The ongoing
+     * notification is replaced by a dismissable one that opens the app again. (Rejoining the same Daily room from the
+     * notification is not implemented: it needs a server rejoin route, see the call plan.)
+     */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        try {
+            if (lifecycle.mode() == Mode.ACTIVE_CALL) endBecauseAppClosed();
+        } catch (Throwable t) {
+            Log.e(TAG, "onTaskRemoved threw", t);
+        }
+    }
+
+    /** Ends the active call (releasing everything it held) and tells the person it ended because the app was closed. */
+    private void endBecauseAppClosed() {
+        String label;
+        synchronized (NOTIFICATION_LOCK) {
+            label = activeLabel != null ? activeLabel : "Call";
+        }
+        stopSelfCleanly();
+        CallAvatarLoader.clear();
+        showCallEndedBecauseClosedNotification(label);
+    }
+
+    private void showCallEndedBecauseClosedNotification(String label) {
+        CallTexts texts = activeTexts;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager.getNotificationChannel(CALL_ENDED_CHANNEL_ID) == null) {
+                NotificationChannel channel = new NotificationChannel(
+                    CALL_ENDED_CHANNEL_ID,
+                    "Call ended",
+                    NotificationManager.IMPORTANCE_LOW
+                );
+                channel.setDescription("Shown when a call stops because the app was closed");
+                manager.createNotificationChannel(channel);
+            }
+        }
+        Context app = getApplicationContext();
+        Intent open = new Intent(app, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            app,
+            CALL_ENDED_NOTIFICATION_ID,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        Notification notification = new NotificationCompat.Builder(app, CALL_ENDED_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle(texts.endedTitle)
+            .setContentText(texts.endedText)
+            .setSubText(label)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build();
+        try {
+            NotificationManagerCompat.from(app).notify(CALL_ENDED_NOTIFICATION_ID, notification);
+        } catch (SecurityException e) {
+            // Notification permission revoked: nothing more to show.
+        }
     }
 
     private void showRingingNotification(String callId, String callerName, boolean isVideo, boolean canReply) {
@@ -527,9 +797,48 @@ public class CallForegroundService extends Service {
         }
     }
 
-    private void showActiveCallNotification(String label, boolean isVideo, @Nullable Bitmap avatar) {
+    /**
+     * The active call's foreground start: phoneCall | microphone where Android allows it, stepping down to phoneCall
+     * alone and then to a plain notification (ActiveCallPolicy.typeAttempts), so a refusal (a microphone service
+     * started from the background on API 34+, a missing grant) never crashes the app or loses the notification.
+     */
+    private boolean startActiveForegroundSafely(int id, Notification notification, boolean usesMic) {
+        boolean micGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED;
+        for (int type : ActiveCallPolicy.typeAttempts(Build.VERSION.SDK_INT, micGranted, usesMic)) {
+            try {
+                if (type == ActiveCallPolicy.PLAIN) {
+                    // A real foreground start with no type (the manifest's declared types apply): a service started
+                    // with startForegroundService() must reach startForeground() or Android kills the app.
+                    startForeground(id, notification);
+                } else {
+                    startForeground(id, notification, type);
+                }
+                return true;
+            } catch (Throwable t) {
+                Log.e(TAG, "startForeground(type=" + type + ") threw for the active call - stepping down", t);
+            }
+        }
+        // Every step refused: keep the notification so the person still sees the call, and let the caller stop the service.
+        try {
+            NotificationManagerCompat.from(this).notify(id, notification);
+        } catch (Throwable ignored) {
+            // Nothing more to show.
+        }
+        return false;
+    }
+
+    private boolean showActiveCallNotification(String label, boolean isVideo, @Nullable Bitmap avatar, boolean usesMic) {
         ensureActiveCallChannel();
-        startForegroundSafely(ACTIVE_CALL_NOTIFICATION_ID, buildActiveCallNotification(this, label, isVideo, avatar));
+        String key;
+        synchronized (NOTIFICATION_LOCK) {
+            key = activeCallKey;
+        }
+        return startActiveForegroundSafely(
+            ACTIVE_CALL_NOTIFICATION_ID,
+            buildActiveCallNotification(this, label, isVideo, avatar, key, NOTIFICATION_STATE_NORMAL),
+            usesMic
+        );
     }
 
     /**
@@ -542,9 +851,12 @@ public class CallForegroundService extends Service {
         Context context,
         String label,
         boolean isVideo,
-        @Nullable Bitmap avatar
+        @Nullable Bitmap avatar,
+        @Nullable String callKey,
+        int state
     ) {
         Context app = context.getApplicationContext();
+        CallTexts texts = activeTexts;
         // Plain "bring the app to the foreground" tap target — unlike the
         // ringing notification, there's no specific deep-link payload to
         // carry (the call is already joined; call-session.tsx/
@@ -560,14 +872,36 @@ public class CallForegroundService extends Service {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(app, ACTIVE_CALL_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notify)
-            .setContentTitle(isVideo ? "Video call in progress" : "Call in progress")
-            .setContentText(label)
+            .setContentTitle(texts.title)
+            .setContentText(
+                state == NOTIFICATION_STATE_ENDING
+                    ? texts.ending
+                    : state == NOTIFICATION_STATE_HANG_UP_STUCK
+                        ? texts.stuck
+                        : label
+            )
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent);
+            .setContentIntent(contentIntent)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE);
+        if (callKey != null) {
+            Intent hangUp = new Intent(app, CallForegroundService.class)
+                .setAction(ACTION_HANG_UP)
+                .putExtra(EXTRA_CALL_ID, callKey);
+            builder.addAction(
+                0,
+                texts.action,
+                PendingIntent.getService(
+                    app,
+                    ACTIVE_CALL_NOTIFICATION_ID + 1,
+                    hangUp,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                )
+            );
+        }
         if (avatar != null) builder.setLargeIcon(avatar);
         return builder.build();
     }
@@ -692,7 +1026,7 @@ public class CallForegroundService extends Service {
      * notification already posted under that id is left alone (cancelRingingNotification).
      */
     private void onRingTimedOut() {
-        if (mode == Mode.RINGING && activeCallId != null) {
+        if (lifecycle.mode() == Mode.RINGING && activeCallId != null) {
             String callId = activeCallId;
             cancelRingingNotification(this, callId);
             IncomingRing.resolved(callId);
@@ -702,13 +1036,17 @@ public class CallForegroundService extends Service {
 
     private void stopSelfCleanly() {
         handler.removeCallbacks(timeoutRunnable);
+        handler.removeCallbacks(hangUpNoAnswerRunnable);
         stopRingtone();
+        // Releases the call's audio mode, focus and wake lock only if it is the ACTIVE call that is ending here (never
+        // a ring's end), and always when it is.
+        lifecycle.end();
+        activeCallUp = false;
         synchronized (NOTIFICATION_LOCK) {
             ringingCallId = null;
             activeCallKey = null;
         }
         activeCallId = null;
-        mode = Mode.NONE;
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
@@ -716,7 +1054,10 @@ public class CallForegroundService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(timeoutRunnable);
+        handler.removeCallbacks(hangUpNoAnswerRunnable);
         stopRingtone();
+        lifecycle.end();
+        activeCallUp = false;
         super.onDestroy();
     }
 }

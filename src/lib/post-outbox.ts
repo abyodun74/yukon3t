@@ -21,7 +21,7 @@
 //    or the age limit drops them).
 
 import { backoffDelayMs } from "@/lib/fetch-retry";
-import { newClientRequestId } from "@/lib/client-request-id";
+import { newClientRequestId, newRandomId } from "@/lib/client-request-id";
 
 export type OutboxKind = "story" | "muse" | "post" | "collab";
 /** `failed` = parked: it needs the person (Retry or Discard). Done items are deleted, never listed. */
@@ -96,6 +96,11 @@ export type OutboxItem = {
   errorCode?: string;
   /** In IndexedDB (survives a restart) or only in this tab's memory. */
   durable: boolean;
+  /**
+   * Set while the native background uploader owns the item (it keeps sending after the app is closed): this worker
+   * leaves it alone. The bytes stay here until the native result is reconciled, so a failure or a cancel loses nothing.
+   */
+  handedOffAt?: number;
 };
 
 /** What storage must do. Blobs are written together with their item and read back one by one. */
@@ -134,6 +139,33 @@ export type ExecuteContext = {
   setPhase(phase: "uploading" | "sending"): void;
   signal: AbortSignal;
 };
+
+/** What the native background uploader reported for one job. `code` is set when it did not send the post. */
+export type NativeResult = { id: string; ok: boolean; code?: string };
+
+/**
+ * The native background uploader (Android WorkManager / iOS background URLSession), as the engine sees it. Absent in
+ * browsers and in builds without the plugin: the outbox then behaves exactly as before. See post-outbox-native.ts.
+ */
+export interface NativeUploader {
+  isAvailable(): boolean;
+  /** "ok": native owns it now. "later": no token / not possible right now, the web keeps it. "unreadable": a file is gone. */
+  handOff(item: OutboxItem, getFile: (uploadId: string) => Promise<File | null>): Promise<"ok" | "later" | "unreadable">;
+  cancel(id: string): Promise<void>;
+  /** Stops every job of this user and deletes the copied files (sign-out, account switch). */
+  cancelForUser(userId: string): Promise<void>;
+  /** Finished jobs of this user. Kept natively until ack() says they were applied. */
+  drain(userId: string): Promise<NativeResult[]>;
+  /** Tells the native side these results were applied (or deliberately ignored): it forgets them. */
+  ack(ids: string[]): Promise<void>;
+  /** Ids still queued natively for this user, or null when unknown. */
+  active(userId: string): Promise<string[] | null>;
+  /** Restarts waiting jobs now (the OS backoff can be hours). */
+  kick(): Promise<void>;
+}
+
+/** Native results the web takes back into its own queue instead of parking: its session may still be good. */
+const NATIVE_BACK_TO_WEB = new Set(["unauthorized", "forbidden", "stale_deployment", "token_expired", "cancelled"]);
 
 export type EnqueueUpload = {
   id?: string;
@@ -177,6 +209,8 @@ export type OutboxViewItem = {
   attempts: number;
   durable: boolean;
   createdAt: number;
+  /** The native uploader has it: it keeps sending in the background. */
+  handedOff: boolean;
 };
 
 export type OutboxView = {
@@ -320,6 +354,10 @@ export type OutboxDeps = {
   /** Tell the other tabs something changed (BroadcastChannel). */
   broadcast?: () => void;
   makeId?: () => string;
+  /** The native background uploader, when the app has one (Android build with the plugin). */
+  native?: NativeUploader;
+  /** A native result said a post was sent (the page refreshes what shows it). */
+  onNativeSent?: () => void;
 };
 
 type Listener = () => void;
@@ -334,7 +372,7 @@ export class PostOutbox {
   private activeId: string | null = null;
   private activeAbort: AbortController | null = null;
   /** Why the running item was aborted from outside ("user" = the signed-in account changed). */
-  private abortReason: "user" | "lock" | null = null;
+  private abortReason: "user" | "lock" | "handoff" | null = null;
   /** The last pass could not take the lock (another tab is sending): wait for a slow poll, never a tight loop. */
   private lockBusy = false;
   /** The browser said no to navigator.storage.persist(): large saved files could be evicted under pressure. */
@@ -368,6 +406,11 @@ export class PostOutbox {
 
   getSnapshot = (): OutboxView => this.view;
 
+  /** The clientRequestIds of items still to be sent (their native token generations must not be pruned). */
+  pendingRequestIds(): string[] {
+    return this.items.filter((i) => i.state !== "failed").map((i) => i.clientRequestId);
+  }
+
   /** Resolves when the running pass (if any) has finished. For tests and shutdown. */
   whenIdle(): Promise<void> {
     return this.idle;
@@ -380,11 +423,29 @@ export class PostOutbox {
       this.abortReason = "user";
       this.activeAbort.abort();
     }
+    const previous = this.userId;
     this.userId = userId;
     await this.reload();
+    if (previous && userId && previous !== userId && this.deps.native?.isAvailable()) {
+      // Another account signed in directly: the native uploader stops the previous user's jobs and deletes its copies of
+      // their files; their items go back to being plain queued items of the outbox, pinned to their owner. A plain
+      // sign-out / unmount (userId null) does NOT cancel here (a Strict-Mode double mount or a brief missing member must
+      // not kill background sends): post-outbox-client.ts cancels on a real sign-out (nativeSessionEnded) or on the next
+      // start under a different user.
+      await this.deps.native.cancelForUser(previous).catch(() => {});
+      for (const item of this.items) {
+        if (item.userId === previous && item.handedOffAt) {
+          item.handedOffAt = undefined;
+          await this.save(item);
+        }
+      }
+    }
     this.publish();
     if (userId && this.items.some((i) => i.userId === userId)) void this.askPersistence();
-    if (userId) this.wake({ resetBackoff: true });
+    if (userId) {
+      await this.reconcileNative();
+      this.wake({ resetBackoff: true });
+    }
   }
 
   /**
@@ -398,7 +459,7 @@ export class PostOutbox {
     if (pending >= OUTBOX_MAX_ITEMS) return { ok: false, code: "limit" };
 
     const now = this.now();
-    const id = (this.deps.makeId ?? newClientRequestId)();
+    const id = (this.deps.makeId ?? newRandomId)();
     const blobs: Record<string, Blob> = {};
     const uploads: OutboxUpload[] = [];
     let bytes = 0;
@@ -468,6 +529,7 @@ export class PostOutbox {
     this.publish();
     this.deps.broadcast?.();
     this.wake({ resetBackoff: true });
+    if (this.deps.native?.isAvailable()) void this.handOffWaiting();
     return item.durable ? { ok: true, id, durable: true } : { ok: true, id, durable: false, memoryReason };
   }
 
@@ -540,6 +602,7 @@ export class PostOutbox {
     if (index < 0) return;
     const [item] = this.items.splice(index, 1);
     if (this.activeId === id) this.activeAbort?.abort();
+    if (item.handedOffAt) await this.deps.native?.cancel(id).catch(() => {});
     await this.storageFor(item).remove(id).catch(() => {});
     this.publish();
     this.deps.broadcast?.();
@@ -585,6 +648,160 @@ export class PostOutbox {
     this.clearTimer();
   }
 
+  // --- The native background uploader ---------------------------------------------------------------------------------
+
+  /**
+   * Hands items to the native uploader so they keep sending after the app is closed. Which items:
+   *  - always: queued items that are waiting because the device is offline, or whose last try failed for a reason time
+   *    may fix (the web worker would only retry them while the page lives);
+   *  - with `background` (the app is leaving the front): every unsent queued item, the running one included (its try is
+   *    stopped first; a finished upload is kept and never repeated).
+   * An item the native side cannot take now (no token, no connection to get one) simply stays here. Idempotency makes it
+   * harmless if both ever send: the same clientRequestId answers success twice.
+   */
+  async handOffWaiting(options: { background?: boolean } = {}): Promise<void> {
+    const native = this.deps.native;
+    if (!native?.isAvailable() || !this.userId) return;
+    if (options.background && this.activeAbort) {
+      this.abortReason = "handoff";
+      this.activeAbort.abort();
+      await this.idle;
+    }
+    const userId = this.userId;
+    const offline = !this.deps.isOnline();
+    const candidates = () =>
+      this.items
+        .filter(
+          (i) =>
+            i.userId === userId &&
+            i.state === "queued" &&
+            !i.handedOffAt &&
+            i.id !== this.activeId &&
+            (options.background || offline || (i.errorCode !== undefined && isRetryableCode(i.errorCode))),
+        )
+        .sort((a, b) => a.createdAt - b.createdAt);
+    if (candidates().length === 0) return;
+    await this.deps.lock
+      .runExclusive(async () => {
+        for (const item of candidates()) {
+          if (this.userId !== userId) return;
+          const storage = this.storageFor(item);
+          const outcome = await native.handOff(item, async (uploadId) => {
+            const upload = item.uploads.find((u) => u.id === uploadId);
+            const blob = upload ? await storage.getBlob(item.id, uploadId).catch(() => null) : null;
+            return blob && upload ? toFile(blob, upload.name, upload.type) : null;
+          });
+          if (outcome === "ok") {
+            item.handedOffAt = this.now();
+            item.updatedAt = this.now();
+            await this.save(item);
+            this.publish();
+            this.deps.broadcast?.();
+          } else if (outcome === "later") {
+            // No token (offline, signed out of the server session...): the rest would meet the same wall.
+            return;
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
+  /**
+   * Reads what the native uploader finished (sent, refused, cancelled, expired) and applies it:
+   *  - sent: the item is removed and the page refreshes what shows it;
+   *  - a refusal (moderation, too large, a device check ...): the item is parked as failed with Retry / Discard;
+   *  - the token was refused or expired, or it was cancelled: back into this outbox's own queue, due now;
+   *  - gone from the native queue without a result: back into the queue too (idempotency covers a lost "sent").
+   */
+  reconcileNative(): Promise<void> {
+    if (!this.deps.native?.isAvailable() || !this.userId) return Promise.resolve(); // web-only: nothing to do, no extra ticks
+    // Single-flight: calls that arrive while one is running share it and cause exactly one more pass afterwards, so two
+    // concurrent reconciles never apply the same result twice.
+    if (this.reconciling) {
+      this.reconcileAgain = true;
+      return this.reconciling;
+    }
+    const run = (async () => {
+      do {
+        this.reconcileAgain = false;
+        await this.reconcileNativeOnce();
+      } while (this.reconcileAgain);
+    })().finally(() => {
+      this.reconciling = null;
+    });
+    this.reconciling = run;
+    return run;
+  }
+
+  private reconciling: Promise<void> | null = null;
+  private reconcileAgain = false;
+
+  private async reconcileNativeOnce(): Promise<void> {
+    const native = this.deps.native;
+    const userId = this.userId;
+    if (!native?.isAvailable() || !userId) return;
+    // Which jobs are still queued FIRST, then the finished results: a job finishing between the two calls is then in the
+    // results (read second) and never in neither list, which would send it back to the web for a needless second request.
+    const active = await native.active(userId);
+    let results: NativeResult[] = [];
+    try {
+      results = await native.drain(userId);
+    } catch {
+      return;
+    }
+    // Every result is acknowledged once it was applied or deliberately ignored (an item the person already discarded:
+    // a late "done" for it shows nothing). A result the page never got to apply stays natively and comes back.
+    const toAck = results.map((r) => r.id);
+    let sent = false;
+    let changed = false;
+    for (const result of results) {
+      const item = this.items.find((i) => i.id === result.id && i.userId === userId);
+      if (!item) continue;
+      changed = true;
+      if (result.ok) {
+        this.items = this.items.filter((i) => i.id !== item.id);
+        await this.storageFor(item).remove(item.id).catch(() => {});
+        sent = true;
+        continue;
+      }
+      item.handedOffAt = undefined;
+      item.updatedAt = this.now();
+      const code = result.code ?? "cancelled";
+      if (NATIVE_BACK_TO_WEB.has(code) || isRetryableCode(code)) {
+        item.state = "queued";
+        item.nextAttemptAt = 0;
+        item.errorCode = undefined;
+      } else {
+        item.state = "failed";
+        item.errorCode = code;
+      }
+      await this.save(item);
+    }
+    if (active) {
+      for (const item of this.items) {
+        if (item.userId === userId && item.handedOffAt && !active.includes(item.id) && !results.some((r) => r.id === item.id)) {
+          item.handedOffAt = undefined;
+          item.nextAttemptAt = 0;
+          changed = true;
+          await this.save(item);
+        }
+      }
+    }
+    if (toAck.length > 0) await native.ack(toAck).catch(() => {});
+    if (changed) {
+      this.publish();
+      this.deps.broadcast?.();
+    }
+    if (sent) {
+      try {
+        this.deps.onNativeSent?.();
+      } catch {
+        // a listener's own failure never affects the outbox
+      }
+    }
+    if (changed && this.items.some((i) => i.userId === userId && i.state === "queued" && !i.handedOffAt)) this.wake();
+  }
+
   // --- The worker -------------------------------------------------------------------------------------------------
 
   private tick(): Promise<void> {
@@ -614,6 +831,8 @@ export class PostOutbox {
         this.publish();
         this.schedule();
         this.schedulePersistence();
+        // Whatever this pass could not send (offline, a failed try) may be better off with the native uploader.
+        if (this.deps.native?.isAvailable() && this.userId) void this.handOffWaiting();
       }
     })();
     return this.idle;
@@ -652,7 +871,7 @@ export class PostOutbox {
   private nextDue(): OutboxItem | null {
     const now = this.now();
     const due = this.items
-      .filter((i) => i.userId === this.userId && i.state === "queued" && i.nextAttemptAt <= now)
+      .filter((i) => i.userId === this.userId && i.state === "queued" && !i.handedOffAt && i.nextAttemptAt <= now)
       .sort((a, b) => a.createdAt - b.createdAt);
     return due[0] ?? null;
   }
@@ -870,6 +1089,7 @@ export class PostOutbox {
           attempts: i.attempts,
           durable: i.durable,
           createdAt: i.createdAt,
+          handedOff: Boolean(i.handedOffAt),
         }),
       );
     const next: OutboxView = {
@@ -896,7 +1116,7 @@ export class PostOutbox {
     const waiting = this.items.filter((i) => i.userId === this.userId && i.state !== "failed");
     if (waiting.length === 0) return;
     const now = this.now();
-    const soonest = Math.min(...waiting.map((i) => (i.state === "queued" ? Math.max(0, i.nextAttemptAt - now) : OUTBOX_POLL_MS)));
+    const soonest = Math.min(...waiting.map((i) => (i.state === "queued" && !i.handedOffAt ? Math.max(0, i.nextAttemptAt - now) : OUTBOX_POLL_MS)));
     // Offline, or another tab holds the lock: nothing can be done now, so wait for the `online` event or a slow poll
     // instead of waking every half second to find that out again.
     const slow = this.lockBusy || !this.deps.isOnline();
@@ -904,6 +1124,8 @@ export class PostOutbox {
     const setTimer = this.deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
     this.timer = setTimer(() => {
       this.timer = null;
+      // A slow look at what the native uploader finished while nothing else woke this page.
+      if (this.items.some((i) => i.userId === this.userId && i.handedOffAt)) void this.reconcileNative();
       void this.tick();
     }, delay);
   }
@@ -921,7 +1143,7 @@ function sameView(a: OutboxView, b: OutboxView): boolean {
   return a.items.every((x, i) => {
     const y = b.items[i];
     return (
-      x.id === y.id && x.state === y.state && x.errorCode === y.errorCode && x.attempts === y.attempts && x.durable === y.durable && x.label === y.label
+      x.id === y.id && x.state === y.state && x.errorCode === y.errorCode && x.attempts === y.attempts && x.durable === y.durable && x.label === y.label && x.handedOff === y.handedOff
     );
   });
 }

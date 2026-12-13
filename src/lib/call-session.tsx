@@ -17,8 +17,10 @@ import { noteCallSessionKind } from "@/lib/call-prewarm";
 import {
   startActiveCallForeground,
   stopActiveCallForeground,
-  requestIgnoreBatteryOptimizationsOnce,
+  onHangUpFromNotification,
 } from "@/lib/call-foreground-native";
+import { callNotificationText, sessionUsesMic, shouldHangUpFromNotification } from "@/lib/call-background-rules";
+import { useCallsText } from "@/components/calls-text";
 import { startScreenCaptureWatch, stopScreenCaptureWatch } from "@/lib/screen-capture-guard";
 import { beginCallMediaHold, endCallMediaHold } from "@/lib/video-playback-guard";
 import { useReloadHold } from "@/lib/stale-build-client";
@@ -48,6 +50,8 @@ type StartSessionInput = {
   renderer?: "prebuilt" | "custom" | "direct";
   /** Shown in the minimized widget. */
   label: string;
+  /** Whether this side sends its microphone (see sessionUsesMic): a live room sets it when a viewer is put on the stage. */
+  usesMic?: boolean;
   /** Caller's own cleanup (endCall()/setState/router.push, etc.) — invoked
    * once when the call actually ends, regardless of whether the component
    * that started it is still mounted. */
@@ -142,6 +146,14 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<StartSessionInput | null>(null);
   const [minimized, setMinimized] = useState(false);
   const [dailyCall, setDailyCall] = useState<DailyCall | null>(null);
+  // The Android call notification's wording, in the reader's language (read when a session starts).
+  const { t: callsText } = useCallsText();
+  const callsTextRef = useRef(callsText);
+  useEffect(() => {
+    callsTextRef.current = callsText;
+  });
+  // The microphone state the native call service was last told about for the session on screen.
+  const nativeMicRef = useRef<boolean | null>(null);
 
   const sessionRef = useRef(session);
   useEffect(() => {
@@ -171,12 +183,19 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
     if (sessionStartClosesOverlays(sessionRef.current?.key, next)) closeAllOverlays();
     if (sessionRef.current?.key === next.key) {
       setMinimized(false);
+      // A live viewer put on the stage now sends a microphone: tell the native service (a no-op for everyone else).
+      const mic = sessionUsesMic(next);
+      if (nativeMicRef.current !== null && nativeMicRef.current !== mic) {
+        nativeMicRef.current = mic;
+        startActiveCallForeground(next.key, next.label, next.type === "VIDEO", mic, callNotificationText(next, callsTextRef.current));
+      }
       return;
     }
     setSession(next);
     setMinimized(false);
-    startActiveCallForeground(next.key, next.label, next.type === "VIDEO");
-    requestIgnoreBatteryOptimizationsOnce();
+    const usesMic = sessionUsesMic(next);
+    nativeMicRef.current = usesMic;
+    startActiveCallForeground(next.key, next.label, next.type === "VIDEO", usesMic, callNotificationText(next, callsTextRef.current));
     startScreenCaptureWatch();
     // Fires for both sides of a call — the callee (via
     // IncomingCallListener, which already separately pauses from the
@@ -198,6 +217,7 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
     setMinimized(false);
     setDailyCall(null);
     stopActiveCallForeground();
+    nativeMicRef.current = null;
     stopScreenCaptureWatch();
     if (callMediaHeldRef.current) {
       callMediaHeldRef.current = false;
@@ -229,6 +249,16 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
     }
     dailyCallRef.current?.leave();
   }, [finishSession]);
+
+  // Hang up in the ongoing-call notification (Android): ends the session through the same hangUp as the in-call button,
+  // only when it is the session the notification was posted for.
+  useEffect(
+    () =>
+      onHangUpFromNotification((callKey) => {
+        if (shouldHangUpFromNotification(sessionRef.current?.key, callKey)) hangUp();
+      }),
+    [hangUp],
+  );
 
   // The current session as an ongoing session for arrivals (src/lib/session-switch.ts): an incoming call or a live
   // invite accepted while it is up asks "Do you want to end current session and answer?" first, and "End and

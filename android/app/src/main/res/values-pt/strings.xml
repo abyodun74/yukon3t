@@ -4,4 +4,13 @@
     <string name="alert_channel_description">Mensagens, chamadas, comentários, curtidas e outras atividades</string>
     <string name="quiet_channel_name">Lembretes de aniversário</string>
     <string name="quiet_channel_description">Lembretes silenciosos de aniversário, sem som nem vibração</string>
+    <!-- Background upload notifications (BackgroundUploadWorker). -->
+    <string name="upload_channel_name">Envio de publicações</string>
+    <string name="upload_channel_description">Aparece enquanto uma publicação compartilhada continua sendo enviada em segundo plano</string>
+    <string name="upload_notification_title">Enviando sua publicação</string>
+    <string name="upload_notification_text">Sua publicação continua sendo enviada em segundo plano</string>
+    <string name="upload_done_title">Publicação enviada</string>
+    <string name="upload_done_text">Sua publicação foi enviada.</string>
+    <string name="upload_failed_title">Não foi possível enviar sua publicação</string>
+    <string name="upload_failed_text">Abra o YuKon3t para ver o que fazer.</string>
 </resources>

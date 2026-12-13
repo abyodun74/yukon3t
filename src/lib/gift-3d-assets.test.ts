@@ -270,7 +270,8 @@ describe("loading boundaries", () => {
       "src/components/gift-scene-composed.tsx",
     ]);
     expect(importing(/@\/components\/gift-kitten["']/)).toEqual(["src/components/gift-composed-graph.ts"]);
-  });
+    // This test scans every source file; as src/ grew it took longer than the 5 s default under a full parallel run.
+  }, 30_000);
 
   it("models load without Draco or Meshopt, and the scenes render on demand with a capped DPR", () => {
     const scene = read("src/components/gift-scene-3d.tsx");

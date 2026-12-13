@@ -25,6 +25,40 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "CallForeground")
 public class CallForegroundPlugin extends Plugin {
 
+    private static final String EVENT_HANG_UP_REQUESTED = "hangUpRequested";
+
+    // The live plugin instance (one per Activity/Bridge); cleared when its Activity is destroyed, so a Hang up tapped
+    // after the app was swiped away finds no page to ask.
+    private static volatile CallForegroundPlugin instance;
+
+    @Override
+    public void load() {
+        instance = this;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (instance == this) instance = null;
+        super.handleOnDestroy();
+    }
+
+    /**
+     * The ongoing-call notification's Hang up: asks the page to end the active call through its normal hang-up
+     * path (call-session.tsx). False when no page is listening, in which case there is nothing to end.
+     */
+    static boolean requestHangUp(String callKey) {
+        CallForegroundPlugin plugin = instance;
+        try {
+            if (plugin == null || !plugin.hasListeners(EVENT_HANG_UP_REQUESTED)) return false;
+            JSObject data = new JSObject();
+            data.put("callKey", callKey);
+            plugin.notifyListeners(EVENT_HANG_UP_REQUESTED, data);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     @PluginMethod
     public void startActiveCall(PluginCall call) {
         // An uncaught exception on a Capacitor plugin method crashes the
@@ -36,7 +70,22 @@ public class CallForegroundPlugin extends Plugin {
             String callId = call.getString("callId", "active-call");
             String label = call.getString("label", "Call");
             boolean isVideo = Boolean.TRUE.equals(call.getBoolean("isVideo", false));
-            CallForegroundService.startActiveCall(getContext(), callId, label, isVideo);
+            // A session with no microphone (a live viewer) sends usesMic false: no voice audio mode, focus, wake lock or
+            // microphone service type. Absent (an older web build) means a call, as before.
+            boolean usesMic = !Boolean.FALSE.equals(call.getBoolean("usesMic", true));
+            JSObject labels = call.getObject("labels");
+            String[] texts = null;
+            if (labels != null) {
+                texts = new String[] {
+                    labels.getString("title"),
+                    labels.getString("action"),
+                    labels.getString("ending"),
+                    labels.getString("stuck"),
+                    labels.getString("endedTitle"),
+                    labels.getString("endedText"),
+                };
+            }
+            CallForegroundService.startActiveCall(getContext(), callId, label, isVideo, usesMic, texts);
         } catch (Throwable t) {
             // Best-effort — the call itself (WebView/Daily) keeps running regardless.
         }
@@ -80,6 +129,22 @@ public class CallForegroundPlugin extends Plugin {
             // Best-effort.
         }
         call.resolve();
+    }
+
+    /** Whether the app is already exempt from battery optimisation (no dialog): the page's one-time prompt asks first. */
+    @PluginMethod
+    public void checkBatteryOptimizations(PluginCall call) {
+        boolean ignoring = false;
+        try {
+            Context context = getContext();
+            PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            ignoring = powerManager != null && powerManager.isIgnoringBatteryOptimizations(context.getPackageName());
+        } catch (Throwable t) {
+            // Best-effort: reported as not exempt, the prompt is still only ever shown once.
+        }
+        JSObject ret = new JSObject();
+        ret.put("ignoring", ignoring);
+        call.resolve(ret);
     }
 
     /**

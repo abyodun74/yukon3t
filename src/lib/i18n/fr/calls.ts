@@ -238,6 +238,22 @@ export const calls: typeof callsEn = {
     rateLimited: "Trop d'appels. Ralentissez un peu.",
     ended: "Cet appel est terminé.",
   },
+  notification: {
+    callInProgress: "Appel en cours",
+    videoCallInProgress: "Appel vidéo en cours",
+    streamInProgress: "Direct en cours",
+    ending: "Fin en cours...",
+    hangUpStuck: "Impossible de raccrocher d'ici. Touchez pour ouvrir l'appli et y mettre fin.",
+    endedTitle: "L'appel s'est terminé car l'appli a été fermée",
+    endedStreamTitle: "Le direct s'est terminé car l'appli a été fermée",
+    endedText: "Touchez pour rouvrir YuKon3t.",
+  },
+  battery: {
+    title: "Garder les appels actifs en arrière-plan ?",
+    body: "Certains téléphones mettent les applis en pause pour économiser la batterie, ce qui peut couper un appel quand vous passez à une autre appli ou éteignez l'écran. Vous pouvez autoriser YuKon3t à continuer pendant les appels. Votre téléphone vous demandera de confirmer. Nous ne le demandons qu'une fois.",
+    allow: "Autoriser",
+    notNow: "Pas maintenant",
+  },
   background: {
     button: "Arrière-plan",
     buttonHint: "Changer l'arrière-plan de votre vidéo",

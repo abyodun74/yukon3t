@@ -238,6 +238,22 @@ export const calls: typeof callsEn = {
     rateLimited: "Troppe chiamate. Vai un po' più piano.",
     ended: "Questa chiamata è già terminata.",
   },
+  notification: {
+    callInProgress: "Chiamata in corso",
+    videoCallInProgress: "Videochiamata in corso",
+    streamInProgress: "Diretta in corso",
+    ending: "Chiusura in corso...",
+    hangUpStuck: "Impossibile riagganciare da qui. Tocca per aprire l'app e terminare.",
+    endedTitle: "La chiamata è terminata perché l'app è stata chiusa",
+    endedStreamTitle: "La diretta è terminata perché l'app è stata chiusa",
+    endedText: "Tocca per riaprire YuKon3t.",
+  },
+  battery: {
+    title: "Mantenere le chiamate attive in background?",
+    body: "Alcuni telefoni mettono in pausa le app per risparmiare batteria, e questo può interrompere una chiamata quando passi a un'altra app o spegni lo schermo. Puoi consentire a YuKon3t di continuare a funzionare durante le chiamate. Il telefono ti chiederà di confermare. Lo chiediamo una sola volta.",
+    allow: "Consenti",
+    notNow: "Non ora",
+  },
   background: {
     button: "Sfondo",
     buttonHint: "Cambia lo sfondo del tuo video",

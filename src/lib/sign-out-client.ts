@@ -11,12 +11,16 @@ import { clearCallAcceptIntent } from "@/lib/stale-call-accept";
 import { resetPostHog } from "@/lib/posthog-client";
 import { removeWebPushSubscription } from "@/lib/web-push-client";
 import { Capacitor } from "@capacitor/core";
+import { markExplicitSignOut } from "@/lib/native-upload-signout";
 
 /**
  * Everything a sign-out does on this device, then the sign-out itself. Shared by Nav's Sign out buttons and the
  * "Update required" screen (app-update-gate.tsx), which keeps Sign out reachable while it covers the nav.
  */
 export async function signOutThisDevice(userId: string | null | undefined) {
+  // An explicit sign-out (not a lost cookie): the native background uploader's jobs, files and tokens for this member go
+  // (NativeUploadSessionGuard / post-outbox-client.ts act on the marker).
+  markExplicitSignOut(userId);
   const token = localStorage.getItem(FCM_TOKEN_STORAGE_KEY);
   if (token) {
     localStorage.removeItem(FCM_TOKEN_STORAGE_KEY);

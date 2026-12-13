@@ -238,6 +238,22 @@ export const calls: typeof callsEn = {
     rateLimited: "Simu nyingi mno. Punguza kasi kidogo.",
     ended: "Simu hii imeisha tayari.",
   },
+  notification: {
+    callInProgress: "Simu inaendelea",
+    videoCallInProgress: "Simu ya video inaendelea",
+    streamInProgress: "Matangazo ya moja kwa moja yanaendelea",
+    ending: "Inamaliza...",
+    hangUpStuck: "Haikuwezekana kukata simu hapa. Gusa kufungua programu na kuimaliza.",
+    endedTitle: "Simu imeisha kwa sababu programu ilifungwa",
+    endedStreamTitle: "Matangazo ya moja kwa moja yameisha kwa sababu programu ilifungwa",
+    endedText: "Gusa kufungua YuKon3t tena.",
+  },
+  battery: {
+    title: "Endelea na simu chinichini?",
+    body: "Baadhi ya simu husimamisha programu ili kuokoa betri, na hilo linaweza kukata simu unapobadilisha programu nyingine au unapozima skrini. Unaweza kuruhusu YuKon3t iendelee kufanya kazi wakati wa simu. Simu yako itakuomba uthibitishe. Tunauliza mara moja tu.",
+    allow: "Ruhusu",
+    notNow: "Si sasa",
+  },
   background: {
     button: "Mandharinyuma",
     buttonHint: "Badilisha mandharinyuma ya video yako",

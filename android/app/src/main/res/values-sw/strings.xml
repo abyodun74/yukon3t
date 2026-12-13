@@ -4,4 +4,13 @@
     <string name="alert_channel_description">Ujumbe, simu, maoni, kupendwa na shughuli nyingine</string>
     <string name="quiet_channel_name">Vikumbusho vya siku ya kuzaliwa</string>
     <string name="quiet_channel_description">Vikumbusho visivyo na kelele vya siku ya kuzaliwa, bila sauti wala mtetemo</string>
+    <!-- Background upload notifications (BackgroundUploadWorker). -->
+    <string name="upload_channel_name">Kutuma machapisho</string>
+    <string name="upload_channel_description">Huonekana wakati chapisho ulilolishiriki linaendelea kutumwa chinichini</string>
+    <string name="upload_notification_title">Tunatuma chapisho lako</string>
+    <string name="upload_notification_text">Chapisho lako linaendelea kutumwa chinichini</string>
+    <string name="upload_done_title">Chapisho limetumwa</string>
+    <string name="upload_done_text">Chapisho lako limetumwa.</string>
+    <string name="upload_failed_title">Hatukuweza kutuma chapisho lako</string>
+    <string name="upload_failed_text">Fungua YuKon3t uone cha kufanya.</string>
 </resources>

@@ -27,6 +27,7 @@ export const storyUploadEn = {
     label: "Posts waiting to send",
     kinds: { story: "Story", muse: "Muse", post: "Post", collab: "Collab post" },
     waitingOffline: "Will send when you're back online",
+    backgroundSending: "Will keep sending in the background",
     waiting: "Waiting to send…",
     retryingSoon: "Couldn't send yet. Trying again soon…",
     uploading: "Uploading…",

@@ -4,4 +4,13 @@
     <string name="alert_channel_description">Mensajes, llamadas, comentarios, me gusta y otra actividad</string>
     <string name="quiet_channel_name">Recordatorios de cumpleaños</string>
     <string name="quiet_channel_description">Recordatorios silenciosos de cumpleaños, sin sonido ni vibración</string>
+    <!-- Background upload notifications (BackgroundUploadWorker). -->
+    <string name="upload_channel_name">Envío de publicaciones</string>
+    <string name="upload_channel_description">Se muestra mientras una publicación que compartiste sigue enviándose en segundo plano</string>
+    <string name="upload_notification_title">Enviando tu publicación</string>
+    <string name="upload_notification_text">Tu publicación sigue enviándose en segundo plano</string>
+    <string name="upload_done_title">Publicación enviada</string>
+    <string name="upload_done_text">Tu publicación se envió.</string>
+    <string name="upload_failed_title">No se pudo enviar tu publicación</string>
+    <string name="upload_failed_text">Abre YuKon3t para ver qué hacer.</string>
 </resources>

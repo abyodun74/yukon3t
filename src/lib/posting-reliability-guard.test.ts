@@ -61,8 +61,10 @@ describe("routes use the shared same-origin handler", () => {
 
   it("the handler checks the same-origin guard before reading the body", () => {
     const src = read("src/lib/create-route-handler.ts");
-    expect(src.indexOf("isSameOriginUploadRequest")).toBeGreaterThan(-1);
-    expect(src.indexOf("isSameOriginUploadRequest(")).toBeLessThan(src.indexOf("request.formData()"));
+    // The guard now lives in authorizeUploadRoute (background-bearer.ts), which still runs before the body is read.
+    expect(src.indexOf("authorizeUploadRoute(request, tag)")).toBeGreaterThan(-1);
+    expect(src.indexOf("authorizeUploadRoute(request, tag)")).toBeLessThan(src.indexOf("request.formData()"));
+    expect(read("src/lib/background-bearer.ts")).toContain("isSameOriginUploadRequest");
   });
 });
 

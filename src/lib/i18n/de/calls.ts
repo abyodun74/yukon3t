@@ -238,6 +238,22 @@ export const calls: typeof callsEn = {
     rateLimited: "Zu viele Anrufe. Geh es etwas ruhiger an.",
     ended: "Dieser Anruf ist bereits beendet.",
   },
+  notification: {
+    callInProgress: "Anruf läuft",
+    videoCallInProgress: "Videoanruf läuft",
+    streamInProgress: "Livestream läuft",
+    ending: "Wird beendet...",
+    hangUpStuck: "Hier konnte nicht aufgelegt werden. Tippe, um die App zu öffnen und den Anruf zu beenden.",
+    endedTitle: "Der Anruf wurde beendet, weil die App geschlossen wurde",
+    endedStreamTitle: "Der Livestream wurde beendet, weil die App geschlossen wurde",
+    endedText: "Tippe, um YuKon3t wieder zu öffnen.",
+  },
+  battery: {
+    title: "Anrufe im Hintergrund weiterlaufen lassen?",
+    body: "Manche Handys pausieren Apps, um Akku zu sparen. Dadurch kann ein Anruf abbrechen, wenn du zu einer anderen App wechselst oder den Bildschirm ausschaltest. Du kannst YuKon3t erlauben, während Anrufen weiterzulaufen. Dein Handy bittet dich, das zu bestätigen. Wir fragen nur einmal.",
+    allow: "Erlauben",
+    notNow: "Jetzt nicht",
+  },
   background: {
     button: "Hintergrund",
     buttonHint: "Hintergrund deines Videos ändern",

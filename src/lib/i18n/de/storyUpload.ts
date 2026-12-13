@@ -23,6 +23,7 @@ export const storyUpload: typeof storyUploadEn = {
     label: "Beiträge, die noch gesendet werden",
     kinds: { story: "Story", muse: "Muse", post: "Beitrag", collab: "Collab-Beitrag" },
     waitingOffline: "Wird gesendet, sobald du wieder online bist",
+    backgroundSending: "Wird im Hintergrund weiter gesendet",
     waiting: "Wartet auf das Senden…",
     retryingSoon: "Konnte noch nicht gesendet werden. Neuer Versuch gleich…",
     uploading: "Wird hochgeladen…",

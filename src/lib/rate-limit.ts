@@ -283,6 +283,9 @@ const limiterDefinitions = {
   // Token generation/revocation — rare by nature (done once when setting up
   // a future widget), tight on purpose.
   ambientWidgetToken: makeLimiter(10, "1 h", "ambientWidgetToken"),
+  // Minting the native background uploader's bearer token (POST /api/uploads/background-token): one per hand-off pass
+  // (up to 30 queued posts), a handful per hour at most. Fails open like the other reads.
+  backgroundTokenMint: makeLimiter(30, "1 h", "backgroundTokenMint"),
   // Each one notifies and pushes someone else's phone — nobody takes
   // screenshots at anything like this rate by hand.
   screenshotNotice: makeLimiter(10, "10 m", "screenshotNotice"),

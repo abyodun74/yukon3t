@@ -64,6 +64,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GalleryPickerPlugin.class);
         registerPlugin(ImageClipboardPlugin.class);
         registerPlugin(SecureWindowPlugin.class);
+        registerPlugin(BackgroundUploadPlugin.class);
         // Also before super.onCreate(): Capacitor's Bridge reads the launch
         // intent's data (App.getLaunchUrl) and extras (Cordova preferences)
         // while it is built there. See DeepLinkGuard.
@@ -172,6 +173,11 @@ public class MainActivity extends BridgeActivity {
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
         IncomingRing.appLeft(this, power == null || power.isInteractive());
         CookieManager.getInstance().flush();
+        // An active call lives in the WebView (Daily): keep its timers and media running with the app out of sight.
+        // Capacitor's KeepRunning already defaults to true; this only guards against anything having paused them.
+        if (CallForegroundService.isActiveCallUp() && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().resumeTimers();
+        }
     }
 
     /**
@@ -302,5 +308,10 @@ public class MainActivity extends BridgeActivity {
         // narrowing it back down in this subclass, hence public here too.
         lockScreenHandler.removeCallbacks(clearShowOverLockScreen);
         super.onDestroy();
+        // The WebView carrying a call dies with a finishing Activity: never leave the call's wake lock, voice audio mode
+        // and "in progress" notification behind (the service says the call ended because the app was closed).
+        if (isFinishing() && CallForegroundService.isActiveCallUp()) {
+            CallForegroundService.endCallActivityGone(this);
+        }
     }
 }

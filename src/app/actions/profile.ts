@@ -20,6 +20,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { updateUserEmbedding } from "@/lib/embeddings";
 import { revalidatePath } from "next/cache";
 import { signOut } from "@/lib/auth";
+import { revokeBackgroundTokens } from "@/lib/background-bearer";
 import { getDeviceId, getDeviceLabel } from "@/lib/device-id";
 import { evaluateDevice, trustDevice, touchKnownDevice } from "@/lib/device-trust";
 import { createDeviceChallenge, verifyDeviceChallenge } from "@/lib/device-challenge";
@@ -619,8 +620,10 @@ export async function deactivateAccount() {
   const user = await requireUser();
   await prisma.user.update({
     where: { id: user.id },
-    data: { status: "DEACTIVATED", deactivatedAt: new Date() },
+    data: { status: "DEACTIVATED", deactivatedAt: new Date(), sessionInvalidatedAt: new Date() },
   });
+  // Native background upload tokens must not come back to life when the account is reactivated.
+  await revokeBackgroundTokens(user.id);
   await signOut({ redirectTo: "/" });
 }
 

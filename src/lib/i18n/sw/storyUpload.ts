@@ -23,6 +23,7 @@ export const storyUpload: typeof storyUploadEn = {
     label: "Machapisho yanayosubiri kutumwa",
     kinds: { story: "Story", muse: "Muse", post: "Chapisho", collab: "Chapisho la Collab" },
     waitingOffline: "Itatumwa utakaporudi mtandaoni",
+    backgroundSending: "Itaendelea kutumwa chinichini",
     waiting: "Inasubiri kutumwa…",
     retryingSoon: "Haijaweza kutumwa bado. Itajaribiwa tena hivi karibuni…",
     uploading: "Inapakiwa…",

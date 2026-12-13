@@ -23,6 +23,7 @@ export const storyUpload: typeof storyUploadEn = {
     label: "منشورات بانتظار الإرسال",
     kinds: { story: "قصة", muse: "Muse", post: "منشور", collab: "منشور Collab" },
     waitingOffline: "سيُرسَل عند عودتك إلى الإنترنت",
+    backgroundSending: "سيستمر الإرسال في الخلفية",
     waiting: "بانتظار الإرسال…",
     retryingSoon: "تعذّر الإرسال حتى الآن. ستُعاد المحاولة قريبًا…",
     uploading: "جارٍ الرفع…",

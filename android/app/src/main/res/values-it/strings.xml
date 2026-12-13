@@ -4,4 +4,13 @@
     <string name="alert_channel_description">Messaggi, chiamate, commenti, Mi piace e altre attività</string>
     <string name="quiet_channel_name">Promemoria dei compleanni</string>
     <string name="quiet_channel_description">Promemoria silenziosi dei compleanni, senza suono né vibrazione</string>
+    <!-- Background upload notifications (BackgroundUploadWorker). -->
+    <string name="upload_channel_name">Invio dei post</string>
+    <string name="upload_channel_description">Visibile finché un post condiviso continua a essere inviato in background</string>
+    <string name="upload_notification_title">Invio del tuo post</string>
+    <string name="upload_notification_text">Il tuo post continua a essere inviato in background</string>
+    <string name="upload_done_title">Post inviato</string>
+    <string name="upload_done_text">Il tuo post è stato inviato.</string>
+    <string name="upload_failed_title">Impossibile inviare il tuo post</string>
+    <string name="upload_failed_text">Apri YuKon3t per vedere cosa fare.</string>
 </resources>

@@ -238,6 +238,22 @@ export const calls: typeof callsEn = {
     rateLimited: "Chamadas demais. Vá um pouco mais devagar.",
     ended: "Esta chamada já terminou.",
   },
+  notification: {
+    callInProgress: "Chamada em curso",
+    videoCallInProgress: "Videochamada em curso",
+    streamInProgress: "Transmissão ao vivo em curso",
+    ending: "A terminar...",
+    hangUpStuck: "Não foi possível desligar aqui. Toque para abrir a app e terminar.",
+    endedTitle: "A chamada terminou porque a app foi fechada",
+    endedStreamTitle: "A transmissão ao vivo terminou porque a app foi fechada",
+    endedText: "Toque para abrir o YuKon3t novamente.",
+  },
+  battery: {
+    title: "Manter as chamadas ativas em segundo plano?",
+    body: "Alguns telemóveis pausam as apps para poupar bateria, o que pode cortar uma chamada quando muda para outra app ou desliga o ecrã. Pode permitir que o YuKon3t continue a funcionar durante as chamadas. O telemóvel vai pedir-lhe que confirme. Só perguntamos uma vez.",
+    allow: "Permitir",
+    notNow: "Agora não",
+  },
   background: {
     button: "Fundo",
     buttonHint: "Mudar o fundo do seu vídeo",

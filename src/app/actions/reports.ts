@@ -8,6 +8,7 @@ import { activeWidgetTokensOf } from "@/lib/ambient-access";
 import { reportSchema, moderationActionSchema, flaggedContentActionSchema } from "@/lib/validations";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recomputeTrustScore } from "@/lib/trust";
+import { revokeBackgroundTokens } from "@/lib/background-bearer";
 import { removeModeratedContent, cleanUpModeratedMedia } from "@/lib/content-moderation";
 import { deleteStreamVideo } from "@/lib/cloudflare-stream";
 import { accusedUserIdOf, reportableTargetAccused } from "@/lib/report-target";
@@ -161,6 +162,8 @@ export async function resolveReport(formData: FormData) {
           data: {
             status: action === "BAN" ? "BANNED" : "SUSPENDED",
             suspensionReason: note,
+            // Ends every session and native background upload token issued before now (a lifted suspension must not revive them).
+            sessionInvalidatedAt: new Date(),
           },
         });
         // The ambient widget route also refuses a non-ACTIVE owner; revoking keeps a lifted suspension from
@@ -174,6 +177,9 @@ export async function resolveReport(formData: FormData) {
 
   if (removedMediaUrls.length > 0 || removedChatKeys.length > 0) {
     await cleanUpModeratedMedia(removedMediaUrls, removedChatKeys);
+  }
+  if (touchedUserId && (action === "SUSPEND" || action === "BAN")) {
+    await revokeBackgroundTokens(touchedUserId);
   }
   if (touchedUserId) {
     await recomputeTrustScore(touchedUserId);

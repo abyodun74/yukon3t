@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isAccountVerified } from "@/lib/account-verification";
 import { isGuestPreviewEnabled, isGuestSessionLive } from "@/lib/guest-preview";
+import { getBackgroundBearer, isBackgroundTokenSignedOut } from "@/lib/background-bearer";
 
 export class AuthError extends Error {}
 
@@ -30,6 +31,25 @@ export class GuestReadOnlyError extends AuthError {
  * runs it fresh on every call, so a write followed by a re-check there still sees the new row.
  */
 const resolveSessionUser = cache(async () => {
+  // A native background uploader's bearer token (background-bearer.ts, set only by the upload/create routes after the
+  // token itself checked out): the same user-state rules as a session, then the same member guards run unchanged.
+  const bearer = getBackgroundBearer();
+  if (bearer) {
+    const bearerUser = await prisma.user.findUnique({ where: { id: bearer.userId } });
+    if (!bearerUser || bearerUser.status !== "ACTIVE") {
+      throw new AuthError("Account is not active.");
+    }
+    if (bearerUser.isGuestPreview) {
+      throw new AuthError("Sign in required.");
+    }
+    if (bearerUser.sessionInvalidatedAt && bearer.issuedAt * 1000 < bearerUser.sessionInvalidatedAt.getTime()) {
+      throw new AuthError("Session expired, please sign in again.");
+    }
+    if (await isBackgroundTokenSignedOut(bearer)) {
+      throw new AuthError("Signed out.");
+    }
+    return bearerUser;
+  }
   const session = await auth();
   if (!session?.user?.id) {
     throw new AuthError("Sign in required.");

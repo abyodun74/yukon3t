@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, WifiOff } from "lucide-react";
 import { useStoryUploadText } from "@/components/story-upload-text";
 import { byCode, format } from "@/lib/i18n/locales";
 import { useNetworkQuality } from "@/lib/network-quality-client";
-import { getPostOutbox, startPostOutbox, usePostOutbox } from "@/lib/post-outbox-client";
+import { getPostOutbox, NATIVE_POST_SENT_EVENT, startPostOutbox, usePostOutbox } from "@/lib/post-outbox-client";
 import type { OutboxViewItem } from "@/lib/post-outbox";
 import { useReloadHold } from "@/lib/stale-build-client";
 
@@ -30,6 +31,13 @@ export function PostOutboxTray({ userId }: { userId: string }) {
   const offline = quality === "offline";
 
   useEffect(() => startPostOutbox(userId), [userId]);
+  // The native background uploader finished a post while the page was open or just came back: show it.
+  const router = useRouter();
+  useEffect(() => {
+    const onSent = () => router.refresh();
+    window.addEventListener(NATIVE_POST_SENT_EVENT, onSent);
+    return () => window.removeEventListener(NATIVE_POST_SENT_EVENT, onSent);
+  }, [router]);
   // A reload while something is being sent (or only exists in this tab's memory) would lose it; what is saved on the
   // device survives a reload and resumes, so a durable queue does not hold one.
   useReloadHold("work", view.processing);
@@ -38,6 +46,7 @@ export function PostOutboxTray({ userId }: { userId: string }) {
   if (view.items.length === 0 && view.droppedCount === 0) return null;
 
   function statusLine(item: OutboxViewItem): string {
+    if (item.handedOff && item.state !== "failed") return text.backgroundSending;
     if (item.state === "uploading") return text.uploading;
     if (item.state === "sending") return text.sending;
     if (item.state === "failed") return byCode(text.errors, item.errorCode);

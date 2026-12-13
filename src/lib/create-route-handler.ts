@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AuthError } from "@/lib/auth-guards";
-import { reportForbiddenRequest } from "@/lib/forbidden-request-report";
-import { isSameOriginUploadRequest } from "@/lib/upload-route-guard";
+import {
+  authorizeUploadRoute,
+  bearerAllowsRequestId,
+  bearerAllowsUploadKinds,
+  forbiddenResponse,
+  runWithBackgroundBearer,
+} from "@/lib/background-bearer";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -20,18 +25,23 @@ export async function handleCreateRoute(
   tag: string,
   run: (formData: FormData) => Promise<Record<string, unknown>>,
 ): Promise<NextResponse> {
-  if (!isSameOriginUploadRequest(request.headers)) {
-    reportForbiddenRequest(tag, request.headers);
-    return NextResponse.json({ error: "forbidden" }, { status: 403, headers: NO_STORE });
-  }
+  // Cookie: the same-origin guard. Bearer (native background uploader): token, scope, user state; see background-bearer.ts.
+  const routeAuth = await authorizeUploadRoute(request, tag);
+  if (routeAuth.mode === "refused") return routeAuth.response;
   let formData: FormData;
   try {
     formData = await request.formData();
   } catch {
     return NextResponse.json({ error: "invalid" }, { status: 400, headers: NO_STORE });
   }
+  if (routeAuth.mode === "bearer") {
+    const allowed = tag.startsWith("api/")
+      ? bearerAllowsRequestId(routeAuth, formData)
+      : tag !== "uploads/multipart/start" || bearerAllowsUploadKinds(routeAuth, [formData.get("kind")]);
+    if (!allowed) return forbiddenResponse();
+  }
   try {
-    const result = await run(formData);
+    const result = await runWithBackgroundBearer(routeAuth.mode === "bearer" ? routeAuth.claims : null, () => run(formData));
     if (result.error === "rate_limited") {
       const retryAfterMs = typeof result.retryAfterMs === "number" ? result.retryAfterMs : undefined;
       const headers: Record<string, string> = { ...NO_STORE };

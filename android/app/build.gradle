@@ -309,6 +309,9 @@ dependencies {
     // firebaseMessagingVersion) so both resolve to the same Firebase
     // Messaging SDK version on the shared classpath.
     implementation "com.google.firebase:firebase-messaging:25.0.1"
+    // BackgroundUploadWorker (queued posts keep sending after the app is swiped away). Not resolved before this
+    // dependency was added: the first build downloads it (Java API only, no Kotlin needed in the app module).
+    implementation "androidx.work:work-runtime:2.9.1"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

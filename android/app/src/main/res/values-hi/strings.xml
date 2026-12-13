@@ -4,4 +4,13 @@
     <string name="alert_channel_description">मैसेज, कॉल, कमेंट, लाइक और दूसरी गतिविधि</string>
     <string name="quiet_channel_name">जन्मदिन के रिमाइंडर</string>
     <string name="quiet_channel_description">जन्मदिन के शांत रिमाइंडर, बिना आवाज़ और वाइब्रेशन के</string>
+    <!-- Background upload notifications (BackgroundUploadWorker). -->
+    <string name="upload_channel_name">पोस्ट भेजना</string>
+    <string name="upload_channel_description">जब तक आपकी साझा की गई पोस्ट बैकग्राउंड में भेजी जा रही है, यह दिखता है</string>
+    <string name="upload_notification_title">आपकी पोस्ट भेजी जा रही है</string>
+    <string name="upload_notification_text">आपकी पोस्ट बैकग्राउंड में भेजी जा रही है</string>
+    <string name="upload_done_title">पोस्ट भेज दी गई</string>
+    <string name="upload_done_text">आपकी पोस्ट भेज दी गई।</string>
+    <string name="upload_failed_title">आपकी पोस्ट नहीं भेजी जा सकी</string>
+    <string name="upload_failed_text">क्या करना है यह देखने के लिए YuKon3t खोलें।</string>
 </resources>

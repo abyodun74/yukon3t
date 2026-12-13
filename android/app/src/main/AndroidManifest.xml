@@ -119,7 +119,8 @@
         <service
             android:name=".CallForegroundService"
             android:exported="false"
-            android:foregroundServiceType="phoneCall" />
+            android:foregroundServiceType="phoneCall|microphone"
+            android:stopWithTask="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -146,6 +147,13 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="yk_alerts" />
+
+        <!-- Background upload (BackgroundUploadWorker): WorkManager's own foreground service, given the dataSync type
+             Android 14+ requires, so a queued post can keep sending after the app was swiped away. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 
     <!-- Package visibility (targetSdk 30+): without these, Capacitor's
@@ -207,6 +215,12 @@
          permissions granted at install, no runtime prompt. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <!-- BackgroundUploadWorker: expedited WorkManager work runs as a dataSync foreground service while it sends a
+         queued post (Android 14+ requires this permission for that type). A normal permission, no runtime prompt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The active call also holds the microphone type (API 30+), so the mic keeps working with the app in the
+         background; a normal permission, but the type still needs RECORD_AUDIO granted when it starts. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- As of Android 16 (targetSdk 36), starting a foregroundServiceType=
          "phoneCall" service also requires the app to hold this permission
          (or the DIALER role) in addition to FOREGROUND_SERVICE_PHONE_CALL —

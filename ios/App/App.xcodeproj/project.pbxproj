@@ -24,6 +24,9 @@
 		21062A893C7445BFB03E9E6F /* NativeCallKitPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = 12F500E676CC12C79E18B52B /* NativeCallKitPlugin.m */; };
 		C3A1E5F20B7D4E6A9F1C2D01 /* ShareReceiverPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A1E5F20B7D4E6A9F1C2D03 /* ShareReceiverPlugin.swift */; };
 		C3A1E5F20B7D4E6A9F1C2D02 /* ShareReceiverPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = C3A1E5F20B7D4E6A9F1C2D04 /* ShareReceiverPlugin.m */; };
+		D4B2F6A10C8E4F7BA02D3E01 /* BackgroundUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B2F6A10C8E4F7BA02D3E04 /* BackgroundUploader.swift */; };
+		D4B2F6A10C8E4F7BA02D3E02 /* BackgroundUploadPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B2F6A10C8E4F7BA02D3E05 /* BackgroundUploadPlugin.swift */; };
+		D4B2F6A10C8E4F7BA02D3E03 /* BackgroundUploadPlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = D4B2F6A10C8E4F7BA02D3E06 /* BackgroundUploadPlugin.m */; };
 		943697DDAF09440492268662 /* ShareExtension.appex in Copy Files */ = {isa = PBXBuildFile; fileRef = 118A4C4E1FB74474BD7C91DA /* ShareExtension.appex */; };
 		959F464EDCFF4B8BB6591BE7 /* ShareExtension-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = B6EC79214A5C43B193AF53F9 /* ShareExtension-Info.plist */; };
 		E11AABF1CD554C3C8A29B0D3 /* ShareExtension.entitlements in Resources */ = {isa = PBXBuildFile; fileRef = BC02E2BFA7C34C888BB0CC2F /* ShareExtension.entitlements */; };
@@ -51,6 +54,9 @@
 		12F500E676CC12C79E18B52B /* NativeCallKitPlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NativeCallKitPlugin.m; sourceTree = "<group>"; };
 		C3A1E5F20B7D4E6A9F1C2D03 /* ShareReceiverPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareReceiverPlugin.swift; sourceTree = "<group>"; };
 		C3A1E5F20B7D4E6A9F1C2D04 /* ShareReceiverPlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ShareReceiverPlugin.m; sourceTree = "<group>"; };
+		D4B2F6A10C8E4F7BA02D3E04 /* BackgroundUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundUploader.swift; sourceTree = "<group>"; };
+		D4B2F6A10C8E4F7BA02D3E05 /* BackgroundUploadPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundUploadPlugin.swift; sourceTree = "<group>"; };
+		D4B2F6A10C8E4F7BA02D3E06 /* BackgroundUploadPlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BackgroundUploadPlugin.m; sourceTree = "<group>"; };
 		118A4C4E1FB74474BD7C91DA /* ShareExtension.appex */ = {isa = PBXFileReference; name = "ShareExtension.appex"; path = "ShareExtension.appex"; sourceTree = BUILT_PRODUCTS_DIR; fileEncoding = undefined; lastKnownFileType = undefined; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; };
 		B6EC79214A5C43B193AF53F9 /* ShareExtension-Info.plist */ = {isa = PBXFileReference; name = "ShareExtension-Info.plist"; path = "ShareExtension-Info.plist"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = text.plist.xml; explicitFileType = undefined; includeInIndex = 0; };
 		BC02E2BFA7C34C888BB0CC2F /* ShareExtension.entitlements */ = {isa = PBXFileReference; name = "ShareExtension.entitlements"; path = "ShareExtension.entitlements"; sourceTree = "<group>"; fileEncoding = undefined; lastKnownFileType = unknown; explicitFileType = undefined; includeInIndex = 0; };
@@ -110,6 +116,9 @@
 				12F500E676CC12C79E18B52B /* NativeCallKitPlugin.m */,
 				C3A1E5F20B7D4E6A9F1C2D03 /* ShareReceiverPlugin.swift */,
 				C3A1E5F20B7D4E6A9F1C2D04 /* ShareReceiverPlugin.m */,
+				D4B2F6A10C8E4F7BA02D3E04 /* BackgroundUploader.swift */,
+				D4B2F6A10C8E4F7BA02D3E05 /* BackgroundUploadPlugin.swift */,
+				D4B2F6A10C8E4F7BA02D3E06 /* BackgroundUploadPlugin.m */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -253,6 +262,9 @@
 				21062A893C7445BFB03E9E6F /* NativeCallKitPlugin.m in Sources */,
 				C3A1E5F20B7D4E6A9F1C2D01 /* ShareReceiverPlugin.swift in Sources */,
 				C3A1E5F20B7D4E6A9F1C2D02 /* ShareReceiverPlugin.m in Sources */,
+				D4B2F6A10C8E4F7BA02D3E01 /* BackgroundUploader.swift in Sources */,
+				D4B2F6A10C8E4F7BA02D3E02 /* BackgroundUploadPlugin.swift in Sources */,
+				D4B2F6A10C8E4F7BA02D3E03 /* BackgroundUploadPlugin.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

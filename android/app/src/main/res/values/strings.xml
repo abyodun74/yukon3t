@@ -11,4 +11,13 @@
     <string name="alert_channel_description">Messages, calls, comments, likes and other activity</string>
     <string name="quiet_channel_name">Birthday reminders</string>
     <string name="quiet_channel_description">Quiet reminders of birthdays, without sound or vibration</string>
+    <!-- Background upload notifications (BackgroundUploadWorker). -->
+    <string name="upload_channel_name">Sending posts</string>
+    <string name="upload_channel_description">Shows while a post you shared keeps sending in the background</string>
+    <string name="upload_notification_title">Sending your post</string>
+    <string name="upload_notification_text">Your post keeps sending in the background</string>
+    <string name="upload_done_title">Post sent</string>
+    <string name="upload_done_text">Your post was sent.</string>
+    <string name="upload_failed_title">Couldn\'t send your post</string>
+    <string name="upload_failed_text">Open YuKon3t to see what to do.</string>
 </resources>

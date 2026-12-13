@@ -254,6 +254,24 @@ export const callsEn = {
     rateLimited: "Too many calls — slow down a little.",
     ended: "This call has ended.",
   },
+  // Wording the Android call service shows in its own notifications (the page hands it over when a session starts).
+  notification: {
+    callInProgress: "Call in progress",
+    videoCallInProgress: "Video call in progress",
+    streamInProgress: "Live stream in progress",
+    ending: "Ending...",
+    hangUpStuck: "Couldn't hang up here. Tap to open the app and end it.",
+    endedTitle: "Call ended because the app was closed",
+    endedStreamTitle: "Live stream ended because the app was closed",
+    endedText: "Tap to open YuKon3t again.",
+  },
+  // One-time offer, after a call, to let the app keep running in the background (call-battery-prompt.tsx).
+  battery: {
+    title: "Keep calls going in the background?",
+    body: "Some phones pause apps to save battery, which can cut a call off when you switch to another app or turn the screen off. You can allow YuKon3t to keep running during calls. Your phone will ask you to confirm. We only ask once.",
+    allow: "Allow",
+    notNow: "Not now",
+  },
   // The video background picker of a Collab session (call-background-control.tsx). Plain words: "background", "blur".
   background: {
     button: "Background",

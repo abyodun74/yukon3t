@@ -13,12 +13,14 @@ import { StaleUpdateBanner } from "@/components/stale-update-banner";
 import { IncomingCallListener } from "@/components/incoming-call-listener";
 import { GlobalCallFrame } from "@/components/global-call-frame";
 import { SessionSwitchPrompt } from "@/components/session-switch-prompt";
+import { CallBatteryPrompt } from "@/components/call-battery-prompt";
 import { LevelCelebrationLayer } from "@/components/level-celebration";
 import { CallSessionProvider } from "@/lib/call-session";
 import { FcmTokenBridge } from "@/components/fcm-token-bridge";
 import { PresenceHeartbeat } from "@/components/presence-heartbeat";
 import { SessionKeepAlive } from "@/components/session-keep-alive";
 import { PostOutboxTray } from "@/components/post-outbox-tray";
+import { NativeUploadSessionGuard } from "@/components/native-upload-session-guard";
 import { CapacitorBridge } from "@/components/capacitor-bridge";
 import { InAppLinkGuard } from "@/components/in-app-link-guard";
 import { ScreenshotGuard } from "@/components/screenshot-guard";
@@ -296,6 +298,8 @@ export default async function RootLayout({
             {member && <GlobalCallFrame mediaBaseUrl={process.env.R2_PUBLIC_URL || null} userId={member.id} />}
             {/* "Do you want to end current session and answer?" (src/lib/session-switch.ts), above the ring and the call. */}
             {member && <SessionSwitchPrompt />}
+            {/* One-time offer after a call to keep calls going in the background (Android only, once per install). */}
+            {member && <CallBatteryPrompt />}
             {/* "You unlocked level N together": the two cooperative games' level celebration (src/lib/level-celebration.ts). */}
             {member && <LevelCelebrationLayer />}
             {member && <FcmTokenBridge />}
@@ -303,6 +307,7 @@ export default async function RootLayout({
             {member && <SessionKeepAlive />}
             {/* Posts saved on the device and waiting to send (offline, or retrying): src/lib/post-outbox.ts. */}
             {member && <PostOutboxTray userId={member.id} />}
+            {!member && <NativeUploadSessionGuard />}
             {member && <ScreenshotGuard />}
             {session?.user && <FeedVideoVolumeSync />}
             {member && (

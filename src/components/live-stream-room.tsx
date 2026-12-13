@@ -895,6 +895,7 @@ export function LiveStreamRoom({
       label: title,
       onLeave: handleLeave,
       isHost,
+      usesMic: isHost || role !== "VIEWER",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.roomUrl, active?.token, liveStreamId]);
