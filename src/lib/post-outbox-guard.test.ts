@@ -40,6 +40,10 @@ describe("outbox wiring", () => {
   it("the tray is mounted for members in the root layout", () => {
     expect(read("app/layout.tsx")).toMatch(/member && <PostOutboxTray userId=\{member\.id\}/);
   });
+  it("the tray says why a stale-build item keeps waiting", () => {
+    expect(read("components/post-outbox-tray.tsx")).toMatch(/stale_deployment/);
+  });
+
   it("the tray is a polite live region and holds stale-build reloads", () => {
     const s = read("components/post-outbox-tray.tsx");
     expect(s).toContain('aria-live="polite"');
@@ -103,5 +107,14 @@ describe("the key an item is saved with is the key it is sent with (behaviour)",
         nativeVideo: null, gifUrl: null, embedUrl: null, label: "x", destination: "circle", clientRequestId: "K3",
       }).clientRequestId,
     ).toBe("K3");
+  });
+});
+
+describe("storage persistence wiring", () => {
+  it("the browser glue feature-detects navigator.storage and never throws", () => {
+    const s = read("lib/post-outbox-client.ts");
+    expect(s).toContain("navigator.storage?.estimate");
+    expect(s).toContain("storage?.persist");
+    expect(s).toMatch(/requestPersist: async \(\) => \{\s*try/);
   });
 });

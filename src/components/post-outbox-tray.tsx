@@ -42,6 +42,8 @@ export function PostOutboxTray({ userId }: { userId: string }) {
     if (item.state === "sending") return text.sending;
     if (item.state === "failed") return byCode(text.errors, item.errorCode);
     if (offline) return text.waitingOffline;
+    // A stale build keeps retrying quietly, but says why: a reload is what fixes it.
+    if (item.errorCode === "stale_deployment") return byCode(text.errors, "stale_deployment");
     return item.errorCode ? text.retryingSoon : text.waiting;
   }
 

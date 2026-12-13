@@ -7,6 +7,12 @@ import {
   OUTBOX_MAX_ITEMS,
   OUTBOX_MIN_SPACING_MS,
   OUTBOX_POLL_MS,
+  OUTBOX_PRESIGN_COUNT_EVERY,
+  OUTBOX_CAPPED_COUNT_EVERY,
+  OUTBOX_PERSIST_DELAY_MS,
+  OUTBOX_ESTIMATE_FROM_BYTES,
+  OUTBOX_AT_RISK_BYTES,
+  retryCountsTowardCap,
   PostOutbox,
   createMemoryStorage,
   isQueueableCode,
@@ -408,17 +414,98 @@ describe("failures", () => {
     expect(at).toBe("https://cdn/kept.jpg");
   });
 
-  it("parks an item that keeps failing for a reason that is not the connection after the maximum attempts", async () => {
+  it("presign_failed retries for a long window (one try in four counts) and then parks", async () => {
     const h = harness({ net: { online: true }, results: () => ({ type: "retry", code: "presign_failed" }) });
     await h.outbox.setUser("u1");
     await h.outbox.enqueue(story());
-    for (let i = 0; i < OUTBOX_MAX_ATTEMPTS + 2; i++) {
+    for (let i = 0; i < OUTBOX_MAX_ATTEMPTS * OUTBOX_PRESIGN_COUNT_EVERY + 5; i++) {
       h.clock.now += 10 * 60_000;
       h.outbox.wake();
       await settle(h);
     }
-    expect(h.execute).toHaveBeenCalledTimes(OUTBOX_MAX_ATTEMPTS);
+    expect(h.execute).toHaveBeenCalledTimes(OUTBOX_MAX_ATTEMPTS * OUTBOX_PRESIGN_COUNT_EVERY);
     expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "failed", errorCode: "presign_failed" });
+  });
+
+  it("aborted never uses an attempt", async () => {
+    const h = harness({ net: { online: true }, results: () => ({ type: "retry", code: "aborted" }) });
+    await h.outbox.setUser("u1");
+    await h.outbox.enqueue(story());
+    for (let i = 0; i < OUTBOX_MAX_ATTEMPTS * 3; i++) {
+      h.clock.now += 10 * 60_000;
+      h.outbox.wake();
+      await settle(h);
+    }
+    expect(h.execute.mock.calls.length).toBeGreaterThanOrEqual(OUTBOX_MAX_ATTEMPTS * 3);
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "queued", attempts: 0 });
+  });
+
+  it("stale_deployment retries for a long window, says why while it waits, then stops hammering (parks)", async () => {
+    const h = harness({ net: { online: true }, results: () => ({ type: "retry", code: "stale_deployment" }) });
+    await h.outbox.setUser("u1");
+    await h.outbox.enqueue(story());
+    await settle(h);
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "queued", errorCode: "stale_deployment" });
+    for (let i = 0; i < OUTBOX_MAX_ATTEMPTS * OUTBOX_CAPPED_COUNT_EVERY * 3; i++) {
+      h.clock.now += 10 * 60_000;
+      h.outbox.wake();
+      await settle(h);
+    }
+    expect(h.execute).toHaveBeenCalledTimes(OUTBOX_MAX_ATTEMPTS * OUTBOX_CAPPED_COUNT_EVERY);
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "failed", errorCode: "stale_deployment" });
+  });
+
+  it("interleaved failures do not change which presign failures count (own counter per code)", async () => {
+    let n = 0;
+    const h = harness({ net: { online: true }, results: () => ({ type: "retry", code: n++ % 2 === 0 ? "presign_failed" : "network" }) });
+    await h.outbox.setUser("u1");
+    await h.outbox.enqueue(story());
+    for (let i = 0; i < OUTBOX_MAX_ATTEMPTS * OUTBOX_CAPPED_COUNT_EVERY * 2 + 10; i++) {
+      h.clock.now += 10 * 60_000;
+      h.outbox.wake();
+      await settle(h);
+    }
+    // every 4th presign failure counts: the 10th counted one is the 40th presign failure = try number 79
+    expect(h.execute).toHaveBeenCalledTimes((OUTBOX_MAX_ATTEMPTS * OUTBOX_CAPPED_COUNT_EVERY - 1) * 2 + 1);
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "failed", errorCode: "presign_failed" });
+  });
+
+  it("an item stored by the first release (no counters) still works", async () => {
+    const storage = durableStorage();
+    const first = harness({ storage });
+    await first.outbox.setUser("u1");
+    await first.outbox.enqueue(story());
+    const [stored] = await storage.list();
+    const legacy = { ...stored } as Record<string, unknown>;
+    delete legacy.capCounts;
+    delete legacy.retries;
+    delete legacy.lastTryAt;
+    await storage.update(legacy as never);
+    const h = harness({ storage, net: { online: true }, results: () => ({ type: "retry", code: "presign_failed" }) });
+    await h.outbox.setUser("u1");
+    await settle(h);
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "queued", errorCode: "presign_failed", attempts: 0 });
+  });
+
+  it("genuinely hard codes still park on the first try", async () => {
+    for (const code of ["moderation", "too_large", "invalid", "unauthorized", "forbidden", "storage_rejected"]) {
+      const h = harness({ net: { online: true }, results: () => ({ type: "hard", code }) });
+      await h.outbox.setUser("u1");
+      await h.outbox.enqueue(story());
+      await settle(h);
+      expect(h.execute, code).toHaveBeenCalledTimes(1);
+      expect(h.outbox.getSnapshot().items[0], code).toMatchObject({ state: "failed", errorCode: code });
+    }
+  });
+
+  it("retryCountsTowardCap: the rules in one place", () => {
+    for (const code of ["network", "timeout", "server_error", "rate_limited", "offline", "upload_timeout", "storage_unavailable", "aborted"]) {
+      expect(retryCountsTowardCap(code, 4), code).toBe(false);
+    }
+    for (const code of ["presign_failed", "stale_deployment"]) {
+      expect(retryCountsTowardCap(code, 1), code).toBe(false);
+      expect(retryCountsTowardCap(code, OUTBOX_CAPPED_COUNT_EVERY), code).toBe(true);
+    }
   });
 
   it("an executor that throws is a retry, never a crash", async () => {
@@ -762,6 +849,213 @@ describe("lock lost mid-run", () => {
     expect(signal!.aborted).toBe(true);
     release({ type: "retry", code: "aborted" });
     await settle(h);
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "queued", attempts: 0 });
+  });
+});
+
+describe("lost lock: never overwrite what the other tab wrote", () => {
+  function lostLock() {
+    let ctl: AbortController | null = null;
+    const lock = {
+      runExclusive: async <T,>(fn: (lost: AbortSignal, verify: () => boolean) => Promise<T>) => {
+        const c = new AbortController();
+        ctl = c;
+        return { ran: true as const, value: await fn(c.signal, () => !c.signal.aborted) };
+      },
+    };
+    return { lock: lock as unknown as ReturnType<typeof createMemoryLock>, abort: () => ctl!.abort() };
+  }
+
+  async function run(afterOtherTab: (storage: ReturnType<typeof durableStorage>) => Promise<void>) {
+    const storage = durableStorage();
+    const l = lostLock();
+    let release: (r: ExecuteResult) => void = () => {};
+    const h = harness({ storage, lock: l.lock, net: { online: true }, results: () => new Promise<ExecuteResult>((resolve) => (release = resolve)) });
+    await h.outbox.setUser("u1");
+    await h.outbox.enqueue(story());
+    await vi.waitFor(() => expect(h.outbox.getSnapshot().processing).toBe(true));
+    await afterOtherTab(storage);
+    l.abort();
+    release({ type: "retry", code: "aborted" });
+    await settle(h);
+    return { h, storage };
+  }
+
+  it("the other tab moved the item on: its copy stays, ours is dropped", async () => {
+    const { h, storage } = await run(async (storage) => {
+      const [stored] = await storage.list();
+      await storage.update({ ...stored, state: "sending", attempts: 2, updatedAt: stored.updatedAt + 5 });
+    });
+    const [stored] = await storage.list();
+    expect(stored).toMatchObject({ state: "sending", attempts: 2 });
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "sending", attempts: 2 });
+  });
+
+  it("the other tab finished it: nothing is written back, nothing resurrected", async () => {
+    const { h, storage } = await run(async (storage) => {
+      const [stored] = await storage.list();
+      await storage.remove(stored.id);
+    });
+    expect(await storage.list()).toHaveLength(0);
+    expect(h.outbox.getSnapshot().items).toHaveLength(0);
+  });
+
+  it("nobody else wrote: it goes back to queued untouched", async () => {
+    const { h, storage } = await run(async () => {});
+    const [stored] = await storage.list();
+    expect(stored).toMatchObject({ state: "queued", attempts: 0 });
+    expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "queued", attempts: 0 });
+  });
+});
+
+describe("storage persistence and free space", () => {
+  const big = (mb: number): EnqueueInput =>
+    story({ uploads: [{ id: "media", role: "media", uploadKind: "story-video", file: new File([new Uint8Array(mb * 1024 * 1024)], "v.mp4", { type: "video/mp4" }) }] });
+
+  function withStorage(extra: { estimate?: () => Promise<{ quota?: number; usage?: number } | null>; requestPersist?: () => Promise<boolean | null> }) {
+    const timers: { fn: () => void; ms: number }[] = [];
+    const outbox = new PostOutbox({
+      storage: durableStorage(),
+      lock: createMemoryLock(),
+      execute: async () => ({ type: "ok" }),
+      isOnline: () => false,
+      random: () => 1,
+      setTimer: (fn, ms) => (timers.push({ fn, ms }), timers.length),
+      clearTimer: () => {},
+      ...extra,
+    });
+    /** Lets the quiet moment after a pass pass: fires the persistence timer(s). */
+    const quietMoment = async () => {
+      for (const t of timers.filter((x) => x.ms === OUTBOX_PERSIST_DELAY_MS)) t.fn();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    return Object.assign(outbox, { quietMoment });
+  }
+
+  it("never asks inside the save (the Post tap); asks once, a quiet moment after the first save is done", async () => {
+    const requestPersist = vi.fn(async () => true as boolean | null);
+    const outbox = withStorage({ requestPersist });
+    await outbox.setUser("u1");
+    await outbox.enqueue(story());
+    await outbox.whenIdle();
+    expect(requestPersist).not.toHaveBeenCalled();
+    await outbox.quietMoment();
+    expect(requestPersist).toHaveBeenCalledTimes(1);
+    await outbox.enqueue(story());
+    await outbox.whenIdle();
+    await outbox.quietMoment();
+    expect(requestPersist).toHaveBeenCalledTimes(1); // once per session
+    expect(outbox.getSnapshot().atRisk).toBe(false);
+  });
+
+  it("asks at start-up when the outbox already has items, and survives a throwing request", async () => {
+    const storage = durableStorage();
+    const base = { storage, lock: createMemoryLock(), execute: async () => ({ type: "ok" }) as ExecuteResult, isOnline: () => false, setTimer: () => 0, clearTimer: () => {} };
+    const first = new PostOutbox(base);
+    await first.setUser("u1");
+    await first.enqueue(story());
+    const requestPersist = vi.fn(async (): Promise<boolean | null> => {
+      throw new Error("nope");
+    });
+    const second = new PostOutbox({ ...base, requestPersist });
+    await second.setUser("u1");
+    await second.whenIdle();
+    expect(requestPersist).toHaveBeenCalledTimes(1);
+    expect(second.getSnapshot().items).toHaveLength(1);
+  });
+
+  it("denied persistence marks only a LARGE saved file as at risk, and shows nothing otherwise", async () => {
+    const small = withStorage({ requestPersist: async () => false });
+    await small.setUser("u1");
+    await small.enqueue(story());
+    await small.whenIdle();
+    await small.quietMoment();
+    expect(small.getSnapshot().atRisk).toBe(false);
+
+    const large = withStorage({ requestPersist: async () => false });
+    await large.setUser("u1");
+    await large.enqueue(big(OUTBOX_AT_RISK_BYTES / 1024 / 1024 + 1));
+    await large.whenIdle();
+    await large.quietMoment();
+    await vi.waitFor(() => expect(large.getSnapshot().atRisk).toBe(true));
+  });
+
+  it("not enough free space for a large video: kept in memory with the quota reason, before any write is tried", async () => {
+    const outbox = withStorage({ estimate: async () => ({ quota: 100 * 1024 * 1024, usage: 95 * 1024 * 1024 }) });
+    await outbox.setUser("u1");
+    const saved = await outbox.enqueue(big(OUTBOX_ESTIMATE_FROM_BYTES / 1024 / 1024 + 1));
+    expect(saved).toMatchObject({ ok: true, durable: false, memoryReason: "quota" });
+  });
+
+  it("enough space (or an unknown estimate) saves it durably", async () => {
+    const mb = OUTBOX_ESTIMATE_FROM_BYTES / 1024 / 1024 + 1;
+    const enough = withStorage({ estimate: async () => ({ quota: 10_000 * 1024 * 1024, usage: 0 }) });
+    await enough.setUser("u1");
+    expect(await enough.enqueue(big(mb))).toMatchObject({ ok: true, durable: true });
+    const unknown = withStorage({ estimate: async () => null });
+    await unknown.setUser("u1");
+    expect(await unknown.enqueue(big(mb))).toMatchObject({ ok: true, durable: true });
+    const throwing = withStorage({
+      estimate: async () => {
+        throw new Error("x");
+      },
+    });
+    await throwing.setUser("u1");
+    expect(await throwing.enqueue(big(mb))).toMatchObject({ ok: true, durable: true });
+  });
+
+  it("small files are never checked against the estimate", async () => {
+    const estimate = vi.fn(async () => ({ quota: 1, usage: 1 }));
+    const outbox = withStorage({ estimate });
+    await outbox.setUser("u1");
+    expect(await outbox.enqueue(story())).toMatchObject({ ok: true, durable: true });
+    expect(estimate).not.toHaveBeenCalled();
+  });
+});
+
+describe("lost lock while this tab's own write is still in flight", () => {
+  it("does not mistake its own pending write for the other tab's: the item goes back to queued", async () => {
+    const inner = durableStorage();
+    let openGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (openGate = resolve));
+    const slow: OutboxStorage = {
+      durable: true,
+      list: () => inner.list(),
+      put: (item, blobs) => inner.put(item, blobs),
+      update: async (item) => {
+        if (item.state === "sending") await gate;
+        return inner.update(item);
+      },
+      getBlob: (a, b) => inner.getBlob(a, b),
+      remove: (id) => inner.remove(id),
+    };
+    let ctl: AbortController | null = null;
+    const lock = {
+      runExclusive: async <T,>(fn: (lost: AbortSignal, verify: () => boolean) => Promise<T>) => {
+        const c = new AbortController();
+        ctl = c;
+        return { ran: true as const, value: await fn(c.signal, () => !c.signal.aborted) };
+      },
+    };
+    let release: (r: ExecuteResult) => void = () => {};
+    const h = harness({
+      storage: slow,
+      lock: lock as unknown as ReturnType<typeof createMemoryLock>,
+      net: { online: true },
+      results: (ctx) => {
+        ctx.setPhase("sending"); // fires a write that is still pending below
+        return new Promise<ExecuteResult>((resolve) => (release = resolve));
+      },
+    });
+    await h.outbox.setUser("u1");
+    await h.outbox.enqueue(story());
+    await vi.waitFor(() => expect(h.execute).toHaveBeenCalledTimes(1));
+    ctl!.abort();
+    release({ type: "retry", code: "aborted" });
+    setTimeout(openGate, 20); // the pending write lands while the engine is waiting for it
+    await settle(h);
+    const [stored] = await inner.list();
+    expect(stored).toMatchObject({ state: "queued", attempts: 0 });
     expect(h.outbox.getSnapshot().items[0]).toMatchObject({ state: "queued", attempts: 0 });
   });
 });

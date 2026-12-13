@@ -54,31 +54,47 @@ export function createLeaseLock(
   const setIv = options.setInterval ?? ((fn: () => void, ms: number) => setInterval(fn, ms));
   const clearIv = options.clearInterval ?? ((h: unknown) => clearInterval(h as ReturnType<typeof setInterval>));
 
+  // localStorage that throws (blocked, private mode, quota) can never carry a lease. Then this tab is the only worker it
+  // can know of: it uses the in-memory lock (single-tab safety) instead of refusing to run forever.
+  let storageBlocked = false;
+  const fallback = createMemoryLock();
+
   const read = (): { owner: string; until: number } | null => {
+    let raw: string | null;
     try {
-      const raw = storage.getItem(OUTBOX_LEASE_KEY);
-      if (!raw) return null;
+      raw = storage.getItem(OUTBOX_LEASE_KEY);
+    } catch {
+      storageBlocked = true;
+      return null;
+    }
+    if (!raw) return null;
+    try {
       const parsed = JSON.parse(raw) as { owner?: unknown; until?: unknown };
       return typeof parsed.owner === "string" && typeof parsed.until === "number" ? { owner: parsed.owner, until: parsed.until } : null;
     } catch {
-      return null;
+      return null; // corrupt lease text: treated as no lease
     }
   };
   const write = () => {
     try {
       storage.setItem(OUTBOX_LEASE_KEY, JSON.stringify({ owner, until: now() + ttl }));
     } catch {
-      // storage blocked: the lease can't be taken, which the re-read below reports
+      storageBlocked = true;
     }
   };
 
   return {
     async runExclusive<T>(fn: (lost: AbortSignal, verify: () => boolean) => Promise<T>) {
+      storageBlocked = false;
       const current = read();
+      if (storageBlocked) return fallback.runExclusive(fn);
       if (current && current.owner !== owner && current.until > now()) return { ran: false } as const;
       write();
+      if (storageBlocked) return fallback.runExclusive(fn);
       await sleep(options.settleMs ?? 50);
-      if (read()?.owner !== owner) return { ran: false } as const;
+      const confirmed = read();
+      if (storageBlocked) return fallback.runExclusive(fn);
+      if (confirmed?.owner !== owner) return { ran: false } as const;
       const lostController = new AbortController();
       const ours = () => {
         const held = read();

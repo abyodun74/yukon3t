@@ -40,6 +40,15 @@ export const OUTBOX_BACKOFF_MAX_MS = 5 * 60_000;
 export const OUTBOX_POLL_MS = 30_000;
 /** A network wake (online / resume) never makes an item due sooner than this after its last try (a flapping connection). */
 export const OUTBOX_MIN_SPACING_MS = 5_000;
+/** Videos from here up are checked against the free storage before they are saved (a clear "not enough space"). */
+export const OUTBOX_ESTIMATE_FROM_BYTES = 20 * 1024 * 1024;
+/** Durable items from here up are "at risk" when the browser refused to keep our storage (it may evict them). */
+export const OUTBOX_AT_RISK_BYTES = 50 * 1024 * 1024;
+/** presign_failed and stale_deployment retry for a long window: only one failure of THAT code in this many counts. */
+export const OUTBOX_CAPPED_COUNT_EVERY = 4;
+export const OUTBOX_PRESIGN_COUNT_EVERY = OUTBOX_CAPPED_COUNT_EVERY;
+/** The browser is asked to keep our storage this long after a pass ends (never inside the Post tap). */
+export const OUTBOX_PERSIST_DELAY_MS = 2_000;
 
 /** One file that must reach storage before the post is created, and what it became. */
 export type OutboxUpload = {
@@ -76,6 +85,8 @@ export type OutboxItem = {
   attempts: number;
   /** Failed tries of any kind: drives the backoff only (a bad connection never parks a post). */
   retries?: number;
+  /** Failures so far per capped code (presign_failed, stale_deployment): every Nth one counts toward the cap. Missing = 0. */
+  capCounts?: Record<string, number>;
   /** When the last try started (spaces out network wakes). */
   lastTryAt?: number;
   createdAt: number;
@@ -174,11 +185,13 @@ export type OutboxView = {
   processing: boolean;
   /** Something unsent only exists in this tab's memory (a reload would lose it). */
   memoryOnlyPending: boolean;
+  /** The browser refused to keep our storage AND a large file is only saved there: it could be evicted. */
+  atRisk: boolean;
   /** Items dropped for age since the last dismissal. */
   droppedCount: number;
 };
 
-const EMPTY_VIEW: OutboxView = { items: [], processing: false, memoryOnlyPending: false, droppedCount: 0 };
+const EMPTY_VIEW: OutboxView = { items: [], processing: false, memoryOnlyPending: false, atRisk: false, droppedCount: 0 };
 
 // --- Classification ------------------------------------------------------------------------------------------------
 
@@ -217,6 +230,21 @@ const CONNECTION_CODES = new Set(["network", "timeout", "server_error", "rate_li
 export function isConnectionCode(code: string): boolean {
   return CONNECTION_CODES.has(code);
 }
+
+/**
+ * Whether a failed (retryable) try uses one of the post's attempts. The connection's failures never do; neither do
+ * `stale_deployment` (the build is behind: the reload prompt is the cure, not parking) and `aborted` (we stopped it
+ * ourselves). `presign_failed` and `stale_deployment` retry for hours but do park: every OUTBOX_CAPPED_COUNT_EVERY-th
+ * failure OF THAT CODE counts (`codeFailures` is this item's own count of them, so other failures in between do not
+ * change which ones count).
+ */
+export function retryCountsTowardCap(code: string, codeFailures: number): boolean {
+  if (isConnectionCode(code) || code === "aborted") return false;
+  if (CAPPED_RETRY_CODES.has(code)) return codeFailures % OUTBOX_CAPPED_COUNT_EVERY === 0;
+  return true;
+}
+
+const CAPPED_RETRY_CODES = new Set(["presign_failed", "stale_deployment"]);
 
 /** After one of these the next item would meet the same wall, so the pass ends. */
 const WALL_CODES = new Set(["network", "offline", "timeout", "upload_timeout", "rate_limited", "stale_deployment", "aborted"]);
@@ -285,6 +313,10 @@ export type OutboxDeps = {
   random?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  /** Free space of the origin's storage (navigator.storage.estimate), or null when unknown. */
+  estimate?: () => Promise<{ quota?: number; usage?: number } | null>;
+  /** Asks the browser to keep this origin's data (navigator.storage.persist). true granted, false denied, null unknown. */
+  requestPersist?: () => Promise<boolean | null>;
   /** Tell the other tabs something changed (BroadcastChannel). */
   broadcast?: () => void;
   makeId?: () => string;
@@ -305,6 +337,14 @@ export class PostOutbox {
   private abortReason: "user" | "lock" | null = null;
   /** The last pass could not take the lock (another tab is sending): wait for a slow poll, never a tight loop. */
   private lockBusy = false;
+  /** The browser said no to navigator.storage.persist(): large saved files could be evicted under pressure. */
+  private persistDenied = false;
+  private persistAsked = false;
+  /** What this tab last wrote for each item: a lost-lock requeue only writes while storage still says exactly this. */
+  private lastWritten = new Map<string, { state: OutboxState; updatedAt: number; attempts: number }>();
+  /** This tab's writes still on their way to storage, per item (in order): a comparison waits for them. */
+  private writes = new Map<string, Promise<void>>();
+  private persistTimer: unknown = null;
   /** Re-reads whether this tab still holds the lock (a lease can lapse in a throttled tab); aborts the try if not. */
   private verifyLock: (() => boolean) | null = null;
   private timer: unknown = null;
@@ -343,6 +383,7 @@ export class PostOutbox {
     this.userId = userId;
     await this.reload();
     this.publish();
+    if (userId && this.items.some((i) => i.userId === userId)) void this.askPersistence();
     if (userId) this.wake({ resetBackoff: true });
   }
 
@@ -407,6 +448,7 @@ export class PostOutbox {
     const primary = this.deps.storage;
     if (!primary) memoryReason = "unavailable";
     else if (bytes > OUTBOX_MAX_DURABLE_BYTES) memoryReason = "too_large";
+    else if (bytes >= OUTBOX_ESTIMATE_FROM_BYTES && (await this.notEnoughSpaceFor(bytes))) memoryReason = "quota";
     else {
       try {
         // Reading the bytes (inside the storage adapter) is what proves the file is still readable; a file that is
@@ -429,6 +471,47 @@ export class PostOutbox {
     return item.durable ? { ok: true, id, durable: true } : { ok: true, id, durable: false, memoryReason };
   }
 
+  /** True only when the browser reports less free space than this file needs (unknown = go ahead and try). */
+  private async notEnoughSpaceFor(bytes: number): Promise<boolean> {
+    try {
+      const est = await this.deps.estimate?.();
+      if (!est || typeof est.quota !== "number" || typeof est.usage !== "number") return false;
+      return est.quota - est.usage < bytes * 1.2;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Once a pass has ended and the tray is idle, a moment later (never inside the Post tap: Firefox may show a
+   * permission prompt for persist()), and only once per session.
+   */
+  private schedulePersistence(): void {
+    if (this.persistAsked || this.persistTimer !== null || !this.deps.requestPersist || !this.userId) return;
+    if (!this.items.some((i) => i.userId === this.userId && i.durable)) return;
+    const setTimer = this.deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+    this.persistTimer = setTimer(() => {
+      this.persistTimer = null;
+      if (this.running || this.activeId !== null) return this.schedulePersistence();
+      void this.askPersistence();
+    }, OUTBOX_PERSIST_DELAY_MS);
+  }
+
+  /** Asks the browser to keep our data. Never blocks, never throws; only a denial is remembered. */
+  private async askPersistence(): Promise<void> {
+    if (this.persistAsked || !this.deps.requestPersist) return;
+    this.persistAsked = true;
+    try {
+      const granted = await this.deps.requestPersist();
+      if (granted === false) {
+        this.persistDenied = true;
+        this.publish();
+      }
+    } catch {
+      // ignored: persistence is a nicety
+    }
+  }
+
   /** Parked item: try again from the start of its backoff. */
   async retry(id: string): Promise<void> {
     const item = this.items.find((i) => i.id === id && i.state === "failed");
@@ -442,6 +525,7 @@ export class PostOutbox {
     item.state = "queued";
     item.attempts = 0;
     item.retries = 0;
+    item.capCounts = undefined;
     item.lastTryAt = undefined;
     item.errorCode = undefined;
     item.nextAttemptAt = 0;
@@ -529,6 +613,7 @@ export class PostOutbox {
         this.activeAbort = null;
         this.publish();
         this.schedule();
+        this.schedulePersistence();
       }
     })();
     return this.idle;
@@ -623,12 +708,36 @@ export class PostOutbox {
       result = { type: "retry", code: "server_error" };
     }
     const switchedUser = this.abortReason !== null || item.userId !== this.userId;
+    const lockLost = this.abortReason === "lock";
     this.activeId = null;
     this.activeAbort = null;
     this.abortReason = null;
 
     // Discarded while it ran: nothing to record.
     if (!this.items.some((i) => i.id === item.id)) return false;
+
+    if (lockLost && result.type !== "ok" && item.durable && this.deps.storage) {
+      // Another tab took the lock and may already have moved this item on: write it back only while storage still says
+      // exactly what this tab last wrote; otherwise take the other tab's copy (or drop it if that tab finished it).
+      await this.writes.get(item.id); // our own writes first, or they would look like the other tab's
+      const seen = this.lastWritten.get(item.id);
+      const stored = await this.deps.storage
+        .list()
+        .then((all) => all.find((i) => i.id === item.id) ?? null)
+        .catch(() => undefined);
+      if (stored === null) {
+        this.items = this.items.filter((i) => i.id !== item.id);
+        this.lastWritten.delete(item.id);
+        this.publish();
+        return true;
+      }
+      if (stored && seen && (stored.state !== seen.state || stored.updatedAt !== seen.updatedAt || stored.attempts !== seen.attempts)) {
+        this.items = this.items.map((i) => (i.id === item.id ? { ...stored, durable: true } : i));
+        this.lastWritten.delete(item.id);
+        this.publish();
+        return true;
+      }
+    }
 
     if (switchedUser && result.type !== "ok") {
       // Another account is signed in now, or the lock was lost: this item stays pinned to its owner, untouched.
@@ -652,7 +761,12 @@ export class PostOutbox {
     item.errorCode = result.code;
     item.updatedAt = this.now();
     item.retries = (item.retries ?? 0) + 1;
-    if (result.type === "retry" && isConnectionCode(result.code)) item.attempts = Math.max(0, item.attempts - 1);
+    let codeFailures = 0;
+    if (result.type === "retry" && CAPPED_RETRY_CODES.has(result.code)) {
+      codeFailures = (item.capCounts?.[result.code] ?? 0) + 1;
+      item.capCounts = { ...(item.capCounts ?? {}), [result.code]: codeFailures };
+    }
+    if (result.type === "retry" && !retryCountsTowardCap(result.code, codeFailures)) item.attempts = Math.max(0, item.attempts - 1);
     if (result.type === "hard" || item.attempts >= OUTBOX_MAX_ATTEMPTS) {
       item.state = "failed";
     } else {
@@ -686,11 +800,18 @@ export class PostOutbox {
   }
 
   private async save(item: OutboxItem): Promise<void> {
-    try {
-      await this.storageFor(item).update(item);
-    } catch {
-      // The in-memory copy stays authoritative for this tab; the next write may succeed.
-    }
+    this.lastWritten.set(item.id, { state: item.state, updatedAt: item.updatedAt, attempts: item.attempts });
+    const storage = this.storageFor(item);
+    const run = (this.writes.get(item.id) ?? Promise.resolve()).then(async () => {
+      try {
+        await storage.update(item);
+      } catch {
+        // The in-memory copy stays authoritative for this tab; the next write may succeed.
+      }
+    });
+    this.writes.set(item.id, run);
+    await run;
+    if (this.writes.get(item.id) === run) this.writes.delete(item.id);
   }
 
   /** Re-reads durable items (other tabs' changes, a restart) and keeps this tab's memory-only ones. */
@@ -755,6 +876,7 @@ export class PostOutbox {
       items: mine,
       processing: this.activeId !== null,
       memoryOnlyPending: mine.some((i) => !i.durable && i.state !== "failed"),
+      atRisk: this.persistDenied && this.items.some((i) => i.userId === this.userId && i.durable && i.state !== "failed" && storedBytes(i) >= OUTBOX_AT_RISK_BYTES),
       droppedCount: this.droppedCount,
     };
     if (sameView(this.view, next)) return;
@@ -794,7 +916,7 @@ export class PostOutbox {
 }
 
 function sameView(a: OutboxView, b: OutboxView): boolean {
-  if (a.processing !== b.processing || a.memoryOnlyPending !== b.memoryOnlyPending || a.droppedCount !== b.droppedCount) return false;
+  if (a.processing !== b.processing || a.memoryOnlyPending !== b.memoryOnlyPending || a.atRisk !== b.atRisk || a.droppedCount !== b.droppedCount) return false;
   if (a.items.length !== b.items.length) return false;
   return a.items.every((x, i) => {
     const y = b.items[i];
@@ -817,4 +939,8 @@ export function isQuotaError(error: unknown): boolean {
 
 export function isUnreadableFileError(error: unknown): boolean {
   return (error as { name?: string } | null)?.name === "NotReadableError" || (error as { code?: string } | null)?.code === "file_unreadable";
+}
+
+function storedBytes(item: OutboxItem): number {
+  return item.uploads.reduce((sum, u) => sum + (u.hasBytes ? u.size : 0), 0);
 }

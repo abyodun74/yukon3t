@@ -67,7 +67,7 @@ describe("localStorage lease (browsers without navigator.locks)", () => {
     expect(storage.data.has(OUTBOX_LEASE_KEY)).toBe(false);
   });
 
-  it("works with storage that throws (blocked): never runs, never crashes", async () => {
+  it("storage that throws (blocked / private mode): falls back to the in-memory lock and still runs", async () => {
     const broken = {
       getItem: () => {
         throw new Error("blocked");
@@ -78,7 +78,31 @@ describe("localStorage lease (browsers without navigator.locks)", () => {
       removeItem: () => {},
     };
     const a = createLeaseLock(broken, { owner: "a", sleep: noSleep });
-    expect(await a.runExclusive(async () => 1)).toEqual({ ran: false });
+    expect(await a.runExclusive(async () => 1)).toEqual({ ran: true, value: 1 });
+    // still exclusive inside this tab
+    const nested = await a.runExclusive(async () => a.runExclusive(async () => 2));
+    expect(nested).toEqual({ ran: true, value: { ran: false } });
+    expect(await a.runExclusive(async () => 3)).toEqual({ ran: true, value: 3 });
+  });
+
+  it("only writes blocked (reads work): also falls back instead of refusing for ever", async () => {
+    const data = new Map<string, string>();
+    const readOnly = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      },
+      removeItem: () => {},
+    };
+    const a = createLeaseLock(readOnly, { owner: "a", sleep: noSleep });
+    expect(await a.runExclusive(async () => "x")).toEqual({ ran: true, value: "x" });
+  });
+
+  it("a corrupt lease text is not blocked storage: it is simply overwritten", async () => {
+    const storage = fakeStorage();
+    storage.setItem(OUTBOX_LEASE_KEY, "{not json");
+    const a = createLeaseLock(storage, { owner: "a", sleep: noSleep, setInterval: () => 0, clearInterval: () => {} });
+    expect(await a.runExclusive(async () => 1)).toEqual({ ran: true, value: 1 });
   });
 });
 

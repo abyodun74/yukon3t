@@ -13,7 +13,7 @@ import { createBrowserLock } from "@/lib/post-outbox-lock";
 import { executeOutboxItem } from "@/lib/post-outbox-exec";
 
 const CHANNEL = "yukon3t-post-outbox";
-const EMPTY: OutboxView = { items: [], processing: false, memoryOnlyPending: false, droppedCount: 0 };
+const EMPTY: OutboxView = { items: [], processing: false, memoryOnlyPending: false, atRisk: false, droppedCount: 0 };
 
 let engine: PostOutbox | null = null;
 let channel: BroadcastChannel | null = null;
@@ -30,6 +30,23 @@ export function getPostOutbox(): PostOutbox {
       lock: createBrowserLock(),
       execute: (ctx) => executeOutboxItem(ctx),
       isOnline: () => navigator.onLine !== false,
+      estimate: async () => {
+        try {
+          return typeof navigator !== "undefined" && navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+        } catch {
+          return null;
+        }
+      },
+      requestPersist: async () => {
+        try {
+          const storage = typeof navigator !== "undefined" ? navigator.storage : undefined;
+          if (!storage?.persist) return null;
+          if (storage.persisted && (await storage.persisted())) return true;
+          return await storage.persist();
+        } catch {
+          return null;
+        }
+      },
       broadcast: () => {
         try {
           channel?.postMessage("changed");
