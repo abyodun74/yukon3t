@@ -76,6 +76,7 @@ export const FAQ_IDS = [
   "which-video-formats-upload-everyone",
   "was-photo-video-rejected",
   "photo-video-upload-failed",
+  "post-keeps-sending-background",
   "delete-post-report-someone-elses",
   "share-post",
   "share-photo-video-from-another",

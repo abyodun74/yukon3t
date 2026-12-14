@@ -1476,14 +1476,52 @@ const sections: Section[] = [
             app or when you restart it. Only when something is really refused
             (for example too large, unreadable, or your sign-in expired) does
             a message appear with <strong>Retry</strong> and{" "}
-            <strong>Discard</strong>. The app has to stay open: nothing is
-            sent while it is closed. A saved post that hasn&apos;t gone out
+            <strong>Discard</strong>. On the web, on iPhone and in older
+            versions of the app, the app has to stay open: nothing is sent
+            while it is closed. In the Android app from version 1.31, it
+            keeps sending in the background (see &ldquo;Does a post keep
+            sending after I close the app?&rdquo;). A saved post that
+            hasn&apos;t gone out
             after 7 days is discarded. A saved post isn&apos;t published until it
             is sent. The saved copy lives in your app&apos;s or
             browser&apos;s storage; attached files may already have been
             uploaded to our storage, but they don&apos;t appear anywhere
             until the post is created. If you clear the app&apos;s or
             browser&apos;s data, the saved copy is lost.
+          </>
+        ),
+      },
+      {
+        id: "post-keeps-sending-background",
+        q: "Does a post keep sending after I close the app?",
+        a: (
+          <>
+            In the YuKon3t app for Android, from version 1.31, yes. A Story,
+            Muse, post, Circle post, Collab or something shared in from
+            another app that is waiting to send keeps sending after you swipe
+            the app away. While it sends, Android shows a notification,
+            &ldquo;Sending your post: Your post keeps sending in the
+            background&rdquo;, and then &ldquo;Post sent&rdquo;. Android
+            requires this notification for anything sent in the background.
+            If sending fails, Android shows &ldquo;Couldn&apos;t send your
+            post: Open YuKon3t to see what to do.&rdquo;
+            <br />
+            <br />
+            It stops if you use <strong>Force stop</strong> in Android&apos;s
+            settings; the post then waits until you open the app again. If it
+            still can&apos;t be sent after about 12 to 36 hours (for example,
+            because you stay offline), it goes back to waiting and is sent the
+            next time you open the app. On
+            iPhone, on the web and in older versions of the app, a post
+            waiting to send only goes out while YuKon3t is open.
+            <br />
+            <br />
+            Files waiting to send stay in the app&apos;s private storage on
+            your phone until they are sent, cancelled or expire. To send while
+            the app is closed, the app keeps a limited, short-lived sending
+            permission that can only be used to create posts. We withdraw it
+            when you sign out, change or reset your password, or your account
+            is deactivated or suspended.
           </>
         ),
       },
@@ -3118,7 +3156,10 @@ const sections: Section[] = [
             background — the other person will see that your connection
             was lost, and the call ends if you&apos;re not back within
             about a minute and a half. For calls you need to step away
-            from, use the app.
+            from, use the app. In the latest Android app, an ongoing
+            notification with a <strong>Hang up</strong> button stays up for
+            as long as the call lasts: Android needs it to keep the call
+            running in the background, and you can end the call from there.
           </>
         ),
       },
