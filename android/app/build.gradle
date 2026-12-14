@@ -252,7 +252,8 @@ android {
         // is swiped away. NEW permissions FOREGROUND_SERVICE_MICROPHONE and
         // FOREGROUND_SERVICE_DATA_SYNC: Play Console foreground-service declaration
         // needed for the microphone and dataSync types.
-        versionCode 34
+        // 35: no code change - versionCode 34 was already consumed by an earlier Play upload.
+        versionCode 35
         versionName "1.31"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
