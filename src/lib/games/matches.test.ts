@@ -189,3 +189,45 @@ describe("chess (Phase 4)", () => {
     expect(view).toMatchObject({ game: "chess", you: 1, result: { endReason: "CHECKMATE", winner: "them" }, turn: null });
   });
 });
+
+describe("Tic-Tac-Toe (Phase 9)", () => {
+  const ttt = (over: Partial<MatchRow> = {}) => row({ gameKey: "ticTacToe", ...over });
+
+  it("lets the invitee (X) move first on the 5x5 board, then alternates, one letter a square", () => {
+    expect(turnUserId(ttt())).toBe(INVITEE);
+    expect(decideMove(ttt(), INVITER, "m", 0)).toEqual({ ok: false, error: "not_your_turn" });
+    expect(decideMove(ttt(), INVITEE, "m", 0)).toEqual({ ok: true, moves: "m", moveCount: 1, finished: null });
+    expect(turnUserId(ttt({ moves: "m", moveCount: 1 }))).toBe(INVITER);
+    expect(decideMove(ttt({ moves: "m", moveCount: 1 }), INVITER, "a", 1)).toMatchObject({ ok: true, moves: "ma" });
+  });
+
+  it("refuses a taken square, a square off the board and the wrong kind of move", () => {
+    expect(decideMove(ttt({ moves: "m", moveCount: 1 }), INVITER, "m", 1)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(ttt(), INVITEE, "z", 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(ttt(), INVITEE, "ab", 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(ttt(), INVITEE, 3, 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(ttt(), INVITEE, "e2e4", 0)).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(row(), INVITEE, "a", 0)).toEqual({ ok: false, error: "illegal_move" });
+  });
+
+  it("finishes on four in a row (the line's maker takes the game) and on a full board (a draw)", () => {
+    // X: a b c, O: f g h; X plays d = four across the top.
+    const line = decideMove(ttt({ moves: "afbgch", moveCount: 6 }), INVITEE, "d", 6);
+    expect(line).toMatchObject({ ok: true, moves: "afbgchd", finished: { endReason: "FOUR_IN_A_ROW", winnerId: INVITEE } });
+    // Three in a row is not enough on this board.
+    expect(decideMove(ttt({ moves: "afbg", moveCount: 4 }), INVITEE, "c", 4)).toMatchObject({ ok: true, finished: null });
+    expect(decideMove(ttt({ moves: "afbgchd", moveCount: 7 }), INVITER, "i", 7)).toEqual({ ok: false, error: "finished" });
+    // A full board without a line of four: rows alternate pattern XXOOX / OOXXO, shifted so no column or diagonal has four.
+    const rows = ["XXOOX", "OOXXO", "XXOOX", "OOXXO", "XXOOX"];
+    const xs: number[] = [];
+    const os: number[] = [];
+    rows.join("").split("").forEach((m, i) => (m === "X" ? xs : os).push(i));
+    expect(xs.length).toBe(13);
+    const order: number[] = [];
+    for (let i = 0; i < 12; i++) order.push(xs[i], os[i]);
+    const letters = order.map((c) => "abcdefghijklmnopqrstuvwxy"[c]).join("");
+    const last = "abcdefghijklmnopqrstuvwxy"[xs[12]];
+    const draw = decideMove(ttt({ moves: letters, moveCount: 24 }), INVITEE, last, 24);
+    expect(draw).toMatchObject({ ok: true, finished: { endReason: "DRAW", winnerId: null } });
+  });
+});

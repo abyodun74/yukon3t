@@ -43,6 +43,11 @@ export const SOCCER_UNLOCK_AFTER_CLEARED = 3;
  *  before the next opens. Races against members' shared ghosts never count here. */
 export const RACING_UNLOCK_AFTER_CLEARED = 3;
 
+/** Tic-Tac-Toe: solo deals won against the computer at a level before the next level opens (Phase 9, owner brief). */
+export const TIC_TAC_TOE_UNLOCK_AFTER_CLEARED = 3;
+/** Jigsaw: pictures finished at a level before the next level opens (Phase 9, owner brief). */
+export const JIGSAW_UNLOCK_AFTER_CLEARED = 3;
+
 /** N per game: the only place each game's number lives. */
 export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   sudoku: UNLOCK_AFTER_CLEARED,
@@ -55,6 +60,8 @@ export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   wordTiles: WORD_TILES_UNLOCK_AFTER_CLEARED,
   soccer: SOCCER_UNLOCK_AFTER_CLEARED,
   racing: RACING_UNLOCK_AFTER_CLEARED,
+  ticTacToe: TIC_TAC_TOE_UNLOCK_AFTER_CLEARED,
+  jigsaw: JIGSAW_UNLOCK_AFTER_CLEARED,
 };
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };

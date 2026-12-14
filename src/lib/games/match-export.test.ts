@@ -49,6 +49,16 @@ describe("game match export", () => {
     expect(JSON.stringify(args.select.inviter)).toBe(JSON.stringify({ select: { id: true, name: true, username: true, status: true } }));
   });
 
+  it("exports Tic-Tac-Toe matches with the reader's mark (the invitee is X) and the squares", async () => {
+    findMany.mockResolvedValue([
+      row({ gameKey: "ticTacToe", moves: "afbgchd", endReason: "FOUR_IN_A_ROW" }),
+      row({ id: "cm2", gameKey: "ticTacToe", inviterId: "cother2", inviter: person("cother2"), invitee: person(ME), moves: "m" }),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items[0]).toMatchObject({ game: "ticTacToe", yourMark: "O", moves: "afbgchd", endReason: "FOUR_IN_A_ROW" });
+    expect(out.items[1]).toMatchObject({ game: "ticTacToe", yourMark: "X", yourColor: null });
+  });
+
   it("exports chess matches with the game, the reader's colour (the invitee has White) and the UCI moves", async () => {
     const moves = "f2f3 e7e5 g2g4 d8h4";
     findMany.mockResolvedValue([

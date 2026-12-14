@@ -88,8 +88,14 @@ const SNOOKER_NAME = ["games.names.snooker"];
 const POOL_NAME = ["games.names.pool"];
 const POSITION_THEN_DIGIT = ["games.sudoku.cellEntry"];
 // Four in a Row (Games hub Phase 3): "Circle: {name}" / "Collab: {name}" keep the product names and have nothing else to
-// translate, and a legend line "{owner}: {mark}" is only placeholders (French puts a space before its colons).
-const FOUR_LABELS = ["games.four.legend", "games.four.together.spaceCircle", "games.four.together.spaceCollab"];
+// translate, and a legend line "{owner}: {mark}" is only placeholders (French puts a space before its colons); so is
+// Tic-Tac-Toe's (Games hub Phase 9).
+const FOUR_LABELS = [
+  "games.four.legend",
+  "games.four.together.spaceCircle",
+  "games.four.together.spaceCollab",
+  "games.ticTacToe.legend",
+];
 // Chess (Games hub Phase 4): a square's label "{square}, {piece}" is only placeholders (Arabic uses its own comma).
 const CHESS_LABELS = ["games.chess.square"];
 // Ghost Racing (Games hub Phase 8): a shared run's line "{name}: {track}" (and German/Italian "{track} in {space}") is
@@ -220,6 +226,8 @@ const SAME_AS_ENGLISH: Record<Exclude<Locale, "en">, string[]> = {
   // German uses these English words as they are (loanwords, the months spelled alike, "Name", "Text", "Event",
   // "Option", "Details (optional)", "Online", "Story", "Challenges"...).
   de: ["storyUpload.outbox.kinds.story", "storyUpload.outbox.kinds.muse", ...RACING_LINE, "games.racing.carColors.gold", "games.racing.share.mineLine",
+    // "Tic-Tac-Toe" is the German name of the game too (Games hub Phase 9).
+    "games.names.ticTacToe",
     ...SNOOKER_NAME,
     ...FOUR_LABELS,
     ...CHESS_LABELS,

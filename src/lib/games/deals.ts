@@ -17,7 +17,7 @@ import { isPuzzleId, puzzleIdFor, type GameDifficulty } from "@/lib/games/progre
 export const DEALS_PER_LEVEL = 99;
 
 /** The games dealt from seeds (Sudoku uses its stored bank). */
-export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker" | "wordTiles" | "soccer" | "racing";
+export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker" | "wordTiles" | "soccer" | "racing" | "ticTacToe" | "jigsaw";
 
 /** A deal as a browser gets it: its id, level and seed. */
 export type DealView = { id: string; difficulty: GameDifficulty; seed: number };
@@ -46,7 +46,8 @@ export const DEAL_TICKET_MAX_LENGTH = 2048;
  * chosen, each followed by the kick playing out on the board) or per-tick (Ghost Racing: a run IS its tick count, 60 ticks a
  * second of real driving, so a run of T ticks took at least T / 60 seconds; RACING_MS_PER_TICK is 16 ms, just under the
  * 16.67 ms a tick really lasts, as slack for clocks; the 3-2-1-GO before the start adds 3 s on top that the floor ignores)
- * time.
+ * or per-mark (solo Tic-Tac-Toe: the player's own marks, each answered by the computer's) or per-placement (Jigsaw: every
+ * piece put on the board, fitting or not, each one picked from the tray and dragged or tapped into a space) time.
  */
 export const DEAL_MIN_PLAY_MS = 3000;
 export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
@@ -59,6 +60,8 @@ export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
   wordTiles: 2000,
   soccer: 1500,
   racing: 16,
+  ticTacToe: 400,
+  jigsaw: 300,
 };
 
 /** The least time a game of `steps` flips or moves can have taken since its deal was handed out. */

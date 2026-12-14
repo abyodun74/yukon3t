@@ -2138,6 +2138,167 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Tic-Tac-Toe (src/components/games/tic-tac-toe-board.tsx). A board of light squares on a dark tray (the
+   grid lines are the gaps), one 44px+ button per square; X is a cross and O a ring (never colour alone; colours from
+   src/lib/games/tictactoe/palette.ts, contrast-tested). A new mark draws in with a short scale + fade tween (no bounce,
+   TTT_MARK_MS); the squares of the line that ended the game get a thick outline (and a label). Under
+   prefers-reduced-motion nothing animates. Taps use touch-action manipulation and the page keeps scrolling; no
+   container query units, no CSS filter (heart-burst.test.ts scans this part of the file). */
+.ttt-board {
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 1rem;
+  background: var(--ttt-board);
+  box-shadow: 0 10px 24px rgb(15 23 42 / 0.25);
+  touch-action: manipulation;
+}
+.ttt-cell-wrap {
+  aspect-ratio: 1 / 1;
+}
+.ttt-cell {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.6rem;
+  background: var(--ttt-cell);
+  outline: none;
+}
+.ttt-cell:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--ttt-focus);
+}
+.ttt-cell[aria-disabled="true"] {
+  cursor: default;
+}
+.ttt-cell-line {
+  box-shadow: inset 0 0 0 5px var(--ttt-line);
+}
+.ttt-mark {
+  width: 78%;
+  height: 78%;
+}
+.ttt-swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.ttt-mark-in {
+  animation: ttt-mark-in 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+@keyframes ttt-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ttt-mark-in {
+    animation: none;
+  }
+}
+
+/* Games hub: Jigsaw (src/components/games/jigsaw-game.tsx). The board is the picture's own aspect ratio: an SVG of the
+   placed pieces (the picture clipped to each piece's outline, jigsaw/shapes.ts) under a grid of transparent 44px+
+   buttons, one per space; an empty space is a dashed outline. The tray is a wrapping row of piece buttons (at least
+   56px); the chosen piece is raised AND outlined (never colour alone). A piece put in its space settles in with a short
+   scale + fade tween (no bounce); a try that doesn't fit flashes the space's outline. Under prefers-reduced-motion
+   nothing animates. Nothing here turns touch panning off: the page scrolls over the tray and the board alike, and a
+   finger lifts a piece into a drag only after a long press (jigsaw/drag.ts), when a non-passive touchmove listener
+   stops the pan and the page scrolls by itself near the screen's edges; a tap still selects. No container query units,
+   no CSS filter (heart-burst.test.ts scans this part of the file). */
+.jigsaw-board {
+  touch-action: manipulation;
+}
+.jigsaw-slot {
+  border-radius: 6px;
+  background: transparent;
+  outline: none;
+}
+.jigsaw-slot:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--jigsaw-focus);
+}
+.jigsaw-slot[aria-disabled="true"] {
+  cursor: default;
+}
+.jigsaw-slot-miss {
+  box-shadow: inset 0 0 0 4px var(--jigsaw-slot-line);
+  animation: jigsaw-miss 600ms ease-out both;
+}
+@keyframes jigsaw-miss {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+.jigsaw-snap {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jigsaw-snap 180ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+@keyframes jigsaw-snap {
+  from {
+    opacity: 0.4;
+    transform: scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.jigsaw-tray-piece {
+  display: flex;
+  width: 3.75rem;
+  height: 3.75rem;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.6rem;
+  background: transparent;
+  outline: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 140ms ease-out;
+}
+.jigsaw-tray-piece:focus-visible {
+  box-shadow: 0 0 0 3px var(--jigsaw-focus);
+}
+.jigsaw-tray-piece-selected {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 4px var(--jigsaw-focus);
+}
+.jigsaw-tray-piece-dragging {
+  opacity: 0.35;
+}
+.jigsaw-piece-art {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.jigsaw-drag {
+  width: 4.5rem;
+  height: 4.5rem;
+  transform: translate(-50%, -50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .jigsaw-snap,
+  .jigsaw-slot-miss {
+    animation: none;
+  }
+  .jigsaw-tray-piece {
+    transition: none;
+  }
+}
+
 /* Games hub: Ghost Racing (src/components/games/racing-stage.tsx). The race stage takes every touch itself (holding the
    left or right half steers), so the page never scrolls, selects or switches tabs under a thumb; the control buttons
    under it are hold-to-act and take their touches too. Overlay text (laps, 3-2-1-GO, the finish) is white with a dark

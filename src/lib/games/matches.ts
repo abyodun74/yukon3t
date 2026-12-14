@@ -12,6 +12,8 @@
 // Pool and Snooker a turn isn't one move: a shooter who pots legally shoots again, so whose turn it is comes from
 // replaying the shots with the cue rules (cue/rules.ts), never from the move count, and every shot (angle, strength,
 // spin, cue-ball placement as integers) is played through the same deterministic physics by the server, the referee.
+// Phase 9 adds Tic-Tac-Toe, always on the Expert board (5 x 5, four in a row: tictactoe/rules.ts TTT_MATCH_VARIANT), the
+// invitee as X; a line ends it as FOUR_IN_A_ROW (literally four marks in a row, so no new end value), a full board is a DRAW.
 // Every move is checked with the same pure rules as the board (MATCH_RULES below: four/rules.ts, chess/rules.ts): the
 // right player's turn, a legal move, nothing after the end; and is written under the move count the player's board was
 // showing, so a double tap or a stale board gets "stale" and simply reloads. An ACTIVE match with no move for
@@ -47,9 +49,10 @@ import {
   type WordTilesMatchView,
 } from "@/lib/games/word-tiles/match";
 import { WT_MOVE_TOKEN, type MoveError, type WordTilesState } from "@/lib/games/word-tiles/rules";
+import { TTT_MATCH_VARIANT, TTT_MOVE_PATTERN, formatCells, parseCells, replayCells, type TttState } from "@/lib/games/tictactoe/rules";
 
 /** The games that can be played as a shared match. */
-export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles"] as const satisfies readonly GameKey[];
+export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe"] as const satisfies readonly GameKey[];
 export type MatchGame = (typeof MATCH_GAMES)[number];
 
 /** An invite left unanswered this long expires (the invitee's bell row goes with it). */
@@ -281,6 +284,11 @@ function wordTilesMatchState(state: WordTilesState): MatchGameState {
   };
 }
 
+/** A Tic-Tac-Toe match's state: X is player 1 (the invitee). */
+function tttMatchState(state: TttState): MatchGameState {
+  return { plies: state.moves.length, toMove: state.toMove, over: state.over, winner: state.winner === 0 ? null : state.winner };
+}
+
 /** Each match game's rules (the board's own). */
 export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
   fourInARow: {
@@ -332,6 +340,21 @@ export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
       return { moves: out.moves, state: wordTilesMatchState(out.state) };
     },
     winEnd: "FINAL_TALLY",
+  },
+  ticTacToe: {
+    state(moves) {
+      const cells = parseCells(moves, TTT_MATCH_VARIANT);
+      const state = cells ? replayCells(TTT_MATCH_VARIANT, cells) : null;
+      return state ? tttMatchState(state) : null;
+    },
+    play(moves, move) {
+      if (typeof move !== "string" || !TTT_MOVE_PATTERN.test(move)) return null;
+      const cells = parseCells(moves + move, TTT_MATCH_VARIANT);
+      const state = cells ? replayCells(TTT_MATCH_VARIANT, cells) : null;
+      if (!state) return null;
+      return { moves: formatCells(state.moves), state: tttMatchState(state) };
+    },
+    winEnd: "FOUR_IN_A_ROW",
   },
 };
 

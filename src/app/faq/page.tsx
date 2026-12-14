@@ -560,7 +560,8 @@ const sections: Section[] = [
             at your own pace. On a phone, open it from the menu (☰) at the
             top; on a computer, from the links in the top bar. Pick a game
             from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
-            Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout or Ghost Racing), then a level: Beginner,
+            Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout, Ghost
+            Racing, Tic-Tac-Toe or Jigsaw), then a level: Beginner,
             Intermediate or Expert. Each game has its own levels.
             <br />
             <br />
@@ -592,6 +593,13 @@ const sections: Section[] = [
             <a href="/faq#play-ghost-racing">how Ghost Racing works</a>); it is
             the one game driven in real time, and a race&apos;s time is shown
             only inside that race.
+            <br />
+            <br />
+            Tic-Tac-Toe is played against the computer or with someone, like
+            Four in a Row (see{" "}
+            <a href="/faq#play-tic-tac-toe">how Tic-Tac-Toe works</a>), and
+            Jigsaw is a picture puzzle you put together on your own (see{" "}
+            <a href="/faq#play-jigsaw">how Jigsaw works</a>).
           </>
         ),
       },
@@ -1154,6 +1162,95 @@ const sections: Section[] = [
             also refuses a run steered entirely by Assisted run, and steering
             the game&apos;s own controls can&apos;t produce or that changes more
             than 30 times a second), but we can&apos;t rule it out.
+          </>
+        ),
+      },
+      {
+        id: "play-tic-tac-toe",
+        q: "How does Tic-Tac-Toe work, and can I play it with someone?",
+        a: (
+          <>
+            Take turns putting your mark in an empty square: one player is X (a
+            cross), the other O (a ring), so the marks differ by shape, not only
+            by colour. Make a line of your marks across, up and down, or
+            diagonally to take the game; a full board with no line is a draw.
+            Tap a square. On a keyboard, the arrow keys move between squares,
+            Home and End go to the start and end of a row, and Enter or Space
+            puts your mark down; a screen reader announces every mark, and the
+            squares of the finished line are outlined and labelled.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you are X and go first. Each
+            level has its own board: Beginner is the classic 3 × 3 board, three
+            in a row, against a computer that plays a little at random;
+            Intermediate is a 4 × 4 board, three in a row, against a computer
+            that looks a move or two ahead (whoever moves first can always make
+            a line there, but only by setting up two threats at once); Expert is
+            a 5 × 5 board, four in a row, against a computer that searches
+            several moves ahead and slips now and then. Make your line before it
+            does to clear the game; your squares are then sent to our server,
+            which replays the game against the same computer to check it. Clear
+            3 different Beginner games to open Intermediate, and 3 different
+            Intermediate games to open Expert; the app celebrates each new level
+            as it does in Sudoku. A game you leave isn&apos;t saved.
+            <br />
+            <br />
+            <strong>With someone:</strong> choose <strong>With someone</strong>,
+            then invite a member of one of your Circles or Collabs, exactly as in
+            Four in a Row (see{" "}
+            <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Games
+            with someone are always on the 5 × 5 board, four in a row, and the
+            person invited is X and moves first. Only who made a line in that
+            game is shown: there are no scores, totals or rankings, and these
+            games never open levels. Notifications, resigning, the one-week end
+            and what we store work as they do in Four in a Row.
+          </>
+        ),
+      },
+      {
+        id: "play-jigsaw",
+        q: "How does Jigsaw work?",
+        a: (
+          <>
+            <strong>Jigsaw</strong> is a picture cut into interlocking pieces
+            that start shuffled in a tray under the board. Choose a piece, then
+            the space where you think it belongs, or press and hold the piece,
+            then drag it onto the board (a mouse drags straight away). A piece in its own space snaps in; anywhere else it goes back
+            to the tray. Beginner has 9 pieces (3 × 3), Intermediate 20 (4
+            across, 5 down) and Expert 48 (6 across, 8 down); every level has 99
+            pictures.
+            <br />
+            <br />
+            Every picture is drawn for YuKon3t by our own code (hills, a city by
+            the water, a patchwork quilt or a reef), made on your device from
+            the game&apos;s code: no picture is downloaded or uploaded.{" "}
+            <strong>Show numbers</strong> puts each piece&apos;s space number on
+            the piece and on the board, so you can match pieces without relying
+            on colour; <strong>Edge pieces first</strong> moves the corner and
+            edge pieces to the front of the tray; and{" "}
+            <strong>Peek at the picture</strong> shows the whole picture faintly
+            on the board. On a
+            keyboard, in the tray the arrow keys move between pieces and Enter
+            or Space picks one up; on the board the arrow keys move between
+            spaces and Enter or Space puts it down; Escape lets go. A screen
+            reader announces each try.
+            <br />
+            <br />
+            Your moves are counted on screen for you only; there is no time
+            limit. When every piece is in place, the order of your tries is sent
+            to our server, which replays them to check the picture is complete,
+            and it counts as cleared. Clear 3 different Beginner pictures to
+            open Intermediate, and 3 different Intermediate pictures to open
+            Expert; the app celebrates each new level as it does in Sudoku. A
+            picture you&apos;ve already finished counts once.
+            <br />
+            <br />
+            An unfinished picture is kept on that device (one per level) until
+            you finish it, start a new one or sign out; it isn&apos;t copied to
+            your other devices. On our side we store only which pictures
+            you&apos;ve finished. A picture can be checked for about a week after
+            it was dealt; if you finish very soon after, checking it can take a
+            few extra seconds.
           </>
         ),
       },

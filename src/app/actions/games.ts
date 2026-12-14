@@ -13,6 +13,8 @@ import {
   racingSubmitSchema,
   snookerSubmitSchema,
   soccerSubmitSchema,
+  jigsawSubmitSchema,
+  ticTacToeSubmitSchema,
   sudokuPuzzleRequestSchema,
   sudokuSubmitSchema,
   wordTilesSubmitSchema,
@@ -46,11 +48,15 @@ import { isClearedSoccerGame } from "@/lib/games/soccer/solo";
 import { parseChoiceList } from "@/lib/games/soccer/shootout";
 import { racingClearVerdict } from "@/lib/games/racing/solo";
 import { decodeInputs } from "@/lib/games/racing/inputs";
+import { isClearedTicTacToeGame } from "@/lib/games/tictactoe/solo";
+import { TTT_VARIANTS, parseCells } from "@/lib/games/tictactoe/rules";
+import { isCompletedJigsaw, parsePlacements } from "@/lib/games/jigsaw/rules";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
 // built-in computer (Phase 3), solo Chess against the built-in computer (Phase 4) and solo Pool and Snooker against the
 // built-in computer (Phase 5) and solo Word Tiles against the built-in computer (Phase 6) and the solo Penalty Shootout
-// against the built-in computer (Phase 7) and solo Ghost Racing against the built-in computer ghosts (Phase 8; shared runs
+// against the built-in computer (Phase 7) and solo Ghost Racing against the built-in computer ghosts (Phase 8) and solo
+// Tic-Tac-Toe against the built-in computer and Jigsaw (Phase 9; Ghost Racing's shared runs
 // are actions/game-ghosts.ts; two players on one device is client-only and calls nothing here; the shared head-to-head
 // matches of all of them are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
@@ -65,7 +71,9 @@ import { decodeInputs } from "@/lib/games/racing/inputs";
 // (Memory), of moves made (Merge) or of the columns the player dropped a disc into (Four in a Row, whose computer
 // answers are a deterministic function of the deal's seed and the board, src/lib/games/four/ai.ts). The server replays that list from the seed with the same pure rules the board
 // uses and accepts only a legal list that ends with every pair matched (Memory) or in which the level's target tile
-// appears (Merge) or with the player's own four in a row on their last disc (Four in a Row). Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
+// appears (Merge) or with the player's own four in a row on their last disc (Four in a Row). Solo Tic-Tac-Toe and Jigsaw
+// (Phase 9) work the same way: the player's own squares (the computer's answers replayed from the seed) and every
+// placement tried (piece -> space), accepted only with the player's line on their last square or every piece in place. Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
 // server's AUTH_SECRET, stateless, so no schema change) saying who it was issued to, for which game and deal, and when.
 // A finished game is checked only with its own untampered, unexpired (DEAL_TICKET_MAX_AGE_MS, a week) ticket for this
 // same person, game and deal, and only once at least minPlayMs(game, steps) has passed since the ticket was issued (a
@@ -475,4 +483,76 @@ export async function submitRacingGame(input: { dealId: string; inputs: string; 
   if (verdict === "not_human") return { error: "check_failed" };
   if (verdict !== "cleared") return { error: "not_solved" };
   return recordClear(user.id, "racing", dealId);
+}
+
+/** The next solo Tic-Tac-Toe deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadTicTacToeDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameTicTacToeDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "ticTacToe", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Tic-Tac-Toe "cleared" claim: its deal's ticket must be this person's, unexpired and old enough for this
+ * many marks (else "check_failed"); then the player's squares are replayed on that level's board against the level's
+ * computer from the deal's seed (the same deterministic opponent the board ran, src/lib/games/tictactoe/ai.ts) and
+ * accepted only if every square is legal and the last one makes the player's line. Bounded CPU: at most 13 player
+ * squares, each answered by one computer move (the Expert search is capped by a node budget, TTT_EXPERT_SEARCH, never a
+ * clock). A first clear is recorded once.
+ */
+export async function submitTicTacToeGame(input: { dealId: string; moves: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = ticTacToeSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("ticTacToe", difficulty, dealId) : null;
+  const cells = difficulty ? parseCells(parsed.data.moves, TTT_VARIANTS[difficulty]) : null;
+  if (!difficulty || !deal || !cells) return { error: "invalid" };
+  if (!(await checkRateLimit("gameTicTacToeCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "ticTacToe");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "ticTacToe")) return { error: "locked" };
+  const expected = { userId: user.id, game: "ticTacToe" as const, dealId, steps: cells.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedTicTacToeGame(difficulty, deal.seed, cells)) return { error: "not_solved" };
+  return recordClear(user.id, "ticTacToe", dealId);
+}
+
+/** The next Jigsaw deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadJigsawDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameJigsawDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "jigsaw", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a Jigsaw "finished" claim: its deal's ticket must be this person's, unexpired and old enough for this many
+ * placements (every piece put on the board, fitting or not; else "check_failed"); then the placements are replayed from
+ * the deal's seed (which piece belongs where comes from the seed alone, src/lib/games/jigsaw/rules.ts) and accepted only
+ * if every one is legal and the list ends with every piece in its own space. Bounded CPU: at most JIGSAW_MAX_PLACEMENTS
+ * placements, each a few array writes. The picture is never sent or stored: it is drawn from the same seed. A first
+ * finish is recorded once.
+ */
+export async function submitJigsawGame(input: { dealId: string; placements: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = jigsawSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("jigsaw", difficulty, dealId) : null;
+  const placements = parsePlacements(parsed.data.placements);
+  if (!difficulty || !deal || !placements) return { error: "invalid" };
+  if (!(await checkRateLimit("gameJigsawCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "jigsaw");
+  // A level still locked for this person can't be finished, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "jigsaw")) return { error: "locked" };
+  const expected = { userId: user.id, game: "jigsaw" as const, dealId, steps: placements.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isCompletedJigsaw(difficulty, deal.seed, placements)) return { error: "not_solved" };
+  return recordClear(user.id, "jigsaw", dealId);
 }

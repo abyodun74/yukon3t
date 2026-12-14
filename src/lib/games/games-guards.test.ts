@@ -86,12 +86,14 @@ describe("puzzle solutions stay on the server", () => {
       "submitWordTilesGame",
       "submitSoccerGame",
       "submitRacingGame",
+      "submitTicTacToeGame",
+      "submitJigsawGame",
     ]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
       expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
-        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame|racingClearVerdict/),
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame|racingClearVerdict|isClearedTicTacToeGame|isCompletedJigsaw/),
       );
     }
   });
@@ -136,6 +138,7 @@ describe("games actions", () => {
     expect(actions.sort()).toEqual([
       "loadChessDeal",
       "loadFourDeal",
+      "loadJigsawDeal",
       "loadMemoryDeal",
       "loadMergeDeal",
       "loadPoolDeal",
@@ -143,9 +146,11 @@ describe("games actions", () => {
       "loadSnookerDeal",
       "loadSoccerDeal",
       "loadSudokuPuzzle",
+      "loadTicTacToeDeal",
       "loadWordTilesDeal",
       "submitChessGame",
       "submitFourGame",
+      "submitJigsawGame",
       "submitMemoryGame",
       "submitMergeGame",
       "submitPoolGame",
@@ -153,6 +158,7 @@ describe("games actions", () => {
       "submitSnookerGame",
       "submitSoccerGame",
       "submitSudokuSolution",
+      "submitTicTacToeGame",
       "submitWordTilesGame",
     ]);
     for (const name of actions) {
@@ -162,7 +168,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck|RacingDeal|RacingCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck|RacingDeal|RacingCheck|TicTacToeDeal|TicTacToeCheck|JigsawDeal|JigsawCheck)", user\.id\)/);
     }
   });
 
@@ -206,6 +212,15 @@ describe("games actions", () => {
       "src/lib/games/racing/solo.ts",
       "src/lib/games/racing/runner.ts",
       "src/lib/games/racing/check.ts",
+      "src/lib/games/tictactoe/rules.ts",
+      "src/lib/games/tictactoe/ai.ts",
+      "src/lib/games/tictactoe/solo.ts",
+      "src/lib/games/tictactoe/palette.ts",
+      "src/lib/games/jigsaw/rules.ts",
+      "src/lib/games/jigsaw/shapes.ts",
+      "src/lib/games/jigsaw/picture.ts",
+      "src/lib/games/jigsaw/saved.ts",
+      "src/lib/games/jigsaw/palette.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -377,7 +392,7 @@ describe("no scores, ranks, prizes or races", () => {
     expect(DICTIONARIES[locale].games.wordTiles.howTo.length, locale).toBeGreaterThan(100);
   });
 
-  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles and Penalty Shootout: no unbuilt game is claimed anywhere in the wording", () => {
+  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout, Ghost Racing, Tic-Tac-Toe and Jigsaw: no unbuilt game is claimed anywhere in the wording", () => {
     // Phase 3 built Four in a Row, Phase 4 Chess, Phase 5 Pool and Snooker and Phase 6 Word Tiles (all now allowed,
     // deliberately). Still not built: Kakuro and crosswords; and our word-tile game is never called by the commercial
     // game's name (or its makers'), in any language.
@@ -405,7 +420,12 @@ describe("no scores, ranks, prizes or races", () => {
         "wordTiles",
         "soccer",
         "racing",
+        "ticTacToe",
+        "jigsaw",
       ]);
+      // Tic-Tac-Toe and Jigsaw are named in every language now that they are built (Phase 9).
+      expect(DICTIONARIES[locale].games.names.ticTacToe, locale).toMatch(/tic-tac-toe|tres en raya|morpion|jogo da velha|tris|إكس أو|टिक-टैक-टो|tiki-taki-tou/i);
+      expect(DICTIONARIES[locale].games.names.jigsaw, locale).toMatch(/jigsaw|rompecabezas|puzzle|quebra-cabeça|أحجية الصور|जिगसॉ|fumbo la picha/i);
       // Chess is named in every language now that it is built.
       expect(DICTIONARIES[locale].games.names.chess, locale).toMatch(/chess|ajedrez|échecs|xadrez|schach|scacchi|शतरंज|sataranji|شطرنج/i);
       // Pool and Snooker are named in every language now that they are built (Phase 5).
@@ -490,6 +510,102 @@ describe("the Memory Pairs board's contract", () => {
     const { MEMORY_FLIP_MS } = await import("@/lib/games/memory/rules");
     const inner = css.slice(css.indexOf(".memory-card-inner {"), css.indexOf("}", css.indexOf(".memory-card-inner {")));
     expect(inner).toContain(`transition: transform ${MEMORY_FLIP_MS}ms`);
+  });
+});
+
+describe("the Tic-Tac-Toe board's contract (Phase 9)", () => {
+  const board = read("src/components/games/tic-tac-toe-board.tsx");
+  const solo = read("src/components/games/tic-tac-toe-solo.tsx");
+  const matches = read("src/components/games/tic-tac-toe-matches.tsx");
+  const css = read("src/app/globals.css");
+
+  it("is an ltr grid of 44px labelled squares with one roving tab stop, arrows, Home/End and no tab swipe", () => {
+    expect(board).toMatch(/role="grid"/);
+    expect(board).toMatch(/role="row"/);
+    expect(board).toMatch(/role="gridcell"/);
+    expect(board).toMatch(/dir="ltr"/);
+    expect(board).toMatch(/data-no-tab-swipe=""/);
+    expect(board).toMatch(/tabIndex=\{cell === focusCell \? 0 : -1\}/);
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) expect(board).toContain(`e.key === "${key}"`);
+    expect(board).toMatch(/className=\{`ttt-cell min-h-11 min-w-11/);
+    expect(css).toMatch(/\.ttt-board \{[^}]*touch-action: manipulation;/);
+  });
+
+  it("tells X from O by shape and labels, never colour alone, and announces moves politely in both modes", () => {
+    expect(board).toMatch(/t\.markX/);
+    expect(board).toMatch(/t\.markO/);
+    expect(board).toMatch(/t\.cellInLine/);
+    expect(solo).toMatch(/role="status" aria-live="polite"/);
+    expect(matches).toMatch(/role="status" aria-live="polite"/);
+  });
+
+  it("shows a solo result below the board, a line as cleared only once the server confirmed it", () => {
+    expect(solo).not.toMatch(/ttt-overlay/);
+    expect(solo).toMatch(/verified \? \(/);
+    expect(solo).toMatch(/status === "submitting" \? \(/);
+  });
+
+  it("announces a mark in a game with someone only after the server accepted it", () => {
+    const mark = matches.slice(matches.indexOf("const mark = async"), matches.indexOf("\n  };\n", matches.indexOf("const mark = async")));
+    expect(mark.indexOf("await playMatchMove")).toBeGreaterThan(-1);
+    expect(mark.indexOf("t.announce.you")).toBeGreaterThan(mark.indexOf("await playMatchMove"));
+  });
+
+  it("draws a mark in without overshoot, and not at all under reduced motion", () => {
+    const span = css.slice(css.indexOf("/* Games hub: Tic-Tac-Toe"), css.indexOf("/* Games hub: Jigsaw"));
+    expect(span).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.ttt-mark-in \{\s*animation: none;/);
+    expect(span).not.toMatch(/scale\(1\.[1-9]/);
+  });
+});
+
+describe("the Jigsaw board's contract (Phase 9)", () => {
+  const game = read("src/components/games/jigsaw-game.tsx");
+  const css = read("src/app/globals.css");
+  const span = css.slice(css.indexOf("/* Games hub: Jigsaw"), css.indexOf("/* Games hub: Ghost Racing"));
+
+  it("has a tap/keyboard path: a roving tray toolbar with pressed state, then an ltr grid of spaces, Escape lets go", () => {
+    expect(game).toMatch(/role="toolbar"/);
+    expect(game).toMatch(/aria-pressed=\{selected === piece\}/);
+    expect(game).toMatch(/tabIndex=\{piece === trayFocus \? 0 : -1\}/);
+    expect(game).toMatch(/role="grid"/);
+    expect(game).toMatch(/role="gridcell"/);
+    expect(game).toMatch(/tabIndex=\{slot === focusSlot \? 0 : -1\}/);
+    expect(game).toMatch(/e\.key === "Escape"/);
+    expect(game.match(/dir="ltr"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(game.match(/data-no-tab-swipe=""/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(game).toMatch(/role="status" aria-live="polite"/);
+  });
+
+  it("shows its result below the board, and complete only once the server confirmed it", () => {
+    expect(game).not.toMatch(/jigsaw-overlay/);
+    expect(game).toMatch(/\{verified \? \(/);
+    expect(game).toMatch(/status === "submitting" \? \(/);
+  });
+
+  it("has a drag path too, found by the space under the finger", () => {
+    expect(game).toMatch(/onPointerDown=\{onPiecePointerDown\(piece\)\}/);
+    // A finger drags only after a long press; while it drags, the pan is stopped and the page scrolls near the edges.
+    expect(game).toMatch(/needsLongPress\(e\.pointerType\)/);
+    expect(game).toMatch(/JIGSAW_LONG_PRESS_MS\)/);
+    expect(game).toMatch(/addEventListener\("touchmove", press\.blockTouchMove, \{ passive: false \}\)/);
+    expect(game).toMatch(/removeEventListener\("touchmove", press\.blockTouchMove\)/);
+    expect(game).toMatch(/jigsawAutoscrollStep\(press\.lastY, window\.innerHeight\)/);
+    expect(game).toMatch(/elementFromPoint\(e\.clientX, e\.clientY\)\?\.closest<HTMLElement>\("\[data-slot\]"\)/);
+  });
+
+  it("offers the number hint and edge-first toggles, counts only the person's own moves, and shows no clock", () => {
+    expect(game).toMatch(/t\.showNumbers/);
+    expect(game).toMatch(/t\.edgesFirst/);
+    expect(game).toMatch(/t\.moves/);
+    expect(game).not.toMatch(/setInterval|elapsed|stopwatch/i);
+  });
+
+  it("never turns panning off (the tray doesn't trap scrolling), keeps pieces tap-sized, and respects reduced motion", () => {
+    expect(span).not.toMatch(/touch-action: none/);
+    expect(span).toMatch(/\.jigsaw-tray-piece \{[^}]*touch-action: manipulation;/);
+    expect(span).toMatch(/\.jigsaw-board \{[^}]*touch-action: manipulation;/);
+    expect(span).toMatch(/\.jigsaw-tray-piece \{[^}]*min-height: 3\.5rem;/);
+    expect(span).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.jigsaw-snap,[\s\S]*animation: none;/);
   });
 });
 

@@ -24,6 +24,9 @@ import { CHOICE_TOKEN } from "@/lib/games/soccer/shootout";
 import { SOCCER_SOLO_MAX_PLAYER_CHOICES } from "@/lib/games/soccer/solo";
 import { RACING_MAX_STREAM_CHARS, STREAM_PATTERN } from "@/lib/games/racing/inputs";
 import { TRACK_KEYS } from "@/lib/games/racing/tracks";
+import { TTT_MOVE_PATTERN } from "@/lib/games/tictactoe/rules";
+import { TTT_SOLO_MAX_PLAYER_MOVES } from "@/lib/games/tictactoe/solo";
+import { JIGSAW_MAX_PLACEMENTS } from "@/lib/games/jigsaw/rules";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -471,6 +474,25 @@ export const racingSubmitSchema = z.object({
   inputs: racingInputsSchema,
   ticket: gameDealTicketSchema,
 });
+// Tic-Tac-Toe (Phase 9). Solo: the player's own squares only (one letter a-y each, at least 3 for a line, at most
+// TTT_SOLO_MAX_PLAYER_MOVES); the computer's answers are replayed from the deal's seed on the server, which also checks
+// every square is on that level's board.
+export const ticTacToeSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  moves: z.string().min(3).max(TTT_SOLO_MAX_PLAYER_MOVES).regex(/^[a-y]+$/),
+  ticket: gameDealTicketSchema,
+});
+// Jigsaw (Phase 9). Every placement tried (two characters each: the piece, then the space), at least the 9 of a
+// Beginner picture, at most JIGSAW_MAX_PLACEMENTS; the server replays them from the deal's seed.
+export const jigsawSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  placements: z
+    .string()
+    .min(18)
+    .max(JIGSAW_MAX_PLACEMENTS * 2)
+    .regex(/^(?:[0-9a-zA-Z]{2})+$/),
+  ticket: gameDealTicketSchema,
+});
 const ghostSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
 export const ghostListSchema = z.object({ space: ghostSpaceSchema, track: z.enum(TRACK_KEYS).optional() });
 export const ghostRefSchema = z.object({ ghostId: z.string().cuid() });
@@ -494,7 +516,8 @@ export const gameMatchInviteSchema = z.object({
   inviteeId: z.string().cuid(),
 });
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
-// A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker) or one Word Tiles token as
+// A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker), one Word Tiles token or one
+// Tic-Tac-Toe square (a letter a-y) as
 // `move`: exactly one of the two fields; the action checks it fits the match's game.
 export const gameMatchMoveSchema = z
   .object({
@@ -503,7 +526,9 @@ export const gameMatchMoveSchema = z
     move: z
       .string()
       .max(Math.max(SHOT_TOKEN_MAX_LENGTH, WT_TOKEN_MAX_LENGTH))
-      .refine((move) => UCI_MOVE_PATTERN.test(move) || SHOT_TOKEN_PATTERN.test(move) || WT_MOVE_TOKEN.test(move))
+      .refine(
+        (move) => UCI_MOVE_PATTERN.test(move) || SHOT_TOKEN_PATTERN.test(move) || WT_MOVE_TOKEN.test(move) || TTT_MOVE_PATTERN.test(move),
+      )
       .optional(),
     expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),
   })

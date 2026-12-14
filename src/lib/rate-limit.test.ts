@@ -233,6 +233,8 @@ describe("when Upstash is unavailable", () => {
     "gameSoccerCheck",
     // Games hub Phase 8: a solo Ghost Racing clear replayed; a run shared to a space (replayed, shown to others).
     "gameRacingCheck",
+    "gameTicTacToeCheck",
+    "gameJigsawCheck",
     "gameGhostShare",
     "gameMatchInvite",
     "gameMatchInvitePair",
@@ -243,7 +245,7 @@ describe("when Upstash is unavailable", () => {
     expect([...FAIL_CLOSED_WITH_DB_FALLBACK].sort()).toEqual([...SENDERS].sort());
     for (const name of FAIL_CLOSED_NO_FALLBACK) expect(unavailableBehaviour(name)).toBe("closed");
     // Reads, feeds and the page limit keep failing open.
-    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle", "gameMemoryDeal", "gameMergeDeal", "gameFourDeal", "gameChessDeal", "gamePoolDeal", "gameSnookerDeal", "gameSoccerDeal", "gameRacingDeal", "gameGhostRead", "gameGhostManage", "gameMatchMove", "gameMatchManage", "gameMatchRead"] as const) {
+    for (const name of ["pageRequest", "pageRequestDevice", "like", "museView", "avatarView", "pollList", "giftOpen", "giftCatalog", "challengeList", "challengeManage", "gamePuzzle", "gameMemoryDeal", "gameMergeDeal", "gameFourDeal", "gameChessDeal", "gamePoolDeal", "gameSnookerDeal", "gameSoccerDeal", "gameRacingDeal", "gameTicTacToeDeal", "gameJigsawDeal", "gameGhostRead", "gameGhostManage", "gameMatchMove", "gameMatchManage", "gameMatchRead"] as const) {
       expect(unavailableBehaviour(name)).toBe("open");
     }
   });

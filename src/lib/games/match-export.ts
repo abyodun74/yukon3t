@@ -6,14 +6,15 @@ import { publicMoveList } from "@/lib/games/word-tiles/rules";
 import { publicGroupMoveList } from "@/lib/games/word-tiles/group-match";
 
 // The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
-// Row, Chess, Pool, Snooker and Word Tiles games this person invited someone to or was invited to (Games hub Phases 3-6,
+// Row, Chess, Pool, Snooker, Word Tiles and Tic-Tac-Toe games this person invited someone to or was invited to (Games hub Phases 3-6,
 // src/lib/games/matches.ts). Same
 // conventions as the gifts, live-invite and story-like parts: exact selects, never a User row; the other player is
 // named only by display name and username, and only while ACTIVE and not blocked either way / a hidden-chat peer
 // ("not_shown" otherwise); a match with a hidden peer is left out entirely unless the PIN unlock is live (the caller
 // passes an empty HiddenState then). The space is its kind and id only. Each match: which game, who invited whom, your
 // side (the invitee has the first disc / White / the break; `yourColor` names it for Chess, `youBreak` for Pool and
-// Snooker), the moves (Four in a Row: one column digit each; Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
+// Snooker, `yourMark` X or O for Tic-Tac-Toe), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
+// a-y per square of the 5 x 5 board, along each row from the top left; Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
 // tokens such as "a17950p62s0f-1" = angle in hundredths of a degree, strength, side and top/back spin, plus "x..y.."
 // for where the cue ball was placed, in millimetres; Word Tiles: turn tokens such as "P77C78A" = tiles placed by row,
 // column and letter, a lower-case letter for a blank, "X3" a swap of three tiles (WHICH tiles is never exported: the
@@ -72,6 +73,7 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         yourColor: row.gameKey === "chess" ? (youInvited ? "black" : "white") : null,
         youBreak: row.gameKey === "pool" || row.gameKey === "snooker" ? !youInvited : null,
         youMoveFirst: row.gameKey === "wordTiles" ? !youInvited : null,
+        yourMark: row.gameKey === "ticTacToe" ? (youInvited ? "O" : "X") : null,
         status: row.status,
         moves: row.gameKey === "wordTiles" ? publicMoveList(row.moves) : row.moves,
         endReason: row.endReason,

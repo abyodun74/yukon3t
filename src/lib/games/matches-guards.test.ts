@@ -290,3 +290,21 @@ describe("the Chess match screen's contract", () => {
     expect(read("src/components/games/four-matches.tsx")).toMatch(/getGameMatches\(\{ game: "fourInARow" \}\)/);
   });
 });
+
+describe("the Tic-Tac-Toe match screen's contract (Phase 9)", () => {
+  const together = read("src/components/games/tic-tac-toe-matches.tsx");
+
+  it("lists only Tic-Tac-Toe matches, invites to it, moves by square letter, and refreshes on the realtime signal", () => {
+    expect(together).toMatch(/getGameMatches\(\{ game: "ticTacToe" \}\)/);
+    expect(together).toMatch(/<InvitePanel\s+game="ticTacToe"/);
+    expect(together).toMatch(/playMatchMove\(\{ matchId: match\.id, move: letter, expectedMoveCount: before\.moveCount \}\)/);
+    expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);
+    expect(together).not.toMatch(/setInterval|usePolling/);
+    expect(together).toMatch(/variant=\{TTT_MATCH_VARIANT\}/);
+  });
+
+  it("is reached from the hub, and the invited person (X) moves first", () => {
+    expect(read("src/components/games/games-hub.tsx")).toMatch(/ticTacToe: \(\{ viewerId, ticTacToe, openMatchId, openMatchGame \}\) =>/);
+    expect(together).toMatch(/view\.you === 1 \? tc\.youX : format\(tc\.youO, \{ name \}\)/);
+  });
+});

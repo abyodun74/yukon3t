@@ -3,7 +3,9 @@
 // lives in memory until the page reloads. Nothing here ever throws. Each game keeps one unfinished game per level and
 // parses what it reads itself (anything malformed, tampered with or from another version is ignored). Removed on
 // sign-out (clearSavedGamesForUser, from sign-out-client.ts) for every registered game. Sudoku's board
-// (sudoku/saved-board.ts), Memory Pairs' flips (memory/saved.ts) and Merge's moves (merge/saved.ts) build on this.
+// (sudoku/saved-board.ts), Memory Pairs' flips (memory/saved.ts), Merge's moves (merge/saved.ts) and Jigsaw's tries
+// (jigsaw/saved.ts) build on this, as do the other games that keep an unfinished game; Four in a Row and Tic-Tac-Toe
+// against the computer and Ghost Racing keep nothing here.
 // Tests: device-save.test.ts.
 
 import { GAME_DIFFICULTIES, isGameDifficulty, type GameDifficulty } from "@/lib/games/progress";
