@@ -37,6 +37,7 @@ import { submitCreatePost } from "@/lib/post-create-client";
 import { isQueueableCode } from "@/lib/post-outbox";
 import { postEnqueueInput } from "@/lib/post-outbox-enqueue";
 import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { refreshUnlessOffline } from "@/lib/offline-safe-router";
 import { useStoryUploadText } from "@/components/story-upload-text";
 import {
   stashFailedPostDraft,
@@ -1116,7 +1117,8 @@ export function PostComposer({
     setShowMusic(false);
     formRef.current?.reset();
     setAudienceChanged(false);
-    router.refresh();
+    // Saved offline: no refresh, its failed RSC fetch would hard-navigate to the offline page (offline-safe-router.ts).
+    refreshUnlessOffline(router);
   }
 
   /**

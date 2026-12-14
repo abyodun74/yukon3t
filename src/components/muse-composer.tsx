@@ -10,6 +10,7 @@ import { newClientRequestId } from "@/lib/client-request-id";
 import { isQueueableCode } from "@/lib/post-outbox";
 import { museEnqueueInput } from "@/lib/post-outbox-enqueue";
 import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { pushUnlessOffline, refreshUnlessOffline } from "@/lib/offline-safe-router";
 import { useStoryUploadText } from "@/components/story-upload-text";
 import { useNetworkQuality } from "@/lib/network-quality-client";
 import { useReloadHold } from "@/lib/stale-build-client";
@@ -171,7 +172,7 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
       }
       requestKeyRef.current = null;
       setStatus("done");
-      router.refresh();
+      refreshUnlessOffline(router); // offline a refresh would hard-navigate to the offline page (offline-safe-router.ts)
       onClose();
       return true;
     }
@@ -237,8 +238,7 @@ export function MuseComposer({ open, onClose }: { open: boolean; onClose: () => 
 
     requestKeyRef.current = null; // posted: the next Muse (even the same clip and caption) gets its own key
     setStatus("done");
-    router.push("/muse");
-    router.refresh();
+    if (pushUnlessOffline(router, "/muse")) refreshUnlessOffline(router);
     onClose();
   }
 

@@ -7,6 +7,7 @@ import { useStoryUploadText } from "@/components/story-upload-text";
 import { byCode, format } from "@/lib/i18n/locales";
 import { useNetworkQuality } from "@/lib/network-quality-client";
 import { getPostOutbox, NATIVE_POST_SENT_EVENT, startPostOutbox, usePostOutbox } from "@/lib/post-outbox-client";
+import { refreshUnlessOffline } from "@/lib/offline-safe-router";
 import type { OutboxViewItem } from "@/lib/post-outbox";
 import { useReloadHold } from "@/lib/stale-build-client";
 
@@ -34,7 +35,7 @@ export function PostOutboxTray({ userId }: { userId: string }) {
   // The native background uploader finished a post while the page was open or just came back: show it.
   const router = useRouter();
   useEffect(() => {
-    const onSent = () => router.refresh();
+    const onSent = () => refreshUnlessOffline(router); // offline it would hard-navigate to the offline page
     window.addEventListener(NATIVE_POST_SENT_EVENT, onSent);
     return () => window.removeEventListener(NATIVE_POST_SENT_EVENT, onSent);
   }, [router]);

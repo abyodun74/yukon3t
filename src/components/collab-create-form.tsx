@@ -21,6 +21,7 @@ import { useReloadHold } from "@/lib/stale-build-client";
 import { isQueueableCode } from "@/lib/post-outbox";
 import { collabEnqueueInput } from "@/lib/post-outbox-enqueue";
 import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { replaceUnlessOffline } from "@/lib/offline-safe-router";
 import { useStoryUploadText } from "@/components/story-upload-text";
 import { useNetworkQuality } from "@/lib/network-quality-client";
 
@@ -114,6 +115,7 @@ export function CollabCreateForm({
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (posting) return;
+    setPostingNote(null);
     const form = e.currentTarget;
     const values = readValues(form);
     const bad = validateCollabFormValues(values);
@@ -146,7 +148,14 @@ export function CollabCreateForm({
           return false;
         }
         requestKeyRef.current = null;
-        router.replace("/collab");
+        if (!replaceUnlessOffline(router, "/collab")) {
+          // Offline a navigation's RSC fetch fails and Next falls back to a hard navigation (the offline page), which
+          // would kill the outbox's hand-off of this Collab (offline-safe-router.ts). Stay: an empty form, the
+          // "saved" line, and the outbox tray showing it waiting.
+          form.reset();
+          setPosting(false);
+          setPostingNote(outboxText.outbox.saved);
+        }
         return true;
       };
       if (isDeviceOffline()) {

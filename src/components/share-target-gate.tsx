@@ -16,6 +16,7 @@ import { submitCreateMuse, submitCreateStory } from "@/lib/posting-client";
 import { isQueueableCode, type EnqueueInput } from "@/lib/post-outbox";
 import { museEnqueueInput, postEnqueueInput, storyEnqueueInput } from "@/lib/post-outbox-enqueue";
 import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { pushUnlessOffline, refreshUnlessOffline } from "@/lib/offline-safe-router";
 import { useStoryUploadText } from "@/components/story-upload-text";
 import { uploadFileDirect, captureVideoFrameDetailed, probeVideoDuration } from "@/lib/upload-client";
 import { normalizeVideoFile } from "@/lib/video-file";
@@ -288,6 +289,12 @@ export function ShareTargetGate({
   // answer after a send was refused because the switch changed since this page loaded.
   const chatUploadCacheRef = useRef<UploadedChatShareMedia | null>(null);
   const [privateChatMediaHint, setPrivateChatMediaHint] = useState<boolean | null>(null);
+  // Story and Muse: one clientRequestId per submission (the same media and caption), kept while the sheet is open, so a
+  // second tap after a lost answer sends the same key and the server answers with what it already made.
+  // Every hook stays above `if (!share) return null;` below: a hook after it crashes the root layout once a share arrives.
+  const requestKeysRef = useRef(new Map<string, { fingerprint: string; id: string }>());
+  // The quiet "trying again..." / "waiting a moment..." line while a Story or Muse is retried by itself.
+  const [postingNote, setPostingNote] = useState<string | null>(null);
   const chatUploadsPrivate = privateChatMediaHint ?? privateChatMedia;
 
   useEffect(() => {
@@ -444,9 +451,7 @@ export function ShareTargetGate({
     return submitCreatePost(fd);
   }
 
-  // Story and Muse: one clientRequestId per submission (the same media and caption), kept while the sheet is open, so a
-  // second tap after a lost answer sends the same key and the server answers with what it already made.
-  const requestKeysRef = useRef(new Map<string, { fingerprint: string; id: string }>());
+  // Story and Muse: one clientRequestId per submission (requestKeysRef, declared with the other hooks above the early return).
   function requestKeyFor(slot: "story" | "muse", fd: FormData): string {
     const fingerprint = JSON.stringify([...fd.entries()].map(([k, v]) => [k, typeof v === "string" ? v : "file"]));
     const kept = requestKeysRef.current.get(slot);
@@ -455,8 +460,7 @@ export function ShareTargetGate({
     requestKeysRef.current.set(slot, { fingerprint, id });
     return id;
   }
-  // The quiet "trying again..." / "waiting a moment..." line while a Story or Muse is retried by itself.
-  const [postingNote, setPostingNote] = useState<string | null>(null);
+  // postingNote (declared above the early return) is the quiet "trying again..." line while a Story or Muse is retried.
   const onPostingStatus = (status: "retrying" | "waiting" | null) =>
     setPostingNote(status === "retrying" ? t.shareTarget.retrying : status === "waiting" ? t.shareTarget.waiting : null);
 
@@ -544,8 +548,9 @@ export function ShareTargetGate({
     if (saved.ok) {
       requestKeysRef.current.clear(); // saved under that key: a later share, even the same link or caption, gets its own
       setStatus("done");
-      router.push(destination);
-      router.refresh();
+      // Offline: no navigation or refresh. Their RSC fetch would fail and Next would fall back to a hard navigation
+      // (the offline page), killing the outbox's hand-off of what was just saved (offline-safe-router.ts).
+      if (pushUnlessOffline(router, destination)) refreshUnlessOffline(router);
       setTimeout(close, 500);
       return;
     }
@@ -561,7 +566,7 @@ export function ShareTargetGate({
         const saved = await saveShareForLater("feed");
         if (saved.ok) {
           close();
-          router.push("/home");
+          pushUnlessOffline(router, "/home"); // offline a navigation would hard-navigate to the offline page
         } else {
           setStatus("error");
           setErrorText(saved.message);
@@ -627,7 +632,7 @@ export function ShareTargetGate({
         return;
       }
       removeOptimisticPost(localId);
-      router.refresh();
+      refreshUnlessOffline(router);
     })();
   }
 
@@ -674,8 +679,9 @@ export function ShareTargetGate({
       return;
     }
     setStatus("done");
-    router.push(composerHandOffPath({ kind: "circle", circleSlug: circle.slug, channelSlug: channel.slug }));
-    router.refresh();
+    if (pushUnlessOffline(router, composerHandOffPath({ kind: "circle", circleSlug: circle.slug, channelSlug: channel.slug }))) {
+      refreshUnlessOffline(router);
+    }
     setTimeout(close, 500);
   }
 
@@ -809,8 +815,7 @@ export function ShareTargetGate({
     }
     requestKeysRef.current.clear(); // posted: a later share, even the same link or caption, gets its own keys
     setStatus("done");
-    router.push("/home");
-    router.refresh();
+    if (pushUnlessOffline(router, "/home")) refreshUnlessOffline(router);
     setTimeout(close, 500);
   }
 
@@ -862,8 +867,7 @@ export function ShareTargetGate({
     }
     requestKeysRef.current.clear(); // posted: a later share, even the same link or caption, gets its own keys
     setStatus("done");
-    router.push("/muse");
-    router.refresh();
+    if (pushUnlessOffline(router, "/muse")) refreshUnlessOffline(router);
     setTimeout(close, 500);
   }
 

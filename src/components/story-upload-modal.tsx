@@ -19,6 +19,7 @@ import { shouldStopBatch, summarizeBatch, type BatchItemOutcome } from "@/lib/po
 import { isQueueableCode } from "@/lib/post-outbox";
 import { storyEnqueueInput } from "@/lib/post-outbox-enqueue";
 import { isDeviceOffline, sendLater } from "@/lib/post-outbox-client";
+import { refreshUnlessOffline } from "@/lib/offline-safe-router";
 import { useNetworkQuality } from "@/lib/network-quality-client";
 import { useReloadHold } from "@/lib/stale-build-client";
 import {
@@ -787,7 +788,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
       outcomes,
     );
     if (summary.failed.length === 0) {
-      router.refresh();
+      refreshUnlessOffline(router);
       onClose();
       return;
     }
@@ -799,7 +800,7 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
     const reason = messages.get(firstFailed.id) ?? errorMessage("other");
     if (summary.posted.length > 0) {
       setError(format(storyText.textPartial, { posted: summary.posted.length, total, reason }));
-      router.refresh();
+      refreshUnlessOffline(router);
     } else {
       setError(reason);
     }
@@ -909,11 +910,13 @@ export function StoryUploadModal({ open, onClose }: { open: boolean; onClose: ()
             reason: failures.get(summary.failed[0]?.id ?? "") ?? t.stories.upload.partialReason,
           }),
         );
-        if (summary.posted.length > 0) router.refresh();
+        if (summary.posted.length > 0) refreshUnlessOffline(router);
         return;
       }
 
-      router.refresh();
+      // Never a refresh offline: its RSC fetch would fail and Next would fall back to a hard navigation, replacing the
+      // app with the offline page while the outbox is still handing the saved Story to the native uploader.
+      refreshUnlessOffline(router);
       onClose();
     });
   }
