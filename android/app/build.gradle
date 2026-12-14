@@ -244,8 +244,16 @@ android {
         // is not; the ring stops at the end of the call's own window and its
         // notification no longer outlives it). No new permission, no new Play
         // Console declaration.
-        versionCode 33
-        versionName "1.30"
+        // 34: native call foundation + background uploader (f4b4b3b): the active-call
+        // foreground service now also has type microphone (phoneCall|microphone,
+        // stopWithTask=false) with a Hang up action, audio mode/focus and wake lock,
+        // a one-time battery-optimization prompt; WorkManager BackgroundUploadWorker
+        // (expedited, dataSync foreground) keeps queued posts sending after the app
+        // is swiped away. NEW permissions FOREGROUND_SERVICE_MICROPHONE and
+        // FOREGROUND_SERVICE_DATA_SYNC: Play Console foreground-service declaration
+        // needed for the microphone and dataSync types.
+        versionCode 34
+        versionName "1.31"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
