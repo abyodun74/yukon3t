@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
@@ -31,6 +32,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -61,6 +63,11 @@ public class BackgroundUploadWorker extends Worker {
     private static final String WORK_PREFIX = "bgupload-";
     private static final String PROTOCOL = "write-once-1";
     private static final String MULTIPART_FALLBACK = "__single_put__";
+    /**
+     * logcat tag. Log lines carry only counts, HTTP statuses and result codes (through BackgroundUploadPolicy.logSafeCode):
+     * never the token, a URL, a file name or path, a user id, a job id or a clientRequestId.
+     */
+    static final String LOG_TAG = "YkBgUpload";
 
     public BackgroundUploadWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -77,6 +84,7 @@ public class BackgroundUploadWorker extends Worker {
             .build();
         WorkManager.getInstance(context.getApplicationContext())
             .enqueueUniqueWork(WORK_PREFIX + id, replace ? ExistingWorkPolicy.REPLACE : ExistingWorkPolicy.KEEP, request);
+        Log.i(LOG_TAG, "work enqueued (expedited, replace=" + replace + ")");
     }
 
     static void cancel(Context context, String id) {
@@ -118,6 +126,9 @@ public class BackgroundUploadWorker extends Worker {
             .setProgress(0, 0, true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openAppIntent(context))
+            // Android 12+ otherwise holds a foreground service's notification back for up to ~10 s, so a short upload
+            // finished before it ever showed. Same as CallForegroundService.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build();
         if (Build.VERSION.SDK_INT >= 29) {
             return new ForegroundInfo(FOREGROUND_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -161,6 +172,7 @@ public class BackgroundUploadWorker extends Worker {
         String id = getInputData().getString(KEY_ID);
         BackgroundUploadStore store = new BackgroundUploadStore(context);
         JSONObject job = store.loadJob(id);
+        Log.i(LOG_TAG, "worker start (run attempt " + getRunAttemptCount() + ", job " + (job == null ? "missing" : "loaded") + ")");
         if (job == null) {
             // Cancelled or already finished, unless the folder is still there with a job file we cannot read: say so
             // (userId unknown, so the result goes to whoever drains), instead of dropping the post silently.
@@ -176,26 +188,57 @@ public class BackgroundUploadWorker extends Worker {
         long now = System.currentTimeMillis();
         if (BackgroundUploadPolicy.tooOld(job.optLong("createdAt", 0), now)) return finish(store, id, userId, false, "token_expired", false);
         if (BackgroundUploadPolicy.tokenExpired(job.optLong("tokenExpiresAt", 0), now)) return finish(store, id, userId, false, "token_expired", false);
-        try {
-            setForegroundAsync(buildForegroundInfo());
-        } catch (RuntimeException e) {
-            // Android 12+ may refuse a foreground start from the background: the work still runs, just without the notice.
-        }
+        promoteToForeground();
         String code;
         try {
             code = run(store, id, job);
         } catch (JSONException | RuntimeException e) {
+            Log.w(LOG_TAG, "run threw " + e.getClass().getSimpleName());
             code = "server_error";
         }
-        if (isStopped()) return Result.retry();
-        if ("cancelled".equals(code) && !store.jobFileExists(id)) return Result.success(); // discarded by the person: no result
+        String logCode = BackgroundUploadPolicy.logSafeCode(code);
+        if (isStopped()) {
+            Log.w(LOG_TAG, "worker stopped by the system (last code " + logCode + "): retry");
+            return Result.retry();
+        }
+        if ("cancelled".equals(code) && !store.jobFileExists(id)) { // discarded by the person: no result
+            Log.i(LOG_TAG, "worker end: cancelled");
+            return Result.success();
+        }
         if (code == null) return finish(store, id, userId, true, null, true);
         if (BackgroundUploadPolicy.returnsToWeb(code)) return finish(store, id, userId, false, code, false);
-        if (BackgroundUploadPolicy.shouldRetryRun(code)) return Result.retry();
+        if (BackgroundUploadPolicy.shouldRetryRun(code)) {
+            Log.w(LOG_TAG, "worker end: retry later (code " + logCode + ")");
+            return Result.retry();
+        }
         return finish(store, id, userId, false, code, true);
     }
 
+    /**
+     * Runs the work as a foreground service (dataSync) with its notification shown at once. Waits up to 5 s for the
+     * service to start only to log the outcome; a refusal (Android 12+ may refuse a foreground start from the
+     * background) is not an error: the work still runs, just without the notice.
+     */
+    private void promoteToForeground() {
+        try {
+            Future<Void> started = setForegroundAsync(buildForegroundInfo());
+            started.get(5, TimeUnit.SECONDS);
+            Log.i(LOG_TAG, "foreground promoted (notification shown)");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.w(LOG_TAG, "foreground promotion interrupted");
+        } catch (Exception e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            Log.w(LOG_TAG, "foreground promotion refused or slow: " + cause.getClass().getSimpleName());
+        }
+    }
+
     private Result finish(BackgroundUploadStore store, String id, String userId, boolean ok, String code, boolean tellPerson) {
+        if (ok) {
+            Log.i(LOG_TAG, "worker end: success (post created)");
+        } else {
+            Log.w(LOG_TAG, "worker end: failure, code " + BackgroundUploadPolicy.logSafeCode(code) + (tellPerson ? "" : " (returned to the web queue)"));
+        }
         JSONObject result = BackgroundUploadStore.result(id, userId, ok, code);
         store.putResult(result);
         store.deleteJob(id);
@@ -210,12 +253,17 @@ public class BackgroundUploadWorker extends Worker {
         String token = job.getString("token");
         JSONArray files = job.optJSONArray("files");
         if (files == null) files = new JSONArray();
+        int total = files.length();
         for (int i = 0; i < files.length(); i++) {
             JSONObject f = files.getJSONObject(i);
-            if (f.has("resultUrl")) continue;
+            if (f.has("resultUrl")) {
+                Log.i(LOG_TAG, "file " + (i + 1) + "/" + total + ": already uploaded, skipped");
+                continue;
+            }
             if (isStopped()) return "aborted";
             if (!store.jobFileExists(id)) return "cancelled"; // cancel() deleted the job while this run was going
             String code = uploadOne(store, id, f, origin, token);
+            Log.i(LOG_TAG, "file " + (i + 1) + "/" + total + ": " + (code == null ? "uploaded" : "failed, code " + BackgroundUploadPolicy.logSafeCode(code)));
             if (code != null) return code;
             // `f` is part of `job`: its resultUrl is kept for a later run. Never recreates a cancelled job's folder.
             if (!store.saveJobIfExists(id, job)) return "cancelled";
@@ -239,6 +287,7 @@ public class BackgroundUploadWorker extends Worker {
         if (isVideoKind(uploadKind) && size >= BackgroundUploadPolicy.MULTIPART_MIN_BYTES) {
             String code = uploadMultipart(f, file, size, uploadKind, mime, origin, token);
             if (!MULTIPART_FALLBACK.equals(code)) return code;
+            Log.w(LOG_TAG, "multipart could not start: single PUT instead");
         }
         return uploadSingle(f, file, size, uploadKind, mime, origin, token);
     }
@@ -303,6 +352,7 @@ public class BackgroundUploadWorker extends Worker {
         BackgroundUploadHttp.Response r = requestWithRetries(() -> BackgroundUploadHttp.postJson(
             origin + "/api/uploads/presign", token, body, (int) BackgroundUploadPolicy.MIN_ATTEMPT_TIMEOUT_MS));
         String routeCode = routeFailureCode(r);
+        Log.i(LOG_TAG, "presign: status " + r.status + (routeCode == null ? "" : ", code " + BackgroundUploadPolicy.logSafeCode(routeCode)));
         if (routeCode != null) return routeCode;
         JSONObject json = parseObject(r.body);
         if (json == null) return "presign_failed";
@@ -326,6 +376,7 @@ public class BackgroundUploadWorker extends Worker {
                 uploadUrl, headers, mime, file, 0, size, (int) BackgroundUploadPolicy.attemptTimeoutMs(size));
             lastStatus = put.status;
             lastTimedOut = put.timedOut;
+            Log.i(LOG_TAG, "put try " + attempt + "/" + attempts + ": status " + put.status + (put.timedOut ? " (timed out)" : ""));
             if (put.status < 0) {
                 if (attempt < attempts && !sleep(BackgroundUploadPolicy.backoffMs(attempt))) return "aborted";
                 continue;
@@ -368,6 +419,8 @@ public class BackgroundUploadWorker extends Worker {
         JSONArray partUrls = json.optJSONArray("partUrls");
         String publicUrl = json.isNull("publicUrl") ? "" : json.optString("publicUrl", "");
         if (key.isEmpty() || uploadId.isEmpty() || partSize <= 0 || partUrls == null || partUrls.length() == 0) return MULTIPART_FALLBACK;
+        final int partCount = partUrls.length();
+        Log.i(LOG_TAG, "multipart started: " + partCount + " parts");
 
         final List<String[]> refFields = new ArrayList<>();
         refFields.add(new String[] {"key", key});
@@ -377,6 +430,8 @@ public class BackgroundUploadWorker extends Worker {
             long length = Math.min(partSize, size - offset);
             if (length <= 0) break;
             String code = putPart(partUrls.getString(i), file, offset, length);
+            final int totalParts = partUrls.length();
+            Log.i(LOG_TAG, "part " + (i + 1) + "/" + totalParts + ": " + (code == null ? "stored" : "failed, code " + BackgroundUploadPolicy.logSafeCode(code)));
             if (code != null) {
                 abortMultipart(origin, token, refFields);
                 return code;
@@ -387,6 +442,7 @@ public class BackgroundUploadWorker extends Worker {
         BackgroundUploadHttp.Response done = requestWithRetries(() -> BackgroundUploadHttp.postForm(
             origin + "/api/uploads/multipart/complete", token, doneFields, 60_000));
         String doneCode = routeFailureCode(done);
+        Log.i(LOG_TAG, "multipart complete: status " + done.status);
         JSONObject doneJson = doneCode == null ? parseObject(done.body) : null;
         if (doneCode != null || doneJson == null || !doneJson.isNull("error")) {
             abortMultipart(origin, token, refFields);
@@ -489,6 +545,7 @@ public class BackgroundUploadWorker extends Worker {
             if (isStopped()) return "aborted";
             BackgroundUploadHttp.Response r = BackgroundUploadHttp.postForm(url, token, fields, 30_000);
             if (r.status < 0) {
+                Log.i(LOG_TAG, "create try " + attempt + ": no answer" + (r.timedOut ? " (timed out)" : ""));
                 if (attempt >= BackgroundUploadPolicy.REQUEST_ATTEMPTS) return r.timedOut ? "timeout" : "network";
                 if (!sleep(BackgroundUploadPolicy.backoffMs(attempt))) return "aborted";
                 continue;
@@ -498,6 +555,8 @@ public class BackgroundUploadWorker extends Worker {
             String error = json == null || json.isNull("error") ? null : json.optString("error", "other");
             long retryAfter = json != null && json.has("retryAfterMs") ? json.optLong("retryAfterMs", -1) : r.retryAfterMs;
             BackgroundUploadPolicy.Classified c = BackgroundUploadPolicy.classifyPosting(r.status, json != null, hasError, error, retryAfter);
+            Log.i(LOG_TAG, "create try " + attempt + ": status " + r.status + ", " + c.verdict
+                + (c.code == null ? "" : ", code " + BackgroundUploadPolicy.logSafeCode(c.code)));
             switch (c.verdict) {
                 case OK:
                     return null;

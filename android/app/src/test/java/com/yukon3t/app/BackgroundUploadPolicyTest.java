@@ -104,4 +104,17 @@ public class BackgroundUploadPolicyTest {
         assertFalse(BackgroundUploadPolicy.originAllowed("https://yukon3t.com.evil.example"));
         assertFalse(BackgroundUploadPolicy.originAllowed(null));
     }
+
+    @Test
+    public void onlyPlainCodesReachTheLog() {
+        assertEquals("presign_failed", BackgroundUploadPolicy.logSafeCode("presign_failed"));
+        assertEquals("frameFailed", BackgroundUploadPolicy.logSafeCode("frameFailed"));
+        assertEquals("none", BackgroundUploadPolicy.logSafeCode(null));
+        assertEquals("other", BackgroundUploadPolicy.logSafeCode(""));
+        assertEquals("other", BackgroundUploadPolicy.logSafeCode("https://yukon3t.com/api/posts"));
+        assertEquals("other", BackgroundUploadPolicy.logSafeCode("ykbg_eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0.x.y"));
+        assertEquals("other", BackgroundUploadPolicy.logSafeCode("/data/user/0/com.yukon3t.app/files/x.mp4"));
+        assertEquals("other", BackgroundUploadPolicy.logSafeCode("Something went wrong"));
+        assertEquals("other", BackgroundUploadPolicy.logSafeCode("a234567890123456789012345678901234567890x"));
+    }
 }

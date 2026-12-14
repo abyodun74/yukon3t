@@ -177,4 +177,19 @@ final class BackgroundUploadPolicy {
     static boolean tooOld(long createdAtMs, long nowMs) {
         return createdAtMs > 0 && nowMs - createdAtMs >= MAX_AGE_MS;
     }
+
+    /**
+     * A result code as it may appear in logcat: only a short identifier (letters, digits, underscore, at most 40), else
+     * "other", so a server answer that is not a plain code (a message, a URL, a token) never reaches the log.
+     */
+    static String logSafeCode(String code) {
+        if (code == null) return "none";
+        if (code.isEmpty() || code.length() > 40) return "other";
+        for (int i = 0; i < code.length(); i++) {
+            char c = code.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+            if (!ok) return "other";
+        }
+        return code;
+    }
 }

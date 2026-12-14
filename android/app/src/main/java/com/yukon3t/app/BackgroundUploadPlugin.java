@@ -129,6 +129,7 @@ public class BackgroundUploadPlugin extends Plugin {
         }
         BackgroundUploadStore store = store();
         if (store.loadJob(id) != null) { // already handed over: the same call again is a success
+            android.util.Log.i(BackgroundUploadWorker.LOG_TAG, "job already held: enqueue again");
             BackgroundUploadWorker.schedule(getContext(), id, false);
             call.resolve();
             return;
@@ -198,6 +199,7 @@ public class BackgroundUploadPlugin extends Plugin {
             call.reject("invalid");
             return;
         }
+        android.util.Log.i(BackgroundUploadWorker.LOG_TAG, "job accepted (" + (files == null ? 0 : files.length()) + " files)");
         BackgroundUploadWorker.schedule(getContext(), id, false);
         call.resolve();
     }
