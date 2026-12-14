@@ -139,6 +139,7 @@ export const calls: typeof callsEn = {
     errors: {
       media: "Auf deine Kamera oder dein Mikrofon konnte nicht zugegriffen werden. Prüfe die Berechtigungen und versuche es noch einmal.",
       join: "Du konntest dem Anruf nicht beitreten. Prüfe deine Verbindung und versuche es noch einmal.",
+      unsupported: "Anrufe funktionieren hier nicht. Öffne YuKon3t in der App oder in Safari. Wenn der Blockierungsmodus aktiv ist, schalte ihn für YuKon3t aus (Einstellungen > Datenschutz & Sicherheit > Blockierungsmodus > Web-Browsing konfigurieren).",
     },
   },
   captions: {

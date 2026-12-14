@@ -149,6 +149,9 @@ export const callsEn = {
     errors: {
       media: "Couldn't access your camera or microphone — check your permissions and try again.",
       join: "Couldn't join the call. Check your connection and try again.",
+      // No WebRTC in this web view (daily-js: "WebRTC not supported or suppressed"; iPhone Lockdown Mode). Not a
+      // connection problem, so it never says to check the connection (src/lib/webrtc-support.ts).
+      unsupported: "Calls can't run here. Open YuKon3t in the app or in Safari. If Lockdown Mode is on, turn it off for YuKon3t (Settings > Privacy & Security > Lockdown Mode > Configure Web Browsing).",
     },
   },
   // Live translated captions in a 1:1 call (src/lib/call-captions.ts). The "Other" forms are for when there is no

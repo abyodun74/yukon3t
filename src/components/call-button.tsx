@@ -19,6 +19,8 @@ import { endCallDurably } from "@/lib/end-call-durably";
 import { sessionSwitch } from "@/lib/session-switch-instance";
 import { useCallsText } from "@/components/calls-text";
 import { byCode, format } from "@/lib/i18n/locales";
+import { webRtcSupport } from "@/lib/webrtc-support";
+import { reportWebRtcUnavailable } from "@/lib/webrtc-support-report";
 
 type CallType = "AUDIO" | "VIDEO";
 
@@ -31,7 +33,9 @@ type OutgoingState =
   // Declined with a quick reply (declineCallWithReply): the callee's own words, shown as "<name> replied: ...".
   | { phase: "ended"; reason: "replied"; name: string | null; reply: string }
   | { phase: "ended"; reason: "error"; code: string | undefined }
-  | { phase: "duplicate"; existingCallId: string; type: CallType };
+  | { phase: "duplicate"; existingCallId: string; type: CallType }
+  // This device can't run calls (no WebRTC: Lockdown Mode, src/lib/webrtc-support.ts); nothing was placed.
+  | { phase: "unsupported" };
 
 /** Voice/video call buttons for a connection — used on their profile and in the DM thread header. */
 export function CallButton({
@@ -67,7 +71,7 @@ export function CallButton({
   // closing dialog has real content to fade out with; adjusted during
   // render (React's documented pattern for this) rather than a useEffect.
   const [displayState, setDisplayState] = useState(state);
-  if ((state.phase === "ringing" || state.phase === "duplicate") && state !== displayState) {
+  if ((state.phase === "ringing" || state.phase === "duplicate" || state.phase === "unsupported") && state !== displayState) {
     setDisplayState(state);
   }
 
@@ -298,6 +302,13 @@ export function CallButton({
 
   // A tap on Voice/Video. Refused in the same tick while any call button on the page is starting or ringing a call.
   function call(type: CallType) {
+    // Never ring someone for a call this device could never join: say why instead (the same two presence checks
+    // daily-js makes, nothing more, so a device that can run calls is never stopped here).
+    if (!webRtcSupport().supported) {
+      reportWebRtcUnavailable("start");
+      setState({ phase: "unsupported" });
+      return;
+    }
     const release = tryBeginCallStart();
     if (!release) return;
     lockReleaseRef.current = release;
@@ -511,6 +522,26 @@ export function CallButton({
                 {t.neverMind}
               </button>
             </div>
+          </>
+        )}
+      </Sheet>
+
+      <Sheet
+        open={state.phase === "unsupported"}
+        onClose={() => setState({ phase: "idle" })}
+        panelClassName="max-w-xs text-center"
+        ariaLabel={calls.direct.errors.unsupported}
+      >
+        {displayState.phase === "unsupported" && (
+          <>
+            <p role="alert" className="text-sm">{calls.direct.errors.unsupported}</p>
+            <button
+              type="button"
+              onClick={() => setState({ phase: "idle" })}
+              className="mt-4 w-full rounded-lg border border-line px-4 py-2 text-sm font-medium transition-transform hover:border-accent hover:text-accent active:scale-[0.97]"
+            >
+              {calls.switchPrompt.ok}
+            </button>
           </>
         )}
       </Sheet>

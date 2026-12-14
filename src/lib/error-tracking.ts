@@ -58,6 +58,20 @@ export async function recordBreadcrumb(category: string, message: string, data?:
   }
 }
 
+/**
+ * An info-level Sentry message (not an exception, never an error-level alert) under one fixed fingerprint: for an
+ * expected condition worth counting, such as a device that cannot run calls. Same no-op-without-DSN rule; never throws.
+ */
+export async function captureNotice(message: string, data: Record<string, unknown>, fingerprint: string[]) {
+  if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  try {
+    const { captureMessage } = await import("@sentry/nextjs");
+    captureMessage(message, { level: "info", extra: data, fingerprint });
+  } catch {
+    // Same as above.
+  }
+}
+
 /** Waits (at most `timeoutMs`) for reports already captured to be sent: for a page about to reload itself. */
 export async function flushErrors(timeoutMs: number) {
   if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;

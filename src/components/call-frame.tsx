@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   DailyBrowserInfo,
   DailyCall,
@@ -15,6 +15,8 @@ import { Capacitor } from "@capacitor/core";
 import { useCallsText } from "@/components/calls-text";
 import { trackDailyDestroy } from "@/lib/call-prewarm";
 import { canShareScreen } from "@/lib/screen-share-support";
+import { isWebRtcUnavailable } from "@/lib/webrtc-support";
+import { reportWebRtcUnavailable } from "@/lib/webrtc-support-report";
 import { callsEn } from "@/lib/i18n/en/calls";
 import type { Locale } from "@/lib/i18n/locales";
 
@@ -103,6 +105,7 @@ export function CallFrame({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const callRef = useRef<DailyCall | null>(null);
+  const [unsupported, setUnsupported] = useState(false);
   const { locale, t: calls } = useCallsText();
   const providerLanguage = PROVIDER_LANGUAGE[locale];
   // Read through a ref: the effect below runs once per room and must not re-run (and rejoin) when wording changes.
@@ -156,24 +159,35 @@ export function CallFrame({
           }
         : {};
 
-      const call = DailyIframe.createFrame(containerRef.current, {
-        showLeaveButton: true,
-        showFullscreenButton: true,
-        // A draggable stand-in for this tile (reading the local track from
-        // the parent page and rendering it in an external overlay) was
-        // tried and reverted — confirmed live that Prebuilt's local track
-        // metadata looks valid from the parent page (truthy
-        // persistentTrack) but isn't an actually-playable MediaStreamTrack
-        // outside the iframe's own cross-origin context: the video element
-        // just showed the browser's native "no playable source" icon.
-        // Daily's own built-in self-view (fixed in place, not draggable)
-        // stays on instead.
-        iframeStyle: { width: "100%", height: "100%", border: "0" },
-        // English is the provider's default and is left unset, exactly as before.
-        ...(textRef.current.language && textRef.current.language !== "en" ? { lang: textRef.current.language } : {}),
-        ...(activeSpeakerMode === undefined ? {} : { activeSpeakerMode }),
-        customTrayButtons: trayButtons,
-      });
+      // daily-js refuses to create the frame at all on a web view without WebRTC ("WebRTC not supported or
+      // suppressed": Lockdown Mode, src/lib/webrtc-support.ts). Say so instead of an empty screen; Leave still ends
+      // the session (hangUp in call-session.tsx finishes it when there is no call object).
+      let call: DailyCall;
+      try {
+        call = DailyIframe.createFrame(containerRef.current, {
+          showLeaveButton: true,
+          showFullscreenButton: true,
+          // A draggable stand-in for this tile (reading the local track from
+          // the parent page and rendering it in an external overlay) was
+          // tried and reverted — confirmed live that Prebuilt's local track
+          // metadata looks valid from the parent page (truthy
+          // persistentTrack) but isn't an actually-playable MediaStreamTrack
+          // outside the iframe's own cross-origin context: the video element
+          // just showed the browser's native "no playable source" icon.
+          // Daily's own built-in self-view (fixed in place, not draggable)
+          // stays on instead.
+          iframeStyle: { width: "100%", height: "100%", border: "0" },
+          // English is the provider's default and is left unset, exactly as before.
+          ...(textRef.current.language && textRef.current.language !== "en" ? { lang: textRef.current.language } : {}),
+          ...(activeSpeakerMode === undefined ? {} : { activeSpeakerMode }),
+          customTrayButtons: trayButtons,
+        });
+      } catch (err) {
+        if (!isWebRtcUnavailable(err)) throw err;
+        reportWebRtcUnavailable("prebuilt");
+        setUnsupported(true);
+        return;
+      }
       callRef.current = call;
 
       call.on("left-meeting", onLeave);
@@ -390,5 +404,13 @@ export function CallFrame({
   // Positioning is the caller's job — src/components/global-call-frame.tsx
   // is the only place this is rendered, and it decides fullscreen vs
   // minimized sizing.
-  return <div ref={containerRef} className="h-full w-full" />;
+  return (
+    <div ref={containerRef} className="relative h-full w-full">
+      {unsupported && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black px-4 text-center text-sm">
+          <span role="alert" className="text-danger">{calls.direct.errors.unsupported}</span>
+        </div>
+      )}
+    </div>
+  );
 }

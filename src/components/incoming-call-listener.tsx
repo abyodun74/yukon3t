@@ -19,6 +19,8 @@ import { createCallKitRingSync, planCallKitEnd } from "@/lib/callkit-ring-sync";
 import { createNativeCallKitRingPort } from "@/lib/native-callkit";
 import { currentCallDevice } from "@/lib/call-device";
 import { prewarmCall, cancelPrewarm } from "@/lib/call-prewarm";
+import { webRtcSupport } from "@/lib/webrtc-support";
+import { reportWebRtcUnavailable } from "@/lib/webrtc-support-report";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { isCallOverStatus } from "@/lib/call-resilience";
@@ -31,6 +33,7 @@ import { answeredCallLabel, callLabel, isPrivateCaller } from "@/lib/call-names"
 import { aroundPlaceholder } from "@/lib/i18n/locales";
 import { UserAvatar } from "@/components/user-link";
 import { OverlayPortal, useOverlayZ } from "@/components/overlay-root";
+import { CallUnsupportedNotice } from "@/components/call-unsupported-notice";
 import { CallQuickReplyChips, CallQuickReplyPicker } from "@/components/call-quick-reply-picker";
 import { offersQuickReply, type CallQuickReplyChoice } from "@/lib/call-quick-reply";
 import { inAppRingOnScreen, inAppRingtoneAudible, systemRingFor, systemRingGivesWay } from "@/lib/incoming-call-surface";
@@ -169,6 +172,8 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   const acceptCallRef = useRef<(callId: string, confirmed?: boolean) => Promise<void>>(async () => {});
   // "Keep current session" for a call the switch prompt asked about (assigned below, after declineCall).
   const keepCurrentRef = useRef<(callId: string) => Promise<void>>(async () => {});
+  // An answer refused because this device can't run calls: its sentence stays up until dismissed.
+  const [unsupportedNotice, setUnsupportedNotice] = useState(false);
   const callsTextRef = useRef(calls);
   useEffect(() => {
     callsTextRef.current = calls;
@@ -343,6 +348,12 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   const busy = useHasOngoingSession();
   useEffect(() => {
     if (busy || !incoming?.roomUrl || !incoming.calleeToken) return;
+    // A device that can't run WebRTC (src/lib/webrtc-support.ts) could only fail the prewarm: skip it. The ring card
+    // below says why it can't answer; this is only where it is reported (once per ring).
+    if (!webRtcSupport().supported) {
+      reportWebRtcUnavailable("ring");
+      return;
+    }
     const key = `call:${incoming.id}`;
     prewarmCall(key, { roomUrl: incoming.roomUrl, token: incoming.calleeToken, type: incoming.type, muted: true });
     pendingPrewarmKeyRef.current = key;
@@ -418,6 +429,16 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // answer?" (session-switch.ts) instead of replacing that session. `confirmed`: the user chose "End and answer" and
   // every other session is gone.
   const acceptCall = useCallback(async (callId: string, confirmed = false) => {
+    // Every answer on this device comes through here (the ring card, CallKit / the Android notification, a ring
+    // check's auto-accept, the stale-build re-accept). A device without WebRTC (src/lib/webrtc-support.ts) could only
+    // put the caller on a call that never connects, so it declines instead, exactly like "Keep current" (declined
+    // everywhere, CallKit included, and not auto-answered again), and says why. The caller sees an ordinary decline.
+    if (!webRtcSupport().supported) {
+      reportWebRtcUnavailable("answer");
+      setUnsupportedNotice(true);
+      void keepCurrentRef.current(callId);
+      return;
+    }
     if (!confirmed && activeCallRef.current?.callId !== callId) {
       const ring = incomingRef.current?.id === callId ? incomingRef.current : null;
       const verdict = sessionSwitch.arrive({
@@ -834,7 +855,16 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
   // answering it asks to end this one first (session-switch.ts). Nothing to answer while this call's answer is
   // already on its way.
   if (!incoming || incoming.id === activeCall?.callId || incoming.id === answeringId || incoming.id === replyingId) {
-    return null;
+    if (!unsupportedNotice) return null;
+    // An Accept from outside the app (CallKit, the notification) on a device that can't run calls: declined, and why.
+    return (
+      <CallUnsupportedNotice
+        text={calls.direct.errors.unsupported}
+        okLabel={calls.switchPrompt.ok}
+        z={ringZ}
+        onDismiss={() => setUnsupportedNotice(false)}
+      />
+    );
   }
 
   // One sentence per kind of ring, the caller's name in bold wherever that language puts it. A caller whose chat
@@ -860,6 +890,11 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
     privateCaller: isPrivateCaller(incoming.caller.name),
   });
   const repliesOpen = canReply && replyPickerId === incoming.id;
+  // No WebRTC in this web view (Lockdown Mode): Accept could only lead to a call that never connects, so the card
+  // says why instead and keeps Decline / Message. Mirrors daily-js's own two presence checks only (webrtc-support.ts),
+  // so it never hides Accept on a device that can run calls. An Accept from CallKit or the notification still lands
+  // on DirectCallFrame, which shows the same sentence.
+  const callsUnsupported = !webRtcSupport().supported;
 
   return (
     <OverlayPortal z={ringZ}>
@@ -906,15 +941,18 @@ export function IncomingCallListener({ currentUserId }: { currentUserId: string 
               <MessageSquare size={16} aria-hidden /> {t.message}
             </button>
           )}
-          <button
-            type="button"
-            onClick={accept}
-            className="flex items-center gap-1.5 rounded-lg bg-success px-4 py-2.5 text-sm font-medium text-white transition-transform active:scale-[0.95]"
-          >
-            {incoming.type === "VIDEO" ? <Video size={16} /> : <Phone size={16} />} {t.accept}
-          </button>
+          {!callsUnsupported && (
+            <button
+              type="button"
+              onClick={accept}
+              className="flex items-center gap-1.5 rounded-lg bg-success px-4 py-2.5 text-sm font-medium text-white transition-transform active:scale-[0.95]"
+            >
+              {incoming.type === "VIDEO" ? <Video size={16} /> : <Phone size={16} />} {t.accept}
+            </button>
+          )}
         </div>
       )}
+      {callsUnsupported && <p className="mt-3 max-w-xs text-sm text-danger">{calls.direct.errors.unsupported}</p>}
       {/* The replies right on the card: one tap declines and sends it (Message still opens the full list with a reply
           of your own). */}
       {canReply && !repliesOpen && (

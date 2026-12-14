@@ -87,6 +87,10 @@ export const it3 = {
     q: "C'è un limite alla durata di una chiamata?",
     a: "Una stessa chiamata vocale o videochiamata può durare fino a 12 ore. Poi termina automaticamente, e puoi avviarne una nuova subito.",
   },
+  "calls-lockdown-mode-cant-join": {
+    q: "Perché dice che le chiamate non funzionano qui?",
+    a: "Le chiamate vocali e video hanno bisogno di WebRTC, la parte del browser che trasporta audio e video in diretta. Alcune configurazioni lo disattivano, soprattutto un iPhone o un iPad con la modalità di isolamento attiva, e alcuni browser integrati in altre app. In quel caso YuKon3t dice che le chiamate non funzionano invece di provare a connettersi, così non resti in una chiamata che non parte mai. Puoi comunque rifiutare una chiamata o rispondere con un messaggio. Per risolvere, apri YuKon3t nell'app o in Safari. Se la modalità di isolamento è attiva, disattivala solo per YuKon3t: Impostazioni → Privacy e sicurezza → Modalità di isolamento → Configura navigazione web, poi disattiva YuKon3t nell'elenco delle app. In Safari puoi fare lo stesso solo per il sito, dalle impostazioni del sito web della pagina. La modalità di isolamento resta attiva per tutto il resto.",
+  },
   "hear-ringing-sound-when-call": {
     q: "Perché sento un suono quando chiamo qualcuno?",
     a: "È il segnale di chiamata in corso, così sai che la chiamata sta davvero partendo mentre aspetti che risponda. Si ferma appena l'altra persona risponde o rifiuta la chiamata, o quando la annulli tu.",

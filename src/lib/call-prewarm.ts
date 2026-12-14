@@ -3,6 +3,7 @@
 import type Daily from "@daily-co/daily-js";
 import type { DailyCall } from "@daily-co/daily-js";
 import { CALL_STATUS_CHECK_TIMEOUT_MS, reconnectDelayMs, settledWithin } from "@/lib/call-resilience";
+import { WebRtcUnavailableError, isWebRtcUnavailable } from "@/lib/webrtc-support";
 
 /**
  * daily-js allows one call instance at a time (strictMode, its default):
@@ -77,6 +78,8 @@ export async function waitForPendingDailyDestroys(): Promise<void> {
  * If createCallObject() still throws, it's retried with the reconnect
  * backoff — CALL_OBJECT_CREATE_ATTEMPTS times at most, never past
  * CALL_RECONNECT_WINDOW_MS — and the last error is thrown after that.
+ * Except daily-js's "WebRTC not supported or suppressed" (Lockdown Mode, a web view without getUserMedia): no retry
+ * can ever fix that, so it is thrown at once as a WebRtcUnavailableError (src/lib/webrtc-support.ts).
  */
 export async function createCallObjectWhenReady(
   DailyIframe: DailyStatic,
@@ -93,6 +96,7 @@ export async function createCallObjectWhenReady(
       // initialize (same requirement live-video-frame.tsx already has).
       return DailyIframe.createCallObject({ dailyConfig: { avoidEval: true } });
     } catch (err) {
+      if (isWebRtcUnavailable(err)) throw new WebRtcUnavailableError({ cause: err });
       const delay =
         attempt + 1 < CALL_OBJECT_CREATE_ATTEMPTS ? reconnectDelayMs(attempt, Date.now() - startedAt) : null;
       if (delay === null) throw err;
@@ -186,7 +190,15 @@ export function prewarmCall(
     // avoidEval: true — this app's CSP (src/proxy.ts) never allows
     // 'unsafe-eval' in production; without this the call object fails to
     // initialize (same requirement DirectCallFrame/LiveVideoFrame have).
-    const call = DailyIframe.createCallObject({ dailyConfig: { avoidEval: true } });
+    let call: DailyCall;
+    try {
+      call = DailyIframe.createCallObject({ dailyConfig: { avoidEval: true } });
+    } catch (err) {
+      // This device can't run calls at all (WebRTC missing). Still only a rejected prewarm: nothing is shown for
+      // it here; DirectCallFrame, once the call is actually answered, shows the message and skips its cold start.
+      if (isWebRtcUnavailable(err)) throw new WebRtcUnavailableError({ cause: err });
+      throw err;
+    }
     entry.call = call;
     return call
       .join({ url: roomUrl, token, startVideoOff: muted || type === "AUDIO", startAudioOff: muted })

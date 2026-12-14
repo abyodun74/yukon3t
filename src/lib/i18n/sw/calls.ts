@@ -139,6 +139,7 @@ export const calls: typeof callsEn = {
     errors: {
       media: "Kamera au maikrofoni yako haikuweza kufikiwa. Angalia ruhusa kisha ujaribu tena.",
       join: "Imeshindwa kuingia kwenye simu. Angalia muunganisho wako kisha ujaribu tena.",
+      unsupported: "Simu haziwezi kufanya kazi hapa. Fungua YuKon3t kwenye programu au kwenye Safari. Ikiwa Lockdown Mode imewashwa, izime kwa YuKon3t (Settings > Privacy & Security > Lockdown Mode > Configure Web Browsing).",
     },
   },
   captions: {

@@ -3149,6 +3149,26 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "calls-lockdown-mode-cant-join",
+        q: "Why does it say calls can't run here?",
+        a: (
+          <>
+            Voice and video calls need WebRTC, the part of a browser that
+            carries live audio and video. Some setups switch it off, most
+            often an iPhone or iPad with Lockdown Mode on, and some browsers
+            built into other apps. There YuKon3t says calls can&apos;t run
+            instead of trying to connect, so you aren&apos;t left on a call
+            that never starts. You can still decline a call or reply with a
+            message. To fix it, open YuKon3t in the app or in Safari. If
+            Lockdown Mode is on, turn it off for YuKon3t only: Settings →
+            Privacy &amp; Security → Lockdown Mode → Configure Web Browsing,
+            then switch YuKon3t off in the list of apps. In Safari you can do
+            the same for the site alone from the page&apos;s website settings.
+            Lockdown Mode stays on for everything else.
+          </>
+        ),
+      },
+      {
         id: "hear-ringing-sound-when-call",
         q: "Why do I hear a ringing sound when I call someone?",
         a: (

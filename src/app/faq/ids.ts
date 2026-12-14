@@ -156,6 +156,7 @@ export const FAQ_IDS = [
   "happens-call-switch-apps-lock",
   "happens-connection-drops-during-call",
   "there-limit-long-call-last",
+  "calls-lockdown-mode-cant-join",
   "hear-ringing-sound-when-call",
   "says-already-have-call-someone",
   "group-chats-work",

@@ -220,8 +220,18 @@ vi.mock("@/components/calls-text", () => ({
         ended: "ended",
         errors: { other: "Couldn't start the call" },
       },
+      direct: { errors: { unsupported: "Calls can't run here" } },
+      switchPrompt: { ok: "OK" },
     },
   }),
+}));
+// The node test runtime has a `navigator` but no WebRTC: the device is "supported" unless a test says otherwise.
+const webrtc = vi.hoisted(() => ({ supported: true, reported: [] as string[] }));
+vi.mock("@/lib/webrtc-support", () => ({
+  webRtcSupport: () => (webrtc.supported ? { supported: true } : { supported: false, reason: "no_get_user_media" }),
+}));
+vi.mock("@/lib/webrtc-support-report", () => ({
+  reportWebRtcUnavailable: (stage: string) => webrtc.reported.push(stage),
 }));
 
 const { CallButton } = await import("@/components/call-button");
@@ -311,6 +321,8 @@ beforeEach(async () => {
   actions.endCall.mockResolvedValue({ error: null });
   actions.getCallStatus.mockResolvedValue({ status: "RINGING" });
   keysUsed = [];
+  webrtc.supported = true;
+  webrtc.reported = [];
 });
 
 afterEach(async () => {
@@ -319,6 +331,23 @@ afterEach(async () => {
   vi.useRealTimers();
   await flush();
   expect(isCallStartLocked()).toBe(false);
+});
+
+describe("CallButton on a device that can't run calls (no WebRTC)", () => {
+  it("says so instead of placing the call: no startCall, no lock held, no prewarm", async () => {
+    webrtc.supported = false;
+    const row = mountButton();
+    press(row, "Video call");
+    await flush();
+    expect(actions.startCall).not.toHaveBeenCalled();
+    expect(isCallStartLocked()).toBe(false);
+    expect(fake.daily.created).toEqual([]);
+    expect(view(row).sheets).toEqual(["Calls can't run here"]);
+    expect(webrtc.reported).toEqual(["start"]);
+    press(row, "OK");
+    await flush();
+    expect(view(row).sheets).toEqual([]);
+  });
 });
 
 describe("CallButton: the caller's prewarm never outlives the call UI", () => {

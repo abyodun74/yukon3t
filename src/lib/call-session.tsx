@@ -247,7 +247,15 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
       finishSession(current.key);
       return;
     }
-    dailyCallRef.current?.leave();
+    // No Daily call object to leave (it could never be created, e.g. a device that can't run calls, see
+    // src/lib/webrtc-support.ts): there is no "left-meeting" to wait for, so the session ends here, or Leave would
+    // do nothing at all.
+    const call = dailyCallRef.current;
+    if (!call) {
+      finishSession(current.key);
+      return;
+    }
+    call.leave();
   }, [finishSession]);
 
   // Hang up in the ongoing-call notification (Android): ends the session through the same hangUp as the in-call button,

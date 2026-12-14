@@ -139,6 +139,7 @@ export const calls: typeof callsEn = {
     errors: {
       media: "No se pudo acceder a tu cámara o micrófono. Revisa los permisos e inténtalo de nuevo.",
       join: "No se pudo entrar a la llamada. Revisa tu conexión e inténtalo de nuevo.",
+      unsupported: "Las llamadas no funcionan aquí. Abre YuKon3t en la aplicación o en Safari. Si el Modo de aislamiento está activado, desactívalo para YuKon3t (Ajustes > Privacidad y seguridad > Modo de aislamiento > Configurar navegación web).",
     },
   },
   captions: {

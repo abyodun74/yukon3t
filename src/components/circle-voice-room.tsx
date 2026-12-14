@@ -11,6 +11,9 @@ import {
   getVoiceChannelInviteCounts,
 } from "@/app/actions/circle-voice";
 import { CallFrame } from "@/components/call-frame";
+import { useCallsText } from "@/components/calls-text";
+import { webRtcSupport } from "@/lib/webrtc-support";
+import { reportWebRtcUnavailable } from "@/lib/webrtc-support-report";
 import { UserAvatar } from "@/components/user-link";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { useGuestPreview } from "@/components/guest-preview";
@@ -48,6 +51,7 @@ export function CircleVoiceRoom({
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [invitedIds, setInvitedIds] = useState<Set<string>>(new Set());
   const { locale, t: circles } = useCirclesText();
+  const { t: calls } = useCallsText();
   const t = circles.voice;
   const { t: ui } = useUiText();
   const memberPages = useCircleMemberPages(circleId, initialMemberPage);
@@ -98,6 +102,13 @@ export function CircleVoiceRoom({
       return;
     }
     setError(null);
+    // A device that can't run WebRTC (Lockdown Mode, src/lib/webrtc-support.ts) is told so before joining, instead
+    // of being listed in a room it can't hear (and its room frame would have no Leave of its own to get out).
+    if (!webRtcSupport().supported) {
+      reportWebRtcUnavailable("prebuilt");
+      setError(calls.direct.errors.unsupported);
+      return;
+    }
     const result = await joinCircleVoiceRoom(channelId);
     if (result.error || !result.roomUrl || !result.token) {
       setError(byCode(t.joinErrors, result.error));

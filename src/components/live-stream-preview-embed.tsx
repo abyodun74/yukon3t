@@ -8,6 +8,7 @@ import { useGuestPreview } from "@/components/guest-preview";
 import { readyForNewDailyInstance, trackDailyDestroy } from "@/lib/call-prewarm";
 import { livePreviewSlot } from "@/lib/live-preview-slot";
 import { previewFullGate, previewJoinOutcome } from "@/lib/live-viewer-cap";
+import { webRtcSupport } from "@/lib/webrtc-support";
 
 /**
  * The actual ongoing stream, playing inside a Home-feed card
@@ -136,6 +137,9 @@ export function LiveStreamPreviewEmbed({
       // DirectCallFrame: this package touches browser globals at module
       // load, so it must never be evaluated during SSR of a "use client"
       // component's initial server-rendered pass.
+      // A device that can't run WebRTC (Lockdown Mode) could never play this: no preview, silently, and no viewer
+      // row or token asked of the server for it (a preview is speculative; the live room itself says why).
+      if (!webRtcSupport().supported) return;
       let DailyIframe: typeof import("@daily-co/daily-js").default;
       try {
         ({ default: DailyIframe } = await import("@daily-co/daily-js"));

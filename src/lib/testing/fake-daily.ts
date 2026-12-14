@@ -2,6 +2,8 @@
  * Test stand-in for daily-js 0.91.0, following the library's real rules (checked in its dist):
  * - createCallObject() throws "Duplicate DailyIframe instances are not allowed" while ANY instance is still
  *   registered (strictMode, the default);
+ * - with `webRtcSuppressed` (no getUserMedia / MediaStreamTrack: iPhone Lockdown Mode) it throws "WebRTC not
+ *   supported or suppressed" first, before the duplicate check, as daily-js's constructor does;
  * - join() starts the local devices (microphone unless startAudioOff, camera unless startVideoOff);
  * - destroy() runs leave() first (tracks stop, a pending join fails) and only deregisters the instance at the very
  *   end; getCallInstance() returns a registered instance until then.
@@ -32,10 +34,13 @@ export function createFakeDaily() {
     joinMode: "auto" as "auto" | "manual",
     /** A destroy whose leave() never finishes (the instance stays registered for good). */
     leaveHangs: false,
+    /** This web view has no WebRTC: every createCallObject() throws daily-js's "WebRTC not supported or suppressed". */
+    webRtcSuppressed: false,
   };
   let nextId = 1;
 
   function createCallObject(): FakeCall {
+    if (options.webRtcSuppressed) throw new Error("WebRTC not supported or suppressed");
     if (registry.size > 0) throw new Error("Duplicate DailyIframe instances are not allowed");
     let rejectJoin: ((err: Error) => void) | null = null;
     let resolveJoin: (() => void) | null = null;
@@ -106,6 +111,7 @@ export function createFakeDaily() {
       created.length = 0;
       options.joinMode = "auto";
       options.leaveHangs = false;
+      options.webRtcSuppressed = false;
     },
   };
 }

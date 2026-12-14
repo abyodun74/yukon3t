@@ -6,6 +6,8 @@ import type { DailyCall, DailyEventObjectRecordingStarted, DailyParticipant } fr
 import { useCallsText } from "@/components/calls-text";
 import { format } from "@/lib/i18n/locales";
 import { createCallObjectWhenReady, trackDailyDestroy } from "@/lib/call-prewarm";
+import { isWebRtcUnavailable } from "@/lib/webrtc-support";
+import { reportWebRtcUnavailable } from "@/lib/webrtc-support-report";
 import { trackIsOn } from "@/lib/daily-tracks";
 import { stageGrid, stageQuality } from "@/lib/live-stage";
 import { useScreenShareFailure, useScreenShareSupport } from "@/lib/use-screen-share-support";
@@ -74,7 +76,8 @@ export function LiveVideoFrame({
   // there the Prebuilt iframe at least shows Daily's own error UI; here
   // there's no fallback UI at all, so an uncaught rejection would otherwise
   // leave the "Connecting…" placeholder up forever with no visible cause.
-  const [joinError, setJoinError] = useState(false);
+  // "unsupported": this web view has no WebRTC (Lockdown Mode, src/lib/webrtc-support.ts), worded as such.
+  const [joinError, setJoinError] = useState<"join" | "unsupported" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,8 +112,14 @@ export function LiveVideoFrame({
       try {
         created = await createCallObjectWhenReady(DailyIframe, () => cancelled);
       } catch (err) {
+        if (cancelled) return;
+        if (isWebRtcUnavailable(err)) {
+          reportWebRtcUnavailable("live");
+          setJoinError("unsupported");
+          return;
+        }
         console.error("Daily call object create failed:", err);
-        if (!cancelled) setJoinError(true);
+        setJoinError("join");
         return;
       }
       if (!created || cancelled) {
@@ -142,7 +151,7 @@ export function LiveVideoFrame({
           // A clean, fixed message — not err.message — regardless of what
           // Daily's SDK actually threw.
           console.error("Daily call join failed:", err);
-          setJoinError(true);
+          setJoinError("join");
         });
 
       onCallObject?.(call);
@@ -238,7 +247,7 @@ export function LiveVideoFrame({
     <div className="relative flex h-full w-full flex-col bg-black">
       {broadcasters.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-white/60">
-          {joinError ? <span className="text-danger">{calls.direct.errors.join}</span> : calls.direct.connecting}
+          {joinError ? <span role="alert" className="text-danger">{calls.direct.errors[joinError]}</span> : calls.direct.connecting}
         </div>
       ) : (
         // Every tile fits on one screen (no scrolling away from someone on stage): a fixed columns x rows grid for the

@@ -87,6 +87,10 @@ export const fr3 = {
     q: "La durée d'un appel est-elle limitée ?",
     a: "Un même appel vocal ou vidéo peut durer jusqu'à 12 heures. Il prend ensuite fin automatiquement, et vous pouvez en lancer un nouveau aussitôt.",
   },
+  "calls-lockdown-mode-cant-join": {
+    q: "Pourquoi est-il indiqué que les appels ne peuvent pas fonctionner ici ?",
+    a: "Les appels vocaux et vidéo ont besoin de WebRTC, la partie du navigateur qui transporte l'audio et la vidéo en direct. Certaines configurations le désactivent, le plus souvent un iPhone ou un iPad en mode Isolement, ainsi que certains navigateurs intégrés à d'autres applications. YuKon3t indique alors que les appels ne peuvent pas fonctionner au lieu d'essayer de se connecter, pour que vous ne restiez pas sur un appel qui ne démarre jamais. Vous pouvez toujours refuser un appel ou répondre par un message. Pour régler le problème, ouvrez YuKon3t dans l'application ou dans Safari. Si le mode Isolement est activé, désactivez-le pour YuKon3t uniquement : Réglages → Confidentialité et sécurité → Mode Isolement → Configurer la navigation web, puis désactivez YuKon3t dans la liste des apps. Dans Safari, vous pouvez faire de même pour le site seul depuis les réglages du site web de la page. Le mode Isolement reste activé pour tout le reste.",
+  },
   "hear-ringing-sound-when-call": {
     q: "Pourquoi est-ce que j'entends une sonnerie quand j'appelle quelqu'un ?",
     a: "C'est la tonalité de retour d'appel : elle vous indique que l'appel est bien en train d'aboutir pendant que vous attendez la réponse. Elle s'arrête dès que la personne répond ou refuse, ou que vous annulez.",

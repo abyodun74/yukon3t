@@ -32,6 +32,9 @@ import {
   takePrewarmedCall,
   trackDailyDestroy,
 } from "@/lib/call-prewarm";
+import { isWebRtcUnavailable, shouldEndCallForUnsupported } from "@/lib/webrtc-support";
+import { endCallDurably } from "@/lib/end-call-durably";
+import { reportWebRtcUnavailable } from "@/lib/webrtc-support-report";
 import { hapticSelection, hapticImpact } from "@/lib/haptics";
 import { UserAvatar } from "@/components/user-link";
 import { useCallsText } from "@/components/calls-text";
@@ -167,7 +170,11 @@ export function DirectCallFrame({
   const t = calls.direct;
   const controls = calls.controls;
   // Which failure, not its sentence: worded in the reader's language where it is shown.
-  const [joinError, setJoinError] = useState<"media" | "join" | null>(null);
+  // "unsupported": this web view has no WebRTC (Lockdown Mode, src/lib/webrtc-support.ts); no retry can help.
+  const [joinError, setJoinError] = useState<"media" | "join" | "unsupported" | null>(null);
+  const unsupportedRef = useRef(false);
+  // The call this frame already ended on the server because the device can't run it (see the effect below).
+  const endedForUnsupportedRef = useRef<string | null>(null);
   const [outputDevices, setOutputDevices] = useState<DailyMediaDeviceInfo[]>([]);
   const [outputIndex, setOutputIndex] = useState(0);
   const [cameraCount, setCameraCount] = useState(0);
@@ -588,6 +595,14 @@ export function DirectCallFrame({
         })
         .catch((err: unknown) => {
           if (cancelled) return;
+          // This device can't run calls (createCallObjectWhenReady throws it at once, without retries): say so
+          // honestly instead of "check your connection". Expected, so reported as a notice, not an error.
+          if (isWebRtcUnavailable(err)) {
+            unsupportedRef.current = true;
+            reportWebRtcUnavailable("setup");
+            setJoinError("unsupported");
+            return;
+          }
           // No call object at all — the daily-js chunk didn't load, or
           // createCallObject kept refusing (it throws while another
           // instance still exists) past its own retries. There's nothing to
@@ -655,6 +670,13 @@ export function DirectCallFrame({
           // start over from scratch: the cold-start path gets the same
           // bounded retry as any other failed first join, instead of the
           // call sitting on an error it could have recovered from.
+          // A prewarm that found no WebRTC: a cold start would only hit the same wall, so it doesn't run.
+          if (isWebRtcUnavailable(err)) {
+            unsupportedRef.current = true;
+            reportWebRtcUnavailable("prewarm");
+            setJoinError("unsupported");
+            return;
+          }
           // Daily's one instance slot was still taken when the prewarm tried
           // (a prewarm never evicts): expected and recovered from by the
           // cold start below, which does evict, so it is a breadcrumb, not
@@ -779,7 +801,8 @@ export function DirectCallFrame({
       // Nobody else ever made it into the room: the call was answered (or
       // placed) but never connected end to end — worth knowing about,
       // unlike a peer who was here and dropped.
-      if (!hadRemote && endCallRef.current) {
+      // (Not when this device can't run calls: that was already reported as what it is.)
+      if (!hadRemote && endCallRef.current && !unsupportedRef.current) {
         void captureError(new Error("1:1 call ended: the other side never joined"), {
           component: "direct-call-frame",
           stage: "peer-never-joined",
@@ -796,6 +819,16 @@ export function DirectCallFrame({
     // false, and `type` is fixed for the call, so neither restarts a
     // running grace period.
   }, [peerAbsent, hadRemote, type]);
+  // This device can't run the call (no WebRTC), but the call is already ACCEPTED (this frame only mounts once it is
+  // answered/connected): end it on the server now, once, so the other side sees it end instead of sitting alone on
+  // "Connecting..." until this side taps Leave. The frame and its message stay up until Leave; that later hang-up's
+  // own endCall is a no-op on the server (guarded ACCEPTED / JOINED transitions) and endCallDurably drops a repeat
+  // while this one is still in flight.
+  useEffect(() => {
+    if (!shouldEndCallForUnsupported(joinError, callId, endedForUnsupportedRef.current)) return;
+    endedForUnsupportedRef.current = callId;
+    endCallDurably(callId);
+  }, [joinError, callId]);
   const localVideoTrack = local?.tracks.video.persistentTrack;
 
   // Both of these turned out unreliable on their own — confirmed live on a

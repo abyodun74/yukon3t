@@ -87,6 +87,10 @@ export const de3 = {
     q: "Gibt es ein Limit für die Dauer eines Anrufs?",
     a: "Ein einzelner Sprachanruf oder Videoanruf kann bis zu 12 Stunden dauern. Danach endet er automatisch, und du kannst sofort einen neuen starten.",
   },
+  "calls-lockdown-mode-cant-join": {
+    q: "Warum heißt es, dass Anrufe hier nicht funktionieren?",
+    a: "Sprach- und Videoanrufe brauchen WebRTC, den Teil des Browsers, der Live-Ton und -Video überträgt. Manche Einstellungen schalten es ab, am häufigsten ein iPhone oder iPad mit aktivem Blockierungsmodus, und manche in andere Apps eingebaute Browser. Dann sagt YuKon3t, dass Anrufe hier nicht funktionieren, statt zu versuchen, sich zu verbinden, damit du nicht in einem Anruf hängst, der nie startet. Du kannst einen Anruf trotzdem ablehnen oder mit einer Nachricht antworten. Zur Lösung öffne YuKon3t in der App oder in Safari. Ist der Blockierungsmodus aktiv, schalte ihn nur für YuKon3t aus: Einstellungen → Datenschutz & Sicherheit → Blockierungsmodus → Web-Browsing konfigurieren, und schalte dort YuKon3t in der Liste der Apps aus. In Safari geht das auch nur für die Website, über die Website-Einstellungen der Seite. Für alles andere bleibt der Blockierungsmodus aktiv.",
+  },
   "hear-ringing-sound-when-call": {
     q: "Warum höre ich einen Ton, wenn ich jemanden anrufe?",
     a: "Das ist der Rufton, damit du weißt, dass der Anruf wirklich hinausgeht, während du wartest, dass die Person antwortet. Er hört auf, sobald die andere Person den Anruf annimmt oder ablehnt oder du ihn abbrichst.",

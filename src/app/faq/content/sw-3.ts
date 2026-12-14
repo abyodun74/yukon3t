@@ -87,6 +87,10 @@ export const sw3 = {
     q: "Je, kuna kikomo cha muda wa simu?",
     a: "Simu moja ya sauti au ya video inaweza kudumu hadi saa 12. Baada ya hapo huisha kiotomatiki, na unaweza kuanzisha mpya mara moja.",
   },
+  "calls-lockdown-mode-cant-join": {
+    q: "Kwa nini inasema simu haziwezi kufanya kazi hapa?",
+    a: "Simu za sauti na video zinahitaji WebRTC, sehemu ya kivinjari inayobeba sauti na video za moja kwa moja. Baadhi ya mipangilio huizima, mara nyingi iPhone au iPad yenye Lockdown Mode imewashwa, na baadhi ya vivinjari vilivyo ndani ya programu nyingine. Hapo YuKon3t husema simu haziwezi kufanya kazi badala ya kujaribu kuunganisha, ili usibaki kwenye simu isiyoanza kamwe. Bado unaweza kukataa simu au kujibu kwa ujumbe. Ili kurekebisha, fungua YuKon3t kwenye programu au kwenye Safari. Ikiwa Lockdown Mode imewashwa, izime kwa YuKon3t pekee: Settings → Privacy & Security → Lockdown Mode → Configure Web Browsing, kisha zima YuKon3t kwenye orodha ya programu. Kwenye Safari unaweza kufanya hivyo kwa tovuti hii pekee kupitia mipangilio ya tovuti ya ukurasa. Lockdown Mode inabaki imewashwa kwa kila kitu kingine.",
+  },
   "hear-ringing-sound-when-call": {
     q: "Kwa nini nasikia mlio ninapompigia mtu simu?",
     a: "Ni mlio wa simu inayoendelea kuita, ili ujue kuwa simu inapigwa kweli wakati unasubiri ajibu. Husimama mara mtu mwingine anapopokea au kukataa simu, au unapoighairi.",

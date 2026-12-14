@@ -87,6 +87,10 @@ export const es3 = {
     q: "¿Hay un límite para la duración de una llamada?",
     a: "Una misma llamada de voz o videollamada puede durar hasta 12 horas. Después termina automáticamente, y puedes iniciar una nueva enseguida.",
   },
+  "calls-lockdown-mode-cant-join": {
+    q: "¿Por qué dice que las llamadas no funcionan aquí?",
+    a: "Las llamadas de voz y video necesitan WebRTC, la parte del navegador que transmite el audio y el video en directo. Algunas configuraciones lo desactivan, sobre todo un iPhone o iPad con el Modo de aislamiento activado, y algunos navegadores integrados en otras aplicaciones. En ese caso YuKon3t dice que las llamadas no funcionan en lugar de intentar conectar, para que no te quedes en una llamada que nunca empieza. Aun así puedes rechazar una llamada o responder con un mensaje. Para solucionarlo, abre YuKon3t en la aplicación o en Safari. Si el Modo de aislamiento está activado, desactívalo solo para YuKon3t: Ajustes → Privacidad y seguridad → Modo de aislamiento → Configurar navegación web, y desactiva YuKon3t en la lista de apps. En Safari puedes hacer lo mismo solo para el sitio desde los ajustes del sitio web de la página. El Modo de aislamiento sigue activado para todo lo demás.",
+  },
   "hear-ringing-sound-when-call": {
     q: "¿Por qué oigo un tono cuando llamo a alguien?",
     a: "Es el tono de llamada en curso, para que sepas que la llamada de verdad está saliendo mientras esperas a que conteste. Se detiene en cuanto la otra persona contesta o rechaza la llamada, o cuando tú la cancelas.",
