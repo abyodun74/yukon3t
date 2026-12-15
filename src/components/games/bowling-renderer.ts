@@ -20,8 +20,8 @@ export type BowlingScene = {
 export interface BowlingRenderer {
   readonly kind: "3d" | "2d";
   setScene(scene: BowlingScene): void;
-  /** Plays a simulated throw from its recorded frames, then calls onDone. Cosmetic only. */
-  play(frames: BowlingFrame[], falls: RollResult["falls"], onDone: () => void): void;
+  /** Plays a simulated throw from its recorded frames, then calls onDone; onStart is called when the first frame is drawn (sound starts then). Cosmetic only. */
+  play(frames: BowlingFrame[], falls: RollResult["falls"], onDone: () => void, onStart?: () => void): void;
   /** Stops a playback at once (its onDone is not called). */
   stop(): void;
   /** A pointer position as a point on the lane (mm: x across, + to the bowler's right; y down the lane), or null. */
@@ -30,8 +30,7 @@ export interface BowlingRenderer {
   dispose(): void;
 }
 
-/** Playback runs this much faster than the simulated time (a throw plays in about three seconds). */
-export const BOWLING_PLAYBACK_RATE = 1.35;
+/** How fast a throw plays on screen is decided by bowling-timing.ts (the trip down the lane in 1.5 to 3.6 s, then the pins a little slower than real time). */
 /** How long a falling pin takes to lie flat on screen (ms of simulated time). */
 export const PIN_FALL_MS = 260;
 /** The aim guide's length down the lane: to the arrows (15 feet). */
@@ -44,7 +43,7 @@ export function easeOut(t: number): number {
 }
 
 /** A throw to play back (bowling-lane.tsx's BowlingPlayback). */
-export type PlaybackItem = { key: number; before: number; ballColor: string; frames: BowlingFrame[]; falls: RollResult["falls"] };
+export type PlaybackItem = { key: number; before: number; ballColor: string; frames: BowlingFrame[]; falls: RollResult["falls"]; /** 0..1, how much the throw curves (sound only). */ hook?: number };
 
 /**
  * Which throw each renderer has been given to play. A throw is handed to a renderer once; a NEW renderer (the 3D one's
@@ -56,11 +55,11 @@ export function createPlaybackTracker() {
   let given: { renderer: BowlingRenderer; key: number } | null = null;
   return {
     /** Plays `item` on `renderer` unless that renderer already has it; true when it started it. */
-    sync(renderer: BowlingRenderer, item: PlaybackItem, onDone: (key: number) => void): boolean {
+    sync(renderer: BowlingRenderer, item: PlaybackItem, onDone: (key: number) => void, onStart?: () => void): boolean {
       if (given && given.renderer === renderer && given.key === item.key) return false;
       given = { renderer, key: item.key };
       renderer.setScene({ standing: item.before, aim: null, ballColor: item.ballColor });
-      renderer.play(item.frames, item.falls, () => onDone(item.key));
+      renderer.play(item.frames, item.falls, () => onDone(item.key), onStart);
       return true;
     },
     /** Forgets the throw (taken away early, e.g. Skip); true when one was playing, so the caller stops the renderer. */

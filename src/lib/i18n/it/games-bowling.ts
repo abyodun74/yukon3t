@@ -87,6 +87,11 @@ export const bowling: typeof bowlingEn = {
   tieBody: "Avete chiuso entrambi a {you}. La parità non supera nulla, quindi prova una nuova partita.",
   newGame: "Nuova partita",
   skipConfirm: "Iniziare una nuova partita? I frame giocati in questa andranno persi.",
+  sound: {
+    label: "Suoni",
+    on: "I suoni sono attivi. Tocca per disattivarli.",
+    off: "I suoni sono disattivati. Tocca per attivarli.",
+  },
   keepPlaying: "Continua a tirare",
   retry: "Ricontrolla la mia partita",
   loading: "Sistemo i birilli…",

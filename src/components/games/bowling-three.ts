@@ -17,7 +17,9 @@ import * as THREE from "three";
 import { BOWLING_COLORS } from "@/lib/games/bowling/palette";
 import { BALL_R, GUTTER_W, KICKBACK_FROM_Y, LANE_HALF, LANE_LENGTH, PIN_SPOTS, PIT_Y, type BowlingFrame, type RollResult } from "@/lib/games/bowling/physics";
 import { unitVector } from "@/lib/games/cue/det-math";
-import { AIM_GUIDE_MM, BOWLING_PLAYBACK_RATE, PIN_FALL_MS, easeOut, type BowlingRenderer, type BowlingScene } from "@/components/games/bowling-renderer";
+import { followCamera } from "@/components/games/bowling-framing";
+import { planTiming, simTimeAt, type PlaybackTiming } from "@/components/games/bowling-timing";
+import { AIM_GUIDE_MM, PIN_FALL_MS, easeOut, type BowlingRenderer, type BowlingScene } from "@/components/games/bowling-renderer";
 
 let degraded = false;
 
@@ -232,8 +234,10 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
   let playing: {
     frames: BowlingFrame[];
     falls: RollResult["falls"];
+    timing: PlaybackTiming;
     start: number | null;
     done: () => void;
+    onStart?: () => void;
     last: number | null;
     slow: number;
     seen: number;
@@ -306,7 +310,11 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
 
   const tick = (now: number) => {
     if (!playing || !scene) return;
-    if (playing.start === null) playing.start = now;
+    let starting = false;
+    if (playing.start === null) {
+      playing.start = now;
+      starting = true;
+    }
     if (playing.last !== null) {
       // Rendering quality only: slow frames drop the pixel ratio and shadows.
       playing.seen++;
@@ -320,7 +328,8 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
       }
     }
     playing.last = now;
-    const simMs = (now - playing.start) * BOWLING_PLAYBACK_RATE;
+    const elapsed = now - playing.start;
+    const simMs = simTimeAt(playing.timing, elapsed);
     const { frames, falls } = playing;
     const at = Math.min(frames.length - 1, simMs / 10);
     const i0 = Math.floor(at);
@@ -331,21 +340,25 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
     const bx = f0.bx + (f1.bx - f0.bx) * u;
     const by = f0.by + (f1.by - f0.by) * u;
     const prevZ = ball.position.z;
+    const prevX = ball.position.x;
     ball.visible = by < PIT_Y + 200;
     ball.position.set(bx * M, f0.gutter ? BALL - 0.06 : BALL, -by * M);
+    // The ball turns with the distance it rolls (down the lane, and sideways along a hook).
     ball.rotation.x -= Math.abs(ball.position.z - prevZ) / BALL;
+    ball.rotation.z -= (ball.position.x - prevX) / BALL;
     f0.pins.forEach((p, i) => {
       const fall = falls.find((x) => x.pin === i);
       const t = fall ? (simMs - fall.step) / PIN_FALL_MS : 0;
       placePin(i, p.x, p.y, p.s, Math.max(0, Math.min(1, t)), fall ? { dx: fall.dx, dy: fall.dy } : null);
     });
     for (const d of dots) d.visible = false;
-    // Follow the ball down the lane, then hold near the pins.
-    const camZ = Math.max(-by * M + 3.2, -LANE_LENGTH * M + 4.2);
-    camera.position.set(bx * M * 0.4, 1.1 + 0.45 * Math.max(0, (camZ + 10) / 13), camZ);
-    camera.lookAt(0, 0.1, Math.min(camZ - 6, -LANE_LENGTH * M - 0.2));
+    // Follow the ball down the lane, then hold where the ball and the pin deck are both in frame (bowling-framing.ts).
+    const pose = followCamera(bx, by);
+    camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+    camera.lookAt(pose.look.x, pose.look.y, pose.look.z);
     render();
-    if (i0 >= frames.length - 1) {
+    if (starting) playing.onStart?.();
+    if (elapsed >= playing.timing.totalRealMs) {
       const done = playing.done;
       playing = null;
       done();
@@ -365,13 +378,13 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
       scene = next;
       if (!playing) showStatic();
     },
-    play(frames, falls, onDone) {
+    play(frames, falls, onDone, onStart) {
       cancelAnimationFrame(raf);
       if (frames.length === 0) {
         onDone();
         return;
       }
-      playing = { frames, falls, start: null, done: onDone, last: null, slow: 0, seen: 0 };
+      playing = { frames, falls, timing: planTiming(frames), start: null, done: onDone, onStart, last: null, slow: 0, seen: 0 };
       raf = requestAnimationFrame(tick);
     },
     stop() {

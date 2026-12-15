@@ -87,6 +87,11 @@ export const bowling: typeof bowlingEn = {
   tieBody: "Nyote mmemaliza mkiwa na {you}. Sare haivuki chochote, kwa hiyo jaribu mchezo mpya.",
   newGame: "Mchezo mpya",
   skipConfirm: "Uanze mchezo mpya? Fremu zilizochezwa katika huu zitapotea.",
+  sound: {
+    label: "Sauti",
+    on: "Sauti imewashwa. Gusa ili kuizima.",
+    off: "Sauti imezimwa. Gusa ili kuiwasha.",
+  },
   keepPlaying: "Endelea kuviringisha",
   retry: "Kagua mchezo wangu tena",
   loading: "Tunapanga pini…",

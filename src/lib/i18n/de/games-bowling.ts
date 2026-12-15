@@ -87,6 +87,11 @@ export const bowling: typeof bowlingEn = {
   tieBody: "Ihr kommt beide auf {you}. Ein Gleichstand zählt nicht, also versuch ein neues Spiel.",
   newGame: "Neues Spiel",
   skipConfirm: "Ein neues Spiel beginnen? Die Frames dieses Spiels gehen verloren.",
+  sound: {
+    label: "Ton",
+    on: "Der Ton ist an. Tippe, um ihn auszuschalten.",
+    off: "Der Ton ist aus. Tippe, um ihn einzuschalten.",
+  },
   keepPlaying: "Weiterbowlen",
   retry: "Mein Spiel noch einmal prüfen",
   loading: "Pins werden aufgestellt…",

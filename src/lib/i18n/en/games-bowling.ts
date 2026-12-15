@@ -95,6 +95,11 @@ export const bowlingEn = {
   tieBody: "You both finished with {you}. A tie clears nothing, so try a new game.",
   newGame: "New game",
   skipConfirm: "Start a new game? The frames bowled in this one will be lost.",
+  sound: {
+    label: "Sound",
+    on: "Sound effects are on. Tap to turn them off.",
+    off: "Sound effects are off. Tap to turn them on.",
+  },
   keepPlaying: "Keep bowling",
   retry: "Check my game again",
   loading: "Setting up the pins…",

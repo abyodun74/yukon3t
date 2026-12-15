@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { Volume2, VolumeX } from "lucide-react";
 import { useGamesText } from "@/components/games/games-text";
 import { createFlatRenderer } from "@/components/games/bowling-flat";
 import { createPlaybackTracker, type BowlingRenderer, type PlaybackItem } from "@/components/games/bowling-renderer";
+import { playBowlingThrow, releaseBowlingSound, setBowlingSoundOff, unlockBowlingSound, useBowlingSoundOff } from "@/components/games/bowling-sound";
 import { aimText, curveText, positionText } from "@/components/games/bowling-text";
 import { format } from "@/lib/i18n/locales";
 import {
@@ -79,6 +81,7 @@ export function BowlingLane(props: Props) {
   const dragging = useRef<{ touch: boolean; startX: number; aiming: boolean } | null>(null);
   // Which throw the current renderer was given (a renderer swap mid-throw replays it on the new one).
   const [tracker] = useState(createPlaybackTracker);
+  const soundOff = useBowlingSoundOff();
   const ids = { x: useId(), a: useId(), p: useId(), h: useId() };
 
   // A new player stepping up starts from the usual line; the same player's next ball keeps their last settings.
@@ -142,12 +145,23 @@ export function BowlingLane(props: Props) {
   useEffect(() => {
     const r = renderer.current;
     if (!playback || !r) return;
-    tracker.sync(r, playback, onPlaybackDone);
+    // The sound starts when the renderer draws the throw's first frame, and starts again if the renderer was swapped
+    // mid-throw (the new one replays the throw from the start), so what you hear stays on what you see.
+    const startSound = () => playBowlingThrow({ before: playback.before, frames: playback.frames, falls: playback.falls, hook: playback.hook, seed: playback.key });
+    tracker.sync(r, playback, onPlaybackDone, startSound);
   }, [playback, kind, onPlaybackDone, tracker]);
-  useEffect(() => () => renderer.current?.stop(), []);
+  useEffect(
+    () => () => {
+      renderer.current?.stop();
+      releaseBowlingSound();
+    },
+    [],
+  );
 
   const set = (patch: Partial<Roll>) => setRoll((r) => ({ ...r, ...patch }));
   const go = () => {
+    // Inside the tap, so the browser lets the throw's sound play.
+    unlockBowlingSound();
     if (canRoll) onRoll(roll);
   };
 
@@ -210,6 +224,19 @@ export function BowlingLane(props: Props) {
         <canvas ref={canvas} aria-hidden="true" className={kind === "2d" ? "block h-full w-full" : "hidden"} />
         {kind === null && <p className="absolute inset-0 grid place-items-center text-sm text-white">{t.loadingLane}</p>}
       </div>
+      <button
+        type="button"
+        aria-pressed={!soundOff}
+        title={soundOff ? t.sound.off : t.sound.on}
+        onClick={() => {
+          setBowlingSoundOff(!soundOff);
+          if (soundOff) unlockBowlingSound();
+        }}
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium hover:border-accent hover:text-accent"
+      >
+        {soundOff ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+        {t.sound.label}
+      </button>
       {kind === "2d" && <p className="text-xs text-foreground-soft">{t.flatNotice}</p>}
 
       {canRoll && !playback && (

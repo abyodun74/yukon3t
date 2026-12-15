@@ -87,6 +87,11 @@ export const bowling: typeof bowlingEn = {
   tieBody: "Vous terminez tous les deux à {you}. Une égalité ne valide rien : essayez une nouvelle partie.",
   newGame: "Nouvelle partie",
   skipConfirm: "Commencer une nouvelle partie ? Les carreaux joués dans celle-ci seront perdus.",
+  sound: {
+    label: "Son",
+    on: "Le son est activé. Touchez pour le couper.",
+    off: "Le son est coupé. Touchez pour l’activer.",
+  },
   keepPlaying: "Continuer à jouer",
   retry: "Vérifier à nouveau ma partie",
   loading: "Mise en place des quilles…",

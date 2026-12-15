@@ -1337,6 +1337,14 @@ const sections: Section[] = [
             around, each player bowling a whole frame. At the end the game says
             who took that game. Nothing is sent, saved or added up across
             games, and these games never open levels.
+            <br />
+            <br />
+            <strong>Sound:</strong> Bowling has sound effects made on your
+            device (the ball rolling, pins falling, a little chime on a strike
+            or spare). They are on by default, only start after your first
+            tap, and the &ldquo;Sound&rdquo; button beside the lane turns them
+            on or off. That choice stays on this device only and is never sent
+            anywhere. An iPhone on silent plays nothing.
           </>
         ),
       },

@@ -87,6 +87,11 @@ export const bowling: typeof bowlingEn = {
   tieBody: "Los dos terminaron con {you}. Un empate no supera nada, así que prueba una partida nueva.",
   newGame: "Partida nueva",
   skipConfirm: "¿Empezar una partida nueva? Se perderán los cuadros de esta.",
+  sound: {
+    label: "Sonido",
+    on: "El sonido está activado. Toca para silenciarlo.",
+    off: "El sonido está desactivado. Toca para activarlo.",
+  },
   keepPlaying: "Seguir lanzando",
   retry: "Volver a comprobar mi partida",
   loading: "Colocando los bolos…",

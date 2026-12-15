@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { stopBowlingSound } from "@/components/games/bowling-sound";
 import { simulateRoll } from "@/lib/games/bowling/physics";
+import { ROLL_HOOK_MAX } from "@/lib/games/bowling/roll";
 import type { BowlingThrow } from "@/lib/games/bowling/game";
 import type { BowlingPlayback } from "@/components/games/bowling-lane";
 
@@ -33,7 +35,7 @@ export function useBowlingPlayback(announce: (text: string) => void) {
       const ready = items.map(({ thrown, ballColor, text }) => {
         const result = simulateRoll(thrown.before, thrown.released, true);
         key.current += 1;
-        return { key: key.current, before: thrown.before, ballColor, frames: result.frames ?? [], falls: result.falls, text };
+        return { key: key.current, before: thrown.before, ballColor, frames: result.frames ?? [], falls: result.falls, hook: Math.min(1, Math.abs(thrown.released.h) / ROLL_HOOK_MAX), text };
       });
       setQueue([...current.current, ...ready]);
     },
@@ -53,10 +55,14 @@ export function useBowlingPlayback(announce: (text: string) => void) {
   const skip = useCallback(() => {
     const q = current.current;
     if (q.length > 0) announce(q.map((i) => i.text).join(" "));
+    stopBowlingSound();
     setQueue([]);
   }, [announce, setQueue]);
 
-  const clear = useCallback(() => setQueue([]), [setQueue]);
+  const clear = useCallback(() => {
+    stopBowlingSound();
+    setQueue([]);
+  }, [setQueue]);
 
   return { playback: (queue[0] ?? null) as BowlingPlayback | null, pending: queue.length, enqueue, onPlaybackDone, skip, clear };
 }

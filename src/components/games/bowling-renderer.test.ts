@@ -71,7 +71,7 @@ describe("the playback tracker", () => {
 
   it("is what the lane uses, re-run whenever the renderer kind changes", () => {
     const lane = readFileSync(path.join(process.cwd(), "src/components/games/bowling-lane.tsx"), "utf8");
-    expect(lane).toMatch(/tracker\.sync\(r, playback, onPlaybackDone\);\n  \}, \[playback, kind, onPlaybackDone, tracker\]\);/);
+    expect(lane).toMatch(/tracker\.sync\(r, playback, onPlaybackDone, startSound\);\n  \}, \[playback, kind, onPlaybackDone, tracker\]\);/);
     expect(lane).toMatch(/if \(tracker\.clear\(\)\) r\.stop\(\);/);
     expect(lane).not.toMatch(/playingKey/);
     // The 3D renderer's context loss is what triggers the swap.

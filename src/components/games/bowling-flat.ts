@@ -8,7 +8,8 @@
 import { BOWLING_COLORS } from "@/lib/games/bowling/palette";
 import { BALL_R, DOWN_PIN_R, GUTTER_W, LANE_HALF, LANE_LENGTH, PIN_R, PIN_SPOTS, PIT_Y, type BowlingFrame, type RollResult } from "@/lib/games/bowling/physics";
 import { unitVector } from "@/lib/games/cue/det-math";
-import { AIM_GUIDE_MM, BOWLING_PLAYBACK_RATE, PIN_FALL_MS, type BowlingRenderer, type BowlingScene } from "@/components/games/bowling-renderer";
+import { planTiming, simTimeAt, type PlaybackTiming } from "@/components/games/bowling-timing";
+import { AIM_GUIDE_MM, PIN_FALL_MS, type BowlingRenderer, type BowlingScene } from "@/components/games/bowling-renderer";
 
 const DECK_FROM = LANE_LENGTH - 900;
 const VIEW_END = PIT_Y + 150;
@@ -18,7 +19,7 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
   const g = canvas.getContext("2d");
   let scene: BowlingScene | null = null;
   let raf = 0;
-  let playing: { frames: BowlingFrame[]; falls: RollResult["falls"]; start: number | null; done: () => void } | null = null;
+  let playing: { frames: BowlingFrame[]; falls: RollResult["falls"]; timing: PlaybackTiming; start: number | null; done: () => void; onStart?: () => void } | null = null;
 
   const size = () => {
     const w = canvas.clientWidth || 320;
@@ -122,14 +123,27 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
     g.stroke();
   };
 
-  const drawBall = (x: number, y: number, color: string) => {
+  const drawBall = (x: number, y: number, color: string, alpha = 1, scale = 1) => {
     if (!g) return;
     const { k } = size();
     const p = toScreen(x, y);
+    const r = Math.max(6, BALL_R * k * 1.3) * scale;
+    g.globalAlpha = alpha;
     g.fillStyle = color;
     g.beginPath();
-    g.arc(p.px, p.py, Math.max(5, BALL_R * k), 0, Math.PI * 2);
+    g.arc(p.px, p.py, r, 0, Math.PI * 2);
     g.fill();
+    if (alpha === 1) {
+      // A pale ring and a highlight keep the ball readable on the lane and the pins.
+      g.strokeStyle = "rgba(255,255,255,0.85)";
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.fillStyle = "rgba(255,255,255,0.45)";
+      g.beginPath();
+      g.arc(p.px - r * 0.3, p.py - r * 0.3, r * 0.25, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
   };
 
   const drawGuide = (aim: BowlingScene["aim"]) => {
@@ -161,11 +175,22 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
 
   const tick = (now: number) => {
     if (!playing || !scene || !g) return;
-    if (playing.start === null) playing.start = now;
-    const simMs = (now - playing.start) * BOWLING_PLAYBACK_RATE;
+    let starting = false;
+    if (playing.start === null) {
+      playing.start = now;
+      starting = true;
+    }
+    const elapsed = now - playing.start;
+    const simMs = simTimeAt(playing.timing, elapsed);
     const { frames, falls } = playing;
-    const index = Math.min(frames.length - 1, Math.floor(simMs / 10));
+    // Between two recorded frames the ball is interpolated, so it glides instead of stepping.
+    const at = Math.min(frames.length - 1, simMs / 10);
+    const index = Math.floor(at);
     const f = frames[index];
+    const next = frames[Math.min(frames.length - 1, index + 1)];
+    const u = at - index;
+    const bx = f.bx + (next.bx - f.bx) * u;
+    const by = f.by + (next.by - f.by) * u;
     drawLane();
     f.pins.forEach((pin, i) => {
       if (pin.s === 2) return;
@@ -173,8 +198,14 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
       const t = fall ? (simMs - fall.step) / PIN_FALL_MS : 0;
       drawPin(pin.x, pin.y, pin.s === 1 ? 1 : 0, t, fall ? { dx: fall.dx, dy: fall.dy } : null);
     });
-    if (f.by < VIEW_END) drawBall(f.bx, f.by, scene.ballColor);
-    if (index >= frames.length - 1) {
+    // A short fading trail behind the ball shows where it has been (it can't be missed on a small screen).
+    for (let n = 6; n >= 1; n--) {
+      const tf = frames[Math.max(0, index - n * 4)];
+      if (tf.by < VIEW_END && tf.by < by) drawBall(tf.bx, tf.by, scene.ballColor, 0.1 + 0.05 * (6 - n), 0.55 + 0.07 * (6 - n));
+    }
+    if (by < VIEW_END) drawBall(bx, by, scene.ballColor);
+    if (starting) playing.onStart?.();
+    if (elapsed >= playing.timing.totalRealMs) {
       const done = playing.done;
       playing = null;
       done();
@@ -190,13 +221,13 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
       scene = next;
       if (!playing) showStatic();
     },
-    play(frames, falls, onDone) {
+    play(frames, falls, onDone, onStart) {
       cancelAnimationFrame(raf);
       if (frames.length === 0) {
         onDone();
         return;
       }
-      playing = { frames, falls, start: null, done: onDone };
+      playing = { frames, falls, timing: planTiming(frames), start: null, done: onDone, onStart };
       raf = requestAnimationFrame(tick);
     },
     stop() {
