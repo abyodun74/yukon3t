@@ -27,6 +27,18 @@ export function followCamera(bx: number, by: number): CameraPose {
   };
 }
 
+/**
+ * The fixed camera for reduced motion (prefers-reduced-motion, which Samsung's "Remove animations" turns on in the
+ * WebView): it never moves, zooms or shakes. It stands 1.8 m behind the foul line, 1.1 m up, tilted down so the whole lane
+ * is in frame from the ball's release to the pins and the pit. A narrow stage widens its vertical field of view so the
+ * ball at the start still fits across the width (it is then smaller at the far end, where bowling-three.ts draws a ring).
+ */
+export function staticCamera(aspect = STAGE_ASPECT): CameraPose & { fov: number } {
+  const tanH = Math.tan((CAMERA_FOV * Math.PI) / 360);
+  const fov = aspect >= 0.75 ? CAMERA_FOV : (2 * Math.atan((tanH * 0.75) / aspect) * 180) / Math.PI;
+  return { pos: { x: 0, y: 1.1, z: 1.8 }, look: { x: 0, y: 0.1, z: -1.7 }, fov };
+}
+
 /** The ball's centre in the world. */
 export function ballWorld(bx: number, by: number): Vec3 {
   return { x: bx * M, y: BALL_R * M, z: -by * M };

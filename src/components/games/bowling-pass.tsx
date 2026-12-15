@@ -25,10 +25,6 @@ function freshSeed(): number {
   return buf[0];
 }
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
-
 export function BowlingPass() {
   const { t: words } = useGamesText();
   const t = words.bowling;
@@ -68,7 +64,7 @@ export function BowlingPass() {
     } else if (step.game.turn !== step.thrown.player && step.game.turn !== null) {
       text = `${text} ${format(p.handTo, { name: names[step.game.turn] })}`;
     }
-    enqueue([{ thrown: step.thrown, ballColor: BALL_COLORS[step.thrown.player], text }], reducedMotion());
+    enqueue([{ thrown: step.thrown, ballColor: BALL_COLORS[step.thrown.player], text }]);
   };
 
   if (!game) {

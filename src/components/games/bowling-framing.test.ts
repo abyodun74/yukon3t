@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ballWorld, followCamera, pinPoints, project } from "@/components/games/bowling-framing";
+import { ballWorld, followCamera, pinPoints, project, staticCamera } from "@/components/games/bowling-framing";
 import { AFTERMATH_MAX_MS, TRAVEL_MAX_MS, TRAVEL_MIN_MS, planTiming, realTimeAt, simTimeAt } from "@/components/games/bowling-timing";
 import { BALL_R, FRAME_EVERY, FULL_RACK, simulateRoll } from "@/lib/games/bowling/physics";
 import type { Roll } from "@/lib/games/bowling/roll";
@@ -124,5 +124,44 @@ describe("the time warp on degenerate recordings", () => {
       expect(Number.isFinite(realTimeAt(t, ms))).toBe(true);
     }
     expect(simTimeAt(t, 500)).toBe(0);
+  });
+});
+
+describe("the fixed camera for reduced motion", () => {
+  // Reduced motion still plays the throw, with a camera that never moves: the whole lane stays in frame (Samsung's "Remove
+  // animations" turns prefers-reduced-motion on in the WebView, and a game must not lose its core action to it).
+  it.each([0.5, 0.75, 1.0, 1.6, 2.0])("keeps the ball inside the viewport with a margin, and the pins in frame, at aspect %s", (aspect) => {
+    const cam = staticCamera(aspect);
+    for (const { roll } of THROWS) {
+      for (const f of simulateRoll(FULL_RACK, roll, true).frames ?? []) {
+        if (f.by > 19200) continue;
+        const p = project(cam, ballWorld(f.bx, f.by), cam.fov, aspect);
+        expect(p, `ball at y=${f.by}`).not.toBeNull();
+        expect(Math.abs(p!.ndcX), `x at y=${f.by}`).toBeLessThanOrEqual(0.95);
+        expect(Math.abs(p!.ndcY), `y at y=${f.by}`).toBeLessThanOrEqual(0.95);
+      }
+    }
+    for (const pt of pinPoints()) {
+      const p = project(cam, pt, cam.fov, aspect);
+      expect(p).not.toBeNull();
+      expect(Math.abs(p!.ndcX)).toBeLessThanOrEqual(0.95);
+      expect(Math.abs(p!.ndcY)).toBeLessThanOrEqual(0.95);
+    }
+  });
+
+  it.each([1.0, 1.6, 2.0])("keeps the ball at least 1.5% of the stage height tall at the far end at aspect %s", (aspect) => {
+    const cam = staticCamera(aspect);
+    for (const { roll } of THROWS) {
+      for (const f of simulateRoll(FULL_RACK, roll, true).frames ?? []) {
+        if (f.by > 19200) continue;
+        const p = project(cam, ballWorld(f.bx, f.by), cam.fov, aspect);
+        expect(p!.heightShare(BALL_R / 1000), `size at y=${f.by}`).toBeGreaterThanOrEqual(0.015);
+      }
+    }
+  });
+
+  it("is the same camera for every frame of a throw (it never follows)", () => {
+    expect(staticCamera(1.6)).toEqual(staticCamera(1.6));
+    expect(staticCamera(1.6).fov).toBe(38);
   });
 });

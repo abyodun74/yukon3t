@@ -20,14 +20,23 @@ export type BowlingScene = {
 export interface BowlingRenderer {
   readonly kind: "3d" | "2d";
   setScene(scene: BowlingScene): void;
-  /** Plays a simulated throw from its recorded frames, then calls onDone; onStart is called when the first frame is drawn (sound starts then). Cosmetic only. */
-  play(frames: BowlingFrame[], falls: RollResult["falls"], onDone: () => void, onStart?: () => void): void;
+  /**
+   * Plays a simulated throw from its recorded frames, then calls onDone; onStart is called when the first frame is drawn
+   * (sound starts then). `reducedMotion` (prefers-reduced-motion) still plays the throw, with a FIXED camera that frames the
+   * whole lane and no extra decoration (the ball rolling and the pins falling are the game itself, not decoration). Cosmetic only.
+   */
+  play(frames: BowlingFrame[], falls: RollResult["falls"], onDone: () => void, onStart?: () => void, reducedMotion?: boolean): void;
   /** Stops a playback at once (its onDone is not called). */
   stop(): void;
   /** A pointer position as a point on the lane (mm: x across, + to the bowler's right; y down the lane), or null. */
   toLane(clientX: number, clientY: number): { x: number; y: number } | null;
   resize(): void;
   dispose(): void;
+}
+
+/** True when the person asked for reduced motion (Samsung's "Remove animations" turns this on in the Android WebView). */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** How fast a throw plays on screen is decided by bowling-timing.ts (the trip down the lane in 1.5 to 3.6 s, then the pins a little slower than real time). */
@@ -55,11 +64,11 @@ export function createPlaybackTracker() {
   let given: { renderer: BowlingRenderer; key: number } | null = null;
   return {
     /** Plays `item` on `renderer` unless that renderer already has it; true when it started it. */
-    sync(renderer: BowlingRenderer, item: PlaybackItem, onDone: (key: number) => void, onStart?: () => void): boolean {
+    sync(renderer: BowlingRenderer, item: PlaybackItem, onDone: (key: number) => void, onStart?: () => void, reducedMotion = false): boolean {
       if (given && given.renderer === renderer && given.key === item.key) return false;
       given = { renderer, key: item.key };
       renderer.setScene({ standing: item.before, aim: null, ballColor: item.ballColor });
-      renderer.play(item.frames, item.falls, () => onDone(item.key), onStart);
+      renderer.play(item.frames, item.falls, () => onDone(item.key), onStart, reducedMotion);
       return true;
     },
     /** Forgets the throw (taken away early, e.g. Skip); true when one was playing, so the caller stops the renderer. */

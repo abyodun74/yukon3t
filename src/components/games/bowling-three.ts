@@ -17,7 +17,7 @@ import * as THREE from "three";
 import { BOWLING_COLORS } from "@/lib/games/bowling/palette";
 import { BALL_R, GUTTER_W, KICKBACK_FROM_Y, LANE_HALF, LANE_LENGTH, PIN_SPOTS, PIT_Y, type BowlingFrame, type RollResult } from "@/lib/games/bowling/physics";
 import { unitVector } from "@/lib/games/cue/det-math";
-import { followCamera } from "@/components/games/bowling-framing";
+import { CAMERA_FOV, followCamera, staticCamera } from "@/components/games/bowling-framing";
 import { planTiming, simTimeAt, type PlaybackTiming } from "@/components/games/bowling-timing";
 import { AIM_GUIDE_MM, PIN_FALL_MS, easeOut, type BowlingRenderer, type BowlingScene } from "@/components/games/bowling-renderer";
 
@@ -229,6 +229,13 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
     return d;
   });
 
+  // Reduced motion only: a thin ring around the ball so it stays easy to follow at the far end of the lane, where it is small.
+  const ringMat = keep(new THREE.MeshBasicMaterial({ color: "#fde047", transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide }));
+  const ring = new THREE.Mesh(keep(new THREE.RingGeometry(0.9, 1, 32)), ringMat);
+  ring.renderOrder = 10;
+  ring.visible = false;
+  scene3.add(ring);
+
   let scene: BowlingScene | null = null;
   let raf = 0;
   let playing: {
@@ -238,6 +245,7 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
     start: number | null;
     done: () => void;
     onStart?: () => void;
+    reduced: boolean;
     last: number | null;
     slow: number;
     seen: number;
@@ -251,7 +259,15 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
     camera.updateProjectionMatrix();
   };
 
+  const setFov = (fov: number) => {
+    if (camera.fov === fov) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
+
   const restCamera = () => {
+    setFov(CAMERA_FOV);
+    ring.visible = false;
     camera.position.set(0, 1.55, 3.2);
     camera.lookAt(0, 0, -9);
   };
@@ -353,9 +369,17 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
     });
     for (const d of dots) d.visible = false;
     // Follow the ball down the lane, then hold where the ball and the pin deck are both in frame (bowling-framing.ts).
-    const pose = followCamera(bx, by);
+    // Under reduced motion the camera is fixed instead (it frames the whole lane; nothing sweeps, zooms or shakes).
+    const pose = playing.reduced ? staticCamera(camera.aspect) : followCamera(bx, by);
+    if (playing.reduced) setFov(staticCamera(camera.aspect).fov);
     camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
     camera.lookAt(pose.look.x, pose.look.y, pose.look.z);
+    if (playing.reduced) {
+      ring.visible = ball.visible;
+      ring.position.copy(ball.position);
+      ring.scale.setScalar(Math.max(BALL * 1.7, ball.position.distanceTo(camera.position) * 0.022));
+      ring.quaternion.copy(camera.quaternion);
+    }
     render();
     if (starting) playing.onStart?.();
     if (elapsed >= playing.timing.totalRealMs) {
@@ -378,13 +402,13 @@ export function createThreeRenderer(host: HTMLElement, onFail: () => void): Bowl
       scene = next;
       if (!playing) showStatic();
     },
-    play(frames, falls, onDone, onStart) {
+    play(frames, falls, onDone, onStart, reducedMotion = false) {
       cancelAnimationFrame(raf);
       if (frames.length === 0) {
         onDone();
         return;
       }
-      playing = { frames, falls, timing: planTiming(frames), start: null, done: onDone, onStart, last: null, slow: 0, seen: 0 };
+      playing = { frames, falls, timing: planTiming(frames), start: null, done: onDone, onStart, reduced: reducedMotion, last: null, slow: 0, seen: 0 };
       raf = requestAnimationFrame(tick);
     },
     stop() {

@@ -877,7 +877,7 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     expect(lane).toMatch(/data-no-tab-swipe=""/);
   });
 
-  it("lets a vertical swipe on the lane scroll the page, aims only on a sideways move or a tap, and skips the playback under reduced motion", () => {
+  it("lets a vertical swipe on the lane scroll the page, aims only on a sideways move or a tap, and still plays the throw (fixed camera, with sound) under reduced motion", () => {
     // pan-y: the lane covers most of a phone's width, so it must never trap the page's scroll.
     expect(span).toMatch(/\.bowling-stage \{[^}]*touch-action: pan-y;/);
     expect(span).not.toMatch(/touch-action: none/);
@@ -885,7 +885,21 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     expect(lane).toMatch(/onPointerCancel=\{onPointerCancel\}/);
     const cancel = lane.slice(lane.indexOf("const onPointerCancel"), lane.indexOf("};", lane.indexOf("const onPointerCancel")));
     expect(cancel).not.toMatch(/pick\(/);
-    for (const src of [solo, pass]) expect(src).toMatch(/matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)/);
+    // Samsung's "Remove animations" turns prefers-reduced-motion on in the WebView: it must never skip the throw. The lane
+    // reads it only to fix the camera; sound is not gated on it; Skip stays available.
+    const renderer = read("src/components/games/bowling-renderer.ts");
+    const playback = read("src/components/games/bowling-playback.ts");
+    const three = read("src/components/games/bowling-three.ts");
+    expect(renderer).toMatch(/matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)/);
+    for (const src of [solo, pass]) {
+      expect(src).not.toMatch(/matchMedia/);
+      expect(src).not.toMatch(/reducedMotion/);
+    }
+    expect(playback).not.toMatch(/reduced/);
+    expect(lane).toMatch(/prefersReducedMotion\(\)/);
+    expect(three).toMatch(/staticCamera\(camera\.aspect\)/);
+    expect(read("src/components/games/bowling-sound.ts")).not.toMatch(/reduced-motion|reducedMotion/);
+    for (const src of [solo, pass]) expect(src).toMatch(/onClick=\{skip\}/);
   });
 
   it("announces every throw politely in both modes and keeps an accessible ltr scoresheet", () => {

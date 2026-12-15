@@ -10,7 +10,7 @@ import type { BowlingPlayback } from "@/components/games/bowling-lane";
 // The queue of throws to show on the lane (Games hub Phase 10), shared by solo and players-on-one-device. Each throw is
 // already decided (game.ts); here it is simulated once more WITH its frames for the playback (the same pure function,
 // so it shows exactly what was scored), then played one after another, each followed by its sentence in the live
-// region. Under reduced motion, or after Skip, nothing plays and the sentences are announced at once. Cosmetic only.
+// region. Reduced motion still plays every throw (the renderers use a fixed camera, bowling-framing.ts), because the ball rolling and the pins falling are the game; only Skip announces the sentences at once. Cosmetic only.
 
 export type QueuedThrow = { thrown: BowlingThrow; ballColor: string; text: string };
 
@@ -26,12 +26,8 @@ export function useBowlingPlayback(announce: (text: string) => void) {
   }, []);
 
   const enqueue = useCallback(
-    (items: QueuedThrow[], reduced: boolean) => {
+    (items: QueuedThrow[]) => {
       if (items.length === 0) return;
-      if (reduced) {
-        announce(items.map((i) => i.text).join(" "));
-        return;
-      }
       const ready = items.map(({ thrown, ballColor, text }) => {
         const result = simulateRoll(thrown.before, thrown.released, true);
         key.current += 1;
@@ -39,7 +35,7 @@ export function useBowlingPlayback(announce: (text: string) => void) {
       });
       setQueue([...current.current, ...ready]);
     },
-    [announce, setQueue],
+    [setQueue],
   );
 
   const onPlaybackDone = useCallback(

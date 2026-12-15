@@ -19,7 +19,7 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
   const g = canvas.getContext("2d");
   let scene: BowlingScene | null = null;
   let raf = 0;
-  let playing: { frames: BowlingFrame[]; falls: RollResult["falls"]; timing: PlaybackTiming; start: number | null; done: () => void; onStart?: () => void } | null = null;
+  let playing: { frames: BowlingFrame[]; falls: RollResult["falls"]; timing: PlaybackTiming; start: number | null; done: () => void; onStart?: () => void; reduced: boolean } | null = null;
 
   const size = () => {
     const w = canvas.clientWidth || 320;
@@ -198,8 +198,8 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
       const t = fall ? (simMs - fall.step) / PIN_FALL_MS : 0;
       drawPin(pin.x, pin.y, pin.s === 1 ? 1 : 0, t, fall ? { dx: fall.dx, dy: fall.dy } : null);
     });
-    // A short fading trail behind the ball shows where it has been (it can't be missed on a small screen).
-    for (let n = 6; n >= 1; n--) {
+    // A short fading trail behind the ball (not under reduced motion) shows where it has been (it can't be missed on a small screen).
+    for (let n = playing.reduced ? 0 : 6; n >= 1; n--) {
       const tf = frames[Math.max(0, index - n * 4)];
       if (tf.by < VIEW_END && tf.by < by) drawBall(tf.bx, tf.by, scene.ballColor, 0.1 + 0.05 * (6 - n), 0.55 + 0.07 * (6 - n));
     }
@@ -221,13 +221,13 @@ export function createFlatRenderer(canvas: HTMLCanvasElement): BowlingRenderer {
       scene = next;
       if (!playing) showStatic();
     },
-    play(frames, falls, onDone, onStart) {
+    play(frames, falls, onDone, onStart, reducedMotion = false) {
       cancelAnimationFrame(raf);
       if (frames.length === 0) {
         onDone();
         return;
       }
-      playing = { frames, falls, timing: planTiming(frames), start: null, done: onDone, onStart };
+      playing = { frames, falls, timing: planTiming(frames), start: null, done: onDone, onStart, reduced: reducedMotion };
       raf = requestAnimationFrame(tick);
     },
     stop() {

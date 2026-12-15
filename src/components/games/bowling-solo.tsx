@@ -33,15 +33,11 @@ import { createBowlingSaveStore, restoreBowlingGame, withBest, withBowlingGame }
 // replays them (submitBowlingGame); a level it opens is celebrated like every other game's (N = 3, progress.ts).
 // On this device only (saved.ts, one key per person, cleared on sign-out): the unfinished game per level, and the
 // person's own highest total per level, shown only to them on this screen, never sent anywhere or compared with anyone.
-// The result shows below the lane, and "cleared" only once the server confirmed it. Reduced motion: no playback.
+// The result shows below the lane, and "cleared" only once the server confirmed it. Reduced motion still plays each throw (fixed camera).
 
 type Status = "playing" | "submitting";
 
 const store = createBowlingSaveStore(() => (typeof window === "undefined" ? null : window.localStorage));
-
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
 
 function bootState(initial: DealInitial, key: string) {
   const saved = store.read(key);
@@ -187,7 +183,6 @@ export function BowlingSolo({ viewerId, initial }: { viewerId: string; initial: 
         ballColor: BALL_COLORS[thrown.player],
         text: describeThrow(t, names[thrown.player], thrown, thrown.before === FULL_RACK),
       })),
-      reducedMotion(),
     );
     const result = soloOutcome(next);
     if (result === "cleared") void submit(nextRolls, deal);

@@ -2164,7 +2164,7 @@ img[data-press-highlight] {
    keeps horizontal touch moves for itself; a vertical swipe that starts on it still scrolls the page (pan-y: the lane
    covers most of a phone's width, and none would trap the page there). A touch aims only on a sideways move or a tap,
    never on a scroll that started on the lane. It never switches tabs (data-no-tab-swipe). Playback is drawn on the
-   canvas (cosmetic, and skipped entirely under reduced motion by the game itself); the scoresheet marks are plain text. */
+   canvas (cosmetic; under reduced motion it still plays, with a fixed camera); the scoresheet marks are plain text. */
 .bowling-stage {
   touch-action: pan-y;
   -webkit-user-select: none;
