@@ -39,8 +39,8 @@ import { diveKey } from "@/components/games/soccer-text";
 // - every control is at least 44px; the stage has `touch-action: none` (CSS .soccer-stage) and data-no-tab-swipe.
 // No clocks: nothing here times a choice. The kick or dive the parent gets is small integers only (resolver.ts).
 // The goal celebration (big "GOOOOAL!" text, a kit-coloured flash and confetti that falls through the stage's own
-// measured height, soccer/confetti.ts, transform/opacity tweens only, none of it
-// under reduced motion, where the text simply shows) and the quieter beat after a save or a miss; the synthesized crowd
+// measured height, soccer/confetti.ts, transform/opacity tweens only, the confetti
+// is dropped under reduced motion, where the text simply shows) and the quieter beat after a save or a miss; the synthesized crowd
 // sound (goal-sound.ts) plays under reduced motion too, unless muted (the celebration's own per-device mute).
 
 export type SoccerPlayback = { key: number; kick: Kick; result: KickResult };
@@ -57,14 +57,18 @@ type Props = {
   /** Changes on every new choice, so the controls start fresh. */
   turnKey: string;
   playback: SoccerPlayback | null;
-  /** The last kick, shown at rest (and the whole kick under reduced motion). */
+  /** The last kick, shown at rest. */
   rest: KickResult | null;
   onPlaybackDone: (key: number) => void;
   onKick: (kick: Kick) => void;
   onDive: (dive: Dive) => void;
   celebration: SoccerCelebration | null;
-  reducedMotion: boolean;
 };
+
+/** Only decorative flourishes (the confetti) read this: the kick and the keeper's dive always play, and the sound too. */
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
 
 let webglKnown: boolean | null = null;
 function hasWebGL(): boolean {
@@ -105,7 +109,7 @@ function nearestZone(x: number, y: number): Dive {
 }
 
 export function SoccerPitch(props: Props) {
-  const { kicker, keeper, kickerLabel, keeperLabel, role, turnKey, playback, rest, onPlaybackDone, onKick, onDive, celebration, reducedMotion } = props;
+  const { kicker, keeper, kickerLabel, keeperLabel, role, turnKey, playback, rest, onPlaybackDone, onKick, onDive, celebration } = props;
   const { t: words } = useGamesText();
   const t = words.soccer;
   const host = useRef<HTMLDivElement | null>(null);
@@ -293,7 +297,7 @@ export function SoccerPitch(props: Props) {
             {shown.kind === "goal" ? (
               <>
                 <div className="soccer-flash absolute inset-0" />
-                {!reducedMotion &&
+                {!prefersReducedMotion() &&
                   pieces.map((p, i) => (
                     <span
                       key={`${shown.key}-${i}`}

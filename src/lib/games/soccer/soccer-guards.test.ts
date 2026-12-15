@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 //   (no trigonometry at all), and nothing in them is imported from React or the DOM;
 // - the pitch keeps its touch and accessibility contract (touch-action none on .soccer-stage, no tab swipe, grids with a
 //   roving tab stop and arrow keys, Enter to kick / dive, native range inputs, 44px controls, a 2D fallback, a polite
-//   live region in both modes, reduced motion skips the playback, no clock);
+//   live region in both modes, reduced motion never skips the playback, no clock);
 // - two players on one device call no server action and save nothing; no schema change (GameProgress is reused).
 
 const ROOT = process.cwd();
@@ -92,15 +92,20 @@ describe("the pitch's contract", () => {
     expect(pitch).toMatch(/createFlatRenderer\(canvas\.current\)/);
   });
 
-  it("announces every kick politely in both modes, skips the playback under reduced motion, and has no game clock", () => {
+  it("announces every kick politely in both modes, always plays the kick (also under reduced motion), and has no game clock", () => {
     for (const src of [solo, pass]) {
       expect(src).toMatch(/role="status" aria-live="polite"/);
       expect(src).toMatch(/describeKick\(/);
-      expect(src).toMatch(/if \(reducedMotion\(\)\) \{\s*settle\(next\);/);
+      // Samsung's "Remove animations" turns prefers-reduced-motion on in the WebView: the kick always plays.
+      expect(src).not.toMatch(/matchMedia|reducedMotion/);
+      expect(src).toMatch(/setPlayback\(\{ key: playKey\.current, kick: record\.kick, result: record\.result \}\)/);
       expect(src).not.toMatch(/setInterval|usePolling/);
     }
     // The goal sound plays through the celebration controller (mute, calls, sessions), also under reduced motion.
     expect(pitch).toMatch(/playCelebrationSound\(shown\.seed, renderGoalSound\)/);
+    // Under reduced motion only the confetti is dropped; the renderers never read the setting.
+    expect(pitch).toMatch(/!prefersReducedMotion\(\) &&/);
+    for (const f of ["soccer-three", "soccer-flat", "soccer-renderer"]) expect(read(`src/components/games/${f}.ts`)).not.toMatch(/matchMedia|reducedMotion/);
     expect(pitch).toMatch(/unlockCelebrationSound\(\);\s*onKick/);
   });
 

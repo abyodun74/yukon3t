@@ -32,15 +32,11 @@ import type { Dive, Kick } from "@/lib/games/soccer/resolver";
 // clock anywhere. A clear is taking the shootout: the player's choices are sent with the deal's ticket once the
 // plausibility floor has passed (waitBeforeCheckMs) and the server replays them (submitSoccerGame); a level it opens
 // is celebrated like every other game's. Levels: Beginner / Intermediate / Expert, N = 3 clears each (progress.ts). An
-// unfinished shootout is saved on this device (soccer/saved.ts). Reduced motion: no playback, the result shows at once.
+// unfinished shootout is saved on this device (soccer/saved.ts). Reduced motion never skips the kick (only the celebration's confetti is dropped).
 
 type Status = "playing" | "submitting";
 
 const store = createSoccerSaveStore(() => (typeof window === "undefined" ? null : window.localStorage));
-
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
 
 export function kitOf(club: Club, keeper: boolean, number: number): KitLook {
   return keeper
@@ -229,10 +225,6 @@ export function SoccerSolo({ viewerId, initial }: { viewerId: string; initial: D
     setShowing(true);
     if (soccerSoloOutcome(next) === "cleared") void submit(next, deal);
     const record = next.state.kicks.at(-1)!;
-    if (reducedMotion()) {
-      settle(next);
-      return;
-    }
     playKey.current += 1;
     setPlayback({ key: playKey.current, kick: record.kick, result: record.result });
     announce(t.playing);
@@ -407,7 +399,6 @@ export function SoccerSolo({ viewerId, initial }: { viewerId: string; initial: D
         onKick={(k: Kick) => choose(formatKick(k))}
         onDive={(d: Dive) => choose(formatDive(d))}
         celebration={celebration}
-        reducedMotion={reducedMotion()}
       />
 
       {showing && !busy && !over && (

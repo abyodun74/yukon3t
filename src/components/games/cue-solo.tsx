@@ -34,17 +34,13 @@ import type { CueGameKey } from "@/lib/games/cue/table";
 // passed (waitBeforeCheckMs) and the server replays them against the same computer (submitPoolGame /
 // submitSnookerGame); a level it opens is celebrated like every other game's. Levels: Beginner / Intermediate / Expert,
 // N = 3 clears each (progress.ts). An unfinished game is saved on this device (cue/saved.ts) and replayed on return.
-// Reduced motion: no roll animation, the table jumps straight to where the balls stop. No clocks, no scores.
+// Reduced motion never skips the roll (the table's camera is fixed anyway). No clocks, no scores.
 
 type Status = "playing" | "submitting";
 type Step = { shot: Shot; by: "you" | "computer" };
 
 const YOU: CueActor = { kind: "you" };
 const COMPUTER: CueActor = { kind: "computer" };
-
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
 
 const stores = {
   pool: createCueSaveStore("pool", () => (typeof window === "undefined" ? null : window.localStorage)),
@@ -205,7 +201,7 @@ export function CueSolo({ game, viewerId, initial }: { game: CueGameKey; viewerI
     void submit(boot.finished, boot.deal);
   }, [boot, submit]);
 
-  /** Applies a shot: animated unless reduced motion, then the sentence about it. */
+  /** Applies a shot: always played back, then the sentence about it. */
   const applyShot = useCallback(
     (shot: Shot, by: "you" | "computer", out: ShotOutcome) => {
       const after = [...history, { shot, by }];
@@ -233,7 +229,7 @@ export function CueSolo({ game, viewerId, initial }: { game: CueGameKey; viewerI
         unlockCelebrationSound();
         void submit(nextSolo, deal);
       }
-      if (reducedMotion() || !out.sim.frames) {
+      if (!out.sim.frames) {
         announce(text);
         return;
       }
@@ -263,10 +259,10 @@ export function CueSolo({ game, viewerId, initial }: { game: CueGameKey; viewerI
       () => {
         if (id !== requestId.current) return;
         const shot = chooseCueBotShot(solo.state, deal.difficulty as CueBotLevel, deal.seed, solo.steps.length);
-        const out = playCueShot(solo.state, shot, !reducedMotion());
+        const out = playCueShot(solo.state, shot, true);
         if (out) applyShot(shot, "computer", out);
       },
-      reducedMotion() ? 0 : 450,
+      450,
     );
     return () => window.clearTimeout(timer);
   }, [computerTurn, busy, status, solo, deal, applyShot]);
@@ -335,7 +331,7 @@ export function CueSolo({ game, viewerId, initial }: { game: CueGameKey; viewerI
 
   const shoot = (shot: Shot) => {
     if (status !== "playing" || loading || over || busy || solo.state.toMove !== 0) return;
-    const out = playCueShot(solo.state, shot, !reducedMotion());
+    const out = playCueShot(solo.state, shot, true);
     if (!out) {
       announce(t.announce.illegal);
       return;

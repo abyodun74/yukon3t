@@ -22,10 +22,6 @@ import type { Dive, Kick } from "@/lib/games/soccer/resolver";
 
 type Phase = "setup" | "kick" | "handover" | "dive" | "result" | "over";
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
-
 function newSeed(): number {
   try {
     const a = new Uint32Array(1);
@@ -108,10 +104,6 @@ export function SoccerPass() {
     setPendingKick(null);
     setState(next);
     const record = next.kicks.at(-1)!;
-    if (reducedMotion()) {
-      settle(next);
-      return;
-    }
     playKey.current += 1;
     setPlayback({ key: playKey.current, kick: record.kick, result: record.result });
     setPhase("result");
@@ -217,7 +209,6 @@ export function SoccerPass() {
           onKick={onKick}
           onDive={onDive}
           celebration={celebration}
-          reducedMotion={reducedMotion()}
         />
       )}
       {phase === "result" && !playback && (

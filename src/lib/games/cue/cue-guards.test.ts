@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 // - the simulation, rules, computer and shot files are deterministic: no Math.random, no clock, no engine-dependent
 //   trigonometry (Math.sin/cos/tan/atan2/hypot/exp/pow), and nothing in them is imported from React or the DOM;
 // - the table keeps its touch and accessibility contract (touch-action none on .cue-stage only, no tab swipe, a polite
-//   live region in both modes, 44px controls, keyboard aim + Enter to shoot, a 2D fallback, reduced motion skips the
-//   roll animation);
+//   live region in both modes, 44px controls, keyboard aim + Enter to shoot, a 2D fallback, reduced motion never skips
+//   the roll);
 // - the one migration is four enum values alone (additive; no DROP).
 
 const ROOT = process.cwd();
@@ -97,12 +97,15 @@ describe("the cue table's contract", () => {
     expect(table).not.toMatch(/min-h-(8|9|10)\b/);
   });
 
-  it("falls back to the 2D canvas, announces every shot politely, skips the roll under reduced motion, and has no clock", () => {
+  it("falls back to the 2D canvas, announces every shot politely, always plays the roll (also under reduced motion), and has no clock", () => {
     expect(table).toMatch(/createCanvasRenderer\(canvas\.current\)/);
     for (const src of [solo, together]) {
       expect(src).toMatch(/role="status" aria-live="polite"/);
       expect(src).toMatch(/describeCueShot\(/);
-      expect(src).toMatch(/if \(reducedMotion\(\) \|\| !out\.sim\.frames\)/);
+      // Samsung's "Remove animations" turns prefers-reduced-motion on in the WebView: a shot is always played back.
+      expect(src).not.toMatch(/matchMedia|reducedMotion/);
+      expect(src).toMatch(/playCueShot\([^)]*, true\)/);
+      expect(src).toMatch(/setPlayback\(\{ key: playKey\.current, frames: out\.sim\.frames/);
       expect(src).not.toMatch(/setInterval|usePolling/);
     }
     expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);

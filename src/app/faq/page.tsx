@@ -864,8 +864,9 @@ const sections: Section[] = [
             with the arrow keys, strength and spin use the arrow keys too, and
             Enter shoots; with the cue ball in hand, the arrow keys move it and
             Enter puts it down. A screen reader hears what each shot did. If
-            your device is set to reduce motion, the balls jump straight to
-            where they stop. There are no clocks.
+            your device is set to reduce motion, the balls still roll and
+            collide as usual (the table
+            never moves its camera). There are no clocks.
             <br />
             <br />
             <strong>Against the computer:</strong> you break. The computer is
@@ -1050,9 +1051,9 @@ const sections: Section[] = [
             club&apos;s colours and a crowd roar; a save or a miss, a quieter
             moment. The sound is made on your device (no recordings), follows
             the iPhone&apos;s silent switch and can be muted with the speaker
-            button. If your device is set to reduce motion, nothing animates
-            and the result shows at once (the sound still plays unless you mute
-            it). If your device can&apos;t show 3D, you see a simpler view of the
+            button. If your device is set to reduce motion, the kick and the
+            dive still play, only the confetti is left out (the sound still
+            plays unless you mute it). If your device can&apos;t show 3D, you see a simpler view of the
             goal and everything works the same.
             <br />
             <br />

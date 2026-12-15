@@ -17,7 +17,7 @@ export type SoccerScene = {
   aim: { x: number; y: number } | null;
   /** The zone the keeper is about to dive to, highlighted; null when not choosing. */
   dive: Dive | null;
-  /** A finished kick shown at rest: the ball where it ended and the keeper in their dive (also reduced motion). */
+  /** A finished kick shown at rest: the ball where it ended and the keeper in their dive. */
   result: KickResult | null;
 };
 

@@ -24,7 +24,7 @@ export const SOCCER_COLORS = {
   goalOutline: "#0b1220",
 } as const;
 
-/** Playback timing (cosmetic only; reduced motion skips it): run-up, flight and the hold after, ms. */
+/** Playback timing (cosmetic only; plays under reduced motion too): run-up, flight and the hold after, ms. */
 export const SOCCER_RUNUP_MS = 450;
 export const SOCCER_FLIGHT_MS = 650;
 export const SOCCER_HOLD_MS = 500;

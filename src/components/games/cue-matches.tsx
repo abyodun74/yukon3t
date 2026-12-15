@@ -35,10 +35,6 @@ import { CUE_MATCH_RACK_SEED, replayCueMatch, type MatchError, type MatchPerson,
 type Mode = { kind: "list" } | { kind: "invite" } | { kind: "match"; id: string };
 type Game = "pool" | "snooker";
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
-
 function stateOf(game: Game, view: MatchView | null): CueState {
   return (view && replayCueMatch(game, view.moves)) || newCueGame(game, CUE_MATCH_RACK_SEED);
 }
@@ -101,14 +97,14 @@ export function CueMatches({ game, viewerId, openMatchId }: { game: Game; viewer
       if (!shots || index >= shots.length) return;
       const before = replayCueMatch(game, shots.slice(0, index).map(formatShot).join(" "));
       if (!before) return;
-      const out = playCueShot(before, shots[index], !reducedMotion());
+      const out = playCueShot(before, shots[index], true);
       if (!out) return;
       const mySide = view.you === 1 ? 0 : 1;
       const them: CueActor = { kind: "them", name: nameOf(view.opponent) };
       const shooter: CueActor = before.toMove === mySide ? { kind: "you" } : them;
       const next: CueActor = out.state.toMove === mySide ? { kind: "you" } : them;
       const text = describeCueShot(words, game, out.summary, shooter, next, out.state, mySide as 0 | 1, them);
-      if (reducedMotion() || !out.sim.frames) {
+      if (!out.sim.frames) {
         announce(text);
         return;
       }
