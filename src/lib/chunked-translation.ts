@@ -111,7 +111,7 @@ export function joinChunks(
 
 // ---------- Running the calls inside a time budget ----------
 
-export type ChunkCallResult = { ok: true; translation: string } | { ok: false; retryable: boolean };
+export type ChunkCallResult = { ok: true; translation: string } | { ok: false; retryable: boolean; cause?: string };
 /** One model call for `text`, which must give up after `timeoutMs`. */
 export type ChunkCall = (text: string, timeoutMs: number) => Promise<ChunkCallResult>;
 
@@ -127,18 +127,26 @@ export type ChunkRunOptions = {
   minRetryMs: number;
   /** Asked before each retry (e.g. to charge it to a rate limit); false means no retry. */
   allowRetry: () => Promise<boolean>;
+  /** Told the cause of each failed attempt (admin diagnostics); "deadline" when no call could start in time. */
+  onFailure?: (cause: string) => void;
 };
 
 /** One text translated with its own timeout and ONE retry on a transient failure; null if it couldn't be done. */
 export async function translatePart(text: string, call: ChunkCall, options: ChunkRunOptions): Promise<string | null> {
   const attempt = async (): Promise<ChunkCallResult | null> => {
     const left = options.deadline - options.now();
-    if (left < options.minCallMs) return null;
-    try {
-      return await call(text, Math.min(options.callTimeoutMs, left));
-    } catch {
-      return { ok: false, retryable: true };
+    if (left < options.minCallMs) {
+      options.onFailure?.("deadline");
+      return null;
     }
+    let outcome: ChunkCallResult;
+    try {
+      outcome = await call(text, Math.min(options.callTimeoutMs, left));
+    } catch {
+      outcome = { ok: false, retryable: true, cause: "exception" };
+    }
+    if (!outcome.ok) options.onFailure?.(outcome.cause ?? "unknown");
+    return outcome;
   };
   let result = await attempt();
   if (

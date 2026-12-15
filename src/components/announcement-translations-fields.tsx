@@ -10,6 +10,7 @@ import {
   ANNOUNCEMENT_TRANSLATION_LOCALES,
   applyDrafts,
   canRetryDraft,
+  draftCauseHint,
   draftFailureStopsQueue,
   draftStatusFromResult,
   draftTargets,
@@ -31,7 +32,7 @@ import { TARGET_LANGUAGE_NAMES } from "@/lib/translation";
 const STATE_LABEL = { empty: "Empty (English shown)", partial: "Incomplete", filled: "Filled" } as const;
 const STATE_MARK = { empty: "", partial: " (!)", filled: " ✓" } as const;
 
-function failMessage(reason: DraftFailReason): string {
+function failMessage(reason: DraftFailReason, cause?: string): string {
   switch (reason) {
     case "invalid":
       return "Write the English title (3+ chars) and body (10+ chars) first.";
@@ -39,8 +40,11 @@ function failMessage(reason: DraftFailReason): string {
       return "Machine drafts aren't available right now (translation isn't configured). Write it yourself, or leave it empty.";
     case "rate_limited":
       return "Too many draft requests for now. Try again later, or write it yourself.";
-    default:
-      return "Couldn't draft this one. Retry, or write it yourself.";
+    default: {
+      if (!cause) return "Couldn't draft this one. Retry, or write it yourself.";
+      const hint = draftCauseHint(cause);
+      return `Couldn't draft this one (cause: ${cause}). Retry, or write it yourself.${hint ? ` ${hint}` : ""}`;
+    }
   }
 }
 
@@ -68,7 +72,7 @@ function statusText(status: DraftLanguageStatus): string {
       return parts.join(" ");
     }
     case "failed":
-      return failMessage(status.reason);
+      return failMessage(status.reason, status.cause);
   }
 }
 

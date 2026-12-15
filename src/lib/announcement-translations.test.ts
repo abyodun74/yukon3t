@@ -8,6 +8,7 @@ import {
   applyDrafts,
   canRetryDraft,
   draftFailureStopsQueue,
+  draftCauseHint,
   draftStatusFromResult,
   draftTargets,
   hasUntranslatedMarker,
@@ -216,6 +217,11 @@ describe("drafting UI helpers", () => {
     });
     expect(draftStatusFromResult({ error: "rate_limited" }, ["title"])).toEqual({ state: "failed", reason: "rate_limited" });
     expect(draftStatusFromResult(null, ["title"])).toEqual({ state: "failed", reason: "failed" });
+    expect(draftStatusFromResult({ error: "failed", cause: "http_401" }, ["title"])).toEqual({
+      state: "failed",
+      reason: "failed",
+      cause: "http_401",
+    });
   });
 
   it("only a rate limit or a missing configuration stops the rest of the queue", () => {
@@ -257,5 +263,17 @@ describe("drafting UI helpers", () => {
         { locale: "zh", title: "x", body: "y" },
       ]),
     ).toEqual({ es: { title: "Hola", body: "Cuerpo largo" } });
+  });
+});
+
+describe("draftCauseHint", () => {
+  it("maps causes to plain hints", () => {
+    expect(draftCauseHint("http_401 invalid_api_key")).toContain("OPENAI_API_KEY");
+    expect(draftCauseHint("http_429 insufficient_quota")).toContain("out of quota");
+    expect(draftCauseHint("http_404 model_not_found")).toContain("TRANSLATION_MODEL");
+    expect(draftCauseHint("http_400 invalid_request_error model")).toContain("TRANSLATION_MODEL");
+    expect(draftCauseHint("timeout")).toContain("too long");
+    expect(draftCauseHint("http_500")).toContain("logs");
+    expect(draftCauseHint(undefined)).toBeNull();
   });
 });

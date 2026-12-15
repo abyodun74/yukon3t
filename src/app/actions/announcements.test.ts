@@ -17,6 +17,7 @@ const deleteOwnedUploads = vi.fn();
 const deleteObject = vi.fn();
 const verifyUploadedSize = vi.fn();
 const checkRateLimit = vi.fn();
+const captureError = vi.fn();
 const callTranslationModelDetailed = vi.fn();
 const isTranslationConfigured = vi.fn();
 
@@ -46,6 +47,7 @@ vi.mock("@/lib/storage", () => ({
   keyBelongsToOwner: (key: string, owner: string) => key.split("/")[1] === owner,
 }));
 vi.mock("@/lib/owned-uploads", () => ({ deleteOwnedUploads: (...a: unknown[]) => deleteOwnedUploads(...a) }));
+vi.mock("@/lib/error-tracking", () => ({ captureError: (...a: unknown[]) => captureError(...a) }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => checkRateLimit(...a) }));
 vi.mock("@/lib/translation-server", () => ({
   callTranslationModelDetailed: (...a: unknown[]) => callTranslationModelDetailed(...a),
@@ -377,17 +379,23 @@ describe("draftAnnouncementTranslation (one language per call)", () => {
     expect(await draftAnnouncementTranslation({ ...request, locale: "en" })).toEqual({ error: "invalid" });
     expect(await draftAnnouncementTranslation({ ...request, fields: [] })).toEqual({ error: "invalid" });
 
-    callTranslationModelDetailed.mockResolvedValue({ ok: false, retryable: false });
-    expect(await draftAnnouncementTranslation(request)).toEqual({
-      error: null,
-      locale: "de",
-      failed: ["title", "body"],
-      partial: null,
-      tooLong: [],
-    });
+    callTranslationModelDetailed.mockResolvedValue({ ok: false, retryable: false, cause: "http_404 model_not_found" });
+    expect(await draftAnnouncementTranslation(request)).toEqual({ error: "failed", cause: "http_404 model_not_found" });
 
     callTranslationModelDetailed.mockResolvedValue({ ok: true, sourceLang: "en", translation: "x".repeat(5000) });
     const long = await draftAnnouncementTranslation(request);
     expect(long).toMatchObject({ error: null, tooLong: ["title", "body"], failed: [] });
+  });
+
+  it("answers an unexpected throw as failed/server_error (reported, not thrown) but rethrows AuthError", async () => {
+    callTranslationModelDetailed.mockReset();
+    checkRateLimit.mockRejectedValueOnce(new Error("redis exploded sk-secret-key-123"));
+    const result = await draftAnnouncementTranslation(request);
+    expect(result).toEqual({ error: "failed", cause: "server_error" });
+    expect(captureError).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(result)).not.toContain("sk-secret");
+
+    requireAdmin.mockRejectedValueOnce(new AuthError("nope"));
+    await expect(draftAnnouncementTranslation(request)).rejects.toThrow(AuthError);
   });
 });

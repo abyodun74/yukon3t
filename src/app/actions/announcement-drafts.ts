@@ -1,6 +1,7 @@
 "use server";
 
-import { requireAdmin } from "@/lib/auth-guards";
+import { AuthError, requireAdmin } from "@/lib/auth-guards";
+import { captureError } from "@/lib/error-tracking";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { callTranslationModelDetailed, isTranslationConfigured } from "@/lib/translation-server";
 import { announcementDraftSchema } from "@/lib/validations";
@@ -42,6 +43,17 @@ import {
 export async function draftAnnouncementTranslation(input: unknown): Promise<DraftLanguageResult> {
   const startedAt = Date.now();
   const admin = await requireAdmin();
+  try {
+    return await draftForLanguage(input, admin.id, startedAt);
+  } catch (err) {
+    // Admin-only diagnostics: answer instead of throwing to the client, so the form can show a cause.
+    if (err instanceof AuthError) throw err;
+    void captureError(err, { where: "draftAnnouncementTranslation" });
+    return { error: "failed", cause: "server_error" };
+  }
+}
+
+async function draftForLanguage(input: unknown, adminId: string, startedAt: number): Promise<DraftLanguageResult> {
 
   const parsed = announcementDraftSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
@@ -55,16 +67,22 @@ export async function draftAnnouncementTranslation(input: unknown): Promise<Draf
   const plannedCalls = (wantTitle ? 1 : 0) + (chunked?.chunks.length ?? 0);
 
   const [mine, everyone] = await Promise.all([
-    checkRateLimit("announcementDraft", admin.id),
+    checkRateLimit("announcementDraft", adminId),
     checkRateLimit("translateGlobal", "all", { rate: plannedCalls }),
   ]);
   if (!mine || !everyone) return { error: "rate_limited" };
 
   const call: ChunkCall = async (text, timeoutMs) => {
     const result = await callTranslationModelDetailed(text, locale, { timeoutMs });
-    return result.ok ? { ok: true, translation: result.translation } : { ok: false, retryable: result.retryable };
+    return result.ok
+      ? { ok: true, translation: result.translation }
+      : { ok: false, retryable: result.retryable, cause: result.cause };
   };
+  let lastCause: string | null = null;
   const options = {
+    onFailure: (cause: string) => {
+      lastCause = cause;
+    },
     deadline: startedAt + ANNOUNCEMENT_DRAFT_BUDGET_MS,
     now: () => Date.now(),
     callTimeoutMs: ANNOUNCEMENT_DRAFT_CALL_TIMEOUT_MS,
@@ -103,6 +121,9 @@ export async function draftAnnouncementTranslation(input: unknown): Promise<Draf
       if (done < total) result.partial = { done, total };
       if (draftBody.length > ANNOUNCEMENT_BODY_MAX) tooLong.push("body");
     }
+  }
+  if (failed.length > 0 && result.title === undefined && result.body === undefined) {
+    return { error: "failed", cause: lastCause ?? "unknown" };
   }
   return result;
 }

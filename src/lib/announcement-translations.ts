@@ -164,7 +164,9 @@ export type DraftLanguageResult =
       /** Halves whose draft is over the field's length limit (returned anyway, for the admin to shorten). */
       tooLong: DraftField[];
     }
-  | { error: "invalid" | "unavailable" | "rate_limited" };
+  | { error: "invalid" | "unavailable" | "rate_limited" }
+  /** Nothing could be drafted; `cause` is a short key-free diagnostic (see translation-server.ts) for the admin. */
+  | { error: "failed"; cause: string };
 
 export type DraftFailReason = "invalid" | "unavailable" | "rate_limited" | "failed";
 
@@ -174,11 +176,12 @@ export type DraftLanguageStatus =
   | { state: "drafting" }
   | { state: "done"; tooLong: DraftField[] }
   | { state: "partial"; missingTitle: boolean; body: { done: number; total: number } | null; tooLong: DraftField[] }
-  | { state: "failed"; reason: DraftFailReason };
+  | { state: "failed"; reason: DraftFailReason; cause?: string };
 
 /** The status a language ends in after its call answered (`result`) or threw (`null`). */
 export function draftStatusFromResult(result: DraftLanguageResult | null, requested: readonly DraftField[]): DraftLanguageStatus {
   if (!result) return { state: "failed", reason: "failed" };
+  if (result.error === "failed") return { state: "failed", reason: "failed", cause: result.cause };
   if (result.error) return { state: "failed", reason: result.error };
   const gotSomething = (result.title !== undefined && requested.includes("title")) || (result.body !== undefined && requested.includes("body"));
   if (!gotSomething) return { state: "failed", reason: "failed" };
@@ -191,6 +194,19 @@ export function draftStatusFromResult(result: DraftLanguageResult | null, reques
     };
   }
   return { state: "done", tooLong: result.tooLong };
+}
+
+/** A short plain hint for the admin from a failure cause ("http_404 model_not_found"), or null when there is none. */
+export function draftCauseHint(cause: string | undefined): string | null {
+  if (!cause) return null;
+  if (cause.includes("insufficient_quota")) return "OpenAI says the account is out of quota/credit.";
+  if (cause.startsWith("http_401")) return "The OpenAI key on the server was rejected: check OPENAI_API_KEY.";
+  if (cause.startsWith("http_404") || cause.includes("model_not_found") || (cause.startsWith("http_400") && cause.includes("model"))) {
+    return "The model name in TRANSLATION_MODEL isn't available: unset it or pick a current model.";
+  }
+  if (cause === "timeout") return "OpenAI took too long: retry.";
+  if (cause === "no_key") return "OPENAI_API_KEY isn't set on the server.";
+  return "Check the server logs / Sentry for the details.";
 }
 
 /** Whether a failure means every later language in the queue would fail the same way (so they aren't sent). */

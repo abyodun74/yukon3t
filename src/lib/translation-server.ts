@@ -63,12 +63,34 @@ function reasoningSettings(model: string): Record<string, string> {
 
 // One report per 10 minutes per server instance, so a bad key or an outage doesn't send one Sentry event per tap.
 let lastFailureReportAt = 0;
-function reportTranslationFailure(reason: string, error?: unknown) {
+function reportTranslationFailure(reason: string, cause: string, error?: unknown) {
   const now = Date.now();
   if (now - lastFailureReportAt < 10 * 60_000) return;
   lastFailureReportAt = now;
-  console.error(`[translation] model call failed: ${reason}`);
-  void captureError(error ?? new Error(`Translation failed: ${reason}`), { where: "callTranslationModel", reason });
+  console.error(`[translation] model call failed: ${reason} (cause: ${cause})`);
+  void captureError(error ?? new Error(`Translation failed: ${reason}`), { where: "callTranslationModel", reason, cause });
+}
+
+// Only [A-Za-z0-9_.-], short: OpenAI's error.code / error.type are identifiers like "insufficient_quota". Never
+// error.message, which can echo fragments of the API key.
+function safeIdentifier(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const cleaned = value.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40);
+  return cleaned || null;
+}
+
+/** "http_404 model_not_found": the status plus OpenAI's error code/type when the body has them (never the message). */
+export async function describeHttpFailure(res: { status: number; json?: () => Promise<unknown> }): Promise<string> {
+  let code: string | null = null;
+  let type: string | null = null;
+  try {
+    const body = (await res.json?.()) as { error?: { code?: unknown; type?: unknown } } | null | undefined;
+    code = safeIdentifier(body?.error?.code);
+    type = safeIdentifier(body?.error?.type);
+  } catch {
+    // Not JSON: the status alone.
+  }
+  return [`http_${res.status}`, code, type && type !== code ? type : null].filter(Boolean).join(" ");
 }
 
 /** One model call. Null on any failure (HTTP error, timeout, refusal, an answer not in the expected shape). */
@@ -84,7 +106,8 @@ export async function callTranslationModel(
 export type TranslationCallResult =
   | { ok: true; sourceLang: string; translation: string }
   /** `retryable`: a timeout, network error, 408/429/5xx or a malformed answer, which a second try may not repeat. */
-  | { ok: false; retryable: boolean };
+  /** `cause`: short, key-free reason (http_<status> [code] [type], timeout, network, no_content, bad_shape, no_key). */
+  | { ok: false; retryable: boolean; cause: string };
 
 /**
  * `callTranslationModel` with the failure kind kept, for callers that retry once (announcement drafts, which split a
@@ -96,7 +119,7 @@ export async function callTranslationModelDetailed(
   options?: { timeoutMs?: number },
 ): Promise<TranslationCallResult> {
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return { ok: false, retryable: false };
+  if (!apiKey) return { ok: false, retryable: false, cause: "no_key" };
   const model = translationModel();
   const { masked, tokens } = protectTokens(text);
 
@@ -116,24 +139,26 @@ export async function callTranslationModelDetailed(
       signal: controller.signal,
     });
     if (!res.ok) {
-      reportTranslationFailure(`HTTP ${res.status}`);
-      return { ok: false, retryable: res.status === 408 || res.status === 429 || res.status >= 500 };
+      const cause = await describeHttpFailure(res);
+      reportTranslationFailure(`HTTP ${res.status}`, cause);
+      return { ok: false, retryable: res.status === 408 || res.status === 429 || res.status >= 500, cause };
     }
     const data = await res.json();
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string") {
-      reportTranslationFailure("no content");
-      return { ok: false, retryable: true };
+      reportTranslationFailure("no content", "no_content");
+      return { ok: false, retryable: true, cause: "no_content" };
     }
     const parsed = parseTranslationResponse(content, masked);
     if (!parsed) {
-      reportTranslationFailure("unexpected answer shape");
-      return { ok: false, retryable: true };
+      reportTranslationFailure("unexpected answer shape", "bad_shape");
+      return { ok: false, retryable: true, cause: "bad_shape" };
     }
     return { ok: true, sourceLang: parsed.sourceLang, translation: restoreProtectedTokens(parsed.translation, tokens) };
   } catch (err) {
-    reportTranslationFailure(controller.signal.aborted ? "timeout" : "network error", err);
-    return { ok: false, retryable: true };
+    const cause = controller.signal.aborted ? "timeout" : "network";
+    reportTranslationFailure(cause === "timeout" ? "timeout" : "network error", cause, err);
+    return { ok: false, retryable: true, cause };
   } finally {
     clearTimeout(timeout);
   }

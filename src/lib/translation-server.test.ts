@@ -32,6 +32,7 @@ vi.mock("@/lib/error-tracking", () => ({ captureError: vi.fn() }));
 
 import {
   DEFAULT_TRANSLATION_MODEL,
+  callTranslationModelDetailed,
   translateForViewer,
   translationContentHash,
   translationModel,
@@ -238,5 +239,47 @@ describe("translateForViewer", () => {
     });
     expect(results[0]).toEqual(results[1]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("callTranslationModelDetailed failure causes", () => {
+  const fail = (status: number, body: unknown) => ({
+    ok: false,
+    status,
+    json: async () => {
+      if (body === undefined) throw new SyntaxError("not json");
+      return body;
+    },
+  });
+
+  it.each([
+    [401, { error: { code: "invalid_api_key", type: "invalid_request_error", message: "Incorrect API key sk-abc123" } }, "http_401 invalid_api_key invalid_request_error"],
+    [404, { error: { code: "model_not_found", type: "invalid_request_error", message: "no model" } }, "http_404 model_not_found invalid_request_error"],
+    [429, { error: { code: "insufficient_quota", type: "insufficient_quota", message: "quota sk-zzz" } }, "http_429 insufficient_quota"],
+    [500, { error: { message: "boom" } }, "http_500"],
+    [502, undefined, "http_502"],
+  ])("HTTP %i -> cause, never the message", async (status, body, cause) => {
+    fetchMock.mockResolvedValueOnce(fail(status, body));
+    const result = await callTranslationModelDetailed("Hello there", "es");
+    expect(result).toEqual({ ok: false, retryable: status === 429 || status >= 500, cause });
+    expect(JSON.stringify(result)).not.toMatch(/sk-|Incorrect|test-key/);
+  });
+
+  it("timeout, network, no_content, bad_shape and no_key", async () => {
+    fetchMock.mockImplementationOnce(
+      (_u: string, init: { signal: AbortSignal }) =>
+        new Promise((_res, rej) => {
+          init.signal.addEventListener("abort", () => rej(new Error("aborted")));
+        }),
+    );
+    expect(await callTranslationModelDetailed("Hello", "es", { timeoutMs: 5 })).toMatchObject({ ok: false, cause: "timeout" });
+    fetchMock.mockRejectedValueOnce(new Error("ECONNRESET"));
+    expect(await callTranslationModelDetailed("Hello", "es")).toMatchObject({ ok: false, cause: "network" });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    expect(await callTranslationModelDetailed("Hello", "es")).toMatchObject({ ok: false, cause: "no_content" });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: "not json" } }] }) });
+    expect(await callTranslationModelDetailed("Hello", "es")).toMatchObject({ ok: false, cause: "bad_shape" });
+    vi.stubEnv("OPENAI_API_KEY", "");
+    expect(await callTranslationModelDetailed("Hello", "es")).toEqual({ ok: false, retryable: false, cause: "no_key" });
   });
 });
