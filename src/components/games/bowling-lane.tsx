@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Volume2, VolumeX } from "lucide-react";
 import { useGamesText } from "@/components/games/games-text";
 import { createFlatRenderer } from "@/components/games/bowling-flat";
 import { createPlaybackTracker, type BowlingRenderer, type PlaybackItem } from "@/components/games/bowling-renderer";
-import { playBowlingThrow, releaseBowlingSound, setBowlingSoundOff, unlockBowlingSound, useBowlingSoundOff } from "@/components/games/bowling-sound";
+import { bowlingSoundDiagnostics, playBowlingThrow, releaseBowlingSound, setBowlingSoundOff, unlockBowlingSound, useBowlingSoundOff } from "@/components/games/bowling-sound";
 import { aimText, curveText, positionText } from "@/components/games/bowling-text";
 import { format } from "@/lib/i18n/locales";
 import {
@@ -64,6 +65,98 @@ function hasWebGL(): boolean {
   return webglKnown;
 }
 
+// TEMP-DIAG (remove with <TempDiagnostics/> below): why the lane chose its renderer, and how long that took.
+const laneDiag: { chosen: string; reason: string; chosenMs: number | null; importMs: number | null; createMs: number | null } = {
+  chosen: "null",
+  reason: "(not chosen yet)",
+  chosenMs: null,
+  importMs: null,
+  createMs: null,
+};
+
+function probeWebGL(type: "webgl2" | "webgl", strict: boolean): string {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext(type, { failIfMajorPerformanceCaveat: strict }) as WebGLRenderingContext | null;
+    if (!gl) return "false";
+    let out = "true";
+    try {
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      if (ext) out += ` renderer=${String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))} vendor=${String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL))}`;
+      else out += " (no WEBGL_debug_renderer_info)";
+      out += ` maxTex=${String(gl.getParameter(gl.MAX_TEXTURE_SIZE))}`;
+    } catch (e) {
+      out += ` (details failed: ${String(e)})`;
+    }
+    try {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+      // Released best effort.
+    }
+    return out;
+  } catch (e) {
+    return `threw: ${String(e)}`.slice(0, 160);
+  }
+}
+
+function collectDiagnostics(): string {
+  const lines: string[] = [];
+  try {
+    lines.push("-- renderer --");
+    lines.push(`chosen: ${laneDiag.chosen}`, `reason: ${laneDiag.reason}`);
+    lines.push(`ms mount->chosen: ${laneDiag.chosenMs ?? "n/a"}`, `ms import(): ${laneDiag.importMs ?? "n/a"}`, `ms createThreeRenderer: ${laneDiag.createMs ?? "n/a"}`);
+    lines.push("-- webgl probes (uncached) --");
+    for (const type of ["webgl2", "webgl"] as const) {
+      for (const strict of [true, false]) lines.push(`${type} failIfMajorPerformanceCaveat=${strict}: ${probeWebGL(type, strict)}`);
+    }
+    lines.push("-- audio --");
+    for (const [k, v] of Object.entries(bowlingSoundDiagnostics())) lines.push(`${k}: ${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}`);
+    lines.push("-- environment --");
+    lines.push(`userAgent: ${navigator.userAgent}`);
+    lines.push(`window: ${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio}`);
+    let native = "unknown";
+    try {
+      native = String(Capacitor.isNativePlatform());
+    } catch {
+      // Unknown.
+    }
+    lines.push(`capacitorNative: ${native}`);
+    let reduced = "unknown";
+    try {
+      reduced = String(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch {
+      // Unknown.
+    }
+    lines.push(`prefersReducedMotion: ${reduced}`);
+  } catch (e) {
+    lines.push(`diagnostics failed: ${String(e)}`);
+  }
+  return lines.join("\n");
+}
+
+/** TEMP-DIAG: collapsed panel; computes only when opened, on Refresh, and on each throw while open. Reads only, sends nothing. */
+function TempDiagnostics({ version }: { version: number }) {
+  const [open, setOpen] = useState(false);
+  const [n, setN] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- n and version are refresh triggers only
+  const text = useMemo(() => (open ? collectDiagnostics() : ""), [open, n, version]);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)} className="text-xs">
+      <summary className="cursor-pointer font-mono">Diagnostics (temporary)</summary>
+      {open && (
+        <div className="mt-2 space-y-2">
+          <button type="button" onClick={() => setN((v) => v + 1)} className="min-h-11 rounded-full border border-line px-4 font-mono">
+            Refresh
+          </button>
+          <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-snug" dir="ltr">
+            {text}
+          </pre>
+        </div>
+      )}
+    </details>
+  );
+}
+
 /** Where a new bowler starts: the middle of the lane, straight, medium power, no curve (no line is suggested). */
 const START: Roll = { x: 0, a: 0, p: 60, h: 0 };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -93,28 +186,46 @@ export function BowlingLane(props: Props) {
   // Pick and start a renderer: 3D when WebGL works and the module loads, else the flat canvas.
   useEffect(() => {
     let cancelled = false;
+    const t0 = Date.now(); // TEMP-DIAG
     const goFlat = () => {
       if (cancelled || !canvas.current) return;
+      laneDiag.chosen = "2d"; // TEMP-DIAG
+      laneDiag.chosenMs = Math.round(Date.now() - t0); // TEMP-DIAG
       renderer.current?.dispose();
       renderer.current = createFlatRenderer(canvas.current);
       setKind("2d");
     };
+    laneDiag.reason = "probe-false"; // TEMP-DIAG
     if (!hasWebGL()) goFlat();
     else {
+      const tImport = Date.now(); // TEMP-DIAG
       import("@/components/games/bowling-three")
         .then((mod) => {
+          laneDiag.importMs = Math.round(Date.now() - tImport); // TEMP-DIAG
           if (cancelled || !host.current) return;
+          const tCreate = Date.now(); // TEMP-DIAG
           try {
             renderer.current = mod.createThreeRenderer(host.current, () => {
+              laneDiag.reason = "context-lost"; // TEMP-DIAG
               webglKnown = false;
               goFlat();
             });
+            laneDiag.createMs = Math.round(Date.now() - tCreate); // TEMP-DIAG
+            laneDiag.chosen = "3d"; // TEMP-DIAG
+            laneDiag.reason = "ok"; // TEMP-DIAG
+            laneDiag.chosenMs = Math.round(Date.now() - t0); // TEMP-DIAG
             setKind("3d");
-          } catch {
+          } catch (e) {
+            laneDiag.createMs = Math.round(Date.now() - tCreate); // TEMP-DIAG
+            laneDiag.reason = `create-threw:${e instanceof Error ? e.message : String(e)}`.slice(0, 200); // TEMP-DIAG
             goFlat();
           }
         })
-        .catch(goFlat);
+        .catch((e) => {
+          laneDiag.importMs = Math.round(Date.now() - tImport); // TEMP-DIAG
+          laneDiag.reason = `import-failed:${e instanceof Error ? e.message : String(e)}`.slice(0, 200); // TEMP-DIAG
+          goFlat();
+        });
     }
     return () => {
       cancelled = true;
@@ -238,6 +349,7 @@ export function BowlingLane(props: Props) {
         {t.sound.label}
       </button>
       {kind === "2d" && <p className="text-xs text-foreground-soft">{t.flatNotice}</p>}
+      <TempDiagnostics version={playback?.key ?? 0} />
 
       {canRoll && !playback && (
         <div className="space-y-3">

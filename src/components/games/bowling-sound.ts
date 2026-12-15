@@ -88,17 +88,62 @@ let noise: AudioBuffer | null = null;
 let session: Session | null = null;
 let watching = false;
 
+// TEMP-DIAG (remove with the Bowling diagnostics panel): plain facts about what this device's audio did.
+const diag = {
+  plays: 0,
+  unlocks: 0,
+  lastError: "",
+  lastStale: false,
+  lastLateMs: 0,
+  gates: { hiddenPage: false, callMediaHold: false, ongoingSession: false, giftSound: false, off: false },
+};
+function noteError(where: string, e: unknown) {
+  try {
+    const m = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    diag.lastError = `${where}: ${m}`.slice(0, 200);
+  } catch {
+    // Never throws.
+  }
+}
+
+/** TEMP-DIAG: plain data for the temporary Bowling diagnostics panel. Never throws. */
+export function bowlingSoundDiagnostics() {
+  try {
+    const w = typeof window === "undefined" ? undefined : window;
+    const Ctor = w ? (w.AudioContext ?? (w as unknown as { webkitAudioContext?: unknown }).webkitAudioContext) : undefined;
+    return {
+      hasAudioContext: Boolean(w && w.AudioContext),
+      hasWebkitAudioContext: Boolean(w && (w as unknown as { webkitAudioContext?: unknown }).webkitAudioContext),
+      hasAnyCtor: Boolean(Ctor),
+      state: ctx ? ctx.state : "(no context yet)",
+      sampleRate: ctx ? ctx.sampleRate : null,
+      baseLatency: ctx ? (ctx.baseLatency ?? null) : null,
+      soundOff: readBowlingSoundOff(),
+      playCalls: diag.plays,
+      unlockCalls: diag.unlocks,
+      lastError: diag.lastError || "(none)",
+      lastBeginTrimmedAsStale: diag.lastStale,
+      lastBeginLateMs: Math.round(diag.lastLateMs),
+      gatesAtLastThrow: { ...diag.gates },
+    };
+  } catch (e) {
+    return { diagnosticsError: String(e) };
+  }
+}
+
 function audioAllowed(): boolean {
   try {
-    return (
-      typeof window !== "undefined" &&
-      !readBowlingSoundOff() &&
-      document.visibilityState !== "hidden" &&
-      !isCallMediaHoldActive() &&
-      !sessionSwitch.hasOngoingSession() &&
-      !isGiftSoundPlaying()
-    );
-  } catch {
+    const g = {
+      hiddenPage: typeof document !== "undefined" && document.visibilityState === "hidden",
+      callMediaHold: isCallMediaHoldActive(),
+      ongoingSession: sessionSwitch.hasOngoingSession(),
+      giftSound: isGiftSoundPlaying(),
+      off: readBowlingSoundOff(),
+    };
+    diag.gates = g; // TEMP-DIAG
+    return typeof window !== "undefined" && !g.off && !g.hiddenPage && !g.callMediaHold && !g.ongoingSession && !g.giftSound;
+  } catch (e) {
+    noteError("audioAllowed", e);
     return false;
   }
 }
@@ -134,7 +179,8 @@ function context(): AudioContext | null {
     master.connect(comp);
     comp.connect(ctx.destination);
     watchInterruptions();
-  } catch {
+  } catch (e) {
+    noteError("context", e);
     ctx = null;
     master = null;
   }
@@ -144,6 +190,7 @@ function context(): AudioContext | null {
 /** Call synchronously from a tap (Roll, the sound button): lets the throws that follow be heard. */
 export function unlockBowlingSound(): void {
   try {
+    diag.unlocks++; // TEMP-DIAG
     if (readBowlingSoundOff()) return;
     const c = context();
     if (c && c.state !== "running") {
@@ -153,13 +200,13 @@ export function unlockBowlingSound(): void {
         src.buffer = c.createBuffer(1, 1, 22050);
         src.connect(c.destination);
         src.start(0);
-      } catch {
-        // Resume alone may still do.
+      } catch (e) {
+        noteError("unlock-silent-buffer", e); // Resume alone may still do.
       }
-      void c.resume().catch(() => {});
+      void c.resume().catch((e) => noteError("unlock-resume", e));
     }
-  } catch {
-    // Silent.
+  } catch (e) {
+    noteError("unlock", e);
   }
 }
 
@@ -441,6 +488,7 @@ function render(c: AudioContext, plan: SoundPlan, s: Session) {
 /** Plays one throw's sound (the plan comes from `planBowlingSound`). Silent when the gate says no. */
 export function playBowlingThrow(input: SoundPlanInput): void {
   try {
+    diag.plays++; // TEMP-DIAG
     if (!audioAllowed()) return;
     const c = context();
     if (!c || !master) return;
@@ -464,8 +512,11 @@ export function playBowlingThrow(input: SoundPlanInput): void {
       try {
         // A context that took a while to start (a suspended one resuming) must not play an old throw late.
         const late = performance.now() - requestedAt;
+        diag.lastStale = late > STALE_MS; // TEMP-DIAG
+        diag.lastLateMs = late;
         render(c, late > STALE_MS ? trimPlan(plan, late) : plan, s);
-      } catch {
+      } catch (e) {
+        noteError("render", e);
         stopBowlingSound();
         return;
       }
@@ -478,8 +529,12 @@ export function playBowlingThrow(input: SoundPlanInput): void {
       );
     };
     if (c.state === "running") begin();
-    else void c.resume().then(begin, () => stopBowlingSound());
-  } catch {
-    // Silent.
+    else
+      void c.resume().then(begin, (e) => {
+        noteError("play-resume", e);
+        stopBowlingSound();
+      });
+  } catch (e) {
+    noteError("play", e);
   }
 }
