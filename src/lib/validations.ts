@@ -27,6 +27,9 @@ import { TRACK_KEYS } from "@/lib/games/racing/tracks";
 import { TTT_MOVE_PATTERN } from "@/lib/games/tictactoe/rules";
 import { TTT_SOLO_MAX_PLAYER_MOVES } from "@/lib/games/tictactoe/solo";
 import { JIGSAW_MAX_PLACEMENTS } from "@/lib/games/jigsaw/rules";
+import { BJ_DECISIONS_PATTERN, BJ_MAX_DECISIONS } from "@/lib/games/blackjack/rules";
+import { ROLL_TOKEN_MAX_LENGTH } from "@/lib/games/bowling/roll";
+import { BOWLING_SOLO_MAX_ROLLS } from "@/lib/games/bowling/solo";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -491,6 +494,26 @@ export const jigsawSubmitSchema = z.object({
     .min(18)
     .max(JIGSAW_MAX_PLACEMENTS * 2)
     .regex(/^(?:[0-9a-zA-Z]{2})+$/),
+  ticket: gameDealTicketSchema,
+});
+// Blackjack (Phase 10). A round is its decisions, one letter each (h Hit, s Stand, d Double), at most BJ_MAX_DECISIONS; the
+// server deals the same cards from the deal's seed and checks every decision is legal where it comes. (A round can in
+// principle be taken without a single decision, by naturals alone, so the list may be empty.)
+export const blackjackSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  decisions: z.string().max(BJ_MAX_DECISIONS).regex(BJ_DECISIONS_PATTERN),
+  ticket: gameDealTicketSchema,
+});
+// Bowling (Phase 10). The person's aimed throws as space-separated tokens (bowling/roll.ts), at most
+// BOWLING_SOLO_MAX_ROLLS; strict token parsing and the replay (which decides whether the game is finished) happen in the
+// action.
+export const bowlingSubmitSchema = z.object({
+  dealId: gamePuzzleIdSchema,
+  rolls: z
+    .string()
+    .min(1)
+    .max(BOWLING_SOLO_MAX_ROLLS * (ROLL_TOKEN_MAX_LENGTH + 1))
+    .regex(/^[0-9xaph -]+$/),
   ticket: gameDealTicketSchema,
 });
 const ghostSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });

@@ -1,4 +1,6 @@
 import type { gamesEn } from "@/lib/i18n/en/games";
+import { blackjack } from "@/lib/i18n/sw/games-blackjack";
+import { bowling } from "@/lib/i18n/sw/games-bowling";
 
 // Maendeleo ni yako binafsi: hakuna alama, nafasi, orodha ya washiriki, zawadi, mfululizo wa siku wala mashindano.
 // "Sudoku" inabaki kama ilivyo.
@@ -19,6 +21,8 @@ export const games: typeof gamesEn = {
     racing: "Mbio za Mzimu",
     ticTacToe: "Tiki-Taki-Tou",
     jigsaw: "Fumbo la Picha",
+    blackjack: "Blackjack",
+    bowling: "Mpira wa Pini",
   },
   levelLabel: "Kiwango",
   difficulties: {
@@ -1235,6 +1239,8 @@ export const games: typeof gamesEn = {
     },
   },
 
+  blackjack,
+  bowling,
   celebration: {
     title: "Hongera!",
     unlocked: "Umefungua kiwango cha {level}.",

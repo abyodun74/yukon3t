@@ -1,4 +1,6 @@
 import type { gamesEn } from "@/lib/i18n/en/games";
+import { blackjack } from "@/lib/i18n/de/games-blackjack";
+import { bowling } from "@/lib/i18n/de/games-bowling";
 
 // Persönlicher Fortschritt: keine Punkte, Plätze, Ranglisten, Preise, Serien oder Wettläufe. Geduzt wie überall in der
 // App. "Sudoku" bleibt, wie es ist.
@@ -19,6 +21,8 @@ export const games: typeof gamesEn = {
     racing: "Geisterrennen",
     ticTacToe: "Tic-Tac-Toe",
     jigsaw: "Puzzle",
+    blackjack: "Blackjack",
+    bowling: "Bowling",
   },
   levelLabel: "Schwierigkeitsgrad",
   difficulties: {
@@ -1235,6 +1239,8 @@ export const games: typeof gamesEn = {
     },
   },
 
+  blackjack,
+  bowling,
   celebration: {
     title: "Glückwunsch!",
     unlocked: "Du hast {level} freigeschaltet.",

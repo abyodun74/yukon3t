@@ -17,7 +17,7 @@ import { isPuzzleId, puzzleIdFor, type GameDifficulty } from "@/lib/games/progre
 export const DEALS_PER_LEVEL = 99;
 
 /** The games dealt from seeds (Sudoku uses its stored bank). */
-export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker" | "wordTiles" | "soccer" | "racing" | "ticTacToe" | "jigsaw";
+export type DealtGame = "memory" | "merge" | "fourInARow" | "chess" | "pool" | "snooker" | "wordTiles" | "soccer" | "racing" | "ticTacToe" | "jigsaw" | "blackjack" | "bowling";
 
 /** A deal as a browser gets it: its id, level and seed. */
 export type DealView = { id: string; difficulty: GameDifficulty; seed: number };
@@ -47,7 +47,9 @@ export const DEAL_TICKET_MAX_LENGTH = 2048;
  * second of real driving, so a run of T ticks took at least T / 60 seconds; RACING_MS_PER_TICK is 16 ms, just under the
  * 16.67 ms a tick really lasts, as slack for clocks; the 3-2-1-GO before the start adds 3 s on top that the floor ignores)
  * or per-mark (solo Tic-Tac-Toe: the player's own marks, each answered by the computer's) or per-placement (Jigsaw: every
- * piece put on the board, fitting or not, each one picked from the tray and dragged or tapped into a space) time.
+ * piece put on the board, fitting or not, each one picked from the tray and dragged or tapped into a space) or per-decision
+ * (Blackjack: every Hit, Stand or Double, each answered by a card dealt on the table) or per-throw (solo Bowling: the
+ * person's own throws, each aimed, then rolled down the lane on the board, with the computer's frames in between) time.
  */
 export const DEAL_MIN_PLAY_MS = 3000;
 export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
@@ -62,6 +64,8 @@ export const DEAL_MS_PER_STEP: Readonly<Record<DealtGame, number>> = {
   racing: 16,
   ticTacToe: 400,
   jigsaw: 300,
+  blackjack: 700,
+  bowling: 2000,
 };
 
 /** The least time a game of `steps` flips or moves can have taken since its deal was handed out. */

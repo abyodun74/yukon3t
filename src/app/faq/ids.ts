@@ -65,6 +65,8 @@ export const FAQ_IDS = [
   "play-ghost-racing",
   "play-tic-tac-toe",
   "play-jigsaw",
+  "play-blackjack",
+  "play-bowling",
   // The Android app
   "app-opens-chrome-instead-full",
   "still-get-calls-phone-asleep",

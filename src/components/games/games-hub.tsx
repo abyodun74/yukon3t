@@ -14,6 +14,8 @@ import { SoccerGame } from "@/components/games/soccer-game";
 import { RacingGame } from "@/components/games/racing-game";
 import { TicTacToeGame } from "@/components/games/tic-tac-toe-game";
 import { JigsawGame } from "@/components/games/jigsaw-game";
+import { BlackjackGame } from "@/components/games/blackjack-game";
+import { BowlingGame } from "@/components/games/bowling-game";
 import type { MatchGame } from "@/lib/games/matches";
 import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 
@@ -27,7 +29,9 @@ import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 // inside the pitch with a dynamic import); Phase 8: Ghost Racing (time trials against the computer's ghost, and races
 // against runs members shared to a Circle or Collab; its 3D track's three.js code is loaded only inside the race stage
 // with a dynamic import); Phase 9: Tic-Tac-Toe (solo against the computer, and shared matches) and Jigsaw (solo picture
-// puzzles drawn from the deal's seed). A new game is one entry in
+// puzzles drawn from the deal's seed); Phase 10: Blackjack (solo against the dealer, nothing staked) and Bowling (solo
+// against the computer and two to four players on one device; its 3D lane's three.js code is loaded only inside the lane
+// stage with a dynamic import). A new game is one entry in
 // src/lib/games/registry.ts plus its board here (BOARDS is typed by GameKey, so a registered game without a board
 // doesn't compile). Switching games unmounts the old board (its unfinished game is already saved on this device).
 
@@ -45,6 +49,8 @@ export type GamesHubProps = {
   racing: DealInitial;
   ticTacToe: DealInitial;
   jigsaw: DealInitial;
+  blackjack: DealInitial;
+  bowling: DealInitial;
   /** A match to open (from a notification's link): starts on its game (`openMatchGame`), "With someone". */
   openMatchId: string | null;
   openMatchGame: MatchGame;
@@ -86,6 +92,8 @@ const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
     <TicTacToeGame viewerId={viewerId} initial={ticTacToe} openMatchId={openMatchGame === "ticTacToe" ? openMatchId : null} />
   ),
   jigsaw: ({ viewerId, jigsaw }) => <JigsawGame viewerId={viewerId} initial={jigsaw} />,
+  blackjack: ({ viewerId, blackjack }) => <BlackjackGame viewerId={viewerId} initial={blackjack} />,
+  bowling: ({ viewerId, bowling }) => <BowlingGame viewerId={viewerId} initial={bowling} />,
 };
 
 export function GamesHub(props: GamesHubProps) {

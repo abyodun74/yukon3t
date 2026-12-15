@@ -484,6 +484,13 @@ const limiterDefinitions = {
   gameTicTacToeDeal: makeLimiter(120, "10 m"),
   gameJigsawCheck: makeLimiter(60, "1 h"),
   gameJigsawDeal: makeLimiter(120, "10 m"),
+  // Games hub Phase 10. gameBlackjackCheck / gameBowlingCheck (app/actions/games.ts) replay a claimed solo clear on the
+  // server (the cards dealt from the seed; the throws through the lane physics with the computer's): bounded CPU, never
+  // unlimited, so they fail closed with the DB fallback; the deal loaders fail open.
+  gameBlackjackCheck: makeLimiter(60, "1 h"),
+  gameBlackjackDeal: makeLimiter(120, "10 m"),
+  gameBowlingCheck: makeLimiter(30, "1 h"),
+  gameBowlingDeal: makeLimiter(120, "10 m"),
   gameGhostShare: makeLimiter(20, "1 h"),
   gameGhostRead: makeLimiter(300, "10 m"),
   gameGhostManage: makeLimiter(60, "1 h"),
@@ -556,6 +563,8 @@ export const FAIL_CLOSED_WITH_DB_FALLBACK: ReadonlySet<LimiterName> = new Set<Li
   "gameRacingCheck", // Games hub: a solo Ghost Racing clear replayed (the run + the computer ghost) on the server, never unlimited
   "gameTicTacToeCheck", // Games hub: a solo Tic-Tac-Toe clear replayed (with the computer's answers) on the server, never unlimited
   "gameJigsawCheck", // Games hub: a Jigsaw finish replayed on the server, never unlimited
+  "gameBlackjackCheck", // Games hub: a Blackjack round replayed (the cards from the seed) on the server, never unlimited
+  "gameBowlingCheck", // Games hub: a solo Bowling game replayed (lane physics + the computer) on the server, never unlimited
   "gameGhostShare", // Games hub: a Ghost Racing run shared to a Circle or Collab (replayed, then shown to others), never unlimited
   "gameMatchInvite", // Games hub: match invites one person sends (each a bell row + push): the anti-harassment cap must hold
   "gameMatchInvitePair", // Games hub: match invites from one person to the same person a day

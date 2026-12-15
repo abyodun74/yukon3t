@@ -2138,6 +2138,42 @@ img[data-press-highlight] {
   }
 }
 
+/* Games hub: Blackjack (src/components/games/blackjack-game.tsx, blackjack-card.tsx). Cards slide in from just above
+   their place and fade in (transform/opacity only, no overshoot); under reduced motion they simply appear. The table
+   is an ordinary section, so the page scrolls normally over it. */
+.bj-card-in {
+  animation: bj-card-in 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes bj-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bj-card-in {
+    animation: none;
+  }
+}
+
+/* Games hub: Bowling (src/components/games/bowling-lane.tsx). A sideways drag on the lane aims the throw, so the lane
+   keeps horizontal touch moves for itself; a vertical swipe that starts on it still scrolls the page (pan-y: the lane
+   covers most of a phone's width, and none would trap the page there). A touch aims only on a sideways move or a tap,
+   never on a scroll that started on the lane. It never switches tabs (data-no-tab-swipe). Playback is drawn on the
+   canvas (cosmetic, and skipped entirely under reduced motion by the game itself); the scoresheet marks are plain text. */
+.bowling-stage {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.bowling-sheet .bowling-mark {
+  min-width: 0.9em;
+}
+
 /* Games hub: Tic-Tac-Toe (src/components/games/tic-tac-toe-board.tsx). A board of light squares on a dark tray (the
    grid lines are the gaps), one 44px+ button per square; X is a cross and O a ring (never colour alone; colours from
    src/lib/games/tictactoe/palette.ts, contrast-tested). A new mark draws in with a short scale + fade tween (no bounce,

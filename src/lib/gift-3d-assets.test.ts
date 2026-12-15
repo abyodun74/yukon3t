@@ -229,8 +229,11 @@ describe("loading boundaries", () => {
     // import from cue-table.tsx (src/lib/games/cue/cue-guards.test.ts); and, deliberately, the Penalty Shootout's pitch
     // (Phase 7): soccer-three.ts, likewise only ever loaded with a dynamic import, from soccer-pitch.tsx
     // (src/lib/games/soccer/soccer-guards.test.ts); and, deliberately, Ghost Racing's track (Phase 8): racing-three.ts, only
-    // ever loaded with a dynamic import, from racing-stage.tsx (src/lib/games/racing/racing-guards.test.ts).
+    // ever loaded with a dynamic import, from racing-stage.tsx (src/lib/games/racing/racing-guards.test.ts); and,
+    // deliberately, Bowling's lane (Phase 10): bowling-three.ts, only ever loaded with a dynamic import, from
+    // bowling-lane.tsx after a WebGL probe (src/lib/games/bowling/bowling-guards.test.ts).
     expect(importing(/from\s*["'](three|@react-three\/[^"']+)["']|import\(\s*["'](three|@react-three)/)).toEqual([
+      "src/components/games/bowling-three.ts",
       "src/components/games/cue-three.ts",
       "src/components/games/racing-three.ts",
       "src/components/games/soccer-three.ts",

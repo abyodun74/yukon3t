@@ -30,12 +30,13 @@ const files = walk(path.join(ROOT, "src")).map((f) => ({ path: path.relative(ROO
 const staticImports = (src: string) => [...src.matchAll(/^import\s+(?!type\b)[^;]*?from\s*["']([^"']+)["']/gm)].map((m) => m[1]);
 
 describe("three.js stays out of every bundle but the cue table's lazy chunk", () => {
-  it("is imported by cue-three.ts alone among the cue files (and soccer-three.ts and racing-three.ts, the shootout's and Ghost Racing's own lazy chunks)", () => {
+  it("is imported by cue-three.ts alone among the cue files (and soccer-three.ts, racing-three.ts and bowling-three.ts, the shootout's, Ghost Racing's and Bowling's own lazy chunks)", () => {
     const games = files.filter((f) => /^src\/(components|lib)\/games\//.test(f.path));
     const users = games.filter((f) => staticImports(f.src).some((m) => m === "three" || m.startsWith("three/"))).map((f) => f.path);
     // Deliberately added (Phase 8): racing-three.ts, only ever loaded with a dynamic import from racing-stage.tsx
-    // (src/lib/games/racing/racing-guards.test.ts).
-    expect(users).toEqual(["src/components/games/cue-three.ts", "src/components/games/racing-three.ts", "src/components/games/soccer-three.ts"]);
+    // (src/lib/games/racing/racing-guards.test.ts). And (Phase 10) bowling-three.ts, only ever loaded with a dynamic import
+    // from bowling-lane.tsx after a WebGL probe (src/lib/games/bowling/bowling-guards.test.ts).
+    expect(users).toEqual(["src/components/games/bowling-three.ts", "src/components/games/cue-three.ts", "src/components/games/racing-three.ts", "src/components/games/soccer-three.ts"]);
   });
 
   it("loads cue-three.ts only through a dynamic import, from the cue table", () => {

@@ -561,7 +561,7 @@ const sections: Section[] = [
             top; on a computer, from the links in the top bar. Pick a game
             from the list at the top (Sudoku, Memory Pairs, Merge, Four in a
             Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout, Ghost
-            Racing, Tic-Tac-Toe or Jigsaw), then a level: Beginner,
+            Racing, Tic-Tac-Toe, Jigsaw, Blackjack or Bowling), then a level: Beginner,
             Intermediate or Expert. Each game has its own levels.
             <br />
             <br />
@@ -600,6 +600,14 @@ const sections: Section[] = [
             <a href="/faq#play-tic-tac-toe">how Tic-Tac-Toe works</a>), and
             Jigsaw is a picture puzzle you put together on your own (see{" "}
             <a href="/faq#play-jigsaw">how Jigsaw works</a>).
+            <br />
+            <br />
+            Blackjack is a card game against the dealer, never played for
+            money or anything else (see{" "}
+            <a href="/faq#play-blackjack">how Blackjack works</a>). Bowling is
+            played against the computer or by two to four people on one device
+            (see <a href="/faq#play-bowling">how Bowling works</a>); it is
+            decided by the pins knocked down, counted only inside each game.
           </>
         ),
       },
@@ -1251,6 +1259,84 @@ const sections: Section[] = [
             you&apos;ve finished. A picture can be checked for about a week after
             it was dealt; if you finish very soon after, checking it can take a
             few extra seconds.
+          </>
+        ),
+      },
+      {
+        id: "play-blackjack",
+        q: "How does Blackjack work? Is it played for money?",
+        a: (
+          <>
+            <strong>No, never.</strong> Blackjack in YuKon3t has no money, no
+            coins and nothing to buy, collect or keep: a hand
+            is simply yours, the dealer&apos;s or a tie, and the game has no
+            link to anything you can buy in the app.
+            <br />
+            <br />
+            Get closer to 21 than the dealer without going over. Number cards
+            count as their number, pictures as 10 and an ace as 1 or 11. The
+            dealer shows one card and keeps one face down, then draws until
+            reaching 17. <strong>Hit</strong> takes another card,{" "}
+            <strong>Stand</strong> keeps your hand, and <strong>Double</strong>{" "}
+            (on your first two cards only) takes exactly one more card and makes
+            that hand count twice, either way. 21 with your first two cards is a
+            blackjack. On a keyboard: H, S and D. Every card shows its suit as a
+            symbol and a letter, and a screen reader announces each card and
+            total.
+            <br />
+            <br />
+            A round is a race of hands. Beginner: one deck, the dealer stops on
+            every 17, a suggested move is shown, and you need 3 hands before the
+            dealer takes 4. Intermediate: the same table without suggestions, 3
+            hands before the dealer&apos;s 3. Expert: a shoe of six decks, the
+            dealer also draws on a soft 17, and you need 4 hands before the
+            dealer&apos;s 3. Clear 3 different Beginner rounds to open
+            Intermediate, and 3 different Intermediate rounds to open Expert.
+            <br />
+            <br />
+            The cards of each round are shuffled from a number our server picks,
+            so when you take a round, your moves are sent to our server, which
+            deals the same round again to check it. On our side we store only
+            which rounds you&apos;ve cleared; nothing is saved on your device.
+          </>
+        ),
+      },
+      {
+        id: "play-bowling",
+        q: "How does Bowling work?",
+        a: (
+          <>
+            <strong>Bowling</strong> is ten-pin bowling on a 3D lane (or a flat
+            lane seen from above on a device that can&apos;t show 3D; it plays
+            the same). Choose where to stand, the aim, the power and the curve
+            with the sliders, or tap the lane to point the throw there, then
+            roll. Every throw wobbles a little, and harder throws wobble more.
+            On a keyboard the arrow keys change a slider and Enter rolls; a
+            screen reader announces each throw and the pins still standing.
+            <br />
+            <br />
+            Scoring is standard: two balls a frame, a strike (X) counts 10 plus
+            your next two balls, a spare (/) 10 plus your next ball, and a
+            perfect game is 300. The scoresheet shows each player&apos;s frames
+            and running totals for that one game only.
+            <br />
+            <br />
+            <strong>Against the computer:</strong> you take frames in turn and
+            clear the game by finishing ten frames with a higher total than the
+            computer (a tie clears nothing). Beginner, Intermediate and Expert
+            make the computer steadier. Clear 3 different Beginner games to
+            open Intermediate, and 3 different Intermediate games to open
+            Expert. Your throws are sent to our server, which replays the whole
+            game against the same computer to check it. Your highest total on
+            each level is shown to you only and kept only on that device, with
+            an unfinished game per level, until you sign out; on our side we
+            store only which games you&apos;ve cleared.
+            <br />
+            <br />
+            <strong>Two to four players, one device:</strong> pass the phone
+            around, each player bowling a whole frame. At the end the game says
+            who took that game. Nothing is sent, saved or added up across
+            games, and these games never open levels.
           </>
         ),
       },

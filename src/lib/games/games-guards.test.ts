@@ -29,6 +29,10 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 // - Phase 8 (Ghost Racing) is the third deliberate carve-out: time decides one race, so its own wording area
 //   (games.racing) may say "seconds ahead of the ghost" for that one race, scanned with RACING_COMPETITIVE (the Word Tiles
 //   list plus best laps / lap records / personal bests); times are never listed, kept or compared. Nothing else may.
+// - Phase 10 adds Blackjack and Bowling. Blackjack keeps the FULL ban (it is in `rest`) and is never gambling: no money,
+//   chips, bets, stakes, odds or casino words in any of the nine languages, and no link to the coin store. Bowling is the
+//   fourth carve-out: pins and a game's total decide one game, so its own area (games.bowling) is scanned with the Word
+//   Tiles list plus "personal best" words; the person's own highest total per level is kept on their device only.
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -88,12 +92,14 @@ describe("puzzle solutions stay on the server", () => {
       "submitRacingGame",
       "submitTicTacToeGame",
       "submitJigsawGame",
+      "submitBlackjackGame",
+      "submitBowlingGame",
     ]) {
       const fn = source.slice(source.indexOf(`export async function ${name}(`));
       const body = fn.slice(0, fn.indexOf("\n}\n"));
       expect(body, name).toMatch(/checkDealTicket\(ticket, dealTicketSecret\(\), expected\)\) !== "ok"\) return \{ error: "check_failed" \}/);
       expect(body.indexOf("checkDealTicket"), name).toBeLessThan(
-        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame|racingClearVerdict|isClearedTicTacToeGame|isCompletedJigsaw/),
+        body.search(/isCompletedMemoryGame|isClearedMergeGame|isClearedFourGame|isClearedChessGame|isClearedCueGame|isClearedWordTilesGame|isClearedSoccerGame|racingClearVerdict|isClearedTicTacToeGame|isCompletedJigsaw|isClearedBlackjackRound|isClearedBowlingGame/),
       );
     }
   });
@@ -136,6 +142,8 @@ describe("games actions", () => {
 
   it("re-derives a verified member first and validates with Zod, in every exported action", () => {
     expect(actions.sort()).toEqual([
+      "loadBlackjackDeal",
+      "loadBowlingDeal",
       "loadChessDeal",
       "loadFourDeal",
       "loadJigsawDeal",
@@ -148,6 +156,8 @@ describe("games actions", () => {
       "loadSudokuPuzzle",
       "loadTicTacToeDeal",
       "loadWordTilesDeal",
+      "submitBlackjackGame",
+      "submitBowlingGame",
       "submitChessGame",
       "submitFourGame",
       "submitJigsawGame",
@@ -168,7 +178,7 @@ describe("games actions", () => {
       // The signature ends with its return type's "> {"; the very next statement is the guard.
       expect(fn, name).toMatch(/\): Promise<[\s\S]*?>\s*\{\n\s*const user = await requireVerifiedUser\(\);\n/);
       expect(fn, name).toMatch(/Schema\.safeParse\(input\)/);
-      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck|RacingDeal|RacingCheck|TicTacToeDeal|TicTacToeCheck|JigsawDeal|JigsawCheck)", user\.id\)/);
+      expect(fn, name).toMatch(/checkRateLimit\("game(Puzzle|SolveCheck|MemoryDeal|MemoryCheck|MergeDeal|MergeCheck|FourDeal|FourCheck|ChessDeal|ChessCheck|PoolDeal|PoolCheck|SnookerDeal|SnookerCheck|WordTilesDeal|WordTilesCheck|SoccerDeal|SoccerCheck|RacingDeal|RacingCheck|TicTacToeDeal|TicTacToeCheck|JigsawDeal|JigsawCheck|BlackjackDeal|BlackjackCheck|BowlingDeal|BowlingCheck)", user\.id\)/);
     }
   });
 
@@ -221,6 +231,18 @@ describe("games actions", () => {
       "src/lib/games/jigsaw/picture.ts",
       "src/lib/games/jigsaw/saved.ts",
       "src/lib/games/jigsaw/palette.ts",
+      "src/lib/games/blackjack/cards.ts",
+      "src/lib/games/blackjack/rules.ts",
+      "src/lib/games/blackjack/strategy.ts",
+      "src/lib/games/blackjack/palette.ts",
+      "src/lib/games/bowling/roll.ts",
+      "src/lib/games/bowling/physics.ts",
+      "src/lib/games/bowling/rules.ts",
+      "src/lib/games/bowling/game.ts",
+      "src/lib/games/bowling/bot.ts",
+      "src/lib/games/bowling/solo.ts",
+      "src/lib/games/bowling/saved.ts",
+      "src/lib/games/bowling/palette.ts",
     ]) {
       const src = read(file);
       expect(src, file).not.toMatch(/sendPush|sendFcm|pushActivity|notification\.create|notifyBadgeChange|publishEvent/);
@@ -338,6 +360,27 @@ const RACING_COMPETITIVE = [
   /أفضل لفة|أفضل وقت|सबसे अच्छा लैप|सबसे अच्छा समय|mzunguko bora|muda bora/i,
 ];
 
+// Bowling's own area (Phase 10): the Word Tiles list (pins and a game's total decide one game) plus personal-best words;
+// the person's own highest total is named only as "your highest total", never a best, record or high score.
+const BOWLING_COMPETITIVE = [
+  ...WORD_TILES_COMPETITIVE,
+  /personal bests?|pb|high scores?|best games?/i,
+  /mejor marca|meilleur score|record personnel|melhor marca|bestleistung|bestwert|miglior punteggio|أفضل نتيجة|सर्वश्रेष्ठ स्कोर/i,
+];
+
+// Blackjack (Phase 10) is never gambling: no money, chips, bets, stakes, odds, payouts or casinos, in any language.
+const GAMBLING = [
+  /bets?|betting|wagers?|chips?|stakes?|staked|cash|payouts?|casinos?|gambl|jackpots?|odds|double down|money/i,
+  /apuest|fichas?|casino|dinero/i,
+  /pari|parier|paris|jetons?|casino|argent|mise/i,
+  /apost|fichas?|cassino|casino|dinheiro/i,
+  /wett|jetons?|chips|kasino|casino|geld|einsatz/i,
+  /scommess|fiches|gettoni|casinò|casino|soldi|puntata/i,
+  /رهان|مراهنة|قمار|كازينو|رقائق|مال/,
+  /दांव|दाँव|जुआ|कैसीनो|चिप्स|पैस/,
+  /dau|kamari|kasino|chipu|pesa|beti/i,
+];
+
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (value && typeof value === "object") for (const v of Object.values(value)) strings(v, out);
@@ -347,7 +390,7 @@ function strings(value: unknown, out: string[] = []): string[] {
 describe("no scores, ranks, prizes or races", () => {
   it.each(SUPPORTED_LOCALES)("words the Games hub as personal progress in %s", (locale) => {
     const d = DICTIONARIES[locale];
-    const { wordTiles, soccer, racing, ...rest } = d.games;
+    const { wordTiles, soccer, racing, bowling, ...rest } = d.games;
     const all = [...strings(rest), d.shell.nav.games, d.shell.guest.gated.games];
     expect(all.length).toBeGreaterThan(50);
     for (const text of all) for (const pattern of COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
@@ -364,6 +407,20 @@ describe("no scores, ranks, prizes or races", () => {
     const gr = strings(racing);
     expect(gr.length).toBeGreaterThan(80);
     for (const text of gr) for (const pattern of RACING_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+    // The Bowling carve-out (Phase 10): pins and a game's total inside one game, nothing kept across games but the
+    // person's own highest total on their device, never called a best or a record.
+    const bw = strings(bowling);
+    expect(bw.length).toBeGreaterThan(80);
+    for (const text of bw) for (const pattern of BOWLING_COMPETITIVE) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+  });
+
+  it.each(SUPPORTED_LOCALES)("never words Blackjack or Bowling as gambling in %s", (locale) => {
+    const d = DICTIONARIES[locale];
+    const all = [...strings(d.games.blackjack), ...strings(d.games.bowling), d.games.names.blackjack, d.games.names.bowling];
+    expect(all.length).toBeGreaterThan(120);
+    for (const text of all) for (const pattern of GAMBLING) expect(text, `${locale}: ${text}`).not.toMatch(pattern);
+    // A card is named by its value and suit (the placeholder is {value}, never {rank}, which the full ban would catch).
+    expect(d.games.blackjack.card, locale).toContain("{value}");
   });
 
   it.each(SUPPORTED_LOCALES)("says how one Ghost Racing race ended in seconds, and that assisted runs and shared races open nothing, in %s", (locale) => {
@@ -392,7 +449,7 @@ describe("no scores, ranks, prizes or races", () => {
     expect(DICTIONARIES[locale].games.wordTiles.howTo.length, locale).toBeGreaterThan(100);
   });
 
-  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout, Ghost Racing, Tic-Tac-Toe and Jigsaw: no unbuilt game is claimed anywhere in the wording", () => {
+  it("names only Sudoku, Memory Pairs, Merge, Four in a Row, Chess, Pool, Snooker, Word Tiles, Penalty Shootout, Ghost Racing, Tic-Tac-Toe, Jigsaw, Blackjack and Bowling: no unbuilt game is claimed anywhere in the wording", () => {
     // Phase 3 built Four in a Row, Phase 4 Chess, Phase 5 Pool and Snooker and Phase 6 Word Tiles (all now allowed,
     // deliberately). Still not built: Kakuro and crosswords; and our word-tile game is never called by the commercial
     // game's name (or its makers'), in any language.
@@ -422,7 +479,12 @@ describe("no scores, ranks, prizes or races", () => {
         "racing",
         "ticTacToe",
         "jigsaw",
+        "blackjack",
+        "bowling",
       ]);
+      // Blackjack and Bowling are named in every language now that they are built (Phase 10).
+      expect(DICTIONARIES[locale].games.names.blackjack, locale).toMatch(/blackjack|بلاك جاك|ब्लैकजैक/i);
+      expect(DICTIONARIES[locale].games.names.bowling, locale).toMatch(/bowling|bolos|boliche|بولينغ|बॉलिंग|mpira wa pini/i);
       // Tic-Tac-Toe and Jigsaw are named in every language now that they are built (Phase 9).
       expect(DICTIONARIES[locale].games.names.ticTacToe, locale).toMatch(/tic-tac-toe|tres en raya|morpion|jogo da velha|tris|إكس أو|टिक-टैक-टो|tiki-taki-tou/i);
       expect(DICTIONARIES[locale].games.names.jigsaw, locale).toMatch(/jigsaw|rompecabezas|puzzle|quebra-cabeça|أحجية الصور|जिगसॉ|fumbo la picha/i);
@@ -735,5 +797,109 @@ describe("the Word Tiles board's contract", () => {
     expect(together).toMatch(/getGameMatches\(\{ game: "wordTiles" \}\)/);
     expect(together).toMatch(/<InvitePanel\s+game="wordTiles"/);
     expect(read("src/components/games/games-hub.tsx")).toMatch(/wordTiles: \(\{ viewerId, wordTiles, openMatchId, openMatchGame \}\) =>/);
+  });
+});
+
+describe("the Blackjack table's contract (Phase 10)", () => {
+  const game = read("src/components/games/blackjack-game.tsx");
+  const card = read("src/components/games/blackjack-card.tsx");
+  const css = read("src/app/globals.css");
+  const span = css.slice(css.indexOf("/* Games hub: Blackjack"), css.indexOf("/* Games hub: Bowling"));
+
+  it("draws cards as labelled SVG images with the suit as a symbol and a letter, and announces play politely", () => {
+    expect(card).toMatch(/<svg role="img" aria-label=\{label\}/);
+    expect(card).toMatch(/<svg role="img" aria-label=\{hiddenLabel\}/);
+    expect(game).toMatch(/role="status" aria-live="polite"/);
+    expect(game).toMatch(/format\(t\.card, \{ value: /);
+    // The opening hand (or a hand naturals already ended) is announced on the first round too, not only on a new deal.
+    expect(game).toMatch(/const text = openingText\(round\);\n\s*if \(!text\) return;\n\s*const timer = window\.setTimeout\(\(\) => announce\(text\), 250\);/);
+    expect(game).toMatch(/const opening = openingText\(fresh\);\n\s*if \(opening\) announce\(opening\);/);
+    expect(game).toMatch(/r\.hands\.length > 0 \? handStory\(r\.hands\[0\]\) : r\.current \? newHandText\(r\.current\) : null/);
+  });
+
+  it("takes H, S and D on a keyboard (never while typing) and gives every control a 44px target", () => {
+    expect(game).toMatch(/const DECISION_KEYS: Record<string, BjDecision> = \{ h: "h", s: "s", d: "d" \}/);
+    expect(game).toMatch(/closest\("input, select, textarea, \[contenteditable='true'\]"\)/);
+    const buttons = [...game.matchAll(/<button[^>]*?className="([^"]*)"/g)].map((m) => m[1]);
+    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    for (const c of buttons) expect(c).toMatch(/min-h-11\b/);
+    expect(game).toMatch(/const actionButton = "inline-flex min-h-11 /);
+    expect(game).toMatch(/data-no-tab-swipe=""/);
+  });
+
+  it("shows a round as taken only once the server confirmed it, and reads no clock to play", () => {
+    expect(game).toMatch(/verified \? \(/);
+    expect(game).toMatch(/status === "submitting" \? \(/);
+    expect(game).not.toMatch(/setInterval|performance\.now/);
+    for (const file of ["cards", "rules", "strategy", "palette"]) {
+      const src = read(`src/lib/games/blackjack/${file}.ts`);
+      expect(src, file).not.toMatch(/Date\.now|performance\.now|Math\.random|new Date\(/);
+    }
+  });
+
+  it("slides cards in without overshoot, and not at all under reduced motion", () => {
+    expect(span).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.bj-card-in \{\s*animation: none;/);
+    expect(span).not.toMatch(/scale\(1\.[1-9]/);
+    expect(span).not.toMatch(/touch-action: none/);
+  });
+
+  it("never links to the coin store or anything sold, in its code or its FAQ entry", () => {
+    for (const file of [
+      "src/components/games/blackjack-game.tsx",
+      "src/components/games/blackjack-card.tsx",
+      "src/lib/games/blackjack/rules.ts",
+      "src/lib/i18n/en/games-blackjack.ts",
+    ]) {
+      expect(read(file), file).not.toMatch(/\/coins|coin-store|stripe|purchase/i);
+    }
+    const faq = read("src/app/faq/page.tsx");
+    const entry = faq.slice(faq.indexOf('id: "play-blackjack"'), faq.indexOf('id: "play-bowling"'));
+    expect(entry.length).toBeGreaterThan(200);
+    expect(entry).not.toMatch(/\/coins/);
+    expect(entry).toMatch(/No, never\./);
+    for (const pattern of GAMBLING.slice(0, 1)) expect(entry.replace(/no money/gi, "")).not.toMatch(pattern);
+  });
+});
+
+describe("the Bowling lane's contract (Phase 10)", () => {
+  const lane = read("src/components/games/bowling-lane.tsx");
+  const solo = read("src/components/games/bowling-solo.tsx");
+  const pass = read("src/components/games/bowling-pass.tsx");
+  const sheet = read("src/components/games/bowling-scoresheet.tsx");
+  const css = read("src/app/globals.css");
+  const span = css.slice(css.indexOf("/* Games hub: Bowling"), css.indexOf("/* Games hub: Tic-Tac-Toe"));
+
+  it("can be played with the sliders and Enter alone, left to right in every language, with 44px controls", () => {
+    expect(lane.match(/type="range"/g)?.length).toBe(4);
+    expect(lane.match(/dir="ltr"/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(lane.match(/className="min-h-11 w-full"/g)?.length).toBe(4);
+    expect(lane).toMatch(/e\.key === "Enter" && e\.target instanceof HTMLInputElement/);
+    expect(lane).toMatch(/data-no-tab-swipe=""/);
+  });
+
+  it("lets a vertical swipe on the lane scroll the page, aims only on a sideways move or a tap, and skips the playback under reduced motion", () => {
+    // pan-y: the lane covers most of a phone's width, so it must never trap the page's scroll.
+    expect(span).toMatch(/\.bowling-stage \{[^}]*touch-action: pan-y;/);
+    expect(span).not.toMatch(/touch-action: none/);
+    expect(lane).toMatch(/Math\.abs\(e\.clientX - d\.startX\) >= 8/);
+    expect(lane).toMatch(/onPointerCancel=\{onPointerCancel\}/);
+    const cancel = lane.slice(lane.indexOf("const onPointerCancel"), lane.indexOf("};", lane.indexOf("const onPointerCancel")));
+    expect(cancel).not.toMatch(/pick\(/);
+    for (const src of [solo, pass]) expect(src).toMatch(/matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)/);
+  });
+
+  it("announces every throw politely in both modes and keeps an accessible ltr scoresheet", () => {
+    for (const src of [solo, pass]) expect(src).toMatch(/role="status" aria-live="polite"/);
+    expect(sheet).toMatch(/<table dir="ltr"/);
+    expect(sheet).toMatch(/<caption/);
+    expect(sheet).toMatch(/scope="col"/);
+    expect(sheet).toMatch(/scope="row"/);
+  });
+
+  it("shows a solo game as taken only once the server confirmed it; two to four players send and keep nothing", () => {
+    expect(solo).toMatch(/verified \? \(/);
+    expect(solo).toMatch(/status === "submitting" \? \(/);
+    expect(pass).not.toMatch(/submitBowlingGame|loadBowlingDeal|@\/app\/actions|savedGameKey|localStorage/);
+    for (const src of [lane, solo, pass]) expect(src).not.toMatch(/setInterval|performance\.now/);
   });
 });

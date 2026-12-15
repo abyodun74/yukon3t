@@ -25,7 +25,7 @@ export const maxDuration = 30;
  * matches, whose list and boards load through actions/game-matches.ts; Phase 4: Chess, solo and shared matches; Phase 5:
  * Pool and Snooker, solo and shared matches; Phase 6: Word Tiles, solo and shared matches; Phase 7: Penalty Shootout, solo
  * and two players on one device; Phase 8: Ghost Racing, solo against the computer's ghost and against runs members shared,
- * whose lists load through actions/game-ghosts.ts; Phase 9: Tic-Tac-Toe, solo and shared matches, and Jigsaw, solo). Members only; a guest preview session sees why.
+ * whose lists load through actions/game-ghosts.ts; Phase 9: Tic-Tac-Toe, solo and shared matches, and Jigsaw, solo; Phase 10: Blackjack, solo against the dealer, and Bowling, solo against the computer and two to four players on one device). Members only; a guest preview session sees why.
  * `?match=<id>` (a match notification's link) opens that match on its game (matchGameKeyFor: only for one of its two
  * players, else Four in a Row as before); the actions decide whether this person may see it. The browser gets the member's own id (the device-only saved games and the once-only celebration key),
  * their own progress counts per game, one Sudoku puzzle's id and givens and one deal's id, seed and opaque ticket
@@ -59,7 +59,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
     const ticket = await issueDealTicket(dealTicketSecret(), { userId: me.id, game, dealId: deal.id });
     return { progress: view, deal: { ...deal, ticket }, cleared: cleared[game].includes(deal.id) };
   };
-  const [memory, merge, fourInARow, chess, pool, snooker, wordTiles, soccer, racing, ticTacToe, jigsaw] = await Promise.all([
+  const [memory, merge, fourInARow, chess, pool, snooker, wordTiles, soccer, racing, ticTacToe, jigsaw, blackjack, bowling] = await Promise.all([
     dealt("memory"),
     dealt("merge"),
     dealt("fourInARow"),
@@ -71,6 +71,8 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
     dealt("racing"),
     dealt("ticTacToe"),
     dealt("jigsaw"),
+    dealt("blackjack"),
+    dealt("bowling"),
   ]);
   const requested = (await searchParams).match;
   const openMatchId = typeof requested === "string" && /^[a-z0-9]{1,64}$/i.test(requested) ? requested : null;
@@ -99,6 +101,8 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
         racing={racing}
         ticTacToe={ticTacToe}
         jigsaw={jigsaw}
+        blackjack={blackjack}
+        bowling={bowling}
       />
     </div>
   );

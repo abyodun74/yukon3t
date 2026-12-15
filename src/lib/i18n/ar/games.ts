@@ -1,4 +1,6 @@
 import type { gamesEn } from "@/lib/i18n/en/games";
+import { blackjack } from "@/lib/i18n/ar/games-blackjack";
+import { bowling } from "@/lib/i18n/ar/games-bowling";
 
 // تقدّم شخصي: لا نقاط ولا مراتب ولا لوحات ترتيب ولا جوائز ولا سلاسل أيام ولا سباق. من اليمين إلى اليسار: تأخذ
 // المكوّنات `dir` من GamesTextProvider، أما لوحة السودوكو نفسها فتبقى من اليسار إلى اليمين (الصفوف والأعمدة كما هي).
@@ -19,6 +21,8 @@ export const games: typeof gamesEn = {
     racing: "سباق الأشباح",
     ticTacToe: "إكس أو",
     jigsaw: "أحجية الصور",
+    blackjack: "بلاك جاك",
+    bowling: "بولينغ",
   },
   levelLabel: "المستوى",
   difficulties: {
@@ -1235,6 +1239,8 @@ export const games: typeof gamesEn = {
     },
   },
 
+  blackjack,
+  bowling,
   celebration: {
     title: "تهانينا!",
     unlocked: "لقد فتحت مستوى {level}.",

@@ -1,4 +1,6 @@
 import type { gamesEn } from "@/lib/i18n/en/games";
+import { blackjack } from "@/lib/i18n/hi/games-blackjack";
+import { bowling } from "@/lib/i18n/hi/games-bowling";
 
 // निजी प्रगति: कोई अंक, स्थान, लीडरबोर्ड, इनाम, सिलसिला या होड़ नहीं। "आप" से बात, जैसे बाकी ऐप में।
 export const games: typeof gamesEn = {
@@ -18,6 +20,8 @@ export const games: typeof gamesEn = {
     racing: "घोस्ट रेसिंग",
     ticTacToe: "टिक-टैक-टो",
     jigsaw: "जिगसॉ पहेली",
+    blackjack: "ब्लैकजैक",
+    bowling: "बॉलिंग",
   },
   levelLabel: "लेवल",
   difficulties: {
@@ -1233,6 +1237,8 @@ export const games: typeof gamesEn = {
     },
   },
 
+  blackjack,
+  bowling,
   celebration: {
     title: "बधाई हो!",
     unlocked: "आपने {level} लेवल खोल लिया है।",

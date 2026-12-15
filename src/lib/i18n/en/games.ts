@@ -24,6 +24,9 @@
  * Chess: {square} / {from} / {to} a square's name (e4), {piece} a piece's name (with its colour in `pieces`, without in
  * `pieceNames`), {side} White or Black, {pieces} a list of piece names.
  */
+import { blackjackEn } from "@/lib/i18n/en/games-blackjack";
+import { bowlingEn } from "@/lib/i18n/en/games-bowling";
+
 export const gamesEn = {
   title: "Games",
   intro: "Puzzles to enjoy at your own pace. Your progress is yours alone: nobody else sees it.",
@@ -41,6 +44,8 @@ export const gamesEn = {
     racing: "Ghost Racing",
     ticTacToe: "Tic-Tac-Toe",
     jigsaw: "Jigsaw",
+    blackjack: "Blackjack",
+    bowling: "Bowling",
   },
   levelLabel: "Level",
   difficulties: {
@@ -1245,6 +1250,8 @@ export const gamesEn = {
       not_solved: "This picture couldn't be confirmed as finished. Try a new one.",
     },
   },
+  blackjack: blackjackEn,
+  bowling: bowlingEn,
   celebration: {
     title: "Congratulations!",
     unlocked: "You've unlocked {level}.",

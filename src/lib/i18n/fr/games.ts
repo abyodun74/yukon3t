@@ -1,4 +1,6 @@
 import type { gamesEn } from "@/lib/i18n/en/games";
+import { blackjack } from "@/lib/i18n/fr/games-blackjack";
+import { bowling } from "@/lib/i18n/fr/games-bowling";
 
 // Progression personnelle : ni points, ni classement, ni prix, ni série, ni course. Vouvoiement, comme dans le reste de
 // l'app. « Sudoku », « Expert » et « Notes » s'écrivent comme en anglais.
@@ -19,6 +21,8 @@ export const games: typeof gamesEn = {
     racing: "Course fantôme",
     ticTacToe: "Morpion",
     jigsaw: "Puzzle",
+    blackjack: "Blackjack",
+    bowling: "Bowling",
   },
   levelLabel: "Niveau",
   difficulties: {
@@ -1235,6 +1239,8 @@ export const games: typeof gamesEn = {
     },
   },
 
+  blackjack,
+  bowling,
   celebration: {
     title: "Félicitations !",
     unlocked: "Vous avez débloqué le niveau {level}.",

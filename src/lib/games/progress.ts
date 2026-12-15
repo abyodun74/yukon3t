@@ -47,6 +47,10 @@ export const RACING_UNLOCK_AFTER_CLEARED = 3;
 export const TIC_TAC_TOE_UNLOCK_AFTER_CLEARED = 3;
 /** Jigsaw: pictures finished at a level before the next level opens (Phase 9, owner brief). */
 export const JIGSAW_UNLOCK_AFTER_CLEARED = 3;
+/** Blackjack: rounds taken from the dealer at a level before the next level opens (Phase 10, owner brief). */
+export const BLACKJACK_UNLOCK_AFTER_CLEARED = 3;
+/** Bowling: games finished ahead of the computer at a level before the next level opens (Phase 10, owner brief). */
+export const BOWLING_UNLOCK_AFTER_CLEARED = 3;
 
 /** N per game: the only place each game's number lives. */
 export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
@@ -62,6 +66,8 @@ export const UNLOCK_AFTER_CLEARED_BY_GAME: Readonly<Record<GameKey, number>> = {
   racing: RACING_UNLOCK_AFTER_CLEARED,
   ticTacToe: TIC_TAC_TOE_UNLOCK_AFTER_CLEARED,
   jigsaw: JIGSAW_UNLOCK_AFTER_CLEARED,
+  blackjack: BLACKJACK_UNLOCK_AFTER_CLEARED,
+  bowling: BOWLING_UNLOCK_AFTER_CLEARED,
 };
 
 const LETTER: Record<GameDifficulty, string> = { beginner: "b", intermediate: "i", expert: "e" };

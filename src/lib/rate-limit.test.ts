@@ -235,6 +235,9 @@ describe("when Upstash is unavailable", () => {
     "gameRacingCheck",
     "gameTicTacToeCheck",
     "gameJigsawCheck",
+    // Games hub Phase 10: a Blackjack round replayed (the cards from the seed); a solo Bowling game replayed (lane physics + computer).
+    "gameBlackjackCheck",
+    "gameBowlingCheck",
     "gameGhostShare",
     "gameMatchInvite",
     "gameMatchInvitePair",

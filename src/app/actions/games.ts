@@ -14,6 +14,8 @@ import {
   snookerSubmitSchema,
   soccerSubmitSchema,
   jigsawSubmitSchema,
+  blackjackSubmitSchema,
+  bowlingSubmitSchema,
   ticTacToeSubmitSchema,
   sudokuPuzzleRequestSchema,
   sudokuSubmitSchema,
@@ -51,12 +53,16 @@ import { decodeInputs } from "@/lib/games/racing/inputs";
 import { isClearedTicTacToeGame } from "@/lib/games/tictactoe/solo";
 import { TTT_VARIANTS, parseCells } from "@/lib/games/tictactoe/rules";
 import { isCompletedJigsaw, parsePlacements } from "@/lib/games/jigsaw/rules";
+import { isClearedBlackjackRound, parseDecisions } from "@/lib/games/blackjack/rules";
+import { isClearedBowlingGame, BOWLING_SOLO_MAX_ROLLS } from "@/lib/games/bowling/solo";
+import { parseRolls } from "@/lib/games/bowling/roll";
 
 // Games hub (/games): solo Sudoku (Phase 1), solo Memory Pairs and Merge (Phase 2), solo Four in a Row against the
 // built-in computer (Phase 3), solo Chess against the built-in computer (Phase 4) and solo Pool and Snooker against the
 // built-in computer (Phase 5) and solo Word Tiles against the built-in computer (Phase 6) and the solo Penalty Shootout
 // against the built-in computer (Phase 7) and solo Ghost Racing against the built-in computer ghosts (Phase 8) and solo
-// Tic-Tac-Toe against the built-in computer and Jigsaw (Phase 9; Ghost Racing's shared runs
+// Tic-Tac-Toe against the built-in computer and Jigsaw (Phase 9) and solo Blackjack against the dealer and solo Bowling
+// against the built-in computer (Phase 10; Ghost Racing's shared runs
 // are actions/game-ghosts.ts; two players on one device is client-only and calls nothing here; the shared head-to-head
 // matches of all of them are actions/game-matches.ts and never touch progress). Every action re-derives the player
 // from the session (requireVerifiedUser: never a guest, never an unverified or inactive account), validates with Zod,
@@ -73,7 +79,10 @@ import { isCompletedJigsaw, parsePlacements } from "@/lib/games/jigsaw/rules";
 // uses and accepts only a legal list that ends with every pair matched (Memory) or in which the level's target tile
 // appears (Merge) or with the player's own four in a row on their last disc (Four in a Row). Solo Tic-Tac-Toe and Jigsaw
 // (Phase 9) work the same way: the player's own squares (the computer's answers replayed from the seed) and every
-// placement tried (piece -> space), accepted only with the player's line on their last square or every piece in place. Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
+// placement tried (piece -> space), accepted only with the player's line on their last square or every piece in place.
+// Blackjack and solo Bowling (Phase 10) too: the decisions of a round (the cards dealt from the seed), accepted only when
+// the round ends taken by the player; the person's aimed throws (the computer's throws and everyone's release wobble
+// from the seed, through the same lane physics), accepted only when after ten frames each their total is higher. Each deal also comes with a ticket (src/lib/games/deal-ticket.ts: signed and encrypted with the
 // server's AUTH_SECRET, stateless, so no schema change) saying who it was issued to, for which game and deal, and when.
 // A finished game is checked only with its own untampered, unexpired (DEAL_TICKET_MAX_AGE_MS, a week) ticket for this
 // same person, game and deal, and only once at least minPlayMs(game, steps) has passed since the ticket was issued (a
@@ -555,4 +564,76 @@ export async function submitJigsawGame(input: { dealId: string; placements: stri
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   if (!isCompletedJigsaw(difficulty, deal.seed, placements)) return { error: "not_solved" };
   return recordClear(user.id, "jigsaw", dealId);
+}
+
+/** The next Blackjack deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadBlackjackDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameBlackjackDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "blackjack", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a Blackjack "round taken" claim: its deal's ticket must be this person's, unexpired and old enough for this
+ * many decisions (else "check_failed"); then the round is dealt again from the deal's seed (the same shoe the board
+ * dealt, src/lib/games/blackjack/rules.ts) and the decisions applied in order; accepted only if every one is legal where
+ * it comes, none is left over, and the round ends with the player taking it. Nothing is staked or kept: a round is just
+ * cleared or not. Bounded CPU: at most BJ_MAX_DECISIONS decisions and BJ_MAX_HANDS hands. A first clear is recorded once.
+ */
+export async function submitBlackjackGame(input: { dealId: string; decisions: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = blackjackSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("blackjack", difficulty, dealId) : null;
+  const decisions = parseDecisions(parsed.data.decisions);
+  if (!difficulty || !deal || !decisions) return { error: "invalid" };
+  if (!(await checkRateLimit("gameBlackjackCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "blackjack");
+  // A level still locked for this person can't be cleared, however valid the round.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "blackjack")) return { error: "locked" };
+  const expected = { userId: user.id, game: "blackjack" as const, dealId, steps: decisions.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedBlackjackRound(difficulty, deal.seed, parsed.data.decisions)) return { error: "not_solved" };
+  return recordClear(user.id, "blackjack", dealId);
+}
+
+/** The next solo Bowling deal at `difficulty` (after `afterId` when given), if that level is open for this person. */
+export async function loadBowlingDeal(input: { difficulty: GameDifficulty; afterId?: string | null }): Promise<DealResult> {
+  const user = await requireVerifiedUser();
+  const parsed = gameDealRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameBowlingDeal", user.id))) return { error: "rate_limited" };
+  return nextDealFor(user.id, "bowling", parsed.data.difficulty, parsed.data.afterId);
+}
+
+/**
+ * Checks a solo Bowling "game taken" claim: its deal's ticket must be this person's, unexpired and old enough for this
+ * many throws (else "check_failed"); then the game is replayed from the deal's seed: the person's aimed throws in order,
+ * each released with the same seeded wobble and rolled through the same lane physics (src/lib/games/bowling/physics.ts),
+ * with the level's computer throwing its frames in between (bowling/bot.ts, deterministic for the seed); accepted only
+ * if every throw comes while the game is going, none is left over, and after ten frames each the person's total is
+ * higher. Bounded CPU: at most BOWLING_SOLO_MAX_ROLLS throws a side, each a capped simulation (SIM_MAX_STEPS steps).
+ * The totals are worked out here and never stored. A first clear is recorded once.
+ */
+export async function submitBowlingGame(input: { dealId: string; rolls: string; ticket: string }): Promise<ClearResult> {
+  const user = await requireVerifiedUser();
+  const parsed = bowlingSubmitSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { dealId, ticket } = parsed.data;
+  const difficulty = difficultyOfPuzzleId(dealId);
+  const deal = difficulty ? dealView("bowling", difficulty, dealId) : null;
+  const rolls = parseRolls(parsed.data.rolls, BOWLING_SOLO_MAX_ROLLS);
+  if (!difficulty || !deal || !rolls || rolls.length === 0) return { error: "invalid" };
+  if (!(await checkRateLimit("gameBowlingCheck", user.id))) return { error: "rate_limited" };
+  const clearedIds = await loadClearedPuzzleIds(user.id, "bowling");
+  // A level still locked for this person can't be cleared, however valid the game.
+  if (!isDifficultyUnlocked(difficulty, clearedCounts(clearedIds), "bowling")) return { error: "locked" };
+  const expected = { userId: user.id, game: "bowling" as const, dealId, steps: rolls.length };
+  if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
+  if (!isClearedBowlingGame(difficulty, deal.seed, parsed.data.rolls)) return { error: "not_solved" };
+  return recordClear(user.id, "bowling", dealId);
 }
