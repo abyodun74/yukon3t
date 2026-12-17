@@ -4561,7 +4561,17 @@ model GameProgress {
  * both belong to the same Circle or Collab (`spaceKind` says which, exactly one of `circleId` / `collabId` is set: a
  * CHECK constraint in the migration). The server owns the game: `moves` is every column played, one digit each, and
  * `moveCount` its length, which is also the optimistic-concurrency guard every move is written under (a double tap or a
- * stale client loses the guarded update and is told "stale"). The invitee has the first disc and moves first.
+ * stale client loses the guarded update and is told "stale"). `firstMoverId` is the player who has the first disc and
+ * moves first (White, the break, X): one of the two players (a CHECK in the migration), written as the invitee on every
+ * new invite; null on rows made before the column existed, which means the invitee (the rules read
+ * `firstMoverId ?? inviteeId`, src/lib/games/matches.ts). `level` (beginner / intermediate / expert, or null) and the
+ * play-again / best-of-three columns are nullable and say nothing on rows that don't use them: `rematchOfId` is the
+ * finished match a "play again" came from (no foreign key: deleting that row leaves a dangling id, never cascades);
+ * `seriesGame` is this match's number in a best-of-three (1 for the first, which has no `seriesId`; 2-5 point at the
+ * first game through `seriesId`, unique per series and number; a CHECK in the migration keeps them consistent and
+ * two-player only). A series' tally is DERIVED from the series' own finished games when shown, never stored as a counter.
+ * The `spaceKind` CONNECTION value is a match between two connected people outside any Circle or Collab (neither
+ * `circleId` nor `collabId`, never a group game: the venue CHECK in the migration).
  * `openPairKey` is "<game>:<lower id>:<higher id>" while the match is INVITED or ACTIVE and null after: its unique index
  * (NULLs never collide) keeps a pair to one open match per game. `winnerId` is who made four in a row this game (or
  * the other player after a resign); null for a draw or a match that ended without a result. No scores, ratings or
@@ -4609,6 +4619,13 @@ model GameMatch {
   isGroup         Boolean         @default(false)
   // Group games only: the number of seats (3 or 4) fixed when the game starts; null in the lobby and for two-player matches.
   groupSeats      Int?
+  // Two-player matches (see the model comment): who moves first (null = the invitee), the level played, the match a
+  // play-again came from, and the best-of-three game number and first game.
+  firstMoverId    String?
+  level           String?
+  rematchOfId     String?
+  seriesGame      Int?
+  seriesId        String?
 
   inviter       User             @relation("GameMatchInviter", fields: [inviterId], references: [id], onDelete: Cascade)
   invitee       User             @relation("GameMatchInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
@@ -4621,11 +4638,14 @@ model GameMatch {
   @@index([inviteeId, status])
   @@index([circleId])
   @@index([collabId])
+  @@index([rematchOfId])
+  @@unique([seriesId, seriesGame])
 }
 
 enum GameMatchSpace {
   CIRCLE
   COLLAB
+  CONNECTION
 }
 
 /**

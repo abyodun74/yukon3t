@@ -7,13 +7,14 @@
 // account that isn't active and verified, never a guest; a hidden-chat peer is left out of the picker and their matches
 // stay behind the hidden-chats PIN (hidden_locked), like Lost in Translation's games.
 // How a match goes: INVITED (expires unanswered after MATCH_INVITE_TTL_MS) -> ACTIVE on accept (or DECLINED /
-// CANCELLED by the inviter / EXPIRED) -> FINISHED with an endReason. The invitee is player 1 and moves first (the first
-// disc in Four in a Row, White in Chess, the break in Pool and Snooker; owner decision: the invited person starts). In
+// CANCELLED by the inviter / EXPIRED) -> FINISHED with an endReason. The first mover (GameMatch.firstMoverId; null on
+// older rows = the invitee, and every invite writes the invitee: owner decision, the invited person starts) is player 1
+// and moves first (the first disc in Four in a Row, White in Chess, the break in Pool and Snooker). In
 // Pool and Snooker a turn isn't one move: a shooter who pots legally shoots again, so whose turn it is comes from
 // replaying the shots with the cue rules (cue/rules.ts), never from the move count, and every shot (angle, strength,
 // spin, cue-ball placement as integers) is played through the same deterministic physics by the server, the referee.
 // Phase 9 adds Tic-Tac-Toe, always on the Expert board (5 x 5, four in a row: tictactoe/rules.ts TTT_MATCH_VARIANT), the
-// invitee as X; a line ends it as FOUR_IN_A_ROW (literally four marks in a row, so no new end value), a full board is a DRAW.
+// first mover as X; a line ends it as FOUR_IN_A_ROW (literally four marks in a row, so no new end value), a full board is a DRAW.
 // Every move is checked with the same pure rules as the board (MATCH_RULES below: four/rules.ts, chess/rules.ts): the
 // right player's turn, a legal move, nothing after the end; and is written under the move count the player's board was
 // showing, so a double tap or a stale board gets "stale" and simply reloads. An ACTIVE match with no move for
@@ -110,6 +111,8 @@ export type MatchRow = {
   collabId: string | null;
   inviterId: string;
   inviteeId: string;
+  /** The player who moves first (player 1); null = the invitee (firstMoverOf). */
+  firstMoverId: string | null;
   status: MatchStatus;
   moves: string;
   moveCount: number;
@@ -140,15 +143,25 @@ export function matchPairKey(game: MatchGame, a: string, b: string): string {
   return a < b ? `${game}:${a}:${b}` : `${game}:${b}:${a}`;
 }
 
-/** Which disc `userId` plays: the invitee has the first disc (1) and moves first, the inviter the second (2). */
-export function matchPlayerOf(match: Pick<MatchRow, "inviterId" | "inviteeId">, userId: string): Player | null {
-  if (userId === match.inviteeId) return 1;
-  if (userId === match.inviterId) return 2;
-  return null;
+type MatchSides = Pick<MatchRow, "inviterId" | "inviteeId" | "firstMoverId">;
+
+/**
+ * Who has the first disc and moves first: `firstMoverId ?? inviteeId` (null on every row made before the column, which
+ * keeps the invitee first). A CHECK keeps the column to one of the two players; anything else reads as the invitee too.
+ */
+export function firstMoverOf(match: MatchSides): string {
+  return match.firstMoverId === match.inviterId ? match.inviterId : match.inviteeId;
 }
 
-export function matchUserOf(match: Pick<MatchRow, "inviterId" | "inviteeId">, player: Player): string {
-  return player === 1 ? match.inviteeId : match.inviterId;
+/** Which disc `userId` plays: the first mover has the first disc (1) and moves first, the other player the second (2). */
+export function matchPlayerOf(match: MatchSides, userId: string): Player | null {
+  if (userId !== match.inviterId && userId !== match.inviteeId) return null;
+  return userId === firstMoverOf(match) ? 1 : 2;
+}
+
+export function matchUserOf(match: MatchSides, player: Player): string {
+  const first = firstMoverOf(match);
+  return player === 1 ? first : opponentOf(match, first);
 }
 
 export function opponentOf(match: Pick<MatchRow, "inviterId" | "inviteeId">, userId: string): string {
@@ -209,7 +222,7 @@ type MatchRules = {
 
 const toMoveAfter = (plies: number): Player => (plies % 2 === 0 ? 1 : 2);
 
-/** White is player 1 (the invitee). A game that reaches CHESS_MAX_PLIES without ending is a draw. */
+/** White is player 1 (the first mover). A game that reaches CHESS_MAX_PLIES without ending is a draw. */
 function chessMatchState(plies: number, status: ChessStatus): MatchGameState {
   if (status.over) {
     return { plies, toMove: toMoveAfter(plies), over: true, winner: status.winner === null ? null : status.winner === 0 ? 1 : 2 };
@@ -219,7 +232,7 @@ function chessMatchState(plies: number, status: ChessStatus): MatchGameState {
 
 /**
  * The rack of every shared Pool match (a match has no deal): the same seeded order for everyone. Snooker's rack never
- * varies. The invited person (player 1, side 0) breaks.
+ * varies. Player 1 (the first mover, side 0) breaks.
  */
 export const CUE_MATCH_RACK_SEED = hashString("yukon3t.games.pool.match-rack");
 
@@ -284,7 +297,7 @@ function wordTilesMatchState(state: WordTilesState): MatchGameState {
   };
 }
 
-/** A Tic-Tac-Toe match's state: X is player 1 (the invitee). */
+/** A Tic-Tac-Toe match's state: X is player 1 (the first mover). */
 function tttMatchState(state: TttState): MatchGameState {
   return { plies: state.moves.length, toMove: state.toMove, over: state.over, winner: state.winner === 0 ? null : state.winner };
 }
@@ -365,7 +378,7 @@ export function matchState(game: string, moves: string, ctx: MatchContext = {}):
 
 /** Whose turn it is in an active match: the user id, or null when it isn't active or the stored game is over. */
 export function turnUserId(
-  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "inviterId" | "inviteeId">,
+  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "inviterId" | "inviteeId" | "firstMoverId">,
   ctx: MatchContext = {},
 ): string | null {
   if (match.status !== "ACTIVE") return null;
@@ -391,7 +404,7 @@ export type MoveDecision =
  * not_invited; not their turn; illegal move (incl. the wrong kind of move for the game).
  */
 export function decideMove(
-  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "moveCount" | "inviterId" | "inviteeId">,
+  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "moveCount" | "inviterId" | "inviteeId" | "firstMoverId">,
   userId: string,
   move: MatchMove,
   expectedMoveCount: number,
@@ -457,7 +470,7 @@ export type MatchView = {
 };
 
 export function buildMatchView(
-  match: MatchRow & { updatedAt: Date },
+  match: Omit<MatchRow, "spaceKind"> & { updatedAt: Date },
   viewerId: string,
   opponent: MatchPerson,
   space: MatchSpaceView,
@@ -498,7 +511,7 @@ export function buildMatchView(
   };
 }
 
-/** The player a move at `index` was (for drawing a stored game): the invitee's (player 1) on even indexes. */
+/** The player a move at `index` was (for drawing a stored game): the first mover's (player 1) on even indexes. */
 export function discOfMove(index: number): Player {
   return playerOfMove(index);
 }

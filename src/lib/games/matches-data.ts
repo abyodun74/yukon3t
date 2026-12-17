@@ -50,6 +50,7 @@ export const MATCH_SELECT = {
   collabId: true,
   inviterId: true,
   inviteeId: true,
+  firstMoverId: true,
   status: true,
   moves: true,
   moveCount: true,
@@ -82,7 +83,8 @@ type MatchWithPeople = Prisma.GameMatchGetPayload<{ select: typeof MATCH_WITH_PE
 
 export type MatchSpace = { kind: MatchSpaceKind; id: string };
 
-export function spaceOfMatch(match: Pick<MatchRow, "spaceKind" | "circleId" | "collabId">): MatchSpace | null {
+/** A Circle or Collab match's space; null for anything else (a CONNECTION match has no space). */
+export function spaceOfMatch(match: Pick<MatchRow, "circleId" | "collabId"> & { spaceKind: string }): MatchSpace | null {
   if (match.spaceKind === "CIRCLE" && match.circleId) return { kind: "CIRCLE", id: match.circleId };
   if (match.spaceKind === "COLLAB" && match.collabId) return { kind: "COLLAB", id: match.collabId };
   return null;

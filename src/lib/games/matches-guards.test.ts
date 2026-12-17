@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { HIDDEN_PEER_NOTIFICATION_TYPES } from "@/lib/hidden-chats-rules";
+import { gameMatchInviteSchema, gameMatchOpponentsSchema, ghostListSchema, wordTilesGroupCreateSchema } from "@/lib/validations";
 
 // Source-level guards for Games hub Phase 3 (Four in a Row, solo and shared matches) and Phase 4 (Chess on the same
 // shared matches: a `game` key per match, MATCH_RULES per game, one more enum value, nothing else in the schema):
@@ -137,12 +138,87 @@ describe("storage", () => {
     expect(fields).toEqual([
       "id", "gameKey", "spaceKind", "circleId", "collabId", "inviterId", "inviteeId", "status", "moves", "moveCount",
       "openPairKey", "winnerId", "endReason", "inviteExpiresAt", "lastMoveAt", "inviterSeenAt", "inviteeSeenAt",
-      "respondedAt", "finishedAt", "createdAt", "updatedAt", "secretSeed", "isGroup", "groupSeats", "inviter", "invitee", "circle",
-      "collab", "notifications", "players",
+      "respondedAt", "finishedAt", "createdAt", "updatedAt", "secretSeed", "isGroup", "groupSeats", "firstMoverId", "level",
+      "rematchOfId", "seriesGame", "seriesId", "inviter", "invitee", "circle", "collab", "notifications", "players",
     ]);
     expect(block).not.toMatch(/score|rating|elo|streak|wins|losses|points|rank/i);
     expect(block.match(/onDelete: Cascade/g)).toHaveLength(4);
     expect(block).toMatch(/openPairKey\s+String\?\s+@unique/);
+    // Play again / best of three / level / first mover: nullable, no relation (so no foreign key), and the series is
+    // one game number per series, nothing counted.
+    for (const field of ["firstMoverId", "level", "rematchOfId", "seriesId"]) expect(block).toMatch(new RegExp(`\\n\\s+${field}\\s+String\\?\\r?\\n`));
+    expect(block).toMatch(/\n\s+seriesGame\s+Int\?\r?\n/);
+    expect(block).toMatch(/@@index\(\[rematchOfId\]\)/);
+    expect(block).toMatch(/@@unique\(\[seriesId, seriesGame\]\)/);
+  });
+
+  it("adds the CONNECTION venue as one enum value alone, then the columns, indexes and CHECKs additively", () => {
+    const strip = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
+    expect(strip(read("prisma/migrations/20261221120000_game_match_connection_space/migration.sql"))).toBe(
+      `ALTER TYPE "GameMatchSpace" ADD VALUE IF NOT EXISTS 'CONNECTION';`,
+    );
+    const spaces = schema.slice(schema.indexOf("enum GameMatchSpace {"), schema.indexOf("}", schema.indexOf("enum GameMatchSpace {")));
+    expect(spaces.split(/\s+/).filter(Boolean)).toEqual(["enum", "GameMatchSpace", "{", "CIRCLE", "COLLAB", "CONNECTION"]);
+
+    const sql = strip(read("prisma/migrations/20261221120100_game_match_play_again_series_level/migration.sql"));
+    expect(sql).not.toMatch(/ALTER TYPE/);
+    expect(sql).not.toMatch(/DROP\s+(INDEX|COLUMN|TABLE|TYPE)/i);
+    // The only DROP is the old venue CHECK, and only after its replacement is in place.
+    expect(sql.match(/\bDROP\b/gi)).toHaveLength(1);
+    const added = sql.indexOf(`ADD CONSTRAINT "GameMatch_venue_check" CHECK`);
+    const dropped = sql.indexOf(`ALTER TABLE "GameMatch" DROP CONSTRAINT "GameMatch_one_space_check";`);
+    expect(added).toBeGreaterThan(-1);
+    expect(dropped).toBeGreaterThan(added);
+    for (const m of sql.matchAll(/ALTER TABLE "(\w+)"/g)) expect(m[1]).toBe("GameMatch");
+    for (const column of ["firstMoverId", "level", "rematchOfId", "seriesId"]) expect(sql).toMatch(new RegExp(`ADD COLUMN\\s+"${column}" TEXT[,;]`));
+    expect(sql).toMatch(/ADD COLUMN\s+"seriesGame" INTEGER,/);
+    expect(sql.slice(0, sql.indexOf(";"))).not.toMatch(/NOT NULL|DEFAULT/);
+    expect(sql).not.toMatch(/DEFAULT|FOREIGN KEY|REFERENCES/);
+    expect(sql).toMatch(/CREATE INDEX "GameMatch_rematchOfId_idx" ON "GameMatch"\("rematchOfId"\);/);
+    expect(sql).toMatch(/CREATE UNIQUE INDEX "GameMatch_seriesId_seriesGame_key" ON "GameMatch"\("seriesId", "seriesGame"\);/);
+    // The CIRCLE and COLLAB branches are the old check word for word (group games included); CONNECTION is two-player only.
+    const oldCheck = read("prisma/migrations/20261212120100_game_matches/migration.sql");
+    for (const branch of [
+      `("spaceKind" = 'CIRCLE' AND "circleId" IS NOT NULL AND "collabId" IS NULL)`,
+      `("spaceKind" = 'COLLAB' AND "collabId" IS NOT NULL AND "circleId" IS NULL)`,
+    ]) {
+      expect(oldCheck).toContain(branch);
+      expect(sql).toContain(branch);
+    }
+    expect(sql).toContain(`("spaceKind" = 'CONNECTION' AND "circleId" IS NULL AND "collabId" IS NULL AND NOT "isGroup")`);
+    expect(sql).toMatch(/"GameMatch_first_mover_check" CHECK \(\s*"firstMoverId" IS NULL OR "firstMoverId" IN \("inviterId", "inviteeId"\)\s*\);/);
+    expect(sql).toMatch(/"GameMatch_level_check" CHECK \(\s*"level" IS NULL OR "level" IN \('beginner', 'intermediate', 'expert'\)\s*\);/);
+    expect(sql).toContain(`("seriesGame" IS NULL AND "seriesId" IS NULL)`);
+    expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" = 1 AND "seriesId" IS NULL)`);
+    expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" BETWEEN 2 AND 5 AND "seriesId" IS NOT NULL)`);
+    // Ghost Racing reuses the enum; its own CHECK still only takes a Circle or a Collab, so it refuses CONNECTION.
+    const ghosts = read("prisma/migrations/20261216120000_game_ghosts/migration.sql");
+    const ghostCheck = ghosts.slice(ghosts.indexOf(`"GameGhost_one_space_check"`), ghosts.indexOf(");", ghosts.indexOf(`"GameGhost_one_space_check"`)));
+    expect(ghostCheck).not.toMatch(/CONNECTION/);
+    expect(ghostCheck.match(/"spaceKind" = '(\w+)'/g)).toEqual([`"spaceKind" = 'CIRCLE'`, `"spaceKind" = 'COLLAB'`]);
+  });
+
+  it("keeps CONNECTION out of every space a browser can send (Circle and Collab only, for now)", () => {
+    const id = "ckspace000000000000000001";
+    const connection = { kind: "CONNECTION", id };
+    expect(gameMatchInviteSchema.safeParse({ game: "chess", space: connection, inviteeId: id }).success).toBe(false);
+    expect(gameMatchOpponentsSchema.safeParse({ space: connection }).success).toBe(false);
+    expect(wordTilesGroupCreateSchema.safeParse({ space: connection, inviteeIds: ["ckuser0000000000000000001", "ckuser0000000000000000002"] }).success).toBe(false);
+    expect(ghostListSchema.safeParse({ space: connection }).success).toBe(false);
+    expect(gameMatchInviteSchema.safeParse({ game: "chess", space: { kind: "CIRCLE", id }, inviteeId: id }).success).toBe(true);
+  });
+
+  it("writes the invitee as the first mover on every new invite (today's order), and reads null as the invitee", () => {
+    const actions = read("src/app/actions/game-matches.ts");
+    const fn = actions.slice(actions.indexOf("export async function inviteToMatch("));
+    expect(fn.slice(0, fn.indexOf("\n}\n"))).toMatch(/\n\s+inviteeId,\n\s+firstMoverId: inviteeId,\n/);
+    const rules = read("src/lib/games/matches.ts");
+    expect(rules).toMatch(/return match\.firstMoverId === match\.inviterId \? match\.inviterId : match\.inviteeId;/);
+    expect(read("src/lib/games/matches-data.ts")).toMatch(/\n\s+inviteeId: true,\n\s+firstMoverId: true,\n/);
+    // The export derives the reader's side from the first mover, never from who invited.
+    const exp = read("src/lib/games/match-export.ts");
+    expect(exp).toMatch(/const youFirst = firstMoverOf\(row\) === userId;/);
+    expect(exp).not.toMatch(/youInvited \?\s*"(black|white|O|X|second|first)"|!youInvited/);
   });
 
   it("migrates additively: enum values alone, then the table, column, indexes, foreign keys and CHECK", () => {

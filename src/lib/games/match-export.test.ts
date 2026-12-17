@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The "gameMatches" part of Export my data: exact select, the other player named only while active and not blocked or
-// a locked hidden-chat peer, hidden-peer matches left out of the query, and this game's result from the reader's side.
+// a locked hidden-chat peer, hidden-peer matches left out of the query, this game's result from the reader's side, and
+// the reader's side from the first mover (firstMoverId; null = the invitee, as on every row made before the column).
 
 const ME = "cme000000001";
 const findMany = vi.fn();
@@ -20,6 +21,8 @@ const row = (over: Record<string, unknown>) => ({
   circleId: "ccircle1",
   collabId: null,
   inviterId: ME,
+  inviteeId: "cother1",
+  firstMoverId: null,
   status: "FINISHED",
   moves: "0616263",
   winnerId: "cother1",
@@ -39,7 +42,7 @@ beforeEach(() => {
 
 describe("game match export", () => {
   it("lists the reader's matches with this game's result from their side", async () => {
-    findMany.mockResolvedValue([row({}), row({ id: "cm2", inviterId: "cother2", inviter: person("cother2"), invitee: person(ME), winnerId: ME })]);
+    findMany.mockResolvedValue([row({}), row({ id: "cm2", inviterId: "cother2", inviteeId: ME, inviter: person("cother2"), invitee: person(ME), winnerId: ME })]);
     const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
     expect(out.truncated).toBe(false);
     expect(out.items[0]).toMatchObject({ youInvited: true, yourDisc: "second", thisGame: "theirs", otherPlayer: { name: "N cother1" } });
@@ -52,7 +55,7 @@ describe("game match export", () => {
   it("exports Tic-Tac-Toe matches with the reader's mark (the invitee is X) and the squares", async () => {
     findMany.mockResolvedValue([
       row({ gameKey: "ticTacToe", moves: "afbgchd", endReason: "FOUR_IN_A_ROW" }),
-      row({ id: "cm2", gameKey: "ticTacToe", inviterId: "cother2", inviter: person("cother2"), invitee: person(ME), moves: "m" }),
+      row({ id: "cm2", gameKey: "ticTacToe", inviterId: "cother2", inviteeId: ME, inviter: person("cother2"), invitee: person(ME), moves: "m" }),
     ]);
     const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
     expect(out.items[0]).toMatchObject({ game: "ticTacToe", yourMark: "O", moves: "afbgchd", endReason: "FOUR_IN_A_ROW" });
@@ -63,11 +66,45 @@ describe("game match export", () => {
     const moves = "f2f3 e7e5 g2g4 d8h4";
     findMany.mockResolvedValue([
       row({ gameKey: "chess", moves, endReason: "CHECKMATE" }),
-      row({ id: "cm2", gameKey: "chess", inviterId: "cother2", inviter: person("cother2"), invitee: person(ME), moves, endReason: "CHECKMATE", winnerId: "cother2" }),
+      row({ id: "cm2", gameKey: "chess", inviterId: "cother2", inviteeId: ME, inviter: person("cother2"), invitee: person(ME), moves, endReason: "CHECKMATE", winnerId: "cother2" }),
     ]);
     const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
     expect(out.items[0]).toMatchObject({ game: "chess", yourColor: "black", moves, endReason: "CHECKMATE", thisGame: "theirs" });
     expect(out.items[1]).toMatchObject({ game: "chess", yourColor: "white", thisGame: "theirs" });
+  });
+
+  it("derives every game's side from the first mover: null or the invitee as before, the inviter flips it", async () => {
+    const games = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe"];
+    const side = (youFirst: boolean, game: string) => ({
+      game,
+      yourDisc: youFirst ? "first" : "second",
+      yourColor: game === "chess" ? (youFirst ? "white" : "black") : null,
+      youBreak: game === "pool" || game === "snooker" ? youFirst : null,
+      youMoveFirst: game === "wordTiles" ? youFirst : null,
+      yourMark: game === "ticTacToe" ? (youFirst ? "X" : "O") : null,
+    });
+    for (const game of games) {
+      const moves = game === "wordTiles" ? "-" : "";
+      findMany.mockResolvedValue([
+        // I invited; the invitee moves first (null, or set to them).
+        row({ gameKey: game, moves, firstMoverId: null }),
+        row({ id: "cm2", gameKey: game, moves, firstMoverId: "cother1" }),
+        // I invited and move first.
+        row({ id: "cm3", gameKey: game, moves, firstMoverId: ME }),
+        // I was invited; I move first (null, or set to me), or the inviter does.
+        row({ id: "cm4", gameKey: game, moves, inviterId: "cother2", inviteeId: ME, inviter: person("cother2"), invitee: person(ME), firstMoverId: null }),
+        row({ id: "cm5", gameKey: game, moves, inviterId: "cother2", inviteeId: ME, inviter: person("cother2"), invitee: person(ME), firstMoverId: ME }),
+        row({ id: "cm6", gameKey: game, moves, inviterId: "cother2", inviteeId: ME, inviter: person("cother2"), invitee: person(ME), firstMoverId: "cother2" }),
+      ]);
+      const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+      expect(out.items.map((i) => i.youInvited), game).toEqual([true, true, true, false, false, false]);
+      for (const [i, youFirst] of [false, false, true, true, true, false].entries()) {
+        expect(out.items[i], `${game} ${i}`).toMatchObject(side(youFirst, game));
+      }
+      expect(Object.keys(out.items[0]), game).not.toContain("firstMoverId");
+    }
+    expect(findMany.mock.calls[0][0].select).toMatchObject({ inviterId: true, inviteeId: true, firstMoverId: true });
+    expect(findMany.mock.calls[0][0].select.secretSeed).toBeUndefined();
   });
 
   it("names nobody blocked or inactive, and leaves hidden peers out of the query", async () => {

@@ -93,7 +93,10 @@ vi.mock("@/lib/prisma", () => ({
         matches.filter((m) => matchesWhere(m, where)).slice(0, take ?? 1000).map(withPeople),
       count: async ({ where }: { where: Record<string, unknown> }) => matches.filter((m) => matchesWhere(m, where)).length,
       create: async ({ data }: { data: Row }) => {
-        if (data.openPairKey && matches.some((m) => m.openPairKey === data.openPairKey)) {
+        // The two unique indexes: openPairKey, and (seriesId, seriesGame) where both are set (NULLs never collide).
+        const seriesTaken =
+          data.seriesId != null && data.seriesGame != null && matches.some((m) => m.seriesId === data.seriesId && m.seriesGame === data.seriesGame);
+        if ((data.openPairKey && matches.some((m) => m.openPairKey === data.openPairKey)) || seriesTaken) {
           const { Prisma } = await import("@/generated/prisma/client");
           throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" });
         }
@@ -102,6 +105,12 @@ vi.mock("@/lib/prisma", () => ({
           // Every two-player match is isGroup false (the column's default; Word Tiles group games are tested in
           // game-group-matches.test.ts).
           isGroup: false,
+          // The nullable columns a create doesn't write stay NULL, as in the table.
+          firstMoverId: null,
+          level: null,
+          rematchOfId: null,
+          seriesGame: null,
+          seriesId: null,
           status: "INVITED",
           moves: "",
           moveCount: 0,
@@ -356,6 +365,31 @@ describe("moves", () => {
     me = C;
     expect(await playMatchMove({ matchId: id, column: 0, expectedMoveCount: 2 })).toEqual({ error: "not_found" });
     expect(await getGameMatch({ matchId: id })).toEqual({ error: "not_found" });
+  });
+
+  it("writes the invitee as the first mover on a new invite, and plays a row made before the column (null) the same way", async () => {
+    const id = await started();
+    expect(matches[0]).toMatchObject({ firstMoverId: B, level: null, rematchOfId: null, seriesGame: null, seriesId: null });
+    matches[0].firstMoverId = null;
+    me = A;
+    expect(await getGameMatch({ matchId: id })).toMatchObject({ error: null, match: { you: 2, youInvited: true, turn: "them" } });
+    expect(await move(A, id, 3)).toEqual({ error: "not_your_turn" });
+    expect(await move(B, id, 3)).toMatchObject({ error: null, match: { you: 1, moves: "3", turn: "them" } });
+    expect(await move(A, id, 4)).toMatchObject({ error: null, match: { you: 2, moves: "34", turn: "them" } });
+    expect(matches[0].firstMoverId).toBeNull();
+  });
+
+  it("lets an inviter set as the first mover play first, with the turn notice going to the invitee", async () => {
+    const id = await started();
+    matches[0].firstMoverId = A;
+    me = A;
+    expect(await getGameMatch({ matchId: id })).toMatchObject({ error: null, match: { you: 1, youInvited: true, turn: "you" } });
+    expect(await move(B, id, 3)).toEqual({ error: "not_your_turn" });
+    pushActivity.mockReset();
+    expect(await move(A, id, 3)).toMatchObject({ error: null, match: { you: 1, moves: "3", turn: "them" } });
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([expect.objectContaining({ recipientId: B, actorId: A })]);
+    expect(await move(A, id, 3)).toEqual({ error: "not_your_turn" });
+    expect(await move(B, id, 4)).toMatchObject({ error: null, match: { you: 2, youInvited: false, moves: "34", turn: "them" } });
   });
 
   it("answers a double tap or a stale board with 'stale', writing the move once", async () => {

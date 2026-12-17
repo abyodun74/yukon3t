@@ -174,6 +174,7 @@ export async function inviteToMatch(input: {
         collabId: space.kind === "COLLAB" ? space.id : null,
         inviterId: user.id,
         inviteeId,
+        firstMoverId: inviteeId,
         openPairKey,
         inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
         inviterSeenAt: now,

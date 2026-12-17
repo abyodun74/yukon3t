@@ -4,6 +4,7 @@ import { capList, namedPerson } from "@/lib/gift-export";
 import type { HiddenState } from "@/lib/hidden-chats-rules";
 import { publicMoveList } from "@/lib/games/word-tiles/rules";
 import { publicGroupMoveList } from "@/lib/games/word-tiles/group-match";
+import { firstMoverOf } from "@/lib/games/matches";
 
 // The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
 // Row, Chess, Pool, Snooker, Word Tiles and Tic-Tac-Toe games this person invited someone to or was invited to (Games hub Phases 3-6,
@@ -12,8 +13,8 @@ import { publicGroupMoveList } from "@/lib/games/word-tiles/group-match";
 // named only by display name and username, and only while ACTIVE and not blocked either way / a hidden-chat peer
 // ("not_shown" otherwise); a match with a hidden peer is left out entirely unless the PIN unlock is live (the caller
 // passes an empty HiddenState then). The space is its kind and id only. Each match: which game, who invited whom, your
-// side (the invitee has the first disc / White / the break; `yourColor` names it for Chess, `youBreak` for Pool and
-// Snooker, `yourMark` X or O for Tic-Tac-Toe), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
+// side (the first mover, GameMatch.firstMoverId or the invitee when it is null, has the first disc / White / the break;
+// `yourColor` names it for Chess, `youBreak` for Pool and Snooker, `yourMark` X or O for Tic-Tac-Toe), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
 // a-y per square of the 5 x 5 board, along each row from the top left; Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
 // tokens such as "a17950p62s0f-1" = angle in hundredths of a degree, strength, side and top/back spin, plus "x..y.."
 // for where the cue ball was placed, in millimetres; Word Tiles: turn tokens such as "P77C78A" = tiles placed by row,
@@ -48,6 +49,8 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
       circleId: true,
       collabId: true,
       inviterId: true,
+      inviteeId: true,
+      firstMoverId: true,
       status: true,
       moves: true,
       winnerId: true,
@@ -63,17 +66,18 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
     rows.map((row) => {
       const youInvited = row.inviterId === userId;
       const other = youInvited ? row.invitee : row.inviter;
+      const youFirst = firstMoverOf(row) === userId;
       return {
         id: row.id,
         game: row.gameKey,
         space: { kind: row.spaceKind, id: row.spaceKind === "CIRCLE" ? row.circleId : row.collabId },
         youInvited,
         otherPlayer: namedPerson(other, withheld),
-        yourDisc: youInvited ? "second" : "first",
-        yourColor: row.gameKey === "chess" ? (youInvited ? "black" : "white") : null,
-        youBreak: row.gameKey === "pool" || row.gameKey === "snooker" ? !youInvited : null,
-        youMoveFirst: row.gameKey === "wordTiles" ? !youInvited : null,
-        yourMark: row.gameKey === "ticTacToe" ? (youInvited ? "O" : "X") : null,
+        yourDisc: youFirst ? "first" : "second",
+        yourColor: row.gameKey === "chess" ? (youFirst ? "white" : "black") : null,
+        youBreak: row.gameKey === "pool" || row.gameKey === "snooker" ? youFirst : null,
+        youMoveFirst: row.gameKey === "wordTiles" ? youFirst : null,
+        yourMark: row.gameKey === "ticTacToe" ? (youFirst ? "X" : "O") : null,
         status: row.status,
         moves: row.gameKey === "wordTiles" ? publicMoveList(row.moves) : row.moves,
         endReason: row.endReason,

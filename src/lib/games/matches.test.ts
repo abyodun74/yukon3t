@@ -5,6 +5,7 @@ import {
   buildMatchView,
   decideMove,
   isOpenStatus,
+  firstMoverOf,
   lapsedTransition,
   matchPairKey,
   matchPlayerOf,
@@ -12,11 +13,18 @@ import {
   opponentOf,
   seenWriteDue,
   shouldPushTurn,
+  replayCueMatch,
   turnUserId,
+  type MatchGame,
   type MatchRow,
 } from "@/lib/games/matches";
+import { chooseCueBotShot } from "@/lib/games/cue/bot";
+import { formatShot } from "@/lib/games/cue/shot";
+import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
+import { newWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
+import { replayWordTilesMatch } from "@/lib/games/word-tiles/match";
 
-// Shared match rules: who has which disc (the invitee moves first), the pair key, lapses (expired invites, abandoned
+// Shared match rules: who has which disc (the first mover: firstMoverId, null = the invitee), the pair key, lapses (expired invites, abandoned
 // games), every move decision (not a player, stale, not started, over, not their turn, illegal, a finishing move),
 // when "your turn" is pushed, and the view a player gets (only this game's result, from their side).
 
@@ -33,6 +41,7 @@ function row(over: Partial<MatchRow> = {}): MatchRow & { updatedAt: Date } {
     collabId: null,
     inviterId: INVITER,
     inviteeId: INVITEE,
+    firstMoverId: null,
     status: "ACTIVE",
     moves: "",
     moveCount: 0,
@@ -58,6 +67,29 @@ describe("players", () => {
     expect(matchPlayerOf(m, "csomeoneelse")).toBeNull();
     expect(matchUserOf(m, 1)).toBe(INVITEE);
     expect(opponentOf(m, INVITER)).toBe(INVITEE);
+  });
+
+  it("reads a null first mover, or one set to the invitee, exactly as before", () => {
+    for (const m of [row({ firstMoverId: null }), row({ firstMoverId: INVITEE })]) {
+      expect(firstMoverOf(m)).toBe(INVITEE);
+      expect(matchPlayerOf(m, INVITEE)).toBe(1);
+      expect(matchPlayerOf(m, INVITER)).toBe(2);
+      expect(matchUserOf(m, 1)).toBe(INVITEE);
+      expect(matchUserOf(m, 2)).toBe(INVITER);
+    }
+  });
+
+  it("gives an inviter who moves first the first disc, and the invitee the second", () => {
+    const m = row({ firstMoverId: INVITER });
+    expect(firstMoverOf(m)).toBe(INVITER);
+    expect(matchPlayerOf(m, INVITER)).toBe(1);
+    expect(matchPlayerOf(m, INVITEE)).toBe(2);
+    expect(matchPlayerOf(m, "csomeoneelse")).toBeNull();
+    expect(matchUserOf(m, 1)).toBe(INVITER);
+    expect(matchUserOf(m, 2)).toBe(INVITEE);
+    expect(opponentOf(m, INVITER)).toBe(INVITEE);
+    // Someone who isn't a player (the CHECK refuses it) never takes the first disc: it reads as the invitee.
+    expect(firstMoverOf(row({ firstMoverId: "cstranger001" }))).toBe(INVITEE);
   });
 
   it("keys a pair the same whoever invites", () => {
@@ -229,5 +261,95 @@ describe("Tic-Tac-Toe (Phase 9)", () => {
     const last = "abcdefghijklmnopqrstuvwxy"[xs[12]];
     const draw = decideMove(ttt({ moves: letters, moveCount: 24 }), INVITEE, last, 24);
     expect(draw).toMatchObject({ ok: true, finished: { endReason: "DRAW", winnerId: null } });
+  });
+});
+
+describe("an inviter who moves first (firstMoverId)", () => {
+  const space = { kind: "CIRCLE" as const, id: "ccircle00001", name: "Runners" };
+  const person = { id: INVITEE, name: "Bo", username: "bo" };
+  const flip = (id: string | null) => (id === INVITER ? INVITEE : id === INVITEE ? INVITER : id);
+
+  /**
+   * Plays `moves` one at a time through decideMove twice, once with the invitee first (firstMoverId null) and once with
+   * the inviter first, checking at every step that the stored list is the same, that only the side to move may move
+   * (the other gets not_your_turn), that the side to move is the other person in the flipped match, and that a winner
+   * flips too. Answers both final rows.
+   */
+  function playBoth(game: MatchGame, moves: readonly (number | string)[], ctx: Parameters<typeof decideMove>[4] = {}) {
+    let a = row({ gameKey: game });
+    let b = row({ gameKey: game, firstMoverId: INVITER });
+    for (const move of moves) {
+      const turnA = turnUserId(a, ctx);
+      const turnB = turnUserId(b, ctx);
+      expect(turnA).not.toBeNull();
+      expect(turnB).toBe(flip(turnA));
+      expect(decideMove(a, flip(turnA)!, move, a.moveCount, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+      expect(decideMove(b, flip(turnB)!, move, b.moveCount, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+      const da = decideMove(a, turnA!, move, a.moveCount, ctx);
+      const db = decideMove(b, turnB!, move, b.moveCount, ctx);
+      if (!da.ok || !db.ok) throw new Error(`${game}: ${JSON.stringify([da, db])}`);
+      expect(db.moves).toBe(da.moves);
+      expect(db.moveCount).toBe(da.moveCount);
+      expect(db.finished?.endReason).toBe(da.finished?.endReason);
+      expect(db.finished?.winnerId ?? null).toBe(flip(da.finished?.winnerId ?? null));
+      const status = da.finished ? ("FINISHED" as const) : ("ACTIVE" as const);
+      a = row({ gameKey: game, moves: da.moves, moveCount: da.moveCount, status, winnerId: da.finished?.winnerId ?? null, endReason: da.finished?.endReason ?? null });
+      b = row({ gameKey: game, firstMoverId: INVITER, moves: db.moves, moveCount: db.moveCount, status, winnerId: db.finished?.winnerId ?? null, endReason: db.finished?.endReason ?? null });
+    }
+    return { a, b };
+  }
+
+  it("Four in a Row: the inviter drops the first disc and takes the game with the first player's line", () => {
+    expect(turnUserId(row({ firstMoverId: INVITER }))).toBe(INVITER);
+    expect(decideMove(row({ firstMoverId: INVITER }), INVITEE, 3, 0)).toEqual({ ok: false, error: "not_your_turn" });
+    const { b } = playBoth("fourInARow", [0, 6, 1, 6, 2, 6, 3]);
+    expect(b).toMatchObject({ status: "FINISHED", winnerId: INVITER });
+    const win = decideMove(row({ firstMoverId: INVITER, moves: "061626", moveCount: 6 }), INVITER, 3, 6);
+    expect(win).toMatchObject({ ok: true, finished: { endReason: "FOUR_IN_A_ROW", winnerId: INVITER } });
+  });
+
+  it("Chess: the inviter is White and moves first; the mated side flips with them", () => {
+    expect(turnUserId(row({ gameKey: "chess", firstMoverId: INVITER }))).toBe(INVITER);
+    const { a, b } = playBoth("chess", ["f2f3", "e7e5", "g2g4", "d8h4"]);
+    expect(a.winnerId).toBe(INVITER);
+    expect(b.winnerId).toBe(INVITEE);
+    const view = buildMatchView(b, INVITER, person, space)!;
+    expect(view).toMatchObject({ you: 1, youInvited: true, result: { endReason: "CHECKMATE", winner: "them" } });
+    expect(buildMatchView(b, INVITEE, { ...person, id: INVITER }, space)).toMatchObject({ you: 2, youInvited: false, result: { winner: "you" } });
+  });
+
+  it("Tic-Tac-Toe: the inviter is X and moves first", () => {
+    expect(turnUserId(row({ gameKey: "ticTacToe", firstMoverId: INVITER }))).toBe(INVITER);
+    const { b } = playBoth("ticTacToe", ["a", "f", "b", "g", "c", "h", "d"]);
+    expect(b).toMatchObject({ status: "FINISHED", winnerId: INVITER });
+  });
+
+  it.each(["pool", "snooker"] as const)("%s: the inviter breaks, and every later shot's shooter flips with them", (game) => {
+    const place = game === "pool" ? { x: 400, y: 635 } : { x: 600, y: 860 };
+    expect(turnUserId(row({ gameKey: game, firstMoverId: INVITER }))).toBe(INVITER);
+    const shots: string[] = [formatShot({ angle: 0, power: 100, side: 0, follow: 0, place })];
+    for (let n = 1; n < 10; n++) {
+      const state = replayCueMatch(game, shots.join(" "))!;
+      if (state.over) break;
+      shots.push(formatShot(chooseCueBotShot(state, "beginner", 7, n)));
+    }
+    playBoth(game, shots);
+  });
+
+  it("Word Tiles: the inviter moves first and is dealt the first rack", () => {
+    const ctx = { wordTiles: { dict: wordTilesDictionary(), random: wordTilesMatchRandom(newWordTilesMatchSecret()), cacheKey: "cfirstmover1" } };
+    expect(turnUserId(row({ gameKey: "wordTiles", firstMoverId: INVITER }), ctx)).toBe(INVITER);
+    const { a, b } = playBoth("wordTiles", ["-", "-", "-"], ctx);
+    const state = replayWordTilesMatch(b.moves, ctx.wordTiles, ctx.wordTiles.cacheKey)!;
+    expect(buildMatchView(b, INVITER, person, space, ctx)!.wordTiles!.rack).toBe(state.racks[0]);
+    expect(buildMatchView(b, INVITEE, { ...person, id: INVITER }, space, ctx)!.wordTiles!.rack).toBe(state.racks[1]);
+    expect(buildMatchView(a, INVITEE, { ...person, id: INVITER }, space, ctx)!.wordTiles!.rack).toBe(state.racks[0]);
+  });
+
+  it("shows each side its own disc and turn in the view, and keeps youInvited about the invite only", () => {
+    const m = row({ firstMoverId: INVITER });
+    expect(buildMatchView(m, INVITER, person, space)).toMatchObject({ you: 1, youInvited: true, turn: "you" });
+    expect(buildMatchView(m, INVITEE, { ...person, id: INVITER }, space)).toMatchObject({ you: 2, youInvited: false, turn: "them" });
+    expect(buildMatchView(row(), INVITER, person, space)).toMatchObject({ you: 2, youInvited: true, turn: "them" });
   });
 });

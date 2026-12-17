@@ -59,11 +59,28 @@ describe("the referee and the view", () => {
       moveCount: 0,
       inviterId: "a",
       inviteeId: "b",
-    } as Pick<MatchRow, "gameKey" | "status" | "moves" | "moveCount" | "inviterId" | "inviteeId">;
+      firstMoverId: null,
+    } as Pick<MatchRow, "gameKey" | "status" | "moves" | "moveCount" | "inviterId" | "inviteeId" | "firstMoverId">;
     expect(decideMove(row, "b", "-", 0)).toEqual({ ok: false, error: "finished" });
     const ctx = { wordTiles: { dict, random: wordTilesMatchRandom(newWordTilesMatchSecret()), cacheKey: "m2" } };
     expect(decideMove(row, "b", "-", 0, ctx)).toMatchObject({ ok: true, moves: "-", moveCount: 1 });
     expect(decideMove(row, "a", "-", 0, ctx)).toEqual({ ok: false, error: "not_your_turn" });
     expect(decideMove(row, "b", "P77Q78Q", 0, ctx)).toMatchObject({ ok: false, error: "illegal_move", refusal: { reason: expect.any(String) } });
+  });
+
+  it("starts with the first mover: the invitee when null or set to them, the inviter when set to them", () => {
+    const base = { gameKey: "wordTiles", status: "ACTIVE" as const, moves: "", moveCount: 0, inviterId: "a", inviteeId: "b" };
+    const ctx = { wordTiles: { dict, random: wordTilesMatchRandom(newWordTilesMatchSecret()), cacheKey: "m3" } };
+    for (const firstMoverId of [null, "b"]) {
+      const row = { ...base, firstMoverId };
+      expect(decideMove(row, "b", "-", 0, ctx)).toMatchObject({ ok: true, moves: "-", moveCount: 1 });
+      expect(decideMove(row, "a", "-", 0, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+      expect(decideMove({ ...row, moves: "-", moveCount: 1 }, "a", "-", 1, ctx)).toMatchObject({ ok: true, moves: "- -" });
+    }
+    const inviterFirst = { ...base, firstMoverId: "a" };
+    expect(decideMove(inviterFirst, "a", "-", 0, ctx)).toMatchObject({ ok: true, moves: "-", moveCount: 1 });
+    expect(decideMove(inviterFirst, "b", "-", 0, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+    expect(decideMove({ ...inviterFirst, moves: "-", moveCount: 1 }, "b", "-", 1, ctx)).toMatchObject({ ok: true, moves: "- -" });
+    expect(decideMove({ ...inviterFirst, moves: "-", moveCount: 1 }, "a", "-", 1, ctx)).toEqual({ ok: false, error: "not_your_turn" });
   });
 });
