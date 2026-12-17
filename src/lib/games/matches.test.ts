@@ -11,10 +11,14 @@ import {
   matchPlayerOf,
   matchUserOf,
   opponentOf,
+  playAgainAllowed,
+  playAgainFirstMover,
+  playAgainView,
   seenWriteDue,
   shouldPushTurn,
   replayCueMatch,
   turnUserId,
+  type MatchEnd,
   type MatchGame,
   type MatchRow,
 } from "@/lib/games/matches";
@@ -183,8 +187,64 @@ describe("the view", () => {
   it("carries nothing but this match: no totals, ratings or records", () => {
     const view = buildMatchView(row(), INVITEE, person, space)!;
     expect(Object.keys(view).sort()).toEqual(
-      ["game", "id", "inviteExpiresAt", "moveCount", "moves", "opponent", "result", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
+      ["game", "id", "inviteExpiresAt", "moveCount", "moves", "opponent", "playAgain", "result", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
     );
+  });
+});
+
+describe("play again (Phase B)", () => {
+  const space = { kind: "CIRCLE" as const, id: "ccircle00001", name: "Runners" };
+  const person = { id: INVITER, name: "Amara", username: "amara" };
+  const RESULTS: MatchEnd[] = ["FOUR_IN_A_ROW", "CHECKMATE", "EIGHT_BALL", "EIGHT_BALL_FOUL", "FINAL_BLACK", "FINAL_BLACK_FOUL", "FINAL_TALLY", "DRAW", "RESIGNED"];
+  const done = (endReason: MatchEnd, over: Partial<MatchRow> = {}) => row({ status: "FINISHED", endReason, ...over });
+
+  it("is offered on every real result, never after ABANDONED or ENDED, and never on a game that isn't finished", () => {
+    for (const endReason of RESULTS) expect(playAgainAllowed(done(endReason)), endReason).toBe(true);
+    for (const endReason of ["ABANDONED", "ENDED"] as const) expect(playAgainAllowed(done(endReason)), endReason).toBe(false);
+    for (const status of ["INVITED", "ACTIVE", "DECLINED", "CANCELLED", "EXPIRED"] as const) {
+      expect(playAgainAllowed(row({ status, endReason: "RESIGNED" })), status).toBe(false);
+    }
+    expect(playAgainAllowed(row({ status: "FINISHED", endReason: null }))).toBe(false);
+  });
+
+  it("gives the first move to whoever did not have it: a null (older) row or the invitee first -> the inviter, and back", () => {
+    expect(playAgainFirstMover(row({ firstMoverId: null }))).toBe(INVITER);
+    expect(playAgainFirstMover(row({ firstMoverId: INVITEE }))).toBe(INVITER);
+    expect(playAgainFirstMover(row({ firstMoverId: INVITER }))).toBe(INVITEE);
+    // Whoever invites the new game, it keeps alternating: A first, then B, then A.
+    const a = row({ firstMoverId: INVITER });
+    const b = row({ inviterId: INVITEE, inviteeId: INVITER, firstMoverId: playAgainFirstMover(a) });
+    expect(firstMoverOf(b)).toBe(INVITEE);
+    const c = row({ firstMoverId: playAgainFirstMover(b) });
+    expect(firstMoverOf(c)).toBe(INVITER);
+  });
+
+  it("says where each player stands: available, asked by you, asked by them, started", () => {
+    const finished = done("RESIGNED");
+    expect(playAgainView(finished, INVITER, null)).toEqual({ state: "available" });
+    const asked = { id: "cmatch000002", status: "INVITED" as const, inviterId: INVITEE };
+    expect(playAgainView(finished, INVITEE, asked)).toEqual({ state: "invitedByYou", matchId: "cmatch000002" });
+    expect(playAgainView(finished, INVITER, asked)).toEqual({ state: "invitedYou", matchId: "cmatch000002" });
+    for (const status of ["ACTIVE", "FINISHED"] as const) {
+      expect(playAgainView(finished, INVITER, { ...asked, status })).toEqual({ state: "started", matchId: "cmatch000002" });
+      expect(playAgainView(finished, INVITEE, { ...asked, status })).toEqual({ state: "started", matchId: "cmatch000002" });
+    }
+    // A play-again game that no longer stands reads as none.
+    for (const status of ["DECLINED", "CANCELLED", "EXPIRED"] as const) {
+      expect(playAgainView(finished, INVITER, { ...asked, status })).toEqual({ state: "available" });
+    }
+    expect(playAgainView(done("ABANDONED"), INVITER, asked)).toBeNull();
+    expect(playAgainView(row(), INVITER, null)).toBeNull();
+  });
+
+  it("puts it in the view, built purely from the row and the play-again row the server passes", () => {
+    const finished = done("FOUR_IN_A_ROW", { winnerId: INVITEE, moves: "0616263", moveCount: 7 });
+    expect(buildMatchView(finished, INVITEE, person, space)!.playAgain).toEqual({ state: "available" });
+    const asked = { id: "cmatch000002", status: "INVITED" as const, inviterId: INVITER };
+    expect(buildMatchView(finished, INVITEE, person, space, {}, asked)!.playAgain).toEqual({ state: "invitedYou", matchId: "cmatch000002" });
+    expect(buildMatchView(finished, INVITER, person, space, {}, asked)!.playAgain).toEqual({ state: "invitedByYou", matchId: "cmatch000002" });
+    expect(buildMatchView(row(), INVITEE, person, space, {}, asked)!.playAgain).toBeNull();
+    expect(buildMatchView(done("ENDED"), INVITEE, person, space, {}, null)!.playAgain).toBeNull();
   });
 });
 

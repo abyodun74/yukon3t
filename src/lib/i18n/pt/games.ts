@@ -283,6 +283,13 @@ export const games: typeof gamesEn = {
       keepPlaying: "Continuar jogando",
       back: "Voltar para todas as partidas",
       waitingNote: "Você receberá uma notificação quando for sua vez, a menos que esteja olhando esta partida.",
+      playAgain: "Jogar de novo",
+      playAgainYouFirst: "Se jogarem de novo, você começa.",
+      playAgainThemFirst: "Se jogarem de novo, {name} começa.",
+      playAgainWaiting: "Você chamou {name} para jogar de novo. Aguardando a resposta.",
+      playAgainInvitedYou: "{name} quer jogar de novo.",
+      playAgainStarted: "Você e {name} já começaram uma nova partida.",
+      playAgainOpen: "Abrir a nova partida",
       result: {
         you: "Você fez quatro em linha. Esta partida é sua.",
         them: "{name} fez quatro em linha e ficou com esta partida.",
@@ -433,7 +440,7 @@ export const games: typeof gamesEn = {
       not_solved: "Não foi possível confirmar o xeque-mate desta partida. Tente uma nova partida.",
     },
     together: {
-      intro: "Jogue xadrez com alguém de um dos seus Circles ou Collabs. A pessoa convidada joga com as brancas e começa. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+      intro: "Jogue xadrez com alguém de um dos seus Circles ou Collabs. A pessoa convidada joga com as brancas e começa; toda vez que vocês jogam de novo, as brancas passam para o outro jogador. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
       youWhite: "Você joga com as brancas e começa.",
       youBlack: "Você joga com as pretas. {name} joga com as brancas e começa.",
       illegalMove: "Esse lance não é permitido. Escolha outro.",
@@ -578,7 +585,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "A bola 8 caiu antes da hora ou com falta. Tente uma nova partida.",
     together: {
       intro:
-        "Jogue bilhar com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar dá a saída. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+        "Jogue bilhar com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar dá a saída; toda vez que vocês jogam de novo, a saída passa para o outro jogador. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
       result: {
         you: "Você encaçapou a bola 8. Esta partida é sua.",
         them: "{name} encaçapou a bola 8. Esta partida fica com o outro lado.",
@@ -615,7 +622,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "A preta final caiu com falta. Tente uma nova partida.",
     together: {
       intro:
-        "Jogue snooker com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar dá a saída. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+        "Jogue snooker com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar dá a saída; toda vez que vocês jogam de novo, a saída passa para o outro jogador. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
       result: {
         you: "Você encaçapou a preta final. Esta partida é sua.",
         them: "{name} encaçapou a preta final. Esta partida fica com o outro lado.",
@@ -769,7 +776,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jogue Peças de palavras com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar começa. Os pontos contam só dentro de cada partida, para decidi-la: nada é somado entre partidas nem comparado, e estas partidas nunca abrem níveis. Você vê só as suas peças; as do outro jogador e o saco ficam escondidos.",
+        "Jogue Peças de palavras com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar começa; toda vez que vocês jogam de novo, quem começa é o outro jogador. Os pontos contam só dentro de cada partida, para decidi-la: nada é somado entre partidas nem comparado, e estas partidas nunca abrem níveis. Você vê só as suas peças; as do outro jogador e o saco ficam escondidos.",
       youFirst: "Você começa.",
       themFirst: "{name} começa.",
       result: {
@@ -1170,7 +1177,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jogue com alguém de um dos seus Circles ou Collabs no tabuleiro de 5 × 5, quatro em linha. Quem você convida é o X e joga primeiro. Só aparece quem fez linha em cada partida: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+        "Jogue com alguém de um dos seus Circles ou Collabs no tabuleiro de 5 × 5, quatro em linha. Quem você convida é o X e joga primeiro; toda vez que vocês jogam de novo, o X passa para o outro jogador. Só aparece quem fez linha em cada partida: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
       board: "Um tabuleiro de {size} × {size}: faça {connect} em linha.",
       youX: "Você é o X e joga primeiro.",
       youO: "Você é o O. {name} é o X e joga primeiro.",

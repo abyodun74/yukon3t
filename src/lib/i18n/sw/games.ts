@@ -283,6 +283,13 @@ export const games: typeof gamesEn = {
       keepPlaying: "Endelea kucheza",
       back: "Rudi kwenye michezo yote",
       waitingNote: "Utapata arifa ikifika zamu yako, isipokuwa kama unatazama mchezo huu.",
+      playAgain: "Cheza tena",
+      playAgainYouFirst: "Mkicheza tena, hatua ya kwanza itakuwa yako.",
+      playAgainThemFirst: "Mkicheza tena, hatua ya kwanza itakuwa ya {name}.",
+      playAgainWaiting: "Umemwomba {name} mcheze tena. Tunasubiri jibu lake.",
+      playAgainInvitedYou: "{name} anataka mcheze tena.",
+      playAgainStarted: "Wewe na {name} mmeshaanza mchezo mpya.",
+      playAgainOpen: "Fungua mchezo mpya",
       result: {
         you: "Umepanga nne mfululizo. Mchezo huu ni wako.",
         them: "{name} amepanga nne mfululizo. Mchezo huu ni wake.",
@@ -433,7 +440,7 @@ export const games: typeof gamesEn = {
       not_solved: "Shah mati ya mchezo huu haikuweza kuthibitishwa. Jaribu mchezo mpya.",
     },
     together: {
-      intro: "Cheza sataranji na mtu kutoka kwenye mojawapo ya Circles au Collabs zako. Mtu unayemwalika anacheza na weupe na anaanza. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui viwango kamwe.",
+      intro: "Cheza sataranji na mtu kutoka kwenye mojawapo ya Circles au Collabs zako. Mtu unayemwalika anacheza na weupe na anaanza; kila mnapocheza tena, weupe huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui viwango kamwe.",
       youWhite: "Unacheza na weupe na unaanza.",
       youBlack: "Unacheza na weusi. {name} anacheza na weupe na anaanza.",
       illegalMove: "Hatua hiyo hairuhusiwi. Chagua nyingine.",
@@ -578,7 +585,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Mpira 8 uliingia mapema au pamoja na kosa. Jaribu mchezo mpya.",
     together: {
       intro:
-        "Cheza pool na mtu kutoka mojawapo ya Circles au Collabs zako. Mtu unayemwalika ndiye anayevunja. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui ngazi kamwe.",
+        "Cheza pool na mtu kutoka mojawapo ya Circles au Collabs zako. Mtu unayemwalika ndiye anayevunja; kila mnapocheza tena, zamu ya kuvunja huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui ngazi kamwe.",
       result: {
         you: "Uliingiza mpira 8. Mchezo huu ni wako.",
         them: "{name} aliingiza mpira 8. Mchezo huu ni wake.",
@@ -615,7 +622,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Mweusi wa mwisho uliingia pamoja na kosa. Jaribu mchezo mpya.",
     together: {
       intro:
-        "Cheza snooka na mtu kutoka mojawapo ya Circles au Collabs zako. Mtu unayemwalika ndiye anayevunja. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui ngazi kamwe.",
+        "Cheza snooka na mtu kutoka mojawapo ya Circles au Collabs zako. Mtu unayemwalika ndiye anayevunja; kila mnapocheza tena, zamu ya kuvunja huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui ngazi kamwe.",
       result: {
         you: "Uliingiza mweusi wa mwisho. Mchezo huu ni wako.",
         them: "{name} aliingiza mweusi wa mwisho. Mchezo huu ni wake.",
@@ -769,7 +776,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Cheza Vigae vya Maneno na mtu kutoka mojawapo ya Circles au Collabs zako. Mtu unayemwalika ndiye anayeanza. Alama zinahesabiwa ndani ya kila mchezo tu, ili kuuamua: hakuna kinachojumlishwa kati ya michezo wala kulinganishwa, na michezo hii haifungui ngazi kamwe. Unaona vigae vyako tu; vigae vya mchezaji mwingine na mfuko hubaki vimefichwa.",
+        "Cheza Vigae vya Maneno na mtu kutoka mojawapo ya Circles au Collabs zako. Mtu unayemwalika ndiye anayeanza; kila mnapocheza tena, mchezaji mwingine ndiye anayeanza. Alama zinahesabiwa ndani ya kila mchezo tu, ili kuuamua: hakuna kinachojumlishwa kati ya michezo wala kulinganishwa, na michezo hii haifungui ngazi kamwe. Unaona vigae vyako tu; vigae vya mchezaji mwingine na mfuko hubaki vimefichwa.",
       youFirst: "Unaanza wewe.",
       themFirst: "{name} anaanza.",
       result: {
@@ -1170,7 +1177,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Cheza na mtu wa mojawapo ya Circles au Collab zako kwenye ubao wa 5 × 5, nne mfululizo. Unayemwalika ni X na anaanza. Kinachoonyeshwa ni nani aliyepanga mstari katika kila mchezo tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui viwango kamwe.",
+        "Cheza na mtu wa mojawapo ya Circles au Collab zako kwenye ubao wa 5 × 5, nne mfululizo. Unayemwalika ni X na anaanza; kila mnapocheza tena, X huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni nani aliyepanga mstari katika kila mchezo tu: hakuna kinachojumlishwa wala kulinganishwa, na michezo hii haifungui viwango kamwe.",
       board: "Ubao wa {size} × {size}: panga {connect} mfululizo.",
       youX: "Wewe ni X na unaanza.",
       youO: "Wewe ni O. {name} ni X na anaanza.",

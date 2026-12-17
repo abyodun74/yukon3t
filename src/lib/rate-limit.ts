@@ -497,7 +497,7 @@ const limiterDefinitions = {
   // Games hub Phase 3, shared matches (app/actions/game-matches.ts). gameMatchInvite (per inviter) and
   // gameMatchInvitePair (per inviter:invitee, a day) each send a bell row and a push to another person, so they are an
   // anti-harassment cap and sit on the database fallback, never unlimited during an Upstash outage. gameMatchMove (a
-  // disc dropped, a chess move or a cue shot; a Four in a Row game is at most 21 per player), gameMatchManage (accept / decline / cancel / resign) and
+  // disc dropped, a chess move or a cue shot; a Four in a Row game is at most 21 per player), gameMatchManage (accept / decline / cancel / resign / play again) and
   // gameMatchRead (the hub's list, one match, the opponent picker, each re-read on a realtime signal) fail open.
   gameMatchInvite: makeLimiter(20, "1 h"),
   gameMatchInvitePair: makeLimiter(5, "24 h"),

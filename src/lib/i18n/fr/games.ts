@@ -283,6 +283,13 @@ export const games: typeof gamesEn = {
       keepPlaying: "Continuer à jouer",
       back: "Retour à toutes les parties",
       waitingNote: "Vous recevrez une notification quand ce sera à vous, sauf si vous regardez cette partie.",
+      playAgain: "Rejouer",
+      playAgainYouFirst: "Si vous rejouez, c'est vous qui commencerez.",
+      playAgainThemFirst: "Si vous rejouez, c'est {name} qui commencera.",
+      playAgainWaiting: "Vous avez proposé à {name} de rejouer. En attente de sa réponse.",
+      playAgainInvitedYou: "{name} aimerait rejouer.",
+      playAgainStarted: "Vous avez déjà commencé une nouvelle partie avec {name}.",
+      playAgainOpen: "Ouvrir la nouvelle partie",
       result: {
         you: "Vous avez aligné quatre jetons. Cette partie est à vous.",
         them: "{name} a aligné quatre jetons. Cette partie lui revient.",
@@ -433,7 +440,7 @@ export const games: typeof gamesEn = {
       not_solved: "Impossible de confirmer l'échec et mat de cette partie. Essayez une nouvelle partie.",
     },
     together: {
-      intro: "Jouez aux échecs avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée joue les Blancs et commence. Seule la fin de chaque partie est indiquée : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
+      intro: "Jouez aux échecs avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée joue les Blancs et commence ; chaque fois que vous rejouez, les Blancs passent à l'autre joueur. Seule la fin de chaque partie est indiquée : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
       youWhite: "Vous jouez les Blancs et commencez.",
       youBlack: "Vous jouez les Noirs. {name} joue les Blancs et commence.",
       illegalMove: "Ce coup n'est pas autorisé. Choisissez-en un autre.",
@@ -578,7 +585,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "La 8 est entrée trop tôt ou avec une faute. Essayez une nouvelle partie.",
     together: {
       intro:
-        "Jouez au billard avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée fait la casse. Seule la fin de chaque partie est montrée : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
+        "Jouez au billard avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée fait la casse ; chaque fois que vous rejouez, c'est à l'autre joueur de casser. Seule la fin de chaque partie est montrée : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
       result: {
         you: "Vous avez rentré la 8. Cette partie est à vous.",
         them: "{name} a rentré la 8. Cette partie est la sienne.",
@@ -615,7 +622,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "La noire finale est entrée avec une faute. Essayez une nouvelle partie.",
     together: {
       intro:
-        "Jouez au snooker avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée fait la casse. Seule la fin de chaque partie est montrée : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
+        "Jouez au snooker avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée fait la casse ; chaque fois que vous rejouez, c'est à l'autre joueur de casser. Seule la fin de chaque partie est montrée : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
       result: {
         you: "Vous avez rentré la noire finale. Cette partie est à vous.",
         them: "{name} a rentré la noire finale. Cette partie est la sienne.",
@@ -769,7 +776,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jouez aux Tuiles de mots avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée commence. Les points ne comptent qu'à l'intérieur de chaque partie, pour la décider : rien n'est additionné d'une partie à l'autre ni comparé, et ces parties n'ouvrent jamais de niveau. Vous ne voyez que vos propres tuiles ; celles de l'autre joueur et le sac restent cachés.",
+        "Jouez aux Tuiles de mots avec quelqu'un de l'un de vos Circles ou Collabs. La personne invitée commence ; chaque fois que vous rejouez, c'est l'autre joueur qui commence. Les points ne comptent qu'à l'intérieur de chaque partie, pour la décider : rien n'est additionné d'une partie à l'autre ni comparé, et ces parties n'ouvrent jamais de niveau. Vous ne voyez que vos propres tuiles ; celles de l'autre joueur et le sac restent cachés.",
       youFirst: "Vous commencez.",
       themFirst: "{name} commence.",
       result: {
@@ -1170,7 +1177,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jouez avec quelqu'un de l'un de vos Circles ou Collabs sur la grille de 5 × 5, quatre alignés. La personne que vous invitez est X et joue en premier. Seul compte qui a fait un alignement dans chaque partie : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
+        "Jouez avec quelqu'un de l'un de vos Circles ou Collabs sur la grille de 5 × 5, quatre alignés. La personne que vous invitez est X et joue en premier ; chaque fois que vous rejouez, le X passe à l'autre joueur. Seul compte qui a fait un alignement dans chaque partie : rien n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
       board: "Une grille de {size} × {size} : alignez-en {connect}.",
       youX: "Vous êtes X et vous jouez en premier.",
       youO: "Vous êtes O. {name} est X et joue en premier.",

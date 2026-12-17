@@ -29,6 +29,10 @@ const rateLimit = vi.fn<(name: string, key: string) => Promise<boolean>>();
 const pushActivity = vi.fn();
 const hiddenPushes = vi.fn();
 const published = vi.fn();
+// Every gameMatch.findMany's where, to count the queries a read makes (one batched play-again lookup, no N+1).
+const matchQueries: Record<string, unknown>[] = [];
+// Creates the unique indexes refused (P2002), to show a race really met on openPairKey.
+let uniqueRefusals = 0;
 
 function matchesWhere(r: Row, where: Record<string, unknown>): boolean {
   for (const [key, value] of Object.entries(where)) {
@@ -40,6 +44,7 @@ function matchesWhere(r: Row, where: Record<string, unknown>): boolean {
       if ("in" in cond && !(cond.in as unknown[]).includes(v)) return false;
       if ("notIn" in cond && (cond.notIn as unknown[]).includes(v)) return false;
       if ("lte" in cond && !(v !== null && (v as Date).getTime() <= (cond.lte as Date).getTime())) return false;
+      if ("gt" in cond && !(v !== null && (v as Date).getTime() > (cond.gt as Date).getTime())) return false;
     } else if (r[key] !== value) return false;
   }
   return true;
@@ -89,14 +94,22 @@ vi.mock("@/lib/prisma", () => ({
         const r = matches.find((m) => (where.id ? m.id === where.id : m.openPairKey === where.openPairKey));
         return r ? withPeople(r) : null;
       },
-      findMany: async ({ where, take }: { where: Record<string, unknown>; take?: number }) =>
-        matches.filter((m) => matchesWhere(m, where)).slice(0, take ?? 1000).map(withPeople),
+      findMany: async ({ where, take }: { where: Record<string, unknown>; take?: number }) => {
+        matchQueries.push(where);
+        return matches.filter((m) => matchesWhere(m, where)).slice(0, take ?? 1000).map(withPeople);
+      },
+      // Only ever asked for the newest match (orderBy createdAt desc): rows are kept in creation order.
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+        const hit = matches.filter((m) => matchesWhere(m, where));
+        return hit.length > 0 ? withPeople(hit[hit.length - 1]) : null;
+      },
       count: async ({ where }: { where: Record<string, unknown> }) => matches.filter((m) => matchesWhere(m, where)).length,
       create: async ({ data }: { data: Row }) => {
         // The two unique indexes: openPairKey, and (seriesId, seriesGame) where both are set (NULLs never collide).
         const seriesTaken =
           data.seriesId != null && data.seriesGame != null && matches.some((m) => m.seriesId === data.seriesId && m.seriesGame === data.seriesGame);
         if ((data.openPairKey && matches.some((m) => m.openPairKey === data.openPairKey)) || seriesTaken) {
+          uniqueRefusals++;
           const { Prisma } = await import("@/generated/prisma/client");
           throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" });
         }
@@ -206,6 +219,8 @@ beforeEach(() => {
   pushActivity.mockReset();
   hiddenPushes.mockReset();
   published.mockReset();
+  matchQueries.length = 0;
+  uniqueRefusals = 0;
 });
 
 async function invited(space: { kind: "CIRCLE" | "COLLAB"; id: string } = { kind: "CIRCLE", id: CIRCLE }) {
@@ -849,5 +864,453 @@ describe("word tiles matches (Phase 6: the server holds the racks and the bag)",
     me = A;
     expect(await resignMatch({ matchId: second })).toMatchObject({ error: null });
     expect(matches.find((m) => m.id === second)).toMatchObject({ endReason: "RESIGNED", winnerId: B });
+  });
+});
+
+describe("play again (Phase B)", () => {
+  const { playAgain } = actions;
+  const rematchesOf = (id: string) => matches.filter((m) => m.rematchOfId === id);
+  const idOf = (res: unknown) => (res as { matchId: string }).matchId;
+
+  /** A started Four in a Row game (A invited, B moves first) that A resigns: FINISHED, RESIGNED, B's game. */
+  async function finished(space: { kind: "CIRCLE" | "COLLAB"; id: string } = { kind: "CIRCLE", id: CIRCLE }) {
+    const id = await invited(space);
+    me = B;
+    const accepted = await respondToMatchInvite({ matchId: id, accept: true });
+    if (accepted.error) throw new Error(accepted.error);
+    me = A;
+    const resigned = await resignMatch({ matchId: id });
+    if (resigned.error) throw new Error(resigned.error);
+    return id;
+  }
+
+  async function ask(as: string, matchId: string) {
+    me = as;
+    return playAgain({ matchId });
+  }
+
+  async function view(as: string, matchId: string) {
+    me = as;
+    const res = await getGameMatch({ matchId });
+    if (res.error) throw new Error(res.error);
+    return res.match;
+  }
+
+  it("is offered only on a finished game with a real result, never while open or after ABANDONED / ENDED", async () => {
+    const id = await invited();
+    expect((await view(A, id)).playAgain).toBeNull();
+    expect(await ask(A, id)).toEqual({ error: "unavailable" });
+    me = B;
+    await respondToMatchInvite({ matchId: id, accept: true });
+    expect((await view(B, id)).playAgain).toBeNull();
+    expect(await ask(B, id)).toEqual({ error: "unavailable" });
+    me = A;
+    await resignMatch({ matchId: id });
+    expect((await view(A, id)).playAgain).toEqual({ state: "available" });
+    expect((await view(B, id)).playAgain).toEqual({ state: "available" });
+    for (const endReason of ["ABANDONED", "ENDED"] as const) {
+      Object.assign(matches[0], { endReason, winnerId: null });
+      expect((await view(A, id)).playAgain, endReason).toBeNull();
+      expect(await ask(A, id), endReason).toEqual({ error: "unavailable" });
+      expect(await ask(B, id), endReason).toEqual({ error: "unavailable" });
+    }
+    // A draw is a real result.
+    Object.assign(matches[0], { endReason: "DRAW", winnerId: null });
+    expect((await view(A, id)).playAgain).toEqual({ state: "available" });
+    expect(matches).toHaveLength(1);
+  });
+
+  it("invites the same person to the same game, space and level, the caller inviting and the other player moving first", async () => {
+    const prev = await finished({ kind: "COLLAB", id: COLLAB });
+    matches[0].level = "expert";
+    notifications = [];
+    pushActivity.mockReset();
+    published.mockReset();
+    const res = await ask(B, prev);
+    expect(res).toMatchObject({ error: null });
+    const next = idOf(res);
+    expect(rematchesOf(prev)).toHaveLength(1);
+    expect(matches.find((m) => m.id === next)).toMatchObject({
+      gameKey: "fourInARow",
+      spaceKind: "COLLAB",
+      collabId: COLLAB,
+      circleId: null,
+      inviterId: B,
+      inviteeId: A,
+      // B moved first last time (the invitee), so A moves first now, whoever asked.
+      firstMoverId: A,
+      level: "expert",
+      rematchOfId: prev,
+      isGroup: false,
+      status: "INVITED",
+      openPairKey: `fourInARow:${A}:${B}`,
+      moves: "",
+    });
+    // An ordinary invite: A gets the bell row and the push, both hubs are told.
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: A, actorId: B, type: "GAME_MATCH_INVITE", gameMatchId: next })]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_INVITE", "Bola", `/games?match=${next}`);
+    expect(pushActivity).toHaveBeenCalledTimes(1);
+    expect(published).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        { channel: `game-matches:${A}`, event: "changed" },
+        { channel: `game-matches:${B}`, event: "changed" },
+      ]),
+    );
+    // Each side sees where it stands on the finished game, and the new game opens as any invite.
+    expect((await view(B, prev)).playAgain).toEqual({ state: "invitedByYou", matchId: next });
+    expect((await view(A, prev)).playAgain).toEqual({ state: "invitedYou", matchId: next });
+    expect(await view(A, next)).toMatchObject({ status: "INVITED", youInvited: false, you: 1, playAgain: null });
+  });
+
+  it("answers a second tap or a second device with the same match: one row, one notification", async () => {
+    const prev = await finished();
+    notifications = [];
+    pushActivity.mockReset();
+    const [first, second] = await Promise.all([
+      (async () => ((me = A), playAgain({ matchId: prev })))(),
+      (async () => ((me = A), playAgain({ matchId: prev })))(),
+    ]);
+    expect(first).toMatchObject({ error: null });
+    expect(second).toEqual(first);
+    expect(uniqueRefusals).toBe(1);
+    expect(rematchesOf(prev)).toHaveLength(1);
+    expect(await ask(A, prev)).toEqual(first);
+    expect(rematchesOf(prev)).toHaveLength(1);
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_INVITE")).toHaveLength(1);
+    expect(pushActivity).toHaveBeenCalledTimes(1);
+    expect(rematchesOf(prev)[0]).toMatchObject({ inviterId: A, status: "INVITED" });
+  });
+
+  it("starts the game, in one row, when both players ask at the same moment", async () => {
+    const prev = await finished();
+    const [fromA, fromB] = await Promise.all([
+      (async () => ((me = A), playAgain({ matchId: prev })))(),
+      (async () => ((me = B), playAgain({ matchId: prev })))(),
+    ]);
+    expect(fromA).toMatchObject({ error: null });
+    expect(fromB).toEqual(fromA);
+    // They met on the pair's unique key: the second create was refused and answered (accepted) the first one's row.
+    expect(uniqueRefusals).toBe(1);
+    const rows = rematchesOf(prev);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: idOf(fromA), status: "ACTIVE", firstMoverId: A });
+    expect((await view(A, prev)).playAgain).toEqual({ state: "started", matchId: rows[0].id });
+    expect((await view(B, prev)).playAgain).toEqual({ state: "started", matchId: rows[0].id });
+  });
+
+  it("accepts the other player's ask (as answering their invite does), and then only opens it", async () => {
+    const prev = await finished();
+    const next = idOf(await ask(A, prev));
+    published.mockReset();
+    pushActivity.mockReset();
+    // Accepting doesn't touch B's own invite limiters.
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchInvite" && name !== "gameMatchInvitePair");
+    expect(await ask(B, prev)).toEqual({ error: null, matchId: next });
+    expect(matches.find((m) => m.id === next)).toMatchObject({ status: "ACTIVE", inviterId: A, inviteeId: B, firstMoverId: A });
+    expect(matches.find((m) => m.id === next)!.respondedAt).toBeInstanceOf(Date);
+    expect(notifications.find((n) => n.gameMatchId === next && n.recipientId === B)!.readAt).not.toBeNull();
+    expect(published).toHaveBeenCalled();
+    // A moves first: A gets the turn bell row, but no push (A asked a moment ago, so A is looking).
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next })]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(rateLimit).not.toHaveBeenCalledWith("gameMatchInvite", B);
+    rateLimit.mockResolvedValue(true);
+    // Asking again, from either side, opens it; it is A's turn (the first move alternated).
+    expect(await ask(A, prev)).toEqual({ error: null, matchId: next });
+    expect(await ask(B, prev)).toEqual({ error: null, matchId: next });
+    expect(rematchesOf(prev)).toHaveLength(1);
+    expect(await view(A, next)).toMatchObject({ status: "ACTIVE", you: 1, turn: "you" });
+    // Once played, it still is the finished game's play-again game.
+    me = A;
+    await resignMatch({ matchId: next });
+    expect((await view(B, prev)).playAgain).toEqual({ state: "started", matchId: next });
+    expect(await ask(B, prev)).toEqual({ error: null, matchId: next });
+    expect(rematchesOf(prev)).toHaveLength(1);
+  });
+
+  describe("telling the inviter it is their turn when they move first", () => {
+    const turnRows = () => notifications.filter((n) => n.type === "GAME_MATCH_TURN");
+    const turnPushes = () => pushActivity.mock.calls.filter((call) => call[1] === "GAME_MATCH_TURN");
+
+    /** A's play-again invite (A inviter, A moves first), A away from the game since. */
+    async function inviterFirst() {
+      const prev = await finished();
+      const next = idOf(await ask(A, prev));
+      matches.find((m) => m.id === next)!.inviterSeenAt = new Date(Date.now() - 10 * 60_000);
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
+      pushActivity.mockReset();
+      hiddenPushes.mockReset();
+      return { prev, next };
+    }
+
+    it("sends the bell row and the push, once, when B accepts by tapping Play again", async () => {
+      const { prev, next } = await inviterFirst();
+      expect(await ask(B, prev)).toEqual({ error: null, matchId: next });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, readAt: null })]);
+      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`);
+      expect(pushActivity).toHaveBeenCalledTimes(1);
+      // Asking again only opens it: nothing more is sent.
+      await ask(B, prev);
+      await ask(A, prev);
+      expect(turnRows()).toHaveLength(1);
+      expect(pushActivity).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the same when B accepts the invite itself (respondToMatchInvite)", async () => {
+      const { next } = await inviterFirst();
+      me = B;
+      expect(await respondToMatchInvite({ matchId: next, accept: true })).toMatchObject({ error: null });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next })]);
+      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`);
+      expect(pushActivity).toHaveBeenCalledTimes(1);
+    });
+
+    it("also for an ordinary invite on a legacy-style row whose inviter moves first", async () => {
+      const id = await invited();
+      matches[0].firstMoverId = A;
+      matches[0].inviterSeenAt = null;
+      pushActivity.mockReset();
+      me = B;
+      await respondToMatchInvite({ matchId: id, accept: true });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: id })]);
+      expect(turnPushes()).toEqual([[A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`]]);
+    });
+
+    it("sends no turn notice to anyone when the accepter moves first (every ordinary invite)", async () => {
+      const id = await invited();
+      matches[0].inviterSeenAt = null;
+      matches[0].inviteeSeenAt = null;
+      pushActivity.mockReset();
+      me = B;
+      await respondToMatchInvite({ matchId: id, accept: true });
+      expect(matches[0]).toMatchObject({ status: "ACTIVE", firstMoverId: B });
+      expect(turnRows()).toEqual([]);
+      expect(turnPushes()).toEqual([]);
+      // A play-again invite whose invitee moves first: the same.
+      me = A;
+      await resignMatch({ matchId: id });
+      const next = idOf(await ask(B, id));
+      expect(matches.find((m) => m.id === next)).toMatchObject({ inviterId: B, inviteeId: A, firstMoverId: A });
+      matches.find((m) => m.id === next)!.inviterSeenAt = null;
+      pushActivity.mockReset();
+      expect(await ask(A, id)).toEqual({ error: null, matchId: next });
+      expect(matches.find((m) => m.id === next)!.status).toBe("ACTIVE");
+      expect(turnRows()).toEqual([]);
+      expect(turnPushes()).toEqual([]);
+    });
+
+    it("honours the inviter's Game notifications switch, and sends a hidden-chat peer only the neutral push", async () => {
+      const { prev, next } = await inviterFirst();
+      users[A].gameNotifications = false;
+      expect(await ask(B, prev)).toEqual({ error: null, matchId: next });
+      expect(matches.find((m) => m.id === next)!.status).toBe("ACTIVE");
+      expect(turnRows()).toEqual([]);
+      expect(pushActivity).not.toHaveBeenCalled();
+      expect(hiddenPushes).not.toHaveBeenCalled();
+
+      users[A].gameNotifications = true;
+      me = A;
+      await resignMatch({ matchId: next });
+      // A moved first in `next`, so B moves first in the game B now asks for: B is the inviter moving first.
+      const fourth = idOf(await ask(B, next));
+      expect(matches.find((m) => m.id === fourth)).toMatchObject({ inviterId: B, firstMoverId: B });
+      matches.find((m) => m.id === fourth)!.inviterSeenAt = null;
+      hiddenPeers[B] = [A];
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
+      pushActivity.mockReset();
+      hiddenPushes.mockReset();
+      expect(await ask(A, next)).toEqual({ error: null, matchId: fourth });
+      expect(turnRows()).toEqual([]);
+      expect(pushActivity).not.toHaveBeenCalled();
+      expect(hiddenPushes).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends it at most once when both players ask at the same moment", async () => {
+      const prev = await finished();
+      pushActivity.mockReset();
+      const [fromA, fromB] = await Promise.all([
+        (async () => ((me = A), playAgain({ matchId: prev })))(),
+        (async () => ((me = B), playAgain({ matchId: prev })))(),
+      ]);
+      expect(fromB).toEqual(fromA);
+      const row = rematchesOf(prev)[0];
+      expect(row).toMatchObject({ status: "ACTIVE", firstMoverId: A });
+      // Only when A's create won (A the inviter, moving first) is A told, and then exactly once.
+      const expected = row.inviterId === A ? 1 : 0;
+      expect(turnRows()).toHaveLength(expected);
+      expect(turnPushes().length).toBeLessThanOrEqual(expected);
+    });
+  });
+
+  it("alternates the first move game after game (B, then A, then B, then A), whoever asks", async () => {
+    const m1 = await finished();
+    expect(matches.find((m) => m.id === m1)).toMatchObject({ inviterId: A, firstMoverId: B });
+    const m2 = idOf(await ask(A, m1));
+    expect(matches.find((m) => m.id === m2)).toMatchObject({ inviterId: A, inviteeId: B, firstMoverId: A, rematchOfId: m1 });
+    await ask(B, m1);
+    expect(await view(A, m2)).toMatchObject({ status: "ACTIVE", you: 1, turn: "you" });
+    me = B;
+    await resignMatch({ matchId: m2 });
+    const m3 = idOf(await ask(A, m2));
+    expect(matches.find((m) => m.id === m3)).toMatchObject({ inviterId: A, inviteeId: B, firstMoverId: B, rematchOfId: m2 });
+    await ask(B, m2);
+    expect(await view(B, m3)).toMatchObject({ status: "ACTIVE", you: 1, turn: "you" });
+    me = A;
+    await resignMatch({ matchId: m3 });
+    const m4 = idOf(await ask(B, m3));
+    expect(matches.find((m) => m.id === m4)).toMatchObject({ inviterId: B, inviteeId: A, firstMoverId: A, rematchOfId: m3 });
+  });
+
+  it("reads a row from before the first-mover column (null: the invitee moved first), so the old inviter goes first next", async () => {
+    const prev = await finished();
+    matches[0].firstMoverId = null;
+    const fromB = idOf(await ask(B, prev));
+    expect(matches.find((m) => m.id === fromB)).toMatchObject({ inviterId: B, inviteeId: A, firstMoverId: A });
+  });
+
+  it("deals Word Tiles from a new secret (a new bag), never the finished game's", async () => {
+    me = A;
+    const prev = idOf(await inviteToMatch({ game: "wordTiles", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B }));
+    me = B;
+    await respondToMatchInvite({ matchId: prev, accept: true });
+    await resignMatch({ matchId: prev });
+    const next = idOf(await ask(B, prev));
+    const old = matches.find((m) => m.id === prev)!;
+    const fresh = matches.find((m) => m.id === next)!;
+    expect(fresh).toMatchObject({ gameKey: "wordTiles", inviterId: B, firstMoverId: A, rematchOfId: prev });
+    expect(fresh.secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    expect(fresh.secretSeed).not.toBe(old.secretSeed);
+    me = A;
+    await respondToMatchInvite({ matchId: next, accept: true });
+    expect(await view(A, next)).toMatchObject({ you: 1, turn: "you", wordTiles: { bagCount: 86 } });
+  });
+
+  it("refuses a non-player, a blocked pair and a locked hidden-chat peer exactly as the other actions do", async () => {
+    const prev = await finished();
+    expect(await ask(C, prev)).toEqual({ error: "not_found" });
+    expect(await ask(A, "cnotamatch01")).toEqual({ error: "not_found" });
+    expect(await ask(A, "")).toEqual({ error: "invalid" });
+    blocks.add(`${B}|${A}`);
+    expect(await ask(A, prev)).toEqual({ error: "not_found" });
+    expect(await ask(B, prev)).toEqual({ error: "not_found" });
+    blocks.clear();
+    hiddenPeers[A] = [B];
+    expect(await ask(A, prev)).toEqual({ error: "hidden_locked" });
+    expect(rematchesOf(prev)).toHaveLength(0);
+    unlocked.add(A);
+    expect(await ask(A, prev)).toMatchObject({ error: null });
+    expect(rematchesOf(prev)).toHaveLength(1);
+  });
+
+  it("refuses when the two can no longer play there (someone left, an account suspended)", async () => {
+    const prev = await finished();
+    notifications = [];
+    circleMembers.delete(B);
+    expect(await ask(A, prev)).toEqual({ error: "unavailable" });
+    circleMembers.add(B);
+    users[B].status = "SUSPENDED";
+    expect(await ask(A, prev)).toEqual({ error: "unavailable" });
+    users[B] = verified("Bola");
+    expect(rematchesOf(prev)).toHaveLength(0);
+    expect(notifications).toHaveLength(0);
+    // The other player's ask can't be accepted once the two can't play: it is taken back, nothing starts.
+    const next = idOf(await ask(A, prev));
+    circleMembers.delete(A);
+    expect(await ask(B, prev)).toEqual({ error: "unavailable" });
+    expect(matches.find((m) => m.id === next)).toMatchObject({ status: "CANCELLED", openPairKey: null });
+    expect(notifications.filter((n) => n.gameMatchId === next)).toHaveLength(0);
+  });
+
+  it("answers already_open, with its id, when the pair already has another open game of this game (the unique key)", async () => {
+    const prev = await finished();
+    me = B;
+    const openId = idOf(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: A }));
+    notifications = [];
+    expect(await ask(A, prev)).toEqual({ error: "already_open", matchId: openId });
+    expect(await ask(B, prev)).toEqual({ error: "already_open", matchId: openId });
+    expect(rematchesOf(prev)).toHaveLength(0);
+    expect(notifications).toHaveLength(0);
+  });
+
+  it("is rate limited (the manage limiter, then the invite limiters) and keeps the open-invite cap, before anything is written", async () => {
+    const prev = await finished();
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchManage");
+    expect(await ask(A, prev)).toEqual({ error: "rate_limited" });
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchInvite");
+    expect(await ask(A, prev)).toEqual({ error: "rate_limited" });
+    rateLimit.mockImplementation(async (name, key) => !(name === "gameMatchInvitePair" && key === `${A}:${B}`));
+    expect(await ask(A, prev)).toEqual({ error: "rate_limited" });
+    rateLimit.mockResolvedValue(true);
+    for (let i = 0; i < 10; i++) {
+      matches.push({ id: `cfiller${i}`, isGroup: false, inviterId: A, inviteeId: `cother${i}`, status: "INVITED", inviteExpiresAt: new Date(Date.now() + 60_000) });
+    }
+    expect(await ask(A, prev)).toEqual({ error: "too_many_invites" });
+    expect(rematchesOf(prev)).toHaveLength(0);
+  });
+
+  it("offers it again once a play-again invite was declined, taken back or ran out", async () => {
+    const prev = await finished();
+    const declined = idOf(await ask(A, prev));
+    me = B;
+    await respondToMatchInvite({ matchId: declined, accept: false });
+    expect((await view(A, prev)).playAgain).toEqual({ state: "available" });
+    const cancelled = idOf(await ask(A, prev));
+    expect(cancelled).not.toBe(declined);
+    me = A;
+    await cancelMatchInvite({ matchId: cancelled });
+    expect((await view(B, prev)).playAgain).toEqual({ state: "available" });
+    const lapsing = idOf(await ask(A, prev));
+    matches.find((m) => m.id === lapsing)!.inviteExpiresAt = new Date(Date.now() - 1);
+    // Ran out: available even before anything settles it; asking settles it and starts afresh from the asker.
+    expect((await view(B, prev)).playAgain).toEqual({ state: "available" });
+    const fresh = idOf(await ask(B, prev));
+    expect(matches.find((m) => m.id === lapsing)).toMatchObject({ status: "EXPIRED", openPairKey: null });
+    expect(matches.find((m) => m.id === fresh)).toMatchObject({ status: "INVITED", inviterId: B, firstMoverId: A, rematchOfId: prev });
+  });
+
+  it("works out the list's play-again states in one lookup, with no query per game", async () => {
+    const first = await finished();
+    me = A;
+    const chessId = idOf(await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B }));
+    me = B;
+    await respondToMatchInvite({ matchId: chessId, accept: true });
+    await resignMatch({ matchId: chessId });
+    const next = idOf(await ask(B, first));
+    matchQueries.length = 0;
+    me = A;
+    const list = await getGameMatches();
+    expect(list.error).toBeNull();
+    const views = (list as { matches: Array<{ id: string; playAgain: unknown }> }).matches;
+    expect(views.find((v) => v.id === first)!.playAgain).toEqual({ state: "invitedYou", matchId: next });
+    expect(views.find((v) => v.id === chessId)!.playAgain).toEqual({ state: "available" });
+    expect(views.find((v) => v.id === next)!.playAgain).toBeNull();
+    expect(matchQueries.filter((w) => "rematchOfId" in w)).toHaveLength(1);
+    // Nothing in the list finished with a result: no lookup at all.
+    matches = matches.filter((m) => m.status !== "FINISHED");
+    matchQueries.length = 0;
+    await getGameMatches();
+    expect(matchQueries.filter((w) => "rematchOfId" in w)).toHaveLength(0);
+  });
+
+  it("honours the other player's Game notifications switch", async () => {
+    const prev = await finished();
+    users[B].gameNotifications = false;
+    notifications = [];
+    pushActivity.mockReset();
+    expect(await ask(A, prev)).toMatchObject({ error: null });
+    expect(notifications).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(hiddenPushes).not.toHaveBeenCalled();
+  });
+
+  it("sends someone hiding their chat with the asker only the neutral push, as any invite", async () => {
+    const prev = await finished();
+    hiddenPeers[B] = [A];
+    notifications = [];
+    pushActivity.mockReset();
+    expect(await ask(A, prev)).toMatchObject({ error: null });
+    expect(notifications).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(hiddenPushes).toHaveBeenCalledTimes(2);
   });
 });

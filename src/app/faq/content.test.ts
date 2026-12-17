@@ -6,6 +6,7 @@ import { FAQ_IDS, FAQ_SECTION_IDS } from "./ids";
 import { FAQ_MARKUP, answerLinks } from "./markup";
 import { PRIVATE_AVATARS_NOTE } from "./content/private-avatars";
 import { PRIVATE_CHAT_MEDIA_NOTE } from "./content/private-chat-media";
+import { DICTIONARIES } from "@/lib/i18n/dictionaries";
 
 // The English FAQ is JSX in page.tsx, which a node test can't import (it reads the session). Its ids are read from
 // the source instead: every `id: "…"` in the `sections` array, in order, sections first.
@@ -96,6 +97,29 @@ describe.each(LANGUAGES)("FAQ in %s", (language) => {
       const found = content.items[id].a.match(/\d+/g) ?? [];
       for (const number of numbers) expect(found, `${id}: ${number}`).toContain(number);
     }
+  });
+});
+
+describe("Play again in the games with someone (Phase B)", () => {
+  const GAMES = ["play-four-in-a-row", "play-chess", "play-pool", "play-snooker", "play-word-tiles", "play-tic-tac-toe"] as const;
+  const englishEntry = (id: string) => {
+    const from = sectionsSource.indexOf(`id: "${id}"`);
+    return sectionsSource.slice(from, sectionsSource.indexOf("\n      },\n", from));
+  };
+
+  it("names the button in every one of the six entries, in English and in every language, as the app labels it", () => {
+    for (const id of GAMES) expect(englishEntry(id), id).toContain(`<strong>${DICTIONARIES.en.games.four.together.playAgain}</strong>`);
+    for (const language of LANGUAGES) {
+      const label = DICTIONARIES[language].games.four.together.playAgain;
+      for (const id of GAMES) expect(FAQ_CONTENT[language].items[id].a, `${language} ${id}`).toContain(`**${label}**`);
+    }
+  });
+
+  it("says in Four in a Row that the first move switches and a game that ended without a result can't be played again", () => {
+    const four = englishEntry("play-four-in-a-row");
+    expect(four).toContain("the first move goes to whoever");
+    expect(four).toContain("not a week without");
+    expect(four).toContain("A game started with Play again is a new game between the");
   });
 });
 

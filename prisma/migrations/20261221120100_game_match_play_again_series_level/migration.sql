@@ -51,6 +51,6 @@ ALTER TABLE "GameMatch" ADD CONSTRAINT "GameMatch_level_check" CHECK (
 -- first game through seriesId. Two-player matches only.
 ALTER TABLE "GameMatch" ADD CONSTRAINT "GameMatch_series_check" CHECK (
   ("seriesGame" IS NULL AND "seriesId" IS NULL)
-  OR (NOT "isGroup" AND "seriesGame" = 1 AND "seriesId" IS NULL)
-  OR (NOT "isGroup" AND "seriesGame" BETWEEN 2 AND 5 AND "seriesId" IS NOT NULL)
+  OR (NOT "isGroup" AND "seriesGame" IS NOT NULL AND "seriesGame" = 1 AND "seriesId" IS NULL)
+  OR (NOT "isGroup" AND "seriesGame" IS NOT NULL AND "seriesGame" BETWEEN 2 AND 5 AND "seriesId" IS NOT NULL)
 );

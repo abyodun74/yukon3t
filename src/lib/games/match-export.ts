@@ -20,7 +20,10 @@ import { firstMoverOf } from "@/lib/games/matches";
 // for where the cue ball was placed, in millimetres; Word Tiles: turn tokens such as "P77C78A" = tiles placed by row,
 // column and letter, a lower-case letter for a blank, "X3" a swap of three tiles (WHICH tiles is never exported: the
 // other player's would be their hidden rack), "-" a pass; all separated by spaces), how it ended and, from your side,
-// this game's result. Word Tiles' server-only bag secret (GameMatch.secretSeed) is never selected.
+// this game's result, the level it was played at (GameMatch.level, null when the game has none) and, for a game
+// started with "Play again" (Games hub Phase B), `playAgainOf` = the id of the game it followed (GameMatch.rematchOfId,
+// always a game between the same two people; null otherwise). Word Tiles' server-only bag secret (GameMatch.secretSeed)
+// is never selected.
 // Nothing else exists to export: no totals, ratings or records are kept.
 
 /** Most recent matches; a longer history is cut with `truncated: true`. */
@@ -51,6 +54,8 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
       inviterId: true,
       inviteeId: true,
       firstMoverId: true,
+      level: true,
+      rematchOfId: true,
       status: true,
       moves: true,
       winnerId: true,
@@ -78,6 +83,8 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         youBreak: row.gameKey === "pool" || row.gameKey === "snooker" ? youFirst : null,
         youMoveFirst: row.gameKey === "wordTiles" ? youFirst : null,
         yourMark: row.gameKey === "ticTacToe" ? (youFirst ? "X" : "O") : null,
+        level: row.level,
+        playAgainOf: row.rematchOfId,
         status: row.status,
         moves: row.gameKey === "wordTiles" ? publicMoveList(row.moves) : row.moves,
         endReason: row.endReason,

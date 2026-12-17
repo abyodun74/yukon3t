@@ -23,6 +23,8 @@ const row = (over: Record<string, unknown>) => ({
   inviterId: ME,
   inviteeId: "cother1",
   firstMoverId: null,
+  level: null,
+  rematchOfId: null,
   status: "FINISHED",
   moves: "0616263",
   winnerId: "cother1",
@@ -105,6 +107,65 @@ describe("game match export", () => {
     }
     expect(findMany.mock.calls[0][0].select).toMatchObject({ inviterId: true, inviteeId: true, firstMoverId: true });
     expect(findMany.mock.calls[0][0].select.secretSeed).toBeUndefined();
+  });
+
+  it("exports the level and, for a Play again game, which game it followed; still never the secret", async () => {
+    findMany.mockResolvedValue([
+      row({ id: "cm2", gameKey: "wordTiles", moves: "-", level: "expert", rematchOfId: "cm1", secretSeed: "f".repeat(64) }),
+      row({}),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items[0]).toMatchObject({ id: "cm2", level: "expert", playAgainOf: "cm1" });
+    expect(out.items[1]).toMatchObject({ id: "cm1", level: null, playAgainOf: null });
+    const select = findMany.mock.calls[0][0].select;
+    expect(select).toMatchObject({ level: true, rematchOfId: true });
+    expect(select.secretSeed).toBeUndefined();
+    expect(Object.keys(select).sort()).toEqual(
+      [
+        "id",
+        "gameKey",
+        "spaceKind",
+        "circleId",
+        "collabId",
+        "inviterId",
+        "inviteeId",
+        "firstMoverId",
+        "level",
+        "rematchOfId",
+        "status",
+        "moves",
+        "winnerId",
+        "endReason",
+        "createdAt",
+        "respondedAt",
+        "finishedAt",
+        "inviter",
+        "invitee",
+      ].sort(),
+    );
+    // Only the new two keys were added to each exported game; nothing carries the secret.
+    expect(Object.keys(out.items[0])).toEqual([
+      "id",
+      "game",
+      "space",
+      "youInvited",
+      "otherPlayer",
+      "yourDisc",
+      "yourColor",
+      "youBreak",
+      "youMoveFirst",
+      "yourMark",
+      "level",
+      "playAgainOf",
+      "status",
+      "moves",
+      "endReason",
+      "thisGame",
+      "invitedAt",
+      "answeredAt",
+      "endedAt",
+    ]);
+    expect(JSON.stringify(out)).not.toContain("f".repeat(64));
   });
 
   it("names nobody blocked or inactive, and leaves hidden peers out of the query", async () => {

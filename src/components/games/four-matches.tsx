@@ -10,7 +10,7 @@ import {
   resignMatch,
   respondToMatchInvite,
 } from "@/app/actions/game-matches";
-import { InvitePanel, MatchSection, primaryButton, secondaryButton } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton } from "@/components/games/match-parts";
 import { useGamesText } from "@/components/games/games-text";
 import { FourBoard, FourDiscSwatch } from "@/components/games/four-board";
 import { useUiText } from "@/components/ui-text";
@@ -343,6 +343,7 @@ export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openM
               onDrop={(column) => void drop(column)}
             />
             {result && <p className="rounded-xl border border-line bg-surface p-3 text-sm font-medium">{result}</p>}
+            <PlayAgainPanel key={view.id} view={view} name={name} onOpen={open} errorText={errorText} />
             {view.status === "ACTIVE" && view.turn === "them" && <p className="text-xs text-foreground-soft">{tt.waitingNote}</p>}
             {view.status === "ACTIVE" &&
               (confirmResign ? (

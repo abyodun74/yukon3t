@@ -17,12 +17,17 @@ import {
   MATCH_INVITE_TTL_MS,
   MATCH_MAX_OPEN_INVITES,
   decideMove,
+  firstMoverOf,
+  isMatchGame,
   matchPairKey,
   matchPlayerOf,
   opponentOf,
+  playAgainAllowed,
+  playAgainFirstMover,
   seenWriteDue,
   type MatchError,
   type MatchGame,
+  type MatchRow,
   type MoveRefusal,
   type MatchPerson,
   type MatchSpaceView,
@@ -32,6 +37,7 @@ import {
   countOpenInvitesFrom,
   deleteInviteNotifications,
   endUnavailableMatch,
+  findRematch,
   listMatchesFor,
   listOpponentsFor,
   listSpacesFor,
@@ -47,7 +53,7 @@ import {
   settleLapsedMatch,
   signalPlayers,
   spaceOfMatch,
-  viewOf,
+  viewWithPlayAgain,
 } from "@/lib/games/matches-data";
 import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 
@@ -67,6 +73,10 @@ import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 // from (word-tiles/match-random.ts), every move is checked against the dictionary here, and each player's view carries
 // only their own rack and the bag's count (matches.ts buildMatchView). A refused word answers illegal_move with the
 // rule broken and the words that aren't in the word list; the player keeps their turn.
+// Play again (matches.ts "Play again"): playAgain starts a new match of a finished one (a real result) with the same
+// person, game, space and level, as an ordinary invite from the one who asks under the same invite limits; the first
+// move alternates. Exactly one play-again match stands per finished match: a second tap, the other device or the other
+// player asking at the same moment get that one (the other player's ask accepts it), never a second row.
 
 type Result<T = object> = ({ error: null } & T) | { error: MatchError; matchId?: string; refusal?: MoveRefusal };
 
@@ -84,10 +94,25 @@ async function playerMatch(userId: string, matchId: string, now: Date) {
   return { error: null, match };
 }
 
+/**
+ * Just accepted (by the invitee, `accepter`): when the inviter has the first move (a play-again match, see
+ * matches.ts), they are told it is their turn with the ordinary turn notice (notifyMatchTurn: their Game notifications
+ * switch, the push only when they aren't looking, the neutral push for a hidden chat). When the accepter moves first
+ * (every ordinary invite) nobody else needs telling.
+ */
+async function notifyInviterFirst(
+  match: Pick<MatchRow, "id" | "inviterId" | "inviteeId" | "firstMoverId" | "inviterSeenAt">,
+  accepter: { id: string; name: string | null },
+  now: Date,
+) {
+  if (firstMoverOf(match) !== match.inviterId) return;
+  await notifyMatchTurn(match.id, { id: accepter.id, name: accepter.name }, match.inviterId, match.inviterSeenAt, now);
+}
+
 /** The view of `matchId` for `userId` (after a write), or not_found. */
 async function freshView(matchId: string, userId: string): Promise<Result<{ match: MatchView }>> {
   const match = await loadMatch(matchId);
-  const view = match ? viewOf(match, userId) : null;
+  const view = match ? await viewWithPlayAgain(match, userId, new Date()) : null;
   return view ? { error: null, match: view } : { error: "not_found" };
 }
 
@@ -116,7 +141,7 @@ export async function getGameMatch(input: { matchId: string }): Promise<Result<{
   const seenAt = match.inviterId === user.id ? match.inviterSeenAt : match.inviteeSeenAt;
   if (seenWriteDue(seenAt, now)) await markMatchSeen(match, user.id, now);
   await markMatchNotificationsRead(match.id, user.id);
-  const view = viewOf(match, user.id);
+  const view = await viewWithPlayAgain(match, user.id, now);
   return view ? { error: null, match: view } : { error: "not_found" };
 }
 
@@ -226,6 +251,7 @@ export async function respondToMatchInvite(input: { matchId: string; accept: boo
   });
   if (updated.count === 0) return { error: "stale" };
   await markMatchNotificationsRead(match.id, user.id);
+  if (parsed.data.accept) await notifyInviterFirst(match, user, now);
   await signalPlayers([match.inviterId, match.inviteeId]);
   return freshView(match.id, user.id);
 }
@@ -321,4 +347,106 @@ export async function resignMatch(input: { matchId: string }): Promise<Result<{ 
   if (updated.count === 0) return { error: "stale" };
   await signalPlayers([match.inviterId, match.inviteeId]);
   return freshView(match.id, user.id);
+}
+
+type StandingRematch = NonNullable<Awaited<ReturnType<typeof findRematch>>>;
+
+/**
+ * Answers "Play again" when finished match `previousId` already has a standing play-again match: an invite the other
+ * player sent is accepted (exactly as respondToMatchInvite accepts: the pair re-checked, the update guarded on INVITED,
+ * the caller's bell rows read, both signalled); anything else (the caller's own invite, a game being played or played)
+ * is simply that match.
+ */
+async function answerRematch(
+  user: { id: string; name: string | null; isAppReviewDemo: boolean },
+  previousId: string,
+  rematch: StandingRematch,
+  now: Date,
+): Promise<Result<{ matchId: string }>> {
+  if (rematch.status !== "INVITED" || rematch.inviteeId !== user.id) return { error: null, matchId: rematch.id };
+  const space = spaceOfMatch(rematch);
+  if (!space || !(await pairPlayable(user, rematch.inviterId, space))) {
+    await endUnavailableMatch(rematch, now);
+    return { error: "unavailable" };
+  }
+  const updated = await prisma.gameMatch.updateMany({
+    where: { id: rematch.id, status: "INVITED" },
+    data: { status: "ACTIVE", respondedAt: now, inviteeSeenAt: now },
+  });
+  if (updated.count === 0) {
+    // Answered at this moment by another tap of theirs (or taken back): whatever stands now.
+    const current = await findRematch(previousId, now);
+    return current ? { error: null, matchId: current.id } : { error: "stale" };
+  }
+  await markMatchNotificationsRead(rematch.id, user.id);
+  await notifyInviterFirst(rematch, user, now);
+  await signalPlayers([rematch.inviterId, rematch.inviteeId]);
+  return { error: null, matchId: rematch.id };
+}
+
+/**
+ * "Play again" on a finished match with a real result (matches.ts playAgainAllowed; otherwise "unavailable"): a new
+ * match of the same game with the same person, in the same Circle or Collab, at the same level, the caller inviting and
+ * whoever did not move first last time moving first (Word Tiles gets a new secret, so a new bag). Idempotent: when a
+ * play-again match already stands it is answered instead (answerRematch: the other player's invite is accepted, any
+ * other is just returned), and two asks at the same moment meet on the pair's openPairKey, the loser answering the
+ * winner's row. The pair must still be able to play there, and a new invite counts against the same limits as
+ * inviteToMatch (rate limits, MATCH_MAX_OPEN_INVITES). The other player is notified like any invite.
+ */
+export async function playAgain(input: { matchId: string }): Promise<Result<{ matchId: string }>> {
+  const user = await requireVerifiedUser();
+  const parsed = gameMatchRefSchema.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  if (!(await checkRateLimit("gameMatchManage", user.id))) return { error: "rate_limited" };
+  const now = new Date();
+  const found = await playerMatch(user.id, parsed.data.matchId, now);
+  if (found.error) return { error: found.error };
+  const previous = found.match;
+  if (!playAgainAllowed(previous) || !isMatchGame(previous.gameKey)) return { error: "unavailable" };
+  const standing = await findRematch(previous.id, now);
+  if (standing) return answerRematch(user, previous.id, standing, now);
+
+  const game = previous.gameKey;
+  const otherId = opponentOf(previous, user.id);
+  const space = spaceOfMatch(previous);
+  if (!space || !(await pairPlayable(user, otherId, space))) return { error: "unavailable" };
+  if (!(await checkRateLimit("gameMatchInvite", user.id))) return { error: "rate_limited" };
+  if ((await countOpenInvitesFrom(user.id)) >= MATCH_MAX_OPEN_INVITES) return { error: "too_many_invites" };
+  if (!(await checkRateLimit("gameMatchInvitePair", `${user.id}:${otherId}`))) return { error: "rate_limited" };
+
+  const openPairKey = matchPairKey(game, user.id, otherId);
+  let matchId: string;
+  try {
+    const created = await prisma.gameMatch.create({
+      data: {
+        gameKey: game,
+        spaceKind: space.kind,
+        circleId: space.kind === "CIRCLE" ? space.id : null,
+        collabId: space.kind === "COLLAB" ? space.id : null,
+        inviterId: user.id,
+        inviteeId: otherId,
+        firstMoverId: playAgainFirstMover(previous),
+        level: previous.level,
+        rematchOfId: previous.id,
+        isGroup: false,
+        openPairKey,
+        inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
+        inviterSeenAt: now,
+        ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+      },
+      select: { id: true },
+    });
+    matchId = created.id;
+  } catch (err) {
+    // The pair already has an open match of this game: the other player's play-again ask landing at this moment (then
+    // answer it), or another open match of theirs (already_open, with its id, as inviteToMatch answers).
+    if (!isUniqueConstraintError(err)) throw err;
+    const raced = await findRematch(previous.id, now);
+    if (raced) return answerRematch(user, previous.id, raced, now);
+    const open = await prisma.gameMatch.findUnique({ where: { openPairKey }, select: { id: true } });
+    return { error: "already_open", ...(open ? { matchId: open.id } : {}) };
+  }
+  await notifyMatchInvite(matchId, { id: user.id, name: user.name }, otherId);
+  await signalPlayers([user.id, otherId]);
+  return { error: null, matchId };
 }

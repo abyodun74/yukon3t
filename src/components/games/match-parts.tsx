@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Search, X } from "lucide-react";
-import { getMatchSpaces, inviteToMatch, searchMatchOpponents } from "@/app/actions/game-matches";
+import { RotateCcw, Search, X } from "lucide-react";
+import { getMatchSpaces, inviteToMatch, playAgain, searchMatchOpponents } from "@/app/actions/game-matches";
 import { useGamesText } from "@/components/games/games-text";
 import { format } from "@/lib/i18n/locales";
 import type { MatchError, MatchGame, MatchPerson, MatchSpaceView, MatchView } from "@/lib/games/matches";
 
 // Pieces every shared Games hub match screen uses (Four in a Row and Chess: four-matches.tsx, chess-matches.tsx): the
-// list section and the invite flow (choose a shared Circle or Collab, then a member of it). The invite is for `game`;
-// everything is decided on the server (actions/game-matches.ts). Their wording is the shared `games.four.together`
-// area (nothing in it names a game).
+// list section, the invite flow (choose a shared Circle or Collab, then a member of it) and "Play again" on a finished
+// game. The invite is for `game`; everything is decided on the server (actions/game-matches.ts). Their wording is the
+// shared `games.four.together` area (nothing in it names a game).
 
 const spaceKey = (space: MatchSpaceView) => `${space.kind}:${space.id}`;
 
@@ -192,5 +192,97 @@ export function InvitePanel({
         </p>
       )}
     </section>
+  );
+}
+
+const playAgainPrimary =
+  "inline-flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink disabled:opacity-50";
+const playAgainSecondary =
+  "inline-flex min-h-12 items-center gap-2 rounded-full border border-line px-5 text-sm font-medium hover:border-accent hover:text-accent disabled:opacity-50";
+
+/**
+ * "Play again" under a finished game (MatchView.playAgain, decided on the server; nothing shows while it is null, so a
+ * game that ended without a result has none): start a new game with the same person, see that you're waiting for
+ * them, take up their ask, or open the new game once it exists. `onOpen` is the screen's own way of opening a game.
+ * Render it keyed by the game's id so nothing carries over from another game.
+ */
+export function PlayAgainPanel({
+  view,
+  name,
+  onOpen,
+  errorText,
+}: {
+  view: MatchView;
+  name: string;
+  onOpen: (matchId: string) => void;
+  errorText: (code: MatchError | "other") => string;
+}) {
+  const { t: words } = useGamesText();
+  const tt = words.four.together;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const offer = view.playAgain;
+  if (!offer) return null;
+
+  const ask = async () => {
+    setPending(true);
+    setError(null);
+    try {
+      const res = await playAgain({ matchId: view.id });
+      if (!res.error) onOpen(res.matchId);
+      else if (res.error === "already_open" && res.matchId) onOpen(res.matchId);
+      else setError(errorText(res.error));
+    } catch {
+      setError(errorText("other"));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const status =
+    offer.state === "invitedByYou"
+      ? format(tt.playAgainWaiting, { name })
+      : offer.state === "invitedYou"
+        ? format(tt.playAgainInvitedYou, { name })
+        : offer.state === "started"
+          ? format(tt.playAgainStarted, { name })
+          : view.you === 1
+            ? format(tt.playAgainThemFirst, { name })
+            : tt.playAgainYouFirst;
+
+  return (
+    <div className="space-y-2">
+      <p role="status" aria-live="polite" className="text-sm" dir="auto">
+        {status}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {offer.state === "available" && (
+          <button type="button" disabled={pending} onClick={() => void ask()} className={playAgainPrimary}>
+            <RotateCcw size={16} aria-hidden="true" />
+            {tt.playAgain}
+          </button>
+        )}
+        {offer.state === "invitedYou" && (
+          <button type="button" disabled={pending} onClick={() => void ask()} className={playAgainPrimary}>
+            {tt.accept}
+          </button>
+        )}
+        {offer.state === "invitedByYou" && offer.matchId && (
+          <button type="button" onClick={() => onOpen(offer.matchId!)} className={playAgainSecondary}>
+            {tt.open}
+          </button>
+        )}
+        {offer.state === "started" && offer.matchId && (
+          <button type="button" onClick={() => onOpen(offer.matchId!)} className={playAgainPrimary}>
+            {tt.playAgainOpen}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

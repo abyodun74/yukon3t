@@ -13,7 +13,7 @@ import {
 import { useGamesText } from "@/components/games/games-text";
 import { ChessBoard } from "@/components/games/chess-board";
 import { ChessCaptured, ChessMoveList, describeMove } from "@/components/games/chess-panels";
-import { InvitePanel, MatchSection, primaryButton, secondaryButton } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton } from "@/components/games/match-parts";
 import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
@@ -353,6 +353,7 @@ export function ChessMatches({ viewerId, openMatchId }: { viewerId: string; open
               announce={announce}
             />
             {result && <p className="rounded-xl border border-line bg-surface p-3 text-sm font-medium">{result}</p>}
+            <PlayAgainPanel key={view.id} view={view} name={name} onOpen={open} errorText={errorText} />
             {view.status === "ACTIVE" && view.turn === "them" && <p className="text-xs text-foreground-soft">{tt.waitingNote}</p>}
             {view.status === "ACTIVE" &&
               (confirmResign ? (

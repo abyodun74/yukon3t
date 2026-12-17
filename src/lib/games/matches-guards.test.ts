@@ -45,6 +45,7 @@ describe("match actions", () => {
       "getGameMatches",
       "getMatchSpaces",
       "inviteToMatch",
+      "playAgain",
       "playMatchMove",
       "resignMatch",
       "respondToMatchInvite",
@@ -84,6 +85,55 @@ describe("match actions", () => {
     expect(body.indexOf("pairPlayable")).toBeLessThan(body.indexOf("notifyMatchInvite"));
     expect(body.indexOf('checkRateLimit("gameMatchInvitePair"')).toBeLessThan(body.indexOf("gameMatch.create"));
   });
+
+  it("play again (Phase B): a finished game with a result, one standing play-again match, the invite rules, alternating first move", () => {
+    const fn = source.slice(source.indexOf("export async function playAgain("));
+    const body = fn.slice(0, fn.indexOf("\n}\n"));
+    const at = (needle: string) => {
+      const i = body.indexOf(needle);
+      expect(i, needle).toBeGreaterThan(-1);
+      return i;
+    };
+    // The manage limiter, then the player's match (not_found / blocks / hidden_locked / lapses), then the result check.
+    expect(at('checkRateLimit("gameMatchManage", user.id)')).toBeLessThan(at("playerMatch(user.id, parsed.data.matchId, now)"));
+    expect(at("playerMatch(")).toBeLessThan(at('if (!playAgainAllowed(previous) || !isMatchGame(previous.gameKey)) return { error: "unavailable" };'));
+    // A standing play-again match is answered before anything new is checked or written.
+    expect(at("playAgainAllowed(previous)")).toBeLessThan(at("const standing = await findRematch(previous.id, now);"));
+    expect(at("findRematch(previous.id, now);")).toBeLessThan(at("pairPlayable(user, otherId, space)"));
+    // The same checks and limits as inviteToMatch, in its order, before the row is written.
+    expect(at("pairPlayable(user, otherId, space)")).toBeLessThan(at('checkRateLimit("gameMatchInvite", user.id)'));
+    expect(at('checkRateLimit("gameMatchInvite", user.id)')).toBeLessThan(at("countOpenInvitesFrom(user.id)) >= MATCH_MAX_OPEN_INVITES"));
+    expect(at("MATCH_MAX_OPEN_INVITES")).toBeLessThan(at('checkRateLimit("gameMatchInvitePair", `${user.id}:${otherId}`)'));
+    expect(at('checkRateLimit("gameMatchInvitePair"')).toBeLessThan(at("gameMatch.create"));
+    expect(at("gameMatch.create")).toBeLessThan(at("notifyMatchInvite(matchId, { id: user.id, name: user.name }, otherId)"));
+    expect(at("notifyMatchInvite(")).toBeLessThan(at("signalPlayers([user.id, otherId])"));
+    // What the new row copies and sets.
+    for (const line of [
+      "inviterId: user.id,",
+      "inviteeId: otherId,",
+      "firstMoverId: playAgainFirstMover(previous),",
+      "level: previous.level,",
+      "rematchOfId: previous.id,",
+      "isGroup: false,",
+      "openPairKey,",
+      '...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),',
+    ]) {
+      expect(body, line).toContain(line);
+    }
+    expect(body).not.toMatch(/secretSeed: previous/);
+    // The unique-key race answers the winner's row, else already_open with the open match's id.
+    expect(body).toMatch(/if \(!isUniqueConstraintError\(err\)\) throw err;\n\s+const raced = await findRematch\(previous\.id, now\);\n\s+if \(raced\) return answerRematch\(user, previous\.id, raced, now\);/);
+    expect(body).toMatch(/return \{ error: "already_open", \.\.\.\(open \? \{ matchId: open\.id \} : \{\}\) \};/);
+    // Accepting the other player's ask is respondToMatchInvite's accept: the pair re-checked, guarded on INVITED.
+    const helper = source.slice(source.indexOf("async function answerRematch("), source.indexOf("export async function playAgain("));
+    expect(helper).toMatch(/if \(rematch\.status !== "INVITED" \|\| rematch\.inviteeId !== user\.id\) return \{ error: null, matchId: rematch\.id \};/);
+    expect(helper.indexOf("pairPlayable(user, rematch.inviterId, space)")).toBeLessThan(helper.indexOf("updateMany"));
+    expect(helper).toContain("await endUnavailableMatch(rematch, now);");
+    expect(helper).toMatch(/where: \{ id: rematch\.id, status: "INVITED" \},\n\s+data: \{ status: "ACTIVE", respondedAt: now, inviteeSeenAt: now \},/);
+    expect(helper.indexOf("updateMany")).toBeLessThan(helper.indexOf("markMatchNotificationsRead(rematch.id, user.id)"));
+    expect(helper).toContain("signalPlayers([rematch.inviterId, rematch.inviteeId])");
+    expect(helper).not.toMatch(/checkRateLimit|notifyMatchInvite/);
+  });
 });
 
 describe("the server half", () => {
@@ -116,6 +166,28 @@ describe("the server half", () => {
       for (const m of src.matchAll(/prisma\.user\.findUnique\(\{[^)]*\}\)/g)) expect(m[0], file).toMatch(/select:/);
     }
     expect(read("src/lib/games/matches-data.ts")).toMatch(/const PERSON_SELECT = \{ id: true, name: true, username: true \} as const;/);
+  });
+
+  it("looks a list's play-again matches up in one batched query with an exact select, standing ones only", () => {
+    const data = read("src/lib/games/matches-data.ts");
+    const batch = data.slice(data.indexOf("export async function rematchesOf("), data.indexOf("export async function viewWithPlayAgain("));
+    expect(batch).toMatch(/const ids = matches\.filter\(playAgainAllowed\)\.map\(\(m\) => m\.id\);/);
+    expect(batch).toMatch(/if \(ids\.length === 0\) return out;/);
+    expect(batch.match(/prisma\.gameMatch\.findMany\(/g)).toHaveLength(1);
+    expect(batch).toMatch(/rematchOfId: \{ in: ids \},\n\s+isGroup: false,/);
+    expect(batch).toMatch(/OR: \[\{ status: \{ in: \["ACTIVE", "FINISHED"\] \} \}, \{ status: "INVITED", inviteExpiresAt: \{ gt: now \} \}\],/);
+    expect(batch).toMatch(/select: \{ id: true, rematchOfId: true, status: true, inviterId: true \},/);
+    const list = data.slice(data.indexOf("export async function listMatchesFor("), data.indexOf("export async function listSpacesFor("));
+    expect(list.match(/rematchesOf\(/g)).toHaveLength(1);
+    expect(list).toMatch(/for \(const match of shown\) \{\n\s+const view = viewOf\(match, userId, rematches\.get\(match\.id\) \?\? null\);/);
+    // Every single-match view goes through the one-match lookup.
+    const actions = read("src/app/actions/game-matches.ts");
+    expect(actions).not.toMatch(/\bviewOf\(/);
+    expect(actions.match(/viewWithPlayAgain\(/g)).toHaveLength(2);
+    // The view says only where the asking stands (never the other match's moves or result).
+    const rules = read("src/lib/games/matches.ts");
+    expect(rules).toMatch(/export type PlayAgainRow = Pick<MatchRow, "id" \| "status" \| "inviterId">;/);
+    expect(rules).toMatch(/playAgain: playAgainView\(match, viewerId, rematch\),/);
   });
 
   it("ends a pair's open matches when one blocks the other", () => {
@@ -189,8 +261,8 @@ describe("storage", () => {
     expect(sql).toMatch(/"GameMatch_first_mover_check" CHECK \(\s*"firstMoverId" IS NULL OR "firstMoverId" IN \("inviterId", "inviteeId"\)\s*\);/);
     expect(sql).toMatch(/"GameMatch_level_check" CHECK \(\s*"level" IS NULL OR "level" IN \('beginner', 'intermediate', 'expert'\)\s*\);/);
     expect(sql).toContain(`("seriesGame" IS NULL AND "seriesId" IS NULL)`);
-    expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" = 1 AND "seriesId" IS NULL)`);
-    expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" BETWEEN 2 AND 5 AND "seriesId" IS NOT NULL)`);
+    expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" IS NOT NULL AND "seriesGame" = 1 AND "seriesId" IS NULL)`);
+    expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" IS NOT NULL AND "seriesGame" BETWEEN 2 AND 5 AND "seriesId" IS NOT NULL)`);
     // Ghost Racing reuses the enum; its own CHECK still only takes a Circle or a Collab, so it refuses CONNECTION.
     const ghosts = read("prisma/migrations/20261216120000_game_ghosts/migration.sql");
     const ghostCheck = ghosts.slice(ghosts.indexOf(`"GameGhost_one_space_check"`), ghosts.indexOf(");", ghosts.indexOf(`"GameGhost_one_space_check"`)));
@@ -351,6 +423,32 @@ describe("the Four in a Row board's contract", () => {
     expect(read("src/components/games/games-hub.tsx")).toMatch(/fourInARow: \(\{ viewerId, fourInARow, openMatchId, openMatchGame \}\) =>/);
     expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);
     expect(together).not.toMatch(/setInterval|usePolling/);
+  });
+});
+
+describe("the Play again button (Phase B)", () => {
+  const parts = read("src/components/games/match-parts.tsx");
+  const panel = parts.slice(parts.indexOf("export function PlayAgainPanel("));
+
+  it("is one shared component with 48px targets, a polite status line and calm errors", () => {
+    expect(panel).toMatch(/if \(!offer\) return null;/);
+    expect(panel).toMatch(/await playAgain\(\{ matchId: view\.id \}\)/);
+    expect(panel).toMatch(/role="status" aria-live="polite"/);
+    expect(panel).toMatch(/role="alert" className="text-sm text-danger"/);
+    const classes = [...panel.matchAll(/<button\b[\s\S]*?className=\{(\w+)\}/g)].map((m) => m[1]);
+    expect(classes.length).toBe(4);
+    for (const c of classes) expect(c).toMatch(/^playAgain(Primary|Secondary)$/);
+    expect(parts).toMatch(/const playAgainPrimary =\n\s+"inline-flex min-h-12 /);
+    expect(parts).toMatch(/const playAgainSecondary =\n\s+"inline-flex min-h-12 /);
+    for (const state of ["available", "invitedByYou", "invitedYou", "started"]) expect(panel).toContain(`offer.state === "${state}"`);
+  });
+
+  it("sits under the result on all five match screens, opening games the screen's own way", () => {
+    for (const file of ["four", "chess", "cue", "word-tiles", "tic-tac-toe"]) {
+      const src = read(`src/components/games/${file}-matches.tsx`);
+      expect(src.match(/<PlayAgainPanel key=\{view\.id\} view=\{view\} name=\{name\} onOpen=\{open\} errorText=\{errorText\} \/>/g), file).toHaveLength(1);
+      expect(src, file).toMatch(/const open = \(id: string\) => \{/);
+    }
   });
 });
 

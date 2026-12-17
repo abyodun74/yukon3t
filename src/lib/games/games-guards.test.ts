@@ -917,3 +917,37 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     for (const src of [lane, solo, pass]) expect(src).not.toMatch(/setInterval|performance\.now/);
   });
 });
+
+describe("Play again (Phase B) wording", () => {
+  const KEYS = ["playAgain", "playAgainYouFirst", "playAgainThemFirst", "playAgainWaiting", "playAgainInvitedYou", "playAgainStarted", "playAgainOpen"] as const;
+
+  it.each(SUPPORTED_LOCALES)("names the other player where it should, in %s, and never words it as a rematch to settle", (locale) => {
+    const tt = DICTIONARIES[locale].games.four.together;
+    for (const key of KEYS) expect(tt[key].trim(), `${locale}.${key}`).not.toBe("");
+    for (const key of ["playAgainThemFirst", "playAgainWaiting", "playAgainInvitedYou", "playAgainStarted"] as const) {
+      expect(tt[key], `${locale}.${key}`).toContain("{name}");
+    }
+    for (const key of ["playAgain", "playAgainYouFirst", "playAgainOpen"] as const) expect(tt[key], `${locale}.${key}`).not.toContain("{");
+    if (locale !== "en") for (const key of KEYS) expect(tt[key], `${locale}.${key}`).not.toBe(DICTIONARIES.en.games.four.together[key]);
+    for (const key of KEYS) expect(tt[key], `${locale}.${key}`).not.toMatch(/rematch|revanche|revancha|rivincita|\brevan/i);
+  });
+
+  // How each language says "each time you play again" in the five intros that name who moves first.
+  const AGAIN: Record<(typeof SUPPORTED_LOCALES)[number], string> = {
+    en: "each time you play again",
+    es: "cada vez que vuelven a jugar",
+    fr: "chaque fois que vous rejouez",
+    pt: "toda vez que vocês jogam de novo",
+    de: "jedes Mal, wenn ihr noch mal spielt",
+    it: "ogni volta che giocate ancora",
+    ar: "وفي كل مرة تلعبان فيها مرة أخرى",
+    hi: "हर बार फिर से खेलने पर",
+    sw: "kila mnapocheza tena",
+  };
+
+  it.each(SUPPORTED_LOCALES)("no longer says the invited person always moves first, in %s: each intro says the first move switches", (locale) => {
+    const g = DICTIONARIES[locale].games;
+    const intros = { chess: g.chess.together.intro, pool: g.pool.together.intro, snooker: g.snooker.together.intro, wordTiles: g.wordTiles.together.intro, ticTacToe: g.ticTacToe.together.intro };
+    for (const [game, intro] of Object.entries(intros)) expect(intro, `${locale} ${game}`).toContain(AGAIN[locale]);
+  });
+});

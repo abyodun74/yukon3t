@@ -766,7 +766,14 @@ const sections: Section[] = [
             four in a row in that game is shown: there are no scores, totals or
             rankings, and these games never open levels. Either player can
             resign (the game then goes to the other player), and a game nobody
-            moves in for a week ends without a result. A game with someone
+            moves in for a week ends without a result. When a game ends with a
+            result (four in a row, a draw or a resignation; not a week without
+            a move, or a game that couldn&apos;t go on), either of you can tap{" "}
+            <strong>Play again</strong> to invite the other to a new game in
+            the same Circle or Collab. It is an ordinary invite (a notification
+            and a day to answer), and the first move goes to whoever
+            didn&apos;t have it last time. If the other player already asked,
+            tapping it starts the new game. A game with someone
             whose chat you have hidden stays behind your hidden-chats PIN.
             To stop these notifications, turn off{" "}
             <strong>Game notifications</strong> in Settings → Notifications:
@@ -776,8 +783,10 @@ const sections: Section[] = [
             <br />
             For games with someone, we store who invited whom, in which Circle
             or Collab, the moves and how the game ended; both players can see
-            that game. It is included when you download your data and deleted
-            with your account (or with the Circle or Collab).
+            that game. A game started with Play again is a new game between the
+            same two people that also notes which game it followed; nothing is
+            added up across games. It is included when you download your data
+            and deleted with your account (or with the Circle or Collab).
           </>
         ),
       },
@@ -823,8 +832,10 @@ const sections: Section[] = [
             <strong>With someone:</strong> choose <strong>With someone</strong>,
             then <strong>Invite someone to play</strong>, and pick one of your
             Circles or Collabs and a member of it, exactly as for Four in a Row.
-            The person invited plays White and moves first. Each move is
-            checked on our server, and the other player gets a notification
+            The person invited plays White and moves first. After a game with a
+            result, <strong>Play again</strong> works as in Four in a Row, and
+            White passes to the other player. Each move is checked on our
+            server, and the other player gets a notification
             when it is their turn (turn off <strong>Game notifications</strong>{" "}
             in Settings → Notifications to stop them). There is no takeback in
             these games. Only how each game ended is shown: there are no scores,
@@ -886,7 +897,9 @@ const sections: Section[] = [
             <br />
             <br />
             <strong>With someone:</strong> exactly as for Chess, in one of your
-            Circles or Collabs. The person invited breaks. Every shot is played
+            Circles or Collabs. The person invited breaks;{" "}
+            <strong>Play again</strong> works as in Four in a Row, and the break
+            passes to the other player. Every shot is played
             on our server with the same physics, which decides what happened
             and whose turn it is; the other player sees your shot play out and
             gets a notification when it is their turn (turn off{" "}
@@ -923,8 +936,10 @@ const sections: Section[] = [
             levels (3 clears each), the check on our server, the device save and
             the week-long check window work as in Pool; a game that reaches 90
             of your shots without an end is a draw. <strong>With
-            someone:</strong> as in Pool, the person invited breaks and our
-            server plays every shot. We store the same things as for Pool.
+            someone:</strong> as in Pool, the person invited breaks,{" "}
+            <strong>Play again</strong> passes the break to the other player,
+            and our server plays every shot. We store the same things as for
+            Pool.
           </>
         ),
       },
@@ -975,7 +990,10 @@ const sections: Section[] = [
             <br />
             <br />
             <strong>With someone:</strong> as in Chess, invite a member of one
-            of your Circles or Collabs; the person invited goes first. Our
+            of your Circles or Collabs; the person invited goes first. After a
+            game with a result, <strong>Play again</strong> works as in Four in
+            a Row: the other player goes first and the tiles are dealt afresh.
+            Our
             server deals the tiles and checks every word; each of you sees only
             your own tiles and how many are left in the bag (never the other
             rack or the order of the bag). Points are shown only inside that
@@ -1209,7 +1227,9 @@ const sections: Section[] = [
             Four in a Row (see{" "}
             <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Games
             with someone are always on the 5 × 5 board, four in a row, and the
-            person invited is X and moves first. Only who made a line in that
+            person invited is X and moves first; with{" "}
+            <strong>Play again</strong> (as in Four in a Row), X passes to the
+            other player. Only who made a line in that
             game is shown: there are no scores, totals or rankings, and these
             games never open levels. Notifications, resigning, the one-week end
             and what we store work as they do in Four in a Row.

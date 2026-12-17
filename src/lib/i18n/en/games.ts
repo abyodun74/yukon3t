@@ -307,6 +307,13 @@ export const gamesEn = {
       keepPlaying: "Keep playing",
       back: "Back to all games",
       waitingNote: "You'll get a notification when it's your turn, unless you're looking at this game.",
+      playAgain: "Play again",
+      playAgainYouFirst: "If you play again, you'll have the first move.",
+      playAgainThemFirst: "If you play again, {name} will have the first move.",
+      playAgainWaiting: "You asked {name} to play again. Waiting for their answer.",
+      playAgainInvitedYou: "{name} wants to play again.",
+      playAgainStarted: "You and {name} already started a new game.",
+      playAgainOpen: "Open the new game",
       result: {
         you: "You made four in a row. This game is yours.",
         them: "{name} made four in a row. This game is theirs.",
@@ -436,7 +443,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play chess with someone from one of your Circles or Collabs. The person you invite plays White and moves first. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+        "Play chess with someone from one of your Circles or Collabs. The person you invite plays White and moves first; each time you play again, White passes to the other player. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
       youWhite: "You play White and move first.",
       youBlack: "You play Black. {name} plays White and moves first.",
       illegalMove: "That move isn't allowed. Choose another.",
@@ -581,7 +588,7 @@ export const gamesEn = {
     computerFoulBody: "The 8-ball went in too early or with a foul. Try a new game.",
     together: {
       intro:
-        "Play pool with someone from one of your Circles or Collabs. The person you invite breaks. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+        "Play pool with someone from one of your Circles or Collabs. The person you invite breaks; each time you play again, the break passes to the other player. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
       result: {
         you: "You potted the 8-ball. This game is yours.",
         them: "{name} potted the 8-ball. This game is theirs.",
@@ -618,7 +625,7 @@ export const gamesEn = {
     computerFoulBody: "The final black went in with a foul. Try a new game.",
     together: {
       intro:
-        "Play snooker with someone from one of your Circles or Collabs. The person you invite breaks. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+        "Play snooker with someone from one of your Circles or Collabs. The person you invite breaks; each time you play again, the break passes to the other player. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
       result: {
         you: "You potted the final black. This game is yours.",
         them: "{name} potted the final black. This game is theirs.",
@@ -772,7 +779,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play Word Tiles with someone from one of your Circles or Collabs. The person you invite goes first. Points count only inside each game, to decide it: nothing is added up across games or compared, and these games never open levels. You see only your own tiles; the other player's tiles and the bag stay hidden.",
+        "Play Word Tiles with someone from one of your Circles or Collabs. The person you invite goes first; each time you play again, the other player goes first. Points count only inside each game, to decide it: nothing is added up across games or compared, and these games never open levels. You see only your own tiles; the other player's tiles and the bag stay hidden.",
       youFirst: "You go first.",
       themFirst: "{name} goes first.",
       result: {
@@ -1182,7 +1189,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play someone from one of your Circles or Collabs on the 5 × 5 board, four in a row. The person you invite is X and moves first. Only who made a line in each game is shown: nothing is added up or compared, and these games never open levels.",
+        "Play someone from one of your Circles or Collabs on the 5 × 5 board, four in a row. The person you invite is X and moves first; each time you play again, X passes to the other player. Only who made a line in each game is shown: nothing is added up or compared, and these games never open levels.",
       board: "A {size} × {size} board: make {connect} in a row.",
       youX: "You are X and move first.",
       youO: "You are O. {name} is X and moves first.",

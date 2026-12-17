@@ -22,7 +22,7 @@ import {
   describeTurn,
   lastPlacementSquares,
 } from "@/components/games/word-tiles-panels";
-import { InvitePanel, MatchSection, primaryButton, secondaryButton } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton } from "@/components/games/match-parts";
 import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
@@ -489,6 +489,7 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
                 )}
               </div>
             )}
+            <PlayAgainPanel key={view.id} view={view} name={name} onOpen={open} errorText={errorText} />
             {view.status === "ACTIVE" && view.turn === "them" && <p className="text-xs text-foreground-soft">{tt.waitingNote}</p>}
             {view.status === "ACTIVE" &&
               (confirmResign ? (

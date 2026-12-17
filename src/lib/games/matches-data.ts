@@ -18,10 +18,12 @@ import {
   MATCH_IDLE_TTL_MS,
   MATCH_OPPONENT_PAGE,
   MATCH_RECENT_FINISHED,
+  PLAY_AGAIN_STANDING_STATUSES,
   buildMatchView,
   isOpenStatus,
   lapsedTransition,
   opponentOf,
+  playAgainAllowed,
   shouldPushTurn,
   type MatchContext,
   type MatchGame,
@@ -30,6 +32,7 @@ import {
   type MatchSpaceKind,
   type MatchSpaceView,
   type MatchView,
+  type PlayAgainRow,
 } from "@/lib/games/matches";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { isWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
@@ -66,6 +69,7 @@ export const MATCH_SELECT = {
   updatedAt: true,
   secretSeed: true,
   isGroup: true,
+  level: true,
 } as const satisfies Prisma.GameMatchSelect;
 
 const PERSON_SELECT = { id: true, name: true, username: true } as const;
@@ -165,11 +169,58 @@ export function matchContext(match: Pick<MatchRow, "id" | "gameKey" | "secretSee
   return { wordTiles: { dict: wordTilesDictionary(), random: wordTilesMatchRandom(match.secretSeed), cacheKey: match.id } };
 }
 
-export function viewOf(match: MatchWithPeople, viewerId: string): MatchView | null {
+/** `rematch`: the match's standing play-again match (rematchesOf), or null when there is none. */
+export function viewOf(match: MatchWithPeople, viewerId: string, rematch: PlayAgainRow | null): MatchView | null {
   const space = spaceView(match);
   if (!space) return null;
   const opponent: MatchPerson = match.inviterId === viewerId ? match.invitee : match.inviter;
-  return buildMatchView(match, viewerId, opponent, space, matchContext(match));
+  return buildMatchView(match, viewerId, opponent, space, matchContext(match), rematch);
+}
+
+/**
+ * The standing play-again match of each of these matches that offers one (playAgainAllowed), by the finished match's
+ * id: one query for the lot. Standing = accepted (being played or played), or an invite not yet run out (a lapsed one
+ * reads as none, before anything settles it). Nothing is read for matches that don't offer "Play again".
+ */
+export async function rematchesOf(
+  matches: Array<Pick<MatchRow, "id" | "status" | "endReason">>,
+  now: Date,
+): Promise<Map<string, PlayAgainRow>> {
+  const ids = matches.filter(playAgainAllowed).map((m) => m.id);
+  const out = new Map<string, PlayAgainRow>();
+  if (ids.length === 0) return out;
+  const rows = await prisma.gameMatch.findMany({
+    where: {
+      rematchOfId: { in: ids },
+      isGroup: false,
+      OR: [{ status: { in: ["ACTIVE", "FINISHED"] } }, { status: "INVITED", inviteExpiresAt: { gt: now } }],
+    },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, rematchOfId: true, status: true, inviterId: true },
+  });
+  for (const { rematchOfId, ...row } of rows) if (rematchOfId && !out.has(rematchOfId)) out.set(rematchOfId, row);
+  return out;
+}
+
+/** One match's view with its "Play again" state (one lookup, only for a match that offers it). */
+export async function viewWithPlayAgain(match: MatchWithPeople, viewerId: string, now: Date): Promise<MatchView | null> {
+  const rematches = await rematchesOf([match], now);
+  return viewOf(match, viewerId, rematches.get(match.id) ?? null);
+}
+
+/**
+ * The standing play-again match of finished match `previousId` (asked, being played or played) as it is now, a lapse
+ * applied (an invite that has run out becomes EXPIRED and no longer stands); null when there is none.
+ */
+export async function findRematch(previousId: string, now: Date): Promise<MatchWithPeople | null> {
+  const row = await prisma.gameMatch.findFirst({
+    where: { rematchOfId: previousId, isGroup: false, status: { in: [...PLAY_AGAIN_STANDING_STATUSES] } },
+    orderBy: { createdAt: "desc" },
+    select: MATCH_WITH_PEOPLE_SELECT,
+  });
+  if (!row) return null;
+  const match = await settleLapsedMatch(row, now);
+  return match.status === "EXPIRED" ? null : match;
 }
 
 /**
@@ -411,12 +462,15 @@ export async function listMatchesFor(userId: string, now: Date, game?: MatchGame
       select: MATCH_WITH_PEOPLE_SELECT,
     }),
   ]);
-  const out: MatchView[] = [];
-  for (const match of [...open, ...finished]) {
+  const shown = [...open, ...finished].filter((match) => {
     const other = opponentOf(match, userId);
-    if (blocked.has(other) || locked.has(other)) continue;
-    if (match.collab && collabHiddenByBlock(match.collab, userId, blocked.has(match.collab.authorId))) continue;
-    const view = viewOf(match, userId);
+    if (blocked.has(other) || locked.has(other)) return false;
+    return !(match.collab && collabHiddenByBlock(match.collab, userId, blocked.has(match.collab.authorId)));
+  });
+  const rematches = await rematchesOf(shown, now);
+  const out: MatchView[] = [];
+  for (const match of shown) {
+    const view = viewOf(match, userId, rematches.get(match.id) ?? null);
     if (view) out.push(view);
   }
   return out;

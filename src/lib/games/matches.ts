@@ -8,8 +8,8 @@
 // stay behind the hidden-chats PIN (hidden_locked), like Lost in Translation's games.
 // How a match goes: INVITED (expires unanswered after MATCH_INVITE_TTL_MS) -> ACTIVE on accept (or DECLINED /
 // CANCELLED by the inviter / EXPIRED) -> FINISHED with an endReason. The first mover (GameMatch.firstMoverId; null on
-// older rows = the invitee, and every invite writes the invitee: owner decision, the invited person starts) is player 1
-// and moves first (the first disc in Four in a Row, White in Chess, the break in Pool and Snooker). In
+// older rows = the invitee, and every new invite writes the invitee: owner decision, the invited person starts; a
+// "Play again" match alternates instead, see Play again below) is player 1 and moves first (the first disc in Four in a Row, White in Chess, the break in Pool and Snooker). In
 // Pool and Snooker a turn isn't one move: a shooter who pots legally shoots again, so whose turn it is comes from
 // replaying the shots with the cue rules (cue/rules.ts), never from the move count, and every shot (angle, strength,
 // spin, cue-ball placement as integers) is played through the same deterministic physics by the server, the referee.
@@ -129,6 +129,8 @@ export type MatchRow = {
   secretSeed?: string | null;
   /** True for a Word Tiles group game (3-4 players), which never goes through these two-player rules. */
   isGroup?: boolean;
+  /** The level played (beginner / intermediate / expert), or null; a play-again match copies it. */
+  level?: string | null;
 };
 
 /** What the server passes the rules of a game with hidden information (Word Tiles): see the header. */
@@ -442,6 +444,49 @@ export function seenWriteDue(seenAt: Date | null, now: Date): boolean {
   return !seenAt || now.getTime() - seenAt.getTime() >= MATCH_SEEN_WRITE_EVERY_MS;
 }
 
+// ---------- Play again ----------
+// When a two-player match is FINISHED with a real result (a line, checkmate, a final ball, a final tally, a draw or a
+// resignation; never ABANDONED or ENDED), either player can start a new match of the same game with the same person in
+// the same Circle or Collab, at the same level (actions/game-matches.ts playAgain). The new match is an ordinary invite
+// from the one who asked, its rematchOfId is the finished match, and the first move alternates: whoever did NOT move
+// first in the finished match moves first in the new one. A finished match has at most one standing play-again match
+// (asked, being played or played): asking again answers that one, and when the other player already asked, asking
+// accepts it. Nothing is counted across the two games.
+
+/** Whether a match ended in a way that offers "Play again": FINISHED with a real result (not ABANDONED / ENDED). */
+export function playAgainAllowed(match: Pick<MatchRow, "status" | "endReason">): boolean {
+  return match.status === "FINISHED" && match.endReason !== null && match.endReason !== "ABANDONED" && match.endReason !== "ENDED";
+}
+
+/** The statuses of a play-again match that still stand for its finished match (declined, cancelled or expired don't). */
+export const PLAY_AGAIN_STANDING_STATUSES = ["INVITED", "ACTIVE", "FINISHED"] as const satisfies readonly MatchStatus[];
+
+/** Who moves first in a play-again match: whoever did not move first in the match it came from. */
+export function playAgainFirstMover(previous: MatchSides): string {
+  return opponentOf(previous, firstMoverOf(previous));
+}
+
+/** A finished match's standing play-again match, as much as its view needs. */
+export type PlayAgainRow = Pick<MatchRow, "id" | "status" | "inviterId">;
+
+/**
+ * "Play again" as one player sees it on a finished match: null while it isn't finished or ended without a result;
+ * `available` when no play-again match stands; `invitedByYou` / `invitedYou` while its invite waits for an answer;
+ * `started` once it was accepted (being played or already played). `matchId` is the play-again match's id.
+ */
+export type MatchPlayAgain = null | { state: "available" | "invitedByYou" | "invitedYou" | "started"; matchId?: string };
+
+export function playAgainView(
+  match: Pick<MatchRow, "status" | "endReason">,
+  viewerId: string,
+  rematch: PlayAgainRow | null,
+): MatchPlayAgain {
+  if (!playAgainAllowed(match)) return null;
+  if (rematch?.status === "INVITED") return { state: rematch.inviterId === viewerId ? "invitedByYou" : "invitedYou", matchId: rematch.id };
+  if (rematch?.status === "ACTIVE" || rematch?.status === "FINISHED") return { state: "started", matchId: rematch.id };
+  return { state: "available" };
+}
+
 // ---------- What a browser gets ----------
 
 export type MatchPerson = { id: string; name: string | null; username: string | null };
@@ -465,16 +510,20 @@ export type MatchView = {
   result: null | { endReason: MatchEnd; winner: "you" | "them" | null };
   inviteExpiresAt: string;
   updatedAt: string;
+  /** "Play again" on a finished match (playAgainView); null otherwise. */
+  playAgain: MatchPlayAgain;
   /** Word Tiles only (then `moves` is the PUBLIC list too): this player's own view of the game (word-tiles/match.ts). */
   wordTiles?: WordTilesMatchView;
 };
 
+/** `rematch`: the match's standing play-again match (the server looks it up; null when there is none). */
 export function buildMatchView(
   match: Omit<MatchRow, "spaceKind"> & { updatedAt: Date },
   viewerId: string,
   opponent: MatchPerson,
   space: MatchSpaceView,
   ctx: MatchContext = {},
+  rematch: PlayAgainRow | null = null,
 ): MatchView | null {
   const you = matchPlayerOf(match, viewerId);
   if (!you || !isMatchGame(match.gameKey)) return null;
@@ -507,6 +556,7 @@ export function buildMatchView(
         : null,
     inviteExpiresAt: match.inviteExpiresAt.toISOString(),
     updatedAt: match.updatedAt.toISOString(),
+    playAgain: playAgainView(match, viewerId, rematch),
     ...(wordTiles ? { wordTiles } : {}),
   };
 }

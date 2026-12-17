@@ -283,6 +283,13 @@ export const games: typeof gamesEn = {
       keepPlaying: "Continua a giocare",
       back: "Torna a tutte le partite",
       waitingNote: "Riceverai una notifica quando toccherà a te, a meno che tu non stia guardando questa partita.",
+      playAgain: "Gioca ancora",
+      playAgainYouFirst: "Se giocate ancora, la prima mossa è tua.",
+      playAgainThemFirst: "Se giocate ancora, la prima mossa è di {name}.",
+      playAgainWaiting: "Hai chiesto a {name} di giocare ancora. In attesa della risposta.",
+      playAgainInvitedYou: "{name} vuole giocare ancora.",
+      playAgainStarted: "Tu e {name} avete già iniziato una nuova partita.",
+      playAgainOpen: "Apri la nuova partita",
       result: {
         you: "Hai messo quattro in fila. Questa partita è tua.",
         them: "{name} ha messo quattro in fila. Questa partita è sua.",
@@ -433,7 +440,7 @@ export const games: typeof gamesEn = {
       not_solved: "Impossibile confermare lo scacco matto di questa partita. Prova una nuova partita.",
     },
     together: {
-      intro: "Gioca a scacchi con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti gioca con il Bianco e muove per prima. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non sbloccano mai livelli.",
+      intro: "Gioca a scacchi con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti gioca con il Bianco e muove per prima; ogni volta che giocate ancora, il Bianco passa all'altro giocatore. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non sbloccano mai livelli.",
       youWhite: "Giochi con il Bianco e muovi per primo.",
       youBlack: "Giochi con il Nero. {name} gioca con il Bianco e muove per primo.",
       illegalMove: "Questa mossa non è consentita. Scegline un'altra.",
@@ -578,7 +585,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "La 8 è andata in buca troppo presto o con un fallo. Prova una nuova partita.",
     together: {
       intro:
-        "Gioca a pool con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti fa l'apertura. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca a pool con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti fa l'apertura; ogni volta che giocate ancora, l'apertura tocca all'altro giocatore. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
       result: {
         you: "Hai mandato in buca la 8. Questa partita è tua.",
         them: "{name} ha mandato in buca la 8. Questa partita va all'altra parte.",
@@ -615,7 +622,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Il nero finale è andato in buca con un fallo. Prova una nuova partita.",
     together: {
       intro:
-        "Gioca a snooker con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti fa l'apertura. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca a snooker con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti fa l'apertura; ogni volta che giocate ancora, l'apertura tocca all'altro giocatore. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
       result: {
         you: "Hai mandato in buca il nero finale. Questa partita è tua.",
         them: "{name} ha mandato in buca il nero finale. Questa partita va all'altra parte.",
@@ -769,7 +776,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Gioca a Tessere di parole con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti comincia. I punti contano solo dentro ogni partita, per deciderla: niente viene sommato tra le partite o confrontato, e queste partite non aprono mai livelli. Vedi solo le tue tessere; quelle dell'altro giocatore e il sacchetto restano nascosti.",
+        "Gioca a Tessere di parole con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti comincia; ogni volta che giocate ancora, comincia l'altro giocatore. I punti contano solo dentro ogni partita, per deciderla: niente viene sommato tra le partite o confrontato, e queste partite non aprono mai livelli. Vedi solo le tue tessere; quelle dell'altro giocatore e il sacchetto restano nascosti.",
       youFirst: "Cominci tu.",
       themFirst: "Comincia {name}.",
       result: {
@@ -1170,7 +1177,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Gioca con qualcuno di uno dei tuoi Circles o Collab sulla griglia 5 × 5, quattro in fila. La persona che inviti è X e muove per prima. Si vede solo chi ha fatto fila in ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca con qualcuno di uno dei tuoi Circles o Collab sulla griglia 5 × 5, quattro in fila. La persona che inviti è X e muove per prima; ogni volta che giocate ancora, la X passa all'altro giocatore. Si vede solo chi ha fatto fila in ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
       board: "Una griglia {size} × {size}: metti {connect} in fila.",
       youX: "Sei X e muovi per primo.",
       youO: "Sei O. {name} è X e muove per primo.",

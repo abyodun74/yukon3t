@@ -283,6 +283,13 @@ export const games: typeof gamesEn = {
       keepPlaying: "Weiterspielen",
       back: "Zurück zu allen Spielen",
       waitingNote: "Du bekommst eine Benachrichtigung, wenn du dran bist, außer du schaust dir dieses Spiel gerade an.",
+      playAgain: "Noch mal spielen",
+      playAgainYouFirst: "Spielt ihr noch mal, hast du den ersten Zug.",
+      playAgainThemFirst: "Spielt ihr noch mal, hat {name} den ersten Zug.",
+      playAgainWaiting: "Du hast {name} gefragt, ob ihr noch mal spielt. Die Antwort steht noch aus.",
+      playAgainInvitedYou: "{name} möchte noch mal spielen.",
+      playAgainStarted: "Du und {name} habt schon ein neues Spiel angefangen.",
+      playAgainOpen: "Neues Spiel öffnen",
       result: {
         you: "Du hast vier in eine Reihe gebracht. Dieses Spiel gehört dir.",
         them: "Dieses Spiel geht an {name}: vier in einer Reihe.",
@@ -433,7 +440,7 @@ export const games: typeof gamesEn = {
       not_solved: "Das Schachmatt in dieser Partie konnte nicht bestätigt werden. Versuch eine neue Partie.",
     },
     together: {
-      intro: "Spiel Schach mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person spielt Weiß und zieht zuerst. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien öffnen nie eine Stufe.",
+      intro: "Spiel Schach mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person spielt Weiß und zieht zuerst; jedes Mal, wenn ihr noch mal spielt, wechselt Weiß zur anderen Person. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien öffnen nie eine Stufe.",
       youWhite: "Du spielst Weiß und ziehst zuerst.",
       youBlack: "Du spielst Schwarz. {name} spielt Weiß und zieht zuerst.",
       illegalMove: "Dieser Zug ist nicht erlaubt. Wähle einen anderen.",
@@ -578,7 +585,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Die 8 ist zu früh oder mit einem Foul gefallen. Versuch eine neue Partie.",
     together: {
       intro:
-        "Spiel Pool mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person hat den Anstoß. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
+        "Spiel Pool mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
       result: {
         you: "Du hast die 8 versenkt. Diese Partie gehört dir.",
         them: "{name} hat die 8 versenkt. Diese Partie geht an die andere Seite.",
@@ -615,7 +622,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Die letzte Schwarze ist mit einem Foul gefallen. Versuch eine neue Partie.",
     together: {
       intro:
-        "Spiel Snooker mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person hat den Anstoß. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
+        "Spiel Snooker mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
       result: {
         you: "Du hast die letzte Schwarze versenkt. Diese Partie gehört dir.",
         them: "{name} hat die letzte Schwarze versenkt. Diese Partie geht an die andere Seite.",
@@ -769,7 +776,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Spiel Wortplättchen mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person beginnt. Punkte zählen nur innerhalb jeder Partie, um sie zu entscheiden: Nichts wird über Partien hinweg zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei. Du siehst nur deine eigenen Plättchen; die des anderen und der Beutel bleiben verdeckt.",
+        "Spiel Wortplättchen mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person beginnt; jedes Mal, wenn ihr noch mal spielt, beginnt die andere Person. Punkte zählen nur innerhalb jeder Partie, um sie zu entscheiden: Nichts wird über Partien hinweg zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei. Du siehst nur deine eigenen Plättchen; die des anderen und der Beutel bleiben verdeckt.",
       youFirst: "Du beginnst.",
       themFirst: "{name} beginnt.",
       result: {
@@ -1170,7 +1177,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Spiel mit jemandem aus einem deiner Circles oder Collabs auf dem 5 × 5-Feld, vier in einer Reihe. Die eingeladene Person ist X und fängt an. Gezeigt wird nur, wer in einem Spiel eine Reihe gebildet hat: Nichts wird zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
+        "Spiel mit jemandem aus einem deiner Circles oder Collabs auf dem 5 × 5-Feld, vier in einer Reihe. Die eingeladene Person ist X und fängt an; jedes Mal, wenn ihr noch mal spielt, wechselt das X zur anderen Person. Gezeigt wird nur, wer in einem Spiel eine Reihe gebildet hat: Nichts wird zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
       board: "Ein Feld mit {size} × {size}: Bilde {connect} in einer Reihe.",
       youX: "Du bist X und fängst an.",
       youO: "Du bist O. {name} ist X und fängt an.",
