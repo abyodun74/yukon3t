@@ -571,8 +571,8 @@ const sections: Section[] = [
             and your account needs to be verified (by email or phone).
             <br />
             <br />
-            Four in a Row can also be played with another member of one of
-            your Circles or Collabs (see{" "}
+            Four in a Row can also be played with one of your connections or
+            another member of one of your Circles or Collabs (see{" "}
             <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Those
             games show only who made four in a row in each game, and they never
             open levels. Chess works the same way, against the computer or with
@@ -756,10 +756,13 @@ const sections: Section[] = [
             <br />
             <br />
             <strong>With someone:</strong> choose <strong>With someone</strong>,
-            then <strong>Invite someone to play</strong>, pick one of your
-            Circles or Collabs and a member of it. You can only play someone
-            who is in the same Circle or Collab as you, never someone you have
-            blocked or who has blocked you. They get a notification and have a
+            then <strong>Invite someone to play</strong>, and pick{" "}
+            <strong>Your connections</strong> and one of them, or one of your
+            Circles or Collabs and a member of it. You can play anyone you are
+            connected with (a connection request one of you sent and the other
+            accepted), no Circle or Collab needed, or someone in the same
+            Circle or Collab as you; never someone you have blocked or who has
+            blocked you. They get a notification and have a
             day to answer; the person invited moves first. Each move is checked
             on our server, and the other player gets a notification when it is
             their turn (not while they are looking at the game). Only who made
@@ -770,7 +773,7 @@ const sections: Section[] = [
             result (four in a row, a draw or a resignation; not a week without
             a move, or a game that couldn&apos;t go on), either of you can tap{" "}
             <strong>Play again</strong> to invite the other to a new game in
-            the same Circle or Collab. It is an ordinary invite (a notification
+            the same Circle or Collab (or again as connections). It is an ordinary invite (a notification
             and a day to answer), and the first move goes to whoever
             didn&apos;t have it last time. If the other player already asked,
             tapping it starts the new game. A game with someone
@@ -782,7 +785,7 @@ const sections: Section[] = [
             <br />
             <br />
             For games with someone, we store who invited whom, in which Circle
-            or Collab, the moves and how the game ended; both players can see
+            or Collab (or that it is a game between connections), the moves and how the game ended; both players can see
             that game. A game started with Play again is a new game between the
             same two people that also notes which game it followed; nothing is
             added up across games. It is included when you download your data
@@ -831,7 +834,8 @@ const sections: Section[] = [
             <br />
             <strong>With someone:</strong> choose <strong>With someone</strong>,
             then <strong>Invite someone to play</strong>, and pick one of your
-            Circles or Collabs and a member of it, exactly as for Four in a Row.
+            connections, or one of your Circles or Collabs and a member of it,
+            exactly as for Four in a Row.
             The person invited plays White and moves first. After a game with a
             result, <strong>Play again</strong> works as in Four in a Row, and
             White passes to the other player. Each move is checked on our
@@ -843,7 +847,7 @@ const sections: Section[] = [
             can resign, a game nobody moves in for a week ends without a
             result, and a game with someone whose chat you have hidden stays
             behind your hidden-chats PIN. We store who invited whom, in which
-            Circle or Collab, the moves and how the game ended; it is included
+            Circle or Collab (or that it is a game between connections), the moves and how the game ended; it is included
             when you download your data and deleted with your account (or with
             the Circle or Collab).
           </>
@@ -896,8 +900,8 @@ const sections: Section[] = [
             seconds.
             <br />
             <br />
-            <strong>With someone:</strong> exactly as for Chess, in one of your
-            Circles or Collabs. The person invited breaks;{" "}
+            <strong>With someone:</strong> exactly as for Chess, with one of
+            your connections or in one of your Circles or Collabs. The person invited breaks;{" "}
             <strong>Play again</strong> works as in Four in a Row, and the break
             passes to the other player. Every shot is played
             on our server with the same physics, which decides what happened
@@ -989,8 +993,8 @@ const sections: Section[] = [
             which games you cleared, never your points.
             <br />
             <br />
-            <strong>With someone:</strong> as in Chess, invite a member of one
-            of your Circles or Collabs; the person invited goes first. After a
+            <strong>With someone:</strong> as in Chess, invite one of your
+            connections or a member of one of your Circles or Collabs; the person invited goes first. After a
             game with a result, <strong>Play again</strong> works as in Four in
             a Row: the other player goes first and the tiles are dealt afresh.
             Our
@@ -1223,7 +1227,8 @@ const sections: Section[] = [
             <br />
             <br />
             <strong>With someone:</strong> choose <strong>With someone</strong>,
-            then invite a member of one of your Circles or Collabs, exactly as in
+            then invite one of your connections or a member of one of your
+            Circles or Collabs, exactly as in
             Four in a Row (see{" "}
             <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Games
             with someone are always on the 5 × 5 board, four in a row, and the

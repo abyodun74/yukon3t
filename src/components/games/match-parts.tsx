@@ -5,14 +5,26 @@ import { RotateCcw, Search, X } from "lucide-react";
 import { getMatchSpaces, inviteToMatch, playAgain, searchMatchOpponents } from "@/app/actions/game-matches";
 import { useGamesText } from "@/components/games/games-text";
 import { format } from "@/lib/i18n/locales";
-import type { MatchError, MatchGame, MatchPerson, MatchSpaceView, MatchView } from "@/lib/games/matches";
+import type { MatchError, MatchGame, MatchPerson, MatchSpaceView, MatchVenueView, MatchView } from "@/lib/games/matches";
 
 // Pieces every shared Games hub match screen uses (Four in a Row and Chess: four-matches.tsx, chess-matches.tsx): the
-// list section, the invite flow (choose a shared Circle or Collab, then a member of it) and "Play again" on a finished
-// game. The invite is for `game`; everything is decided on the server (actions/game-matches.ts). Their wording is the
+// list section, the invite flow (choose your connections or a shared Circle or Collab, then a person) and "Play again"
+// on a finished game. The invite is for `game`; everything is decided on the server (actions/game-matches.ts). Their wording is the
 // shared `games.four.together` area (nothing in it names a game).
 
 const spaceKey = (space: MatchSpaceView) => `${space.kind}:${space.id}`;
+/** The picker's fixed first option: your accepted connections, no Circle or Collab needed (Phase C). */
+const CONNECTIONS_KEY = "CONNECTION";
+
+/** Where a match is played, for its line: the Circle's or Collab's name, or the translated "Connections" label. */
+export function venueName(space: MatchVenueView, tt: { spaceConnections: string }): string {
+  return space.kind === "CONNECTION" ? tt.spaceConnections : space.name;
+}
+
+/** A match's header: "In <Circle or Collab>" as before, or its own phrase for a game between connections. */
+export function venueHeader(space: MatchVenueView, tt: { inSpace: string; betweenConnections: string }): string {
+  return space.kind === "CONNECTION" ? tt.betweenConnections : format(tt.inSpace, { space: space.name });
+}
 
 export const primaryButton =
   "inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-accent-ink disabled:opacity-50";
@@ -43,7 +55,10 @@ export function MatchSection({
   );
 }
 
-/** Choose a shared Circle or Collab, then a member of it to invite to a game of `game`. */
+/**
+ * Choose your connections (the fixed first option) or a shared Circle or Collab, then a person to invite to a game of
+ * `game`. The Circles and Collabs come from getMatchSpaces, unchanged; the connections option is added here.
+ */
 export function InvitePanel({
   game,
   onClose,
@@ -81,27 +96,31 @@ export function InvitePanel({
     };
   }, [errorText]);
 
-  const space = useMemo(() => spaces?.find((s) => spaceKey(s) === chosen) ?? null, [spaces, chosen]);
+  const venue = useMemo(() => {
+    if (chosen === CONNECTIONS_KEY) return { kind: "CONNECTION" } as const;
+    const space = spaces?.find((s) => spaceKey(s) === chosen);
+    return space ? { kind: space.kind, id: space.id } : null;
+  }, [spaces, chosen]);
 
   useEffect(() => {
-    if (!space) return;
+    if (!venue) return;
     const id = ++search.current;
     const timer = window.setTimeout(() => {
-      void searchMatchOpponents({ space: { kind: space.kind, id: space.id }, query: query.trim() || undefined }).then((res) => {
+      void searchMatchOpponents({ space: venue, query: query.trim() || undefined }).then((res) => {
         if (id !== search.current) return;
         if (res.error) setError(errorText(res.error));
         else setPeople(res.people);
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [space, query, errorText]);
+  }, [venue, query, errorText]);
 
   const invite = async (person: MatchPerson) => {
-    if (!space) return;
+    if (!venue) return;
     setPending(true);
     setError(null);
     try {
-      const res = await inviteToMatch({ game, space: { kind: space.kind, id: space.id }, inviteeId: person.id });
+      const res = await inviteToMatch({ game, space: venue, inviteeId: person.id });
       if (!res.error) onInvited(nameOf(person));
       else if (res.error === "already_open" && res.matchId) onOpenExisting(res.matchId);
       else setError(errorText(res.error));
@@ -127,8 +146,6 @@ export function InvitePanel({
       </div>
       {spaces === null ? (
         <p className="text-sm text-foreground-soft">{words.four.loading}</p>
-      ) : spaces.length === 0 ? (
-        <p className="text-sm">{tt.noSpaces}</p>
       ) : (
         <label className="block space-y-1.5">
           <span className="block text-sm font-medium">{tt.spaceLabel}</span>
@@ -140,7 +157,8 @@ export function InvitePanel({
             }}
             className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base outline-none focus:border-accent"
           >
-            <option value="">{tt.chooseSpace}</option>
+            <option value="">{tt.chooseVenue}</option>
+            <option value={CONNECTIONS_KEY}>{tt.connectionsOption}</option>
             {spaces.map((s) => (
               <option key={spaceKey(s)} value={spaceKey(s)}>
                 {format(s.kind === "CIRCLE" ? tt.spaceCircle : tt.spaceCollab, { name: s.name })}
@@ -149,7 +167,7 @@ export function InvitePanel({
           </select>
         </label>
       )}
-      {space && (
+      {venue && (
         <div className="space-y-2">
           <label className="block space-y-1.5">
             <span className="block text-sm font-medium">{tt.personLabel}</span>
@@ -160,7 +178,7 @@ export function InvitePanel({
                 value={query}
                 maxLength={60}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={tt.search}
+                placeholder={venue.kind === "CONNECTION" ? tt.searchConnections : tt.search}
                 className="min-h-11 w-full rounded-xl border border-line bg-surface py-2 pe-3 ps-9 text-base outline-none focus:border-accent"
               />
             </span>
@@ -168,7 +186,7 @@ export function InvitePanel({
           {people === null ? (
             <p className="text-sm text-foreground-soft">{words.four.loading}</p>
           ) : people.length === 0 ? (
-            <p className="text-sm text-foreground-soft">{tt.noPeople}</p>
+            <p className="text-sm text-foreground-soft">{venue.kind === "CONNECTION" && !query.trim() ? tt.noConnections : tt.noPeople}</p>
           ) : (
             <ul className="space-y-2">
               {people.map((person) => (

@@ -10,7 +10,7 @@ import {
   resignMatch,
   respondToMatchInvite,
 } from "@/app/actions/game-matches";
-import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useGamesText } from "@/components/games/games-text";
 import { TicTacToeBoard, TicTacToeMark } from "@/components/games/tic-tac-toe-board";
 import { useUiText } from "@/components/ui-text";
@@ -305,7 +305,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
                 <span dir="auto">{format(tt.withName, { name })}</span>
               </h2>
               <p className="text-sm text-foreground-soft">
-                <span dir="auto">{format(tt.inSpace, { space: view.space.name })}</span>
+                <span dir="auto">{venueHeader(view.space, tt)}</span>
               </p>
             </div>
             <p className="text-sm">{format(tc.board, { size: TTT_MATCH_VARIANT.size, connect: TTT_MATCH_VARIANT.connect })}</p>
@@ -328,14 +328,14 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
             {view.status === "INVITED" &&
               (view.youInvited ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm">{format(tt.waitingFor, { name, space: view.space.name })}</p>
+                  <p className="text-sm">{format(tt.waitingFor, { name, space: venueName(view.space, tt) })}</p>
                   <button type="button" disabled={pending} onClick={() => void takeBack(view.id)} className={secondaryButton}>
                     {tt.takeBack}
                   </button>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm">{format(tt.invitedYou, { name, space: view.space.name })}</p>
+                  <p className="text-sm">{format(tt.invitedYou, { name, space: venueName(view.space, tt) })}</p>
                   <button type="button" disabled={pending} onClick={() => void respond(view.id, true)} className={primaryButton}>
                     {tt.accept}
                   </button>
@@ -409,7 +409,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.invitedYou, { name: nameOf(m.opponent), space: m.space.name })}
+                  {format(tt.invitedYou, { name: nameOf(m.opponent), space: venueName(m.space, tt) })}
                 </span>
                 <span className="flex flex-wrap gap-2">
                   <button type="button" disabled={pending} onClick={() => void respond(m.id, true)} className={primaryButton}>
@@ -438,7 +438,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.waitingFor, { name: nameOf(m.opponent), space: m.space.name })}
+                  {format(tt.waitingFor, { name: nameOf(m.opponent), space: venueName(m.space, tt) })}
                 </span>
                 <button type="button" disabled={pending} onClick={() => void takeBack(m.id)} className={secondaryButton}>
                   {tt.takeBack}

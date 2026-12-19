@@ -21,6 +21,10 @@ let circleMembers: Set<string>;
 let collabMembers: Set<string>;
 let users: Record<string, { status: string; isGuestPreview: boolean; isAppReviewDemo: boolean; emailVerified: Date | null; phoneVerifiedAt: Date | null; name: string; username: string; gameNotifications: boolean }>;
 let blocks: Set<string>;
+// Connection rows (Phase C: matches between two accepted connections), either direction.
+let connections: Array<{ requesterId: string; targetId: string; status: "PENDING" | "ACCEPTED" | "DECLINED" }>;
+// Every user.findMany's arguments (the connections picker), to check its page size and exact select.
+const userQueries: Array<Record<string, unknown>> = [];
 let hiddenPeers: Record<string, string[]>;
 let unlocked: Set<string>;
 let me: string;
@@ -51,6 +55,33 @@ function matchesWhere(r: Row, where: Record<string, unknown>): boolean {
 }
 
 const person = (id: string) => ({ id, name: users[id]?.name ?? null, username: users[id]?.username ?? null });
+
+// The connections picker's user query (listConnectionOpponentsFor), evaluated field by field like Postgres would.
+function userMatches(id: string, where: Record<string, unknown>): boolean {
+  const u = users[id] as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(where)) {
+    if (key === "AND") {
+      if (!(value as Record<string, unknown>[]).every((w) => userMatches(id, w))) return false;
+    } else if (key === "OR") {
+      if (!(value as Record<string, unknown>[]).some((w) => userMatches(id, w))) return false;
+    } else if (key === "id") {
+      if (((value as { notIn: string[] }).notIn ?? []).includes(id)) return false;
+    } else if (key === "sentConnections" || key === "receivedConnections") {
+      const some = (value as { some: { targetId?: string; requesterId?: string; status: string } }).some;
+      const hit = connections.some((c) =>
+        key === "sentConnections"
+          ? c.requesterId === id && c.targetId === some.targetId && c.status === some.status
+          : c.targetId === id && c.requesterId === some.requesterId && c.status === some.status,
+      );
+      if (!hit) return false;
+    } else if (value && typeof value === "object" && "not" in value) {
+      if (u[key] === null) return false;
+    } else if (value && typeof value === "object" && "contains" in value) {
+      if (!String(u[key] ?? "").toLowerCase().includes(String((value as { contains: string }).contains).toLowerCase())) return false;
+    } else if (u[key] !== value) return false;
+  }
+  return true;
+}
 const withPeople = (r: Row) => ({
   ...r,
   inviter: person(r.inviterId as string),
@@ -164,7 +195,23 @@ vi.mock("@/lib/prisma", () => ({
       findMany: async () => [],
     },
     collabBoardPost: { findUnique: async () => ({ authorId: A }) },
-    user: { findUnique: async ({ where }: { where: { id: string } }) => users[where.id] ?? null },
+    connection: {
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+        const hit = connections.find((c) => matchesWhere(c as unknown as Row, where));
+        return hit ? { id: `cconn${hit.requesterId}${hit.targetId}` } : null;
+      },
+    },
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) => users[where.id] ?? null,
+      findMany: async (args: { where: Record<string, unknown>; take: number }) => {
+        userQueries.push(args);
+        return Object.keys(users)
+          .filter((id) => userMatches(id, args.where))
+          .sort((x, y) => users[x].name.localeCompare(users[y].name))
+          .slice(0, args.take)
+          .map(person);
+      },
+    },
     notification: {
       create: async ({ data }: { data: Row }) => {
         const r = { ...data, id: `cnotif${++idSeq}`, readAt: null, createdAt: new Date() } as Row;
@@ -212,6 +259,8 @@ beforeEach(() => {
   collabMembers = new Set([A, B]);
   users = { [A]: verified("Amara"), [B]: verified("Bola"), [C]: verified("Chidi") };
   blocks = new Set();
+  connections = [];
+  userQueries.length = 0;
   hiddenPeers = {};
   unlocked = new Set();
   me = A;
@@ -1312,5 +1361,305 @@ describe("play again (Phase B)", () => {
     expect(notifications).toEqual([]);
     expect(pushActivity).not.toHaveBeenCalled();
     expect(hiddenPushes).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("matches between connections (Phase C)", () => {
+  const { playAgain } = actions;
+  const CONN = { kind: "CONNECTION" as const };
+  const D = "cplayerdddd1";
+  const idOf = (res: unknown) => (res as { matchId: string }).matchId;
+
+  beforeEach(() => {
+    // No Circle or Collab in common: the accepted connection alone is the venue.
+    circleMembers = new Set();
+    collabMembers = new Set();
+    connections = [{ requesterId: A, targetId: B, status: "ACCEPTED" }];
+  });
+
+  async function connInvited(game: "fourInARow" | "chess" = "fourInARow") {
+    me = A;
+    const res = await inviteToMatch({ game, space: CONN, inviteeId: B });
+    if (res.error) throw new Error(res.error);
+    return res.matchId;
+  }
+
+  async function connStarted() {
+    const id = await connInvited();
+    me = B;
+    const res = await respondToMatchInvite({ matchId: id, accept: true });
+    if (res.error) throw new Error(res.error);
+    return id;
+  }
+
+  it("invites an accepted connection (either way round) with no Circle or Collab, notified like any invite", async () => {
+    const id = await connInvited();
+    expect(matches[0]).toMatchObject({
+      id,
+      spaceKind: "CONNECTION",
+      circleId: null,
+      collabId: null,
+      isGroup: false,
+      inviterId: A,
+      inviteeId: B,
+      firstMoverId: B,
+      status: "INVITED",
+      openPairKey: `fourInARow:${A}:${B}`,
+    });
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: B, actorId: A, type: "GAME_MATCH_INVITE", gameMatchId: id })]);
+    expect(pushActivity).toHaveBeenCalledWith(B, "GAME_MATCH_INVITE", "Amara", `/games?match=${id}`);
+    me = B;
+    expect(await getGameMatch({ matchId: id })).toMatchObject({
+      error: null,
+      match: { space: { kind: "CONNECTION", id: null, name: null }, status: "INVITED", youInvited: false, you: 1 },
+    });
+    // The connection was asked for by the other side: the same.
+    matches = [];
+    connections = [{ requesterId: B, targetId: A, status: "ACCEPTED" }];
+    expect(await connInvited()).toMatch(/^cmatch/);
+  });
+
+  it("refuses a non-connection, a pending or declined request, blocks either way, inactive, unverified, guest and demo accounts, all alike", async () => {
+    const tryInvite = (inviteeId: string) => inviteToMatch({ game: "fourInARow", space: CONN, inviteeId });
+    me = A;
+    expect(await tryInvite(C)).toEqual({ error: "unavailable" });
+    // Sharing a Circle is not a connection.
+    circleMembers = new Set([A, C]);
+    expect(await tryInvite(C)).toEqual({ error: "unavailable" });
+    for (const status of ["PENDING", "DECLINED"] as const) {
+      connections = [{ requesterId: A, targetId: B, status }];
+      expect(await tryInvite(B), status).toEqual({ error: "unavailable" });
+    }
+    connections = [{ requesterId: A, targetId: B, status: "ACCEPTED" }];
+    blocks.add(`${A}|${B}`);
+    expect(await tryInvite(B)).toEqual({ error: "unavailable" });
+    blocks = new Set([`${B}|${A}`]);
+    expect(await tryInvite(B)).toEqual({ error: "unavailable" });
+    blocks.clear();
+    users[B].status = "SUSPENDED";
+    expect(await tryInvite(B)).toEqual({ error: "unavailable" });
+    users[B] = { ...verified("Bola"), emailVerified: null };
+    expect(await tryInvite(B)).toEqual({ error: "unavailable" });
+    users[B] = { ...verified("Bola"), isGuestPreview: true };
+    expect(await tryInvite(B)).toEqual({ error: "unavailable" });
+    users[B] = { ...verified("Bola"), isAppReviewDemo: true };
+    expect(await tryInvite(B)).toEqual({ error: "unavailable" });
+    users[B] = verified("Bola");
+    expect(await tryInvite(A)).toEqual({ error: "self" });
+    // A hidden-chat peer stays behind the PIN.
+    hiddenPeers[A] = [B];
+    expect(await tryInvite(B)).toEqual({ error: "hidden_locked" });
+    expect(matches).toHaveLength(0);
+    expect(notifications).toHaveLength(0);
+    expect(pushActivity).not.toHaveBeenCalled();
+    unlocked.add(A);
+    expect(await tryInvite(B)).toMatchObject({ error: null });
+  });
+
+  it("refuses someone A is not connected with, even when A has other connections (and a connection's connection)", async () => {
+    connections = [
+      { requesterId: A, targetId: C, status: "ACCEPTED" },
+      { requesterId: C, targetId: B, status: "ACCEPTED" },
+    ];
+    me = A;
+    expect(await inviteToMatch({ game: "fourInARow", space: CONN, inviteeId: B })).toEqual({ error: "unavailable" });
+    expect(matches).toHaveLength(0);
+    expect(notifications).toHaveLength(0);
+    expect(pushActivity).not.toHaveBeenCalled();
+    // The picker doesn't offer B either; C, A's own connection, is offered and invitable.
+    const listed = await searchMatchOpponents({ space: CONN });
+    expect(listed.error).toBeNull();
+    expect((listed as { people: Array<{ id: string }> }).people.map((p) => p.id)).toEqual([C]);
+    expect(await inviteToMatch({ game: "fourInARow", space: CONN, inviteeId: C })).toMatchObject({ error: null });
+  });
+
+  it("validates the venue: CONNECTION takes no id, and a Circle invite still needs the Circle", async () => {
+    me = A;
+    expect(await inviteToMatch({ game: "fourInARow", space: { kind: "CONNECTION", id: CIRCLE } as never, inviteeId: B })).toEqual({ error: "invalid" });
+    expect(await searchMatchOpponents({ space: { kind: "CONNECTION", id: CIRCLE } as never })).toEqual({ error: "invalid" });
+    expect(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B })).toEqual({ error: "unavailable" });
+    expect(matches).toHaveLength(0);
+  });
+
+  it("lists only invitable accepted connections, by name, searchable, with an exact select and the picker's page size", async () => {
+    const E = "cplayereeee1";
+    const F = "cplayerffff1";
+    const G = "cplayergggg1";
+    const H = "cplayerhhhh1";
+    const I = "cplayeriiii1";
+    const J = "cplayerjjjj1";
+    users[D] = verified("Dayo");
+    users[E] = { ...verified("Efe"), status: "SUSPENDED" };
+    users[F] = { ...verified("Femi"), isGuestPreview: true };
+    users[G] = { ...verified("Gbenga"), emailVerified: null };
+    users[H] = { ...verified("Hauwa"), isAppReviewDemo: true };
+    users[I] = verified("Ife");
+    users[J] = { ...verified("Jide"), emailVerified: null, phoneVerifiedAt: new Date("2026-01-01") };
+    connections = [
+      { requesterId: A, targetId: B, status: "ACCEPTED" },
+      { requesterId: D, targetId: A, status: "ACCEPTED" },
+      { requesterId: A, targetId: E, status: "ACCEPTED" },
+      { requesterId: A, targetId: F, status: "ACCEPTED" },
+      { requesterId: G, targetId: A, status: "ACCEPTED" },
+      { requesterId: A, targetId: H, status: "ACCEPTED" },
+      { requesterId: A, targetId: I, status: "PENDING" },
+      { requesterId: J, targetId: A, status: "ACCEPTED" },
+      // C is connected to B, not to A.
+      { requesterId: C, targetId: B, status: "ACCEPTED" },
+    ];
+    me = A;
+    const ids = async (query?: string) => {
+      const res = await searchMatchOpponents({ space: CONN, query });
+      if (res.error) throw new Error(res.error);
+      return res.people.map((p) => p.id);
+    };
+    expect(await ids()).toEqual([B, D, J]);
+    expect(await searchMatchOpponents({ space: CONN })).toEqual({
+      error: null,
+      people: [
+        { id: B, name: "Bola", username: "bola" },
+        { id: D, name: "Dayo", username: "dayo" },
+        { id: J, name: "Jide", username: "jide" },
+      ],
+    });
+    expect(await ids("da")).toEqual([D]);
+    expect(await ids("JIDE")).toEqual([J]);
+    blocks.add(`${D}|${A}`);
+    hiddenPeers[A] = [B];
+    expect(await ids()).toEqual([J]);
+    unlocked.add(A);
+    expect(await ids()).toEqual([B, J]);
+    const { MATCH_OPPONENT_PAGE } = await import("@/lib/games/matches");
+    expect(userQueries.length).toBeGreaterThan(0);
+    for (const q of userQueries) {
+      expect(q.take).toBe(MATCH_OPPONENT_PAGE);
+      expect(q.select).toEqual({ id: true, name: true, username: true });
+    }
+    // No Circle or Collab is needed, and nobody is listed for someone with no connections.
+    me = C;
+    connections = [];
+    expect(await searchMatchOpponents({ space: CONN })).toEqual({ error: null, people: [] });
+    // The read limiter applies.
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchRead");
+    expect(await searchMatchOpponents({ space: CONN })).toEqual({ error: "rate_limited" });
+  });
+
+  it("plays like any match: accept, turns, resign, cancel, decline, and the list shows it as Connections", async () => {
+    const id = await connStarted();
+    expect(matches[0].status).toBe("ACTIVE");
+    expect(await move(A, id, 3)).toEqual({ error: "not_your_turn" });
+    expect(await move(B, id, 3)).toMatchObject({ error: null, match: { moves: "3", turn: "them", space: { kind: "CONNECTION" } } });
+    expect(await move(A, id, 4)).toMatchObject({ error: null, match: { moves: "34" } });
+    me = A;
+    expect(await getGameMatches()).toMatchObject({ error: null, matches: [{ id, space: { kind: "CONNECTION", id: null, name: null } }] });
+    expect(await resignMatch({ matchId: id })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
+    expect(matches[0]).toMatchObject({ status: "FINISHED", winnerId: B, openPairKey: null });
+    const cancelled = await connInvited("chess");
+    expect(await cancelMatchInvite({ matchId: cancelled })).toEqual({ error: null });
+    expect(matches.find((m) => m.id === cancelled)).toMatchObject({ status: "CANCELLED", openPairKey: null });
+    const declined = await connInvited("chess");
+    me = B;
+    expect(await respondToMatchInvite({ matchId: declined, accept: false })).toMatchObject({ error: null, match: { status: "DECLINED" } });
+  });
+
+  it("finishes on four in a row with that player's result", async () => {
+    const id = await connStarted();
+    for (const [who, column] of [[B, 0], [A, 6], [B, 1], [A, 6], [B, 2], [A, 6]] as const) {
+      expect((await move(who, id, column)).error).toBeNull();
+    }
+    expect(await move(B, id, 3)).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "FOUR_IN_A_ROW", winner: "you" } } });
+  });
+
+  it("lapses like any match: an unanswered invite expires, an idle game is abandoned", async () => {
+    const id = await connInvited();
+    matches[0].inviteExpiresAt = new Date(Date.now() - 1);
+    me = B;
+    expect(await getGameMatches()).toEqual({ error: null, matches: [] });
+    expect(matches[0]).toMatchObject({ status: "EXPIRED", openPairKey: null });
+    expect(notifications.filter((n) => n.gameMatchId === id)).toHaveLength(0);
+    const active = await connStarted();
+    matches.find((m) => m.id === active)!.respondedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    me = A;
+    expect(await getGameMatches()).toMatchObject({ matches: [{ id: active, status: "FINISHED", result: { endReason: "ABANDONED" } }] });
+  });
+
+  it("ends with no result on the next action once the connection is gone (an invite is cancelled, a game ended)", async () => {
+    const pending = await connInvited();
+    connections = [];
+    me = B;
+    expect(await respondToMatchInvite({ matchId: pending, accept: true })).toEqual({ error: "unavailable" });
+    expect(matches[0]).toMatchObject({ status: "CANCELLED", openPairKey: null });
+    connections = [{ requesterId: A, targetId: B, status: "ACCEPTED" }];
+    const id = await connStarted();
+    await move(B, id, 3);
+    connections = [];
+    expect(await move(A, id, 3)).toEqual({ error: "unavailable" });
+    expect(matches.find((m) => m.id === id)).toMatchObject({ status: "FINISHED", endReason: "ENDED", winnerId: null, openPairKey: null });
+  });
+
+  it("keeps one open match per pair and game across venues, and the invite limiters and cap", async () => {
+    circleMembers = new Set([A, B]);
+    me = A;
+    const circle = idOf(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B }));
+    expect(await inviteToMatch({ game: "fourInARow", space: CONN, inviteeId: B })).toEqual({ error: "already_open", matchId: circle });
+    matches = [];
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchInvite");
+    expect(await inviteToMatch({ game: "fourInARow", space: CONN, inviteeId: B })).toEqual({ error: "rate_limited" });
+    rateLimit.mockImplementation(async (name, key) => !(name === "gameMatchInvitePair" && key === `${A}:${B}`));
+    expect(await inviteToMatch({ game: "fourInARow", space: CONN, inviteeId: B })).toEqual({ error: "rate_limited" });
+    rateLimit.mockResolvedValue(true);
+    for (let i = 0; i < 10; i++) {
+      matches.push({ id: `cfiller${i}`, isGroup: false, inviterId: A, inviteeId: `cother${i}`, status: "INVITED", inviteExpiresAt: new Date(Date.now() + 60_000) });
+    }
+    expect(await inviteToMatch({ game: "fourInARow", space: CONN, inviteeId: B })).toEqual({ error: "too_many_invites" });
+    expect(matches.filter((m) => m.spaceKind === "CONNECTION")).toHaveLength(0);
+  });
+
+  it("plays again between the same two connections (the venue copied), and not once they are no longer connected", async () => {
+    const prev = await connStarted();
+    me = A;
+    await resignMatch({ matchId: prev });
+    me = B;
+    const res = await playAgain({ matchId: prev });
+    expect(res).toMatchObject({ error: null });
+    const next = idOf(res);
+    expect(matches.find((m) => m.id === next)).toMatchObject({
+      spaceKind: "CONNECTION",
+      circleId: null,
+      collabId: null,
+      inviterId: B,
+      inviteeId: A,
+      firstMoverId: A,
+      rematchOfId: prev,
+      isGroup: false,
+      status: "INVITED",
+    });
+    // Taking up the other player's ask re-checks the connection first.
+    connections = [];
+    me = A;
+    expect(await playAgain({ matchId: prev })).toEqual({ error: "unavailable" });
+    expect(matches.find((m) => m.id === next)).toMatchObject({ status: "CANCELLED", openPairKey: null });
+    // And no new play-again starts without the connection.
+    expect(await playAgain({ matchId: prev })).toEqual({ error: "unavailable" });
+    connections = [{ requesterId: B, targetId: A, status: "ACCEPTED" }];
+    const again = idOf(await playAgain({ matchId: prev }));
+    me = B;
+    expect(await playAgain({ matchId: prev })).toEqual({ error: null, matchId: again });
+    expect(matches.find((m) => m.id === again)).toMatchObject({ status: "ACTIVE", spaceKind: "CONNECTION" });
+  });
+
+  it("sends someone hiding their chat with the inviter only the neutral push, and respects their Game notifications switch", async () => {
+    hiddenPeers[B] = [A];
+    await connInvited();
+    expect(notifications).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(hiddenPushes).toHaveBeenCalledTimes(2);
+    matches = [];
+    hiddenPushes.mockReset();
+    hiddenPeers = {};
+    users[B].gameNotifications = false;
+    await connInvited();
+    expect(notifications).toEqual([]);
+    expect(hiddenPushes).not.toHaveBeenCalled();
   });
 });

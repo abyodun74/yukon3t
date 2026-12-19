@@ -3,7 +3,8 @@
 // (actions/game-matches.ts) decide with, and the view a browser gets. Tests: matches.test.ts.
 //
 // Who may play whom: two people who both belong to the same Circle or Collab, inviting and answering only within a
-// space they share (checked on every action, not just the invite), never across a block either way, never with an
+// space they share, or (Phase C, spaceKind CONNECTION) two people with an accepted connection either way, no Circle or
+// Collab needed (checked on every action, not just the invite), never across a block either way, never with an
 // account that isn't active and verified, never a guest; a hidden-chat peer is left out of the picker and their matches
 // stay behind the hidden-chats PIN (hidden_locked), like Lost in Translation's games.
 // How a match goes: INVITED (expires unanswered after MATCH_INVITE_TTL_MS) -> ACTIVE on accept (or DECLINED /
@@ -72,6 +73,8 @@ export const MATCH_OPPONENT_PAGE = 30;
 export const MATCH_RECENT_FINISHED = 5;
 
 export type MatchSpaceKind = "CIRCLE" | "COLLAB";
+/** Where a two-player match is played: a Circle or Collab, or between two accepted connections (Phase C). */
+export type MatchVenueKind = MatchSpaceKind | "CONNECTION";
 export type MatchStatus = "INVITED" | "ACTIVE" | "FINISHED" | "DECLINED" | "CANCELLED" | "EXPIRED";
 export type MatchEnd =
   | "FOUR_IN_A_ROW"
@@ -106,7 +109,7 @@ export type MatchError =
 export type MatchRow = {
   id: string;
   gameKey: string;
-  spaceKind: MatchSpaceKind;
+  spaceKind: MatchVenueKind;
   circleId: string | null;
   collabId: string | null;
   inviterId: string;
@@ -447,7 +450,7 @@ export function seenWriteDue(seenAt: Date | null, now: Date): boolean {
 // ---------- Play again ----------
 // When a two-player match is FINISHED with a real result (a line, checkmate, a final ball, a final tally, a draw or a
 // resignation; never ABANDONED or ENDED), either player can start a new match of the same game with the same person in
-// the same Circle or Collab, at the same level (actions/game-matches.ts playAgain). The new match is an ordinary invite
+// the same Circle or Collab (or again between the two connections), at the same level (actions/game-matches.ts playAgain). The new match is an ordinary invite
 // from the one who asked, its rematchOfId is the finished match, and the first move alternates: whoever did NOT move
 // first in the finished match moves first in the new one. A finished match has at most one standing play-again match
 // (asked, being played or played): asking again answers that one, and when the other player already asked, asking
@@ -491,6 +494,11 @@ export function playAgainView(
 
 export type MatchPerson = { id: string; name: string | null; username: string | null };
 export type MatchSpaceView = { kind: MatchSpaceKind; id: string; name: string };
+/**
+ * Where a match is played, as its view says: a Circle or Collab with its name, or a match between two connections
+ * (no id, no name: the screen shows its own translated label).
+ */
+export type MatchVenueView = MatchSpaceView | { kind: "CONNECTION"; id: null; name: null };
 
 /**
  * One match as a player sees it. Only the two players ever get it (the actions check). `you` is your side (1 moves
@@ -499,7 +507,7 @@ export type MatchSpaceView = { kind: MatchSpaceKind; id: string; name: string };
 export type MatchView = {
   id: string;
   game: MatchGame;
-  space: MatchSpaceView;
+  space: MatchVenueView;
   opponent: MatchPerson;
   youInvited: boolean;
   you: Player;
@@ -521,7 +529,7 @@ export function buildMatchView(
   match: Omit<MatchRow, "spaceKind"> & { updatedAt: Date },
   viewerId: string,
   opponent: MatchPerson,
-  space: MatchSpaceView,
+  space: MatchVenueView,
   ctx: MatchContext = {},
   rematch: PlayAgainRow | null = null,
 ): MatchView | null {

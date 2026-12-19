@@ -270,14 +270,72 @@ describe("storage", () => {
     expect(ghostCheck.match(/"spaceKind" = '(\w+)'/g)).toEqual([`"spaceKind" = 'CIRCLE'`, `"spaceKind" = 'COLLAB'`]);
   });
 
-  it("keeps CONNECTION out of every space a browser can send (Circle and Collab only, for now)", () => {
+  it("takes CONNECTION (with no id) only in the two-player picker and invite, never in group games or ghosts (Phase C)", () => {
     const id = "ckspace000000000000000001";
-    const connection = { kind: "CONNECTION", id };
-    expect(gameMatchInviteSchema.safeParse({ game: "chess", space: connection, inviteeId: id }).success).toBe(false);
-    expect(gameMatchOpponentsSchema.safeParse({ space: connection }).success).toBe(false);
-    expect(wordTilesGroupCreateSchema.safeParse({ space: connection, inviteeIds: ["ckuser0000000000000000001", "ckuser0000000000000000002"] }).success).toBe(false);
-    expect(ghostListSchema.safeParse({ space: connection }).success).toBe(false);
-    expect(gameMatchInviteSchema.safeParse({ game: "chess", space: { kind: "CIRCLE", id }, inviteeId: id }).success).toBe(true);
+    const connection = { kind: "CONNECTION" };
+    const withId = { kind: "CONNECTION", id };
+    const inviteeIds = ["ckuser0000000000000000001", "ckuser0000000000000000002"];
+    // The two-player invite and picker: CONNECTION alone, never with an id or anything else.
+    expect(gameMatchInviteSchema.safeParse({ game: "chess", space: connection, inviteeId: id }).success).toBe(true);
+    expect(gameMatchOpponentsSchema.safeParse({ space: connection }).success).toBe(true);
+    expect(gameMatchOpponentsSchema.safeParse({ space: connection, query: "bo" }).success).toBe(true);
+    for (const bad of [withId, { kind: "CONNECTION", circleId: id }, { kind: "connection" }, { kind: "FRIENDS" }]) {
+      expect(gameMatchInviteSchema.safeParse({ game: "chess", space: bad, inviteeId: id }).success, JSON.stringify(bad)).toBe(false);
+      expect(gameMatchOpponentsSchema.safeParse({ space: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    // Circle and Collab exactly as before (an id is still required).
+    for (const kind of ["CIRCLE", "COLLAB"]) {
+      expect(gameMatchInviteSchema.safeParse({ game: "chess", space: { kind, id }, inviteeId: id }).success).toBe(true);
+      expect(gameMatchInviteSchema.safeParse({ game: "chess", space: { kind }, inviteeId: id }).success).toBe(false);
+      expect(gameMatchOpponentsSchema.safeParse({ space: { kind } }).success).toBe(false);
+    }
+    // Group games (gameMatchSpaceSchema) and ghosts never take it, in either form.
+    for (const space of [connection, withId]) {
+      expect(wordTilesGroupCreateSchema.safeParse({ space, inviteeIds }).success).toBe(false);
+      expect(ghostListSchema.safeParse({ space }).success).toBe(false);
+    }
+    expect(wordTilesGroupCreateSchema.safeParse({ space: { kind: "CIRCLE", id }, inviteeIds }).success).toBe(true);
+    const validations = read("src/lib/validations.ts");
+    expect(validations).toContain(`const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });`);
+    expect(validations).toContain(`const ghostSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });`);
+    expect(validations).toMatch(/wordTilesGroupCreateSchema = z\.object\(\{\n\s+space: gameMatchSpaceSchema,/);
+    expect(validations.match(/gameMatchVenueSchema/g)).toHaveLength(3);
+  });
+
+  it("treats CONNECTION as a real venue on every two-player path, and keeps it off group games and ghosts (Phase C)", () => {
+    const actions = read("src/app/actions/game-matches.ts");
+    // Every re-check (accept, move, accepting a play-again, starting one) goes through the venue, never the space only.
+    expect(actions).not.toMatch(/spaceOfMatch/);
+    expect(actions.match(/const space = venueOfMatch\((match|rematch|previous)\);/g)).toHaveLength(4);
+    const data = read("src/lib/games/matches-data.ts");
+    const venue = data.slice(data.indexOf("export function venueOfMatch("), data.indexOf("export async function acceptedConnectionBetween("));
+    expect(venue).toMatch(/if \(match\.spaceKind === "CONNECTION"\) return match\.circleId === null && match\.collabId === null \? \{ kind: "CONNECTION" \} : null;/);
+    expect(venue).toMatch(/return spaceOfMatch\(match\);/);
+    // The connection check is an ACCEPTED row either way, exact select.
+    const conn = data.slice(data.indexOf("export async function acceptedConnectionBetween("), data.indexOf("/**", data.indexOf("export async function acceptedConnectionBetween(")));
+    expect(conn).toMatch(/status: "ACCEPTED",\n\s+OR: \[\n\s+\{ requesterId: userId, targetId: otherId \},\n\s+\{ requesterId: otherId, targetId: userId \},\n\s+\],/);
+    expect(conn).toMatch(/select: \{ id: true \},/);
+    // pairPlayable keeps every other check for every venue.
+    const pair = data.slice(data.indexOf("export async function pairPlayable("), data.indexOf("export async function loadMatch("));
+    expect(pair).toMatch(/venue\.kind === "CONNECTION" \? acceptedConnectionBetween\(actor\.id, otherId\) : memberOfSpace\(actor\.id, venue\),/);
+    expect(pair).toMatch(/isBlockedEitherWay\(actor\.id, otherId\),/);
+    expect(pair).toMatch(/if \(!other \|\| other\.status !== "ACTIVE" \|\| other\.isGuestPreview \|\| !isAccountVerified\(other\)\) return false;/);
+    expect(pair).toMatch(/return !isDemoContactRefused\(actor, other\) && !blocked && Boolean\(actorIn\) && Boolean\(otherIn\);/);
+    // The connections picker: exact select, the same exclusions and page as the space picker.
+    const list = data.slice(data.indexOf("export async function listConnectionOpponentsFor("), data.indexOf("export async function matchGameKeyFor("));
+    expect(list).toMatch(/getBlockedEitherWayIds\(viewer\.id\), lockedPeerIds\(viewer\.id\)/);
+    expect(list).toMatch(/new Set<string>\(\[viewer\.id, \.\.\.blocked, \.\.\.locked\]\)/);
+    for (const needle of ['status: "ACTIVE",', "isGuestPreview: false,", "isAppReviewDemo: viewer.isAppReviewDemo,", "take: MATCH_OPPONENT_PAGE,", "select: PERSON_SELECT,"]) {
+      expect(list, needle).toContain(needle);
+    }
+    expect(list).toContain('{ sentConnections: { some: { targetId: viewer.id, status: "ACCEPTED" } } },');
+    expect(list).toContain('{ receivedConnections: { some: { requesterId: viewer.id, status: "ACCEPTED" } } },');
+    // Group games and ghosts keep the Circle-or-Collab-only space.
+    expect(read("src/lib/games/group-matches-data.ts")).toMatch(/const space = spaceOfMatch\(row\);/);
+    expect(read("src/lib/games/group-matches-data.ts")).not.toMatch(/venueOfMatch|MatchVenue|CONNECTION/);
+    expect(read("src/lib/games/ghosts-data.ts")).not.toMatch(/venueOfMatch|MatchVenue|CONNECTION/);
+    expect(read("src/app/actions/game-group-matches.ts")).not.toMatch(/CONNECTION/);
+    expect(read("src/app/actions/game-ghosts.ts")).not.toMatch(/CONNECTION/);
   });
 
   it("writes the invitee as the first mover on every new invite (today's order), and reads null as the invitee", () => {
@@ -448,6 +506,35 @@ describe("the Play again button (Phase B)", () => {
       const src = read(`src/components/games/${file}-matches.tsx`);
       expect(src.match(/<PlayAgainPanel key=\{view\.id\} view=\{view\} name=\{name\} onOpen=\{open\} errorText=\{errorText\} \/>/g), file).toHaveLength(1);
       expect(src, file).toMatch(/const open = \(id: string\) => \{/);
+    }
+  });
+});
+
+describe("the connections option in the invite picker (Phase C)", () => {
+  const parts = read("src/components/games/match-parts.tsx");
+  const panel = parts.slice(parts.indexOf("export function InvitePanel("), parts.indexOf("const playAgainPrimary"));
+
+  it("is the fixed first option beside the unchanged Circles and Collabs, with a calm empty state", () => {
+    expect(panel).toMatch(/<option value="">\{tt\.chooseVenue\}<\/option>\n\s+<option value=\{CONNECTIONS_KEY\}>\{tt\.connectionsOption\}<\/option>\n\s+\{spaces\.map/);
+    expect(panel).toContain("void getMatchSpaces().then(");
+    expect(panel).toContain('if (chosen === CONNECTIONS_KEY) return { kind: "CONNECTION" } as const;');
+    expect(panel).toContain("searchMatchOpponents({ space: venue, query: query.trim() || undefined })");
+    expect(panel).toContain("inviteToMatch({ game, space: venue, inviteeId: person.id })");
+    expect(panel).toContain('venue.kind === "CONNECTION" && !query.trim() ? tt.noConnections : tt.noPeople');
+    // getMatchSpaces itself is unchanged (the group Word Tiles panel and ghosts list only Circles and Collabs).
+    expect(read("src/app/actions/game-matches.ts")).toMatch(/return \{ error: null, spaces: await listSpacesFor\(user\.id\) \};/);
+  });
+
+  it("names a match between connections with the translated label on all five screens, and gives its header its own phrase", () => {
+    expect(parts).toMatch(/return space\.kind === "CONNECTION" \? tt\.spaceConnections : space\.name;/);
+    expect(parts).toMatch(/return space\.kind === "CONNECTION" \? tt\.betweenConnections : format\(tt\.inSpace, \{ space: space\.name \}\);/);
+    for (const file of ["four", "chess", "cue", "word-tiles", "tic-tac-toe"]) {
+      const src = read(`src/components/games/${file}-matches.tsx`);
+      // The header line: "In <Circle or Collab>" exactly as before, never "In Connections".
+      expect(src.match(/\{venueHeader\(view\.space, tt\)\}/g)!.length, file).toBe(1);
+      expect(src, file).not.toMatch(/format\(tt\.inSpace,/);
+      expect(src.match(/venueName\((view|m)\.space, tt\)/g)!.length, file).toBe(4);
+      expect(src, file).not.toMatch(/\b(view|m)\.space\.name\b/);
     }
   });
 });

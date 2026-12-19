@@ -190,6 +190,16 @@ describe("the view", () => {
       ["game", "id", "inviteExpiresAt", "moveCount", "moves", "opponent", "playAgain", "result", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
     );
   });
+
+  it("plays a match between two connections (Phase C) by the same rules, its venue named by the screen, not the server", () => {
+    const venue = { kind: "CONNECTION" as const, id: null, name: null };
+    const match = row({ spaceKind: "CONNECTION", circleId: null, moves: "3", moveCount: 1 });
+    expect(buildMatchView(match, INVITER, person, venue)).toMatchObject({ space: venue, you: 2, turn: "you" });
+    expect(decideMove(match, INVITER, 4, 1)).toMatchObject({ ok: true, moves: "34", moveCount: 2 });
+    expect(decideMove(match, INVITEE, 4, 1)).toEqual({ ok: false, error: "not_your_turn" });
+    const done = row({ spaceKind: "CONNECTION", circleId: null, status: "FINISHED", endReason: "RESIGNED", winnerId: INVITEE });
+    expect(buildMatchView(done, INVITEE, person, venue)).toMatchObject({ result: { endReason: "RESIGNED", winner: "you" }, playAgain: { state: "available" } });
+  });
 });
 
 describe("play again (Phase B)", () => {

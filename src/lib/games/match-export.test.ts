@@ -168,6 +168,21 @@ describe("game match export", () => {
     expect(JSON.stringify(out)).not.toContain("f".repeat(64));
   });
 
+  it("exports a game between two connections (Phase C) with space kind CONNECTION and no id", async () => {
+    findMany.mockResolvedValue([
+      row({ id: "cm2", spaceKind: "CONNECTION", circleId: null, collabId: null }),
+      row({ id: "cm3", spaceKind: "COLLAB", circleId: null, collabId: "ccollab1" }),
+      row({}),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items.map((i) => i.space)).toEqual([
+      { kind: "CONNECTION", id: null },
+      { kind: "COLLAB", id: "ccollab1" },
+      { kind: "CIRCLE", id: "ccircle1" },
+    ]);
+    expect(out.items[0]).toMatchObject({ otherPlayer: { name: "N cother1" }, thisGame: "theirs" });
+  });
+
   it("names nobody blocked or inactive, and leaves hidden peers out of the query", async () => {
     blocked = new Set(["cother1"]);
     findMany.mockResolvedValue([row({}), row({ id: "cm3", invitee: person("cgone", "DEACTIVATED") })]);

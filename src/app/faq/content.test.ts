@@ -123,6 +123,22 @@ describe("Play again in the games with someone (Phase B)", () => {
   });
 });
 
+describe("inviting connections to a game (Phase C)", () => {
+  const englishEntry = (id: string) => {
+    const from = sectionsSource.indexOf(`id: "${id}"`);
+    return sectionsSource.slice(from, sectionsSource.indexOf("\n      },\n", from));
+  };
+
+  it("names the picker's connections option in Four in a Row, in English and in every language, as the app labels it", () => {
+    expect(englishEntry("play-four-in-a-row")).toContain(`<strong>${DICTIONARIES.en.games.four.together.connectionsOption}</strong>`);
+    expect(englishEntry("play-four-in-a-row")).not.toContain("You can only play someone");
+    for (const language of LANGUAGES) {
+      const label = DICTIONARIES[language].games.four.together.connectionsOption;
+      expect(FAQ_CONTENT[language].items["play-four-in-a-row"].a, language).toContain(`**${label}**`);
+    }
+  });
+});
+
 describe("private profile pictures note", () => {
   it("exists in every language, as plain text the page can draw", () => {
     for (const language of ["en", ...LANGUAGES] as const) {

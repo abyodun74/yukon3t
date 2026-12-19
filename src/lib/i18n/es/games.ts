@@ -248,7 +248,7 @@ export const games: typeof gamesEn = {
       not_solved: "No se pudo confirmar que completaste esta partida. Prueba una partida nueva.",
     },
     together: {
-      intro: "Juega con alguien de uno de tus Circles o Collabs. Solo se muestra quién hizo cuatro en raya en cada partida: no se suma ni se compara nada, y estas partidas nunca desbloquean niveles.",
+      intro: "Juega con alguno de tus contactos o con alguien de uno de tus Circles o Collabs. Solo se muestra quién hizo cuatro en raya en cada partida: no se suma ni se compara nada, y estas partidas nunca desbloquean niveles.",
       newInvite: "Invitar a alguien a jugar",
       spaceLabel: "Dónde están los dos",
       spaceCircle: "Circle: {name}",
@@ -258,6 +258,12 @@ export const games: typeof gamesEn = {
       personLabel: "A quién invitar",
       search: "Buscar miembros por nombre",
       noPeople: "Ahora mismo no hay nadie aquí a quien puedas invitar.",
+      connectionsOption: "Tus contactos",
+      chooseVenue: "Elige tus contactos, un Circle o un Collab",
+      searchConnections: "Buscar entre tus contactos por nombre",
+      noConnections: "Todavía no tienes contactos a los que invitar. Cuando alguien acepte tu solicitud de contacto, o tú aceptes la suya, podrás invitarlo aquí.",
+      spaceConnections: "Contactos",
+      betweenConnections: "Entre contactos",
       invite: "Invitar",
       close: "Cerrar",
       inviteSent: "Invitación enviada a {name}. Tiene un día para responder.",
@@ -440,7 +446,7 @@ export const games: typeof gamesEn = {
       not_solved: "No se pudo confirmar el jaque mate de esta partida. Prueba una partida nueva.",
     },
     together: {
-      intro: "Juega al ajedrez con alguien de uno de tus Circles o Collabs. La persona que invitas juega con blancas y mueve primero; cada vez que vuelven a jugar, las blancas pasan al otro jugador. Solo se muestra cómo terminó cada partida: nada se suma ni se compara, y estas partidas nunca desbloquean niveles.",
+      intro: "Juega al ajedrez con alguno de tus contactos o con alguien de uno de tus Circles o Collabs. La persona que invitas juega con blancas y mueve primero; cada vez que vuelven a jugar, las blancas pasan al otro jugador. Solo se muestra cómo terminó cada partida: nada se suma ni se compara, y estas partidas nunca desbloquean niveles.",
       youWhite: "Juegas con blancas y mueves primero.",
       youBlack: "Juegas con negras. {name} juega con blancas y mueve primero.",
       illegalMove: "Esa jugada no está permitida. Elige otra.",
@@ -585,7 +591,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "La bola 8 entró antes de tiempo o con falta. Prueba con una partida nueva.",
     together: {
       intro:
-        "Juega al pool con alguien de uno de tus Circles o Collabs. La persona que invitas abre la mesa; cada vez que vuelven a jugar, le toca abrir al otro jugador. Solo se muestra cómo terminó cada partida: no se suma ni se compara nada, y estas partidas nunca abren niveles.",
+        "Juega al pool con alguno de tus contactos o con alguien de uno de tus Circles o Collabs. La persona que invitas abre la mesa; cada vez que vuelven a jugar, le toca abrir al otro jugador. Solo se muestra cómo terminó cada partida: no se suma ni se compara nada, y estas partidas nunca abren niveles.",
       result: {
         you: "Metiste la bola 8. Esta partida es tuya.",
         them: "{name} metió la bola 8. Esta partida es suya.",
@@ -622,7 +628,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "La negra final entró con falta. Prueba con una partida nueva.",
     together: {
       intro:
-        "Juega al snooker con alguien de uno de tus Circles o Collabs. La persona que invitas abre la mesa; cada vez que vuelven a jugar, le toca abrir al otro jugador. Solo se muestra cómo terminó cada partida: no se suma ni se compara nada, y estas partidas nunca abren niveles.",
+        "Juega al snooker con alguno de tus contactos o con alguien de uno de tus Circles o Collabs. La persona que invitas abre la mesa; cada vez que vuelven a jugar, le toca abrir al otro jugador. Solo se muestra cómo terminó cada partida: no se suma ni se compara nada, y estas partidas nunca abren niveles.",
       result: {
         you: "Metiste la negra final. Esta partida es tuya.",
         them: "{name} metió la negra final. Esta partida es suya.",
@@ -776,7 +782,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Juega a Fichas de palabras con alguien de uno de tus Circles o Collabs. La persona que invitas empieza; cada vez que vuelven a jugar, empieza el otro jugador. Los puntos cuentan solo dentro de cada partida, para decidirla: no se suma ni se compara nada entre partidas, y estas partidas nunca abren niveles. Solo ves tus propias fichas; las del otro jugador y la bolsa permanecen ocultas.",
+        "Juega a Fichas de palabras con alguno de tus contactos o con alguien de uno de tus Circles o Collabs. La persona que invitas empieza; cada vez que vuelven a jugar, empieza el otro jugador. Los puntos cuentan solo dentro de cada partida, para decidirla: no se suma ni se compara nada entre partidas, y estas partidas nunca abren niveles. Solo ves tus propias fichas; las del otro jugador y la bolsa permanecen ocultas.",
       youFirst: "Tú empiezas.",
       themFirst: "Empieza {name}.",
       result: {
@@ -1177,7 +1183,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Juega con alguien de uno de tus Circles o Collabs en el tablero de 5 × 5, cuatro en raya. La persona que invitas es X y mueve primero; cada vez que vuelven a jugar, la X pasa al otro jugador. Solo se muestra quién hizo línea en cada partida: no se suma ni se compara nada, y estas partidas nunca desbloquean niveles.",
+        "Juega con alguno de tus contactos o con alguien de uno de tus Circles o Collabs en el tablero de 5 × 5, cuatro en raya. La persona que invitas es X y mueve primero; cada vez que vuelven a jugar, la X pasa al otro jugador. Solo se muestra quién hizo línea en cada partida: no se suma ni se compara nada, y estas partidas nunca desbloquean niveles.",
       board: "Un tablero de {size} × {size}: haz {connect} en raya.",
       youX: "Eres X y mueves primero.",
       youO: "Eres O. {name} es X y mueve primero.",

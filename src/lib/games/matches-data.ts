@@ -31,6 +31,7 @@ import {
   type MatchRow,
   type MatchSpaceKind,
   type MatchSpaceView,
+  type MatchVenueView,
   type MatchView,
   type PlayAgainRow,
 } from "@/lib/games/matches";
@@ -86,12 +87,41 @@ const MATCH_WITH_PEOPLE_SELECT = {
 type MatchWithPeople = Prisma.GameMatchGetPayload<{ select: typeof MATCH_WITH_PEOPLE_SELECT }>;
 
 export type MatchSpace = { kind: MatchSpaceKind; id: string };
+/**
+ * Where a two-player match is played: a Circle or Collab (MatchSpace), or between two people with an accepted
+ * connection (Phase C). Group games and ghosts only ever take a MatchSpace.
+ */
+export type MatchVenue = MatchSpace | { kind: "CONNECTION" };
 
 /** A Circle or Collab match's space; null for anything else (a CONNECTION match has no space). */
 export function spaceOfMatch(match: Pick<MatchRow, "circleId" | "collabId"> & { spaceKind: string }): MatchSpace | null {
   if (match.spaceKind === "CIRCLE" && match.circleId) return { kind: "CIRCLE", id: match.circleId };
   if (match.spaceKind === "COLLAB" && match.collabId) return { kind: "COLLAB", id: match.collabId };
   return null;
+}
+
+/**
+ * A two-player match's venue: its Circle or Collab (spaceOfMatch), or CONNECTION for a match between two connections
+ * (no Circle, no Collab, as the venue CHECK requires); null for anything else.
+ */
+export function venueOfMatch(match: Pick<MatchRow, "circleId" | "collabId"> & { spaceKind: string }): MatchVenue | null {
+  if (match.spaceKind === "CONNECTION") return match.circleId === null && match.collabId === null ? { kind: "CONNECTION" } : null;
+  return spaceOfMatch(match);
+}
+
+/** Whether the two have an accepted connection, whichever of them asked (the litPairEligible query shape). */
+export async function acceptedConnectionBetween(userId: string, otherId: string): Promise<boolean> {
+  const row = await prisma.connection.findFirst({
+    where: {
+      status: "ACCEPTED",
+      OR: [
+        { requesterId: userId, targetId: otherId },
+        { requesterId: otherId, targetId: userId },
+      ],
+    },
+    select: { id: true },
+  });
+  return row !== null;
 }
 
 /**
@@ -121,28 +151,28 @@ export async function lockedPeerIds(userId: string): Promise<Set<string>> {
 }
 
 /**
- * Whether `actor` and `otherId` may play in `space` now: two different people, the other account active, verified, not
- * a guest preview and on the same side of the App Review demo line, no block either way, and both belong to the space.
- * Every refusal is the same `false` (the caller answers a generic "unavailable"), so nothing reveals which it was.
+ * Whether `actor` and `otherId` may play in `venue` now: two different people, the other account active, verified, not
+ * a guest preview and on the same side of the App Review demo line, no block either way, and both belong to the space
+ * (a Circle or Collab) or, for CONNECTION, have an accepted connection either way. Every refusal is the same `false`
+ * (the caller answers a generic "unavailable"), so nothing reveals which it was.
  */
 export async function pairPlayable(
   actor: { id: string; isAppReviewDemo: boolean },
   otherId: string,
-  space: MatchSpace,
-): Promise<{ spaceName: string } | null> {
-  if (actor.id === otherId) return null;
-  const [other, blocked, actorMember, otherMember] = await Promise.all([
+  venue: MatchVenue,
+): Promise<boolean> {
+  if (actor.id === otherId) return false;
+  const [other, blocked, actorIn, otherIn] = await Promise.all([
     prisma.user.findUnique({
       where: { id: otherId },
       select: { status: true, isGuestPreview: true, isAppReviewDemo: true, emailVerified: true, phoneVerifiedAt: true },
     }),
     isBlockedEitherWay(actor.id, otherId),
-    memberOfSpace(actor.id, space),
-    memberOfSpace(otherId, space),
+    venue.kind === "CONNECTION" ? acceptedConnectionBetween(actor.id, otherId) : memberOfSpace(actor.id, venue),
+    venue.kind === "CONNECTION" ? true : memberOfSpace(otherId, venue),
   ]);
-  if (!other || other.status !== "ACTIVE" || other.isGuestPreview || !isAccountVerified(other)) return null;
-  if (isDemoContactRefused(actor, other) || blocked || !actorMember || !otherMember) return null;
-  return { spaceName: actorMember.name };
+  if (!other || other.status !== "ACTIVE" || other.isGuestPreview || !isAccountVerified(other)) return false;
+  return !isDemoContactRefused(actor, other) && !blocked && Boolean(actorIn) && Boolean(otherIn);
 }
 
 /**
@@ -154,9 +184,10 @@ export async function loadMatch(matchId: string): Promise<MatchWithPeople | null
   return row && row.isGroup !== true ? row : null;
 }
 
-function spaceView(match: MatchWithPeople): MatchSpaceView | null {
+function spaceView(match: MatchWithPeople): MatchVenueView | null {
   if (match.spaceKind === "CIRCLE" && match.circle) return { kind: "CIRCLE", id: match.circle.id, name: match.circle.name };
   if (match.spaceKind === "COLLAB" && match.collab) return { kind: "COLLAB", id: match.collab.id, name: match.collab.title };
+  if (match.spaceKind === "CONNECTION" && venueOfMatch(match)) return { kind: "CONNECTION", id: null, name: null };
   return null;
 }
 
@@ -547,6 +578,44 @@ export async function listOpponentsFor(
           select: { user: { select: PERSON_SELECT } },
         });
   return rows.map((r) => r.user);
+}
+
+/**
+ * The viewer's accepted connections (whichever of them asked) they could invite to a match with no Circle or Collab
+ * (Phase C, CONNECTION): the same exclusions as listOpponentsFor (not themselves, active, verified, not a guest, on the
+ * same side of the App Review demo line, nobody blocked either way, no hidden-chat peer until the PIN unlock is live).
+ * At most MATCH_OPPONENT_PAGE, by name, matched on name or username when `query` is given.
+ */
+export async function listConnectionOpponentsFor(
+  viewer: { id: string; isAppReviewDemo: boolean },
+  query: string | undefined,
+): Promise<MatchPerson[]> {
+  const [blocked, locked] = await Promise.all([getBlockedEitherWayIds(viewer.id), lockedPeerIds(viewer.id)]);
+  const excluded = new Set<string>([viewer.id, ...blocked, ...locked]);
+  const q = query?.trim();
+  return prisma.user.findMany({
+    where: {
+      id: { notIn: [...excluded] },
+      status: "ACTIVE",
+      isGuestPreview: false,
+      isAppReviewDemo: viewer.isAppReviewDemo,
+      AND: [
+        {
+          OR: [
+            { sentConnections: { some: { targetId: viewer.id, status: "ACCEPTED" } } },
+            { receivedConnections: { some: { requesterId: viewer.id, status: "ACCEPTED" } } },
+          ],
+        },
+        { OR: [{ emailVerified: { not: null } }, { phoneVerifiedAt: { not: null } }] },
+        ...(q
+          ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { username: { contains: q, mode: "insensitive" as const } }] }]
+          : []),
+      ],
+    },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    take: MATCH_OPPONENT_PAGE,
+    select: PERSON_SELECT,
+  });
 }
 
 /**

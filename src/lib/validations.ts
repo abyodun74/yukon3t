@@ -529,13 +529,17 @@ export const ghostShareSchema = z.object({
 // Shared matches (actions/game-matches.ts): ids only; the server derives every player and space itself.
 export const gameMatchIdSchema = z.string().cuid();
 const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
+// Where a two-player match is played (Phase C): a Circle or Collab as above, or between two accepted connections
+// (CONNECTION, no id: strict, so a CONNECTION with an id is refused). Only the two-player picker and invite take it;
+// group games and ghosts keep gameMatchSpaceSchema / ghostSpaceSchema, Circle or Collab only.
+const gameMatchVenueSchema = z.union([gameMatchSpaceSchema, z.strictObject({ kind: z.literal("CONNECTION") })]);
 export const gameMatchOpponentsSchema = z.object({
-  space: gameMatchSpaceSchema,
+  space: gameMatchVenueSchema,
   query: z.string().trim().max(60).optional(),
 });
 export const gameMatchInviteSchema = z.object({
   game: z.enum(MATCH_GAMES),
-  space: gameMatchSpaceSchema,
+  space: gameMatchVenueSchema,
   inviteeId: z.string().cuid(),
 });
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });

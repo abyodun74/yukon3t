@@ -12,7 +12,8 @@ import { firstMoverOf } from "@/lib/games/matches";
 // conventions as the gifts, live-invite and story-like parts: exact selects, never a User row; the other player is
 // named only by display name and username, and only while ACTIVE and not blocked either way / a hidden-chat peer
 // ("not_shown" otherwise); a match with a hidden peer is left out entirely unless the PIN unlock is live (the caller
-// passes an empty HiddenState then). The space is its kind and id only. Each match: which game, who invited whom, your
+// passes an empty HiddenState then). The space is its kind and id only (a game between two connections, Games hub
+// Phase C: kind CONNECTION, id null). Each match: which game, who invited whom, your
 // side (the first mover, GameMatch.firstMoverId or the invitee when it is null, has the first disc / White / the break;
 // `yourColor` names it for Chess, `youBreak` for Pool and Snooker, `yourMark` X or O for Tic-Tac-Toe), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
 // a-y per square of the 5 x 5 board, along each row from the top left; Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
@@ -75,7 +76,10 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
       return {
         id: row.id,
         game: row.gameKey,
-        space: { kind: row.spaceKind, id: row.spaceKind === "CIRCLE" ? row.circleId : row.collabId },
+        space: {
+          kind: row.spaceKind,
+          id: row.spaceKind === "CIRCLE" ? row.circleId : row.spaceKind === "COLLAB" ? row.collabId : null,
+        },
         youInvited,
         otherPlayer: namedPerson(other, withheld),
         yourDisc: youFirst ? "first" : "second",

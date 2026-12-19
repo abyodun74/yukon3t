@@ -38,6 +38,7 @@ import {
   deleteInviteNotifications,
   endUnavailableMatch,
   findRematch,
+  listConnectionOpponentsFor,
   listMatchesFor,
   listOpponentsFor,
   listSpacesFor,
@@ -52,7 +53,7 @@ import {
   pairPlayable,
   settleLapsedMatch,
   signalPlayers,
-  spaceOfMatch,
+  venueOfMatch,
   viewWithPlayAgain,
 } from "@/lib/games/matches-data";
 import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
@@ -63,8 +64,8 @@ import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 // decides everything on the server: who the two players are, which disc each has, whose turn it is, whether a column is
 // legal and whether the game is over (the same pure rules as the board, four/rules.ts and chess/rules.ts through
 // matches.ts MATCH_RULES). On every action that touches
-// a match the two must still be able to play each other in the match's space (pairPlayable: both still members, no
-// block either way, both accounts active and verified); if not, the match ends with no result and the answer is
+// a match the two must still be able to play each other in the match's space (pairPlayable: both still members, or for a
+// CONNECTION match still connected, no block either way, both accounts active and verified); if not, the match ends with no result and the answer is
 // "unavailable". A match with a hidden-chat peer answers "hidden_locked" until the PIN unlock is live. Moves are
 // written guarded on the move count the player's board showed (optimistic concurrency): a double tap or a stale board
 // gets "stale" and reloads. Browsers get MatchView only (two names, a space name, the moves): never a User row.
@@ -152,28 +153,33 @@ export async function getMatchSpaces(): Promise<Result<{ spaces: MatchSpaceView[
   return { error: null, spaces: await listSpacesFor(user.id) };
 }
 
-/** Members of a space the viewer belongs to whom they could invite (searchable by name or username). */
+/**
+ * Whom the viewer could invite (searchable by name or username): members of a space the viewer belongs to, or (Phase C,
+ * CONNECTION) the viewer's own accepted connections.
+ */
 export async function searchMatchOpponents(input: {
-  space: { kind: "CIRCLE" | "COLLAB"; id: string };
+  space: { kind: "CIRCLE" | "COLLAB"; id: string } | { kind: "CONNECTION" };
   query?: string;
 }): Promise<Result<{ people: MatchPerson[] }>> {
   const user = await requireVerifiedUser();
   const parsed = gameMatchOpponentsSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   if (!(await checkRateLimit("gameMatchRead", user.id))) return { error: "rate_limited" };
-  if (!(await memberOfSpace(user.id, parsed.data.space))) return { error: "unavailable" };
-  return { error: null, people: await listOpponentsFor(user, parsed.data.space, parsed.data.query) };
+  const { space, query } = parsed.data;
+  if (space.kind === "CONNECTION") return { error: null, people: await listConnectionOpponentsFor(user, query) };
+  if (!(await memberOfSpace(user.id, space))) return { error: "unavailable" };
+  return { error: null, people: await listOpponentsFor(user, space, query) };
 }
 
 /**
- * Invites a member of a shared Circle or Collab to a match. Refused for oneself, anyone the two can't play (see the
+ * Invites a member of a shared Circle or Collab, or (Phase C, CONNECTION) an accepted connection, to a match. Refused for oneself, anyone the two can't play (see the
  * header: one generic "unavailable"), a hidden-chat peer while locked, too many unanswered invites, or a pair that
  * already has an open match of this game (already_open, with its id when the inviter may open it). The invitee gets a
  * bell row and a push (matches-data notifyMatchInvite); the invite expires unanswered after MATCH_INVITE_TTL_MS.
  */
 export async function inviteToMatch(input: {
   game: MatchGame;
-  space: { kind: "CIRCLE" | "COLLAB"; id: string };
+  space: { kind: "CIRCLE" | "COLLAB"; id: string } | { kind: "CONNECTION" };
   inviteeId: string;
 }): Promise<Result<{ matchId: string }>> {
   const user = await requireVerifiedUser();
@@ -237,7 +243,7 @@ export async function respondToMatchInvite(input: { matchId: string; accept: boo
   if (match.status === "EXPIRED") return { error: "expired" };
   if (match.status !== "INVITED") return { error: "stale" };
   if (parsed.data.accept) {
-    const space = spaceOfMatch(match);
+    const space = venueOfMatch(match);
     if (!space || !(await pairPlayable(user, match.inviterId, space))) {
       await endUnavailableMatch(match, now);
       return { error: "unavailable" };
@@ -303,7 +309,7 @@ export async function playMatchMove(input: {
   const decision = decideMove(match, user.id, parsed.data.move ?? parsed.data.column!, parsed.data.expectedMoveCount, matchContext(match));
   if (!decision.ok) return { error: decision.error, ...(decision.refusal ? { refusal: decision.refusal } : {}) };
   const otherId = opponentOf(match, user.id);
-  const space = spaceOfMatch(match);
+  const space = venueOfMatch(match);
   if (!space || !(await pairPlayable(user, otherId, space))) {
     await endUnavailableMatch(match, now);
     return { error: "unavailable" };
@@ -364,7 +370,7 @@ async function answerRematch(
   now: Date,
 ): Promise<Result<{ matchId: string }>> {
   if (rematch.status !== "INVITED" || rematch.inviteeId !== user.id) return { error: null, matchId: rematch.id };
-  const space = spaceOfMatch(rematch);
+  const space = venueOfMatch(rematch);
   if (!space || !(await pairPlayable(user, rematch.inviterId, space))) {
     await endUnavailableMatch(rematch, now);
     return { error: "unavailable" };
@@ -386,7 +392,7 @@ async function answerRematch(
 
 /**
  * "Play again" on a finished match with a real result (matches.ts playAgainAllowed; otherwise "unavailable"): a new
- * match of the same game with the same person, in the same Circle or Collab, at the same level, the caller inviting and
+ * match of the same game with the same person, in the same Circle or Collab (or again as connections), at the same level, the caller inviting and
  * whoever did not move first last time moving first (Word Tiles gets a new secret, so a new bag). Idempotent: when a
  * play-again match already stands it is answered instead (answerRematch: the other player's invite is accepted, any
  * other is just returned), and two asks at the same moment meet on the pair's openPairKey, the loser answering the
@@ -408,7 +414,7 @@ export async function playAgain(input: { matchId: string }): Promise<Result<{ ma
 
   const game = previous.gameKey;
   const otherId = opponentOf(previous, user.id);
-  const space = spaceOfMatch(previous);
+  const space = venueOfMatch(previous);
   if (!space || !(await pairPlayable(user, otherId, space))) return { error: "unavailable" };
   if (!(await checkRateLimit("gameMatchInvite", user.id))) return { error: "rate_limited" };
   if ((await countOpenInvitesFrom(user.id)) >= MATCH_MAX_OPEN_INVITES) return { error: "too_many_invites" };
