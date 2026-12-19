@@ -517,10 +517,13 @@ export const bowlingSubmitSchema = z.object({
   ticket: gameDealTicketSchema,
 });
 const ghostSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
-export const ghostListSchema = z.object({ space: ghostSpaceSchema, track: z.enum(TRACK_KEYS).optional() });
+// Where a shared run is listed or shared: a Circle or Collab as above, or the person's connections (CONNECTION, no id:
+// strict, so a CONNECTION with an id is refused). Only listing and sharing take it.
+const ghostVenueSchema = z.union([ghostSpaceSchema, z.strictObject({ kind: z.literal("CONNECTION") })]);
+export const ghostListSchema = z.object({ space: ghostVenueSchema, track: z.enum(TRACK_KEYS).optional() });
 export const ghostRefSchema = z.object({ ghostId: z.string().cuid() });
 export const ghostShareSchema = z.object({
-  space: ghostSpaceSchema,
+  space: ghostVenueSchema,
   track: z.enum(TRACK_KEYS),
   inputs: racingInputsSchema,
   dealId: z.union([gamePuzzleIdSchema, z.string().regex(/^track:[a-z]{1,20}$/)]),
@@ -531,7 +534,7 @@ export const gameMatchIdSchema = z.string().cuid();
 const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });
 // Where a two-player match is played (Phase C): a Circle or Collab as above, or between two accepted connections
 // (CONNECTION, no id: strict, so a CONNECTION with an id is refused). Only the two-player picker and invite take it;
-// group games and ghosts keep gameMatchSpaceSchema / ghostSpaceSchema, Circle or Collab only.
+// group games keep gameMatchSpaceSchema, Circle or Collab only (ghost runs have their own venue schema above).
 const gameMatchVenueSchema = z.union([gameMatchSpaceSchema, z.strictObject({ kind: z.literal("CONNECTION") })]);
 export const gameMatchOpponentsSchema = z.object({
   space: gameMatchVenueSchema,

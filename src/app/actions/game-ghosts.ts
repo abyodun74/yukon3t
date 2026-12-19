@@ -24,19 +24,23 @@ import { checkRun } from "@/lib/games/racing/check";
 import { getTrack, isTrackKey, type TrackKey } from "@/lib/games/racing/tracks";
 
 // Shared Ghost Racing runs (Games hub Phase 8; model GameGhost; server half src/lib/games/ghosts-data.ts). A member shares
-// their run on a track to a Circle or Collab they belong to; the other members there can race it. Asynchronous only: a
-// shared run is a recorded input stream replayed on the racer's own device; nothing is live, nothing is networked during a
-// race, and the result of a race (who crossed the line first, decided by the two finish times in that one race) is shown
-// only to the racer, on their device: it is never stored, sent, totalled, ranked or notified (no notification type exists
-// for it, deliberately: racing someone's run tells them nothing).
+// their run on a track to a Circle or Collab they belong to, or with their connections (CONNECTION: every person with an
+// ACCEPTED connection to them at the time of each read, including people connected later); the other members there, or
+// those connections, can race it. Asynchronous only: a shared run is a recorded input stream replayed on the racer's own
+// device; nothing is live, nothing is networked during a race, and the result of a race (who crossed the line first,
+// decided by the two finish times in that one race) is shown only to the racer, on their device: it is never stored,
+// sent, totalled, ranked or notified (no notification type exists for it, deliberately: racing someone's run tells them
+// nothing).
 // Every action re-derives the member from the session first (requireVerifiedUser: never a guest, never an unverified or
 // inactive account), validates with Zod, then applies its limiter, and RE-CHECKS MEMBERSHIP every time: to list a space's
 // runs, to load one to race (the owner must still be a member too, active and verified, with no block either way; a
-// hidden-chat peer stays behind the PIN; ghosts-data.ts) and to share. Sharing is checked like a solo clear: the ticket the
-// run was driven under (a solo deal's, whose level's track must be the track shared, or a shared-run race's,
-// "track:<key>", handed out by loadGhostRace) must be this person's, unexpired and old enough for this many ticks; then
-// the stream is replayed through the simulation and must finish on its last tick; the finish is stored as ticks. One
-// shared run per person, space and track: sharing again replaces it. The owner may delete theirs at any time.
+// hidden-chat peer stays behind the PIN; ghosts-data.ts) and to share. Connections runs need no membership: listing and
+// racing re-check the accepted connection per owner (ghosts-data.ts), and anyone may share with their own connections.
+// Sharing is checked like a solo clear: the ticket the run was driven under (a solo deal's, whose level's track must be
+// the track shared, or a shared-run race's, "track:<key>", handed out by loadGhostRace) must be this person's, unexpired
+// and old enough for this many ticks; then the stream is replayed through the simulation and must finish on its last
+// tick; the finish is stored as ticks. One shared run per person, place (a space, or their connections) and track:
+// sharing again replaces it. The owner may delete theirs at any time.
 // Browsers get GhostView / GhostRace / MyGhostView only, never a User row. Lists never carry a time.
 
 export type GhostError =
@@ -60,17 +64,21 @@ export async function getGhostSpaces(): Promise<Result<{ spaces: MatchSpaceView[
   return { error: null, spaces, mine };
 }
 
-/** The shared runs in one space this person belongs to (optionally one track), newest first: whose and which track only. */
+/**
+ * The shared runs in one space this person belongs to, or shared by them and their accepted connections (CONNECTION),
+ * optionally one track, newest first: whose and which track only.
+ */
 export async function listSharedGhosts(input: {
-  space: { kind: "CIRCLE" | "COLLAB"; id: string };
+  space: { kind: "CIRCLE" | "COLLAB"; id: string } | { kind: "CONNECTION" };
   track?: TrackKey;
 }): Promise<Result<{ ghosts: GhostView[] }>> {
   const user = await requireVerifiedUser();
   const parsed = ghostListSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   if (!(await checkRateLimit("gameGhostRead", user.id))) return { error: "rate_limited" };
-  if (!(await memberOfSpace(user.id, parsed.data.space))) return { error: "unavailable" };
-  return { error: null, ghosts: await listGhostsIn(user, parsed.data.space, parsed.data.track) };
+  const { space } = parsed.data;
+  if (space.kind !== "CONNECTION" && !(await memberOfSpace(user.id, space))) return { error: "unavailable" };
+  return { error: null, ghosts: await listGhostsIn(user, space, parsed.data.track) };
 }
 
 /**
@@ -103,12 +111,12 @@ function trackOfDeal(dealId: string): TrackKey | null {
 }
 
 /**
- * Shares this person's finished run on `track` to a Circle or Collab they belong to (replacing their earlier one there on
- * that track). The run must have been driven under a ticket of theirs for that track, old enough for its ticks, and must
- * replay to a finish on its last tick; its finish is stored as ticks.
+ * Shares this person's finished run on `track` to a Circle or Collab they belong to, or with their connections
+ * (replacing their earlier one there on that track). The run must have been driven under a ticket of theirs for that
+ * track, old enough for its ticks, and must replay to a finish on its last tick; its finish is stored as ticks.
  */
 export async function shareGhost(input: {
-  space: { kind: "CIRCLE" | "COLLAB"; id: string };
+  space: { kind: "CIRCLE" | "COLLAB"; id: string } | { kind: "CONNECTION" };
   track: TrackKey;
   inputs: string;
   dealId: string;
@@ -121,7 +129,7 @@ export async function shareGhost(input: {
   const symbols = decodeInputs(inputs);
   if (!symbols || trackOfDeal(dealId) !== track) return { error: "invalid" };
   if (!(await checkRateLimit("gameGhostShare", user.id))) return { error: "rate_limited" };
-  if (!(await memberOfSpace(user.id, space))) return { error: "unavailable" };
+  if (space.kind !== "CONNECTION" && !(await memberOfSpace(user.id, space))) return { error: "unavailable" };
   const expected = { userId: user.id, game: "racing" as const, dealId, steps: symbols.length };
   if ((await checkDealTicket(ticket, dealTicketSecret(), expected)) !== "ok") return { error: "check_failed" };
   // One replay (racing/check.ts): an assisted run can't be shared; steering the board's controls can't produce, or that

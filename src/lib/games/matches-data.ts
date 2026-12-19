@@ -93,7 +93,8 @@ type MatchWithPeople = Prisma.GameMatchGetPayload<{ select: typeof MATCH_WITH_PE
 export type MatchSpace = { kind: MatchSpaceKind; id: string };
 /**
  * Where a two-player match is played: a Circle or Collab (MatchSpace), or between two people with an accepted
- * connection (Phase C). Group games and ghosts only ever take a MatchSpace.
+ * connection (Phase C). Group games only ever take a MatchSpace; shared ghost runs also take CONNECTION
+ * (ghosts-data.ts).
  */
 export type MatchVenue = MatchSpace | { kind: "CONNECTION" };
 

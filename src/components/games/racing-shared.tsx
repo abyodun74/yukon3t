@@ -6,6 +6,7 @@ import { deleteGhost, getGhostSpaces, listSharedGhosts, loadGhostRace, type Ghos
 import { useGamesText } from "@/components/games/games-text";
 import { RacingStage, type RaceResult } from "@/components/games/racing-stage";
 import { RacingShare } from "@/components/games/racing-share";
+import { CONNECTIONS_KEY, settleVenueChoice, spaceChoiceKey, venueOfChoice } from "@/components/games/racing-venue";
 import { raceSentence, raceTitle } from "@/components/games/racing-text";
 import { format } from "@/lib/i18n/locales";
 import type { MatchSpaceView } from "@/lib/games/matches";
@@ -14,12 +15,13 @@ import { decodeInputs } from "@/lib/games/racing/inputs";
 import { GHOST_LOOK, type CarLook } from "@/lib/games/racing/palette";
 import { getTrack } from "@/lib/games/racing/tracks";
 
-// Racing members' shared ghosts (Ghost Racing, Games hub Phase 8; actions/game-ghosts.ts). Pick one of your Circles or
-// Collabs, then a run someone there shared (listed by whose and which track, never by time), and race it: the run is
+// Racing members' shared ghosts (Ghost Racing, Games hub Phase 8; actions/game-ghosts.ts). Pick your connections (the
+// fixed first option: runs you and your accepted connections shared with connections) or one of your Circles or Collabs,
+// then a run someone there shared (listed by whose and which track, never by time), and race it: the run is
 // replayed on this device as the see-through ghost, nothing is live and nobody is told. Who got to the line first in that
 // one race is shown here only, from the two finish times; nothing is stored, totalled or ranked, and it never opens a
-// level. Every track is open here whatever your solo levels. Your own finished run can then be shared to a space (replacing
-// your earlier one there on that track), and "Runs you've shared" lists yours with Delete.
+// level. Every track is open here whatever your solo levels. Your own finished run can then be shared with your connections
+// or to a space (replacing your earlier one there on that track), and "Runs you've shared" lists yours with Delete.
 
 type Props = { car: CarLook; reducedMotion: boolean; announce: (text: string) => void };
 
@@ -47,11 +49,13 @@ export function RacingShared({ car, reducedMotion, announce }: Props) {
       if (res.error) {
         setError(errorOf(res.error));
         setSpaces([]);
+        setSpace((current) => settleVenueChoice(current, []));
         return;
       }
       setSpaces(res.spaces);
       setMine(res.mine);
-      setSpace((current) => current || (res.spaces[0] ? `${res.spaces[0].kind}:${res.spaces[0].id}` : ""));
+      // A Circle or Collab that has gone since (left, deleted, hidden by a block) falls back to "Your connections".
+      setSpace((current) => settleVenueChoice(current, res.spaces));
     },
     [errorOf],
   );
@@ -74,12 +78,12 @@ export function RacingShared({ car, reducedMotion, announce }: Props) {
     };
   }, [applySpaces, words.errors.other]);
 
-  const chosen = useMemo(() => spaces?.find((s) => `${s.kind}:${s.id}` === space) ?? null, [spaces, space]);
+  const venue = useMemo(() => (spaces === null ? null : venueOfChoice(space, spaces)), [spaces, space]);
 
   useEffect(() => {
-    if (!chosen) return;
+    if (!venue) return;
     let cancelled = false;
-    listSharedGhosts({ space: { kind: chosen.kind, id: chosen.id } })
+    listSharedGhosts({ space: venue })
       .then((res) => {
         if (cancelled) return;
         if (res.error) {
@@ -92,7 +96,7 @@ export function RacingShared({ car, reducedMotion, announce }: Props) {
       cancelled = true;
       setGhosts(null);
     };
-  }, [chosen, errorOf, words.errors.other]);
+  }, [venue, errorOf, words.errors.other]);
 
   const startRace = async (ghostId: string) => {
     setError(null);
@@ -191,15 +195,14 @@ export function RacingShared({ car, reducedMotion, announce }: Props) {
       <p className="text-sm">{ts.intro}</p>
       {spaces === null ? (
         <p className="text-sm text-foreground-soft">{ts.loading}</p>
-      ) : spaces.length === 0 ? (
-        <p className="text-sm">{ts.noSpaces}</p>
       ) : (
         <>
           <label htmlFor={selectId} className="block space-y-1 text-sm font-medium">
             <span className="block">{ts.spaceLabel}</span>
             <select id={selectId} value={space} onChange={(e) => setSpace(e.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base">
+              <option value={CONNECTIONS_KEY}>{ts.connectionsOption}</option>
               {spaces.map((s) => (
-                <option key={`${s.kind}:${s.id}`} value={`${s.kind}:${s.id}`}>
+                <option key={spaceChoiceKey(s)} value={spaceChoiceKey(s)}>
                   {s.name}
                 </option>
               ))}
@@ -208,7 +211,7 @@ export function RacingShared({ car, reducedMotion, announce }: Props) {
           {ghosts === null ? (
             <p className="text-sm text-foreground-soft">{ts.loading}</p>
           ) : ghosts.length === 0 ? (
-            <p className="text-sm text-foreground-soft">{ts.empty}</p>
+            <p className="text-sm text-foreground-soft">{venue?.kind === "CONNECTION" ? ts.emptyConnections : ts.empty}</p>
           ) : (
             <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
               {ghosts.map((g) => (
@@ -239,11 +242,19 @@ export function RacingShared({ car, reducedMotion, announce }: Props) {
             {mine.map((g) => (
               <li key={g.id} className="space-y-2 px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm">{format(ts.mineLine, { track: t.tracks[g.trackKey], space: g.space.name })}</span>
+                  <span className="text-sm">
+                    {g.space.kind === "CONNECTION"
+                      ? format(ts.mineLineConnections, { track: t.tracks[g.trackKey] })
+                      : format(ts.mineLine, { track: t.tracks[g.trackKey], space: g.space.name })}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(g.id)}
-                    aria-label={format(ts.deleteLabel, { track: t.tracks[g.trackKey], space: g.space.name })}
+                    aria-label={
+                      g.space.kind === "CONNECTION"
+                        ? format(ts.deleteLabelConnections, { track: t.tracks[g.trackKey] })
+                        : format(ts.deleteLabel, { track: t.tracks[g.trackKey], space: g.space.name })
+                    }
                     className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium hover:border-danger hover:text-danger"
                   >
                     <Trash2 size={16} aria-hidden="true" />

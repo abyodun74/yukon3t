@@ -4,7 +4,8 @@ import { getBlockedEitherWayIds } from "@/lib/blocks";
 import { isAccountVerified } from "@/lib/account-verification";
 import { isDemoContactRefused } from "@/lib/app-review-demo";
 import { collabHiddenFromViewer } from "@/lib/collab-visibility-server";
-import { lockedPeerIds, memberOfSpace, pairPlayable, type MatchSpace } from "@/lib/games/matches-data";
+import { lockedPeerIds, memberOfSpace, pairPlayable, type MatchSpace, type MatchVenue } from "@/lib/games/matches-data";
+import type { MatchVenueView } from "@/lib/games/matches";
 import { isTrackKey, type TrackKey } from "@/lib/games/racing/tracks";
 
 // Server half of shared Ghost Racing runs (Games hub Phase 8; actions src/app/actions/game-ghosts.ts; model GameGhost).
@@ -12,10 +13,14 @@ import { isTrackKey, type TrackKey } from "@/lib/games/racing/tracks";
 // checks). Every query uses an exact select, never a User row: an owner is an id, a display name and a username.
 // Who sees a shared run (re-checked on EVERY read, list or race, never cached): a current member of its Circle or Collab
 // (memberOfSpace: a Circle membership; a Collab participant whose Collab isn't hidden from them by a block with its
-// author), whose owner is ALSO still a member there, ACTIVE, verified, not a guest preview and on the same side of the App
-// Review demo line, with no block either way between the two (hidden both ways), and not a hidden-chat peer of the viewer
-// while their PIN unlock isn't live (the GameMatch rule). The owner always sees their own (in any space they still
-// belong to), and their own list shows every run they shared, even in a space they left, so they can delete it.
+// author), whose owner is ALSO still a member there; or, for a run shared with the owner's connections (CONNECTION,
+// spaceKey "connections", no Circle or Collab), every person who has an ACCEPTED connection with the owner at the time of
+// the read, whichever of them asked (people connected after it was shared included, as with Circle shares). In every
+// case the owner must be ACTIVE, verified, not a guest preview and on the same side of the App Review demo line, with no
+// block either way between the two (hidden both ways), and not a hidden-chat peer of the viewer while their PIN unlock
+// isn't live (the GameMatch rule). A connection that is gone (a block deletes it; account deletion cascades it) hides the
+// run on the next read. The owner always sees their own (in any space they still belong to, and always with their
+// connections), and their own list shows every run they shared, even in a space they left, so they can delete it.
 // Lists never carry a time: a run's finish ticks reach a browser only with the run itself, to race it.
 
 const OWNER_SELECT = {
@@ -50,17 +55,25 @@ export type GhostView = { id: string; trackKey: TrackKey; owner: GhostPerson; mi
 /** A shared run to race: its stream and finish ticks too. */
 export type GhostRace = GhostView & { inputs: string; finishTicks: number };
 
-/** One of this person's own shared runs, with where it was shared. */
-export type MyGhostView = { id: string; trackKey: TrackKey; space: { kind: "CIRCLE" | "COLLAB"; id: string; name: string }; sharedAt: string };
+/** One of this person's own shared runs, with where it was shared (a Circle or Collab, or their connections). */
+export type MyGhostView = { id: string; trackKey: TrackKey; space: MatchVenueView; sharedAt: string };
 
-/** The unique space key the table is keyed on ("circle:<id>" / "collab:<id>"; CHECKed in the migration). */
-export function spaceKeyOf(space: MatchSpace): string {
-  return space.kind === "CIRCLE" ? `circle:${space.id}` : `collab:${space.id}`;
+/** The space key of runs shared with the owner's connections. */
+const CONNECTIONS_SPACE_KEY = "connections";
+
+/**
+ * The unique space key the table is keyed on ("circle:<id>" / "collab:<id>" / "connections"; CHECKed in the
+ * migrations), so the unique (userId, spaceKey, trackKey) is one run per person, place and track.
+ */
+export function spaceKeyOf(venue: MatchVenue): string {
+  if (venue.kind === "CONNECTION") return CONNECTIONS_SPACE_KEY;
+  return venue.kind === "CIRCLE" ? `circle:${venue.id}` : `collab:${venue.id}`;
 }
 
-function spaceOf(row: Pick<GhostRow, "spaceKind" | "circleId" | "collabId">): MatchSpace | null {
+function spaceOf(row: Pick<GhostRow, "spaceKind" | "circleId" | "collabId">): MatchVenue | null {
   if (row.spaceKind === "CIRCLE" && row.circleId) return { kind: "CIRCLE", id: row.circleId };
   if (row.spaceKind === "COLLAB" && row.collabId) return { kind: "COLLAB", id: row.collabId };
+  if (row.spaceKind === "CONNECTION" && row.circleId === null && row.collabId === null) return { kind: "CONNECTION" };
   return null;
 }
 
@@ -100,17 +113,32 @@ async function membersAmong(space: MatchSpace, ownerIds: string[]): Promise<Set<
 }
 
 /**
- * The shared runs in a space the viewer belongs to (the caller has checked that), newest first, at most `take`:
- * their own, and those of owners they may see (see the header). Optionally one track only.
+ * The shared runs in a space the viewer belongs to (the caller has checked that), or shared with connections, newest
+ * first, at most `take`: their own, and those of owners they may see (see the header). Optionally one track only. For
+ * CONNECTION one query takes the viewer's own connections runs and those of their ACCEPTED connections (either way).
  */
 export async function listGhostsIn(
   viewer: { id: string; isAppReviewDemo: boolean },
-  space: MatchSpace,
+  venue: MatchVenue,
   trackKey?: TrackKey,
   take = 100,
 ): Promise<GhostView[]> {
+  const where: Prisma.GameGhostWhereInput = { spaceKey: spaceKeyOf(venue), ...(trackKey ? { trackKey } : {}) };
+  if (venue.kind === "CONNECTION") {
+    where.OR = [
+      { userId: viewer.id },
+      {
+        user: {
+          OR: [
+            { sentConnections: { some: { targetId: viewer.id, status: "ACCEPTED" } } },
+            { receivedConnections: { some: { requesterId: viewer.id, status: "ACCEPTED" } } },
+          ],
+        },
+      },
+    ];
+  }
   const rows = await prisma.gameGhost.findMany({
-    where: { spaceKey: spaceKeyOf(space), ...(trackKey ? { trackKey } : {}) },
+    where,
     orderBy: { updatedAt: "desc" },
     take,
     select: GHOST_SELECT,
@@ -118,12 +146,13 @@ export async function listGhostsIn(
   const [blocked, locked, members] = await Promise.all([
     getBlockedEitherWayIds(viewer.id),
     lockedPeerIds(viewer.id),
-    membersAmong(space, [...new Set(rows.map((r) => r.userId))]),
+    venue.kind === "CONNECTION" ? null : membersAmong(venue, [...new Set(rows.map((r) => r.userId))]),
   ]);
   const out: GhostView[] = [];
   for (const row of rows) {
     const own = row.userId === viewer.id;
-    if (!own && (blocked.has(row.userId) || locked.has(row.userId) || !members.has(row.userId) || !ownerUsable(row.user, viewer))) continue;
+    const inVenue = members === null || members.has(row.userId);
+    if (!own && (blocked.has(row.userId) || locked.has(row.userId) || !inVenue || !ownerUsable(row.user, viewer))) continue;
     const view = viewOf(row, viewer.id);
     if (view) out.push(view);
   }
@@ -139,13 +168,15 @@ export async function loadGhostForRace(viewer: { id: string; isAppReviewDemo: bo
     select: { ...GHOST_SELECT, inputs: true, finishTicks: true },
   });
   if (!row) return { error: "not_found" };
-  const space = spaceOf(row);
-  if (!space) return { error: "not_found" };
+  const venue = spaceOf(row);
+  if (!venue) return { error: "not_found" };
   if (row.userId === viewer.id) {
-    if (!(await memberOfSpace(viewer.id, space))) return { error: "unavailable" };
+    // Your own run shared with your connections is always yours to race; a Circle or Collab one while you're still in it.
+    if (venue.kind !== "CONNECTION" && !(await memberOfSpace(viewer.id, venue))) return { error: "unavailable" };
   } else {
-    // pairPlayable: both still members, the owner's account usable, no block either way: one generic answer.
-    if (!(await pairPlayable(viewer, row.userId, space))) return { error: "not_found" };
+    // pairPlayable: both still members (CONNECTION: an accepted connection either way), the owner's account usable, no
+    // block either way: one generic answer.
+    if (!(await pairPlayable(viewer, row.userId, venue))) return { error: "not_found" };
     if ((await lockedPeerIds(viewer.id)).has(row.userId)) return { error: "hidden_locked" };
   }
   const view = viewOf(row, viewer.id);
@@ -153,16 +184,19 @@ export async function loadGhostForRace(viewer: { id: string; isAppReviewDemo: bo
   return { error: null, ghost: { ...view, inputs: row.inputs, finishTicks: row.finishTicks } };
 }
 
-/** Shares (or replaces) this person's run on a track in a space: one per person, space and track. */
-export async function saveGhost(userId: string, space: MatchSpace, trackKey: TrackKey, inputs: string, finishTicks: number): Promise<string> {
-  const spaceKey = spaceKeyOf(space);
+/**
+ * Shares (or replaces) this person's run on a track in a space or with their connections: one per person, place and
+ * track. A connections run has no Circle and no Collab.
+ */
+export async function saveGhost(userId: string, venue: MatchVenue, trackKey: TrackKey, inputs: string, finishTicks: number): Promise<string> {
+  const spaceKey = spaceKeyOf(venue);
   const row = await prisma.gameGhost.upsert({
     where: { userId_spaceKey_trackKey: { userId, spaceKey, trackKey } },
     create: {
       userId,
-      spaceKind: space.kind,
-      circleId: space.kind === "CIRCLE" ? space.id : null,
-      collabId: space.kind === "COLLAB" ? space.id : null,
+      spaceKind: venue.kind,
+      circleId: venue.kind === "CIRCLE" ? venue.id : null,
+      collabId: venue.kind === "COLLAB" ? venue.id : null,
       spaceKey,
       trackKey,
       inputs,
@@ -180,7 +214,7 @@ export async function deleteOwnGhost(userId: string, ghostId: string): Promise<b
   return result.count > 0;
 }
 
-/** Every run this person has shared, wherever (also spaces they have left), newest first. */
+/** Every run this person has shared, wherever (also spaces they have left, and with their connections), newest first. */
 export async function listMyGhosts(userId: string): Promise<MyGhostView[]> {
   const rows = await prisma.gameGhost.findMany({
     where: { userId },
@@ -200,12 +234,14 @@ export async function listMyGhosts(userId: string): Promise<MyGhostView[]> {
   const out: MyGhostView[] = [];
   for (const r of rows) {
     if (!isTrackKey(r.trackKey)) continue;
-    const space =
+    const space: MatchVenueView | null =
       r.spaceKind === "CIRCLE" && r.circleId && r.circle
-        ? { kind: "CIRCLE" as const, id: r.circleId, name: r.circle.name }
+        ? { kind: "CIRCLE", id: r.circleId, name: r.circle.name }
         : r.spaceKind === "COLLAB" && r.collabId && r.collab
-          ? { kind: "COLLAB" as const, id: r.collabId, name: r.collab.title }
-          : null;
+          ? { kind: "COLLAB", id: r.collabId, name: r.collab.title }
+          : r.spaceKind === "CONNECTION" && r.circleId === null && r.collabId === null
+            ? { kind: "CONNECTION", id: null, name: null }
+            : null;
     if (space) out.push({ id: r.id, trackKey: r.trackKey, space, sharedAt: r.updatedAt.toISOString() });
   }
   return out;
@@ -213,7 +249,8 @@ export async function listMyGhosts(userId: string): Promise<MyGhostView[]> {
 
 /**
  * The "Ghost Racing shared runs" part of "Export my data": this person's own shared runs (track, where: the space's kind
- * and id, the run's finish in ticks and its input stream, when). Nobody else's runs, and no other person is named.
+ * and id, or "connections" for a run shared with their connections, the run's finish in ticks and its input stream,
+ * when). Nobody else's runs, and no other person is named.
  */
 export async function loadGhostExport(userId: string) {
   const rows = await prisma.gameGhost.findMany({
@@ -224,7 +261,12 @@ export async function loadGhostExport(userId: string) {
   });
   return rows.map((r) => ({
     track: r.trackKey,
-    space: r.spaceKind === "CIRCLE" ? { kind: "circle", id: r.circleId } : { kind: "collab", id: r.collabId },
+    space:
+      r.spaceKind === "CIRCLE"
+        ? { kind: "circle", id: r.circleId }
+        : r.spaceKind === "COLLAB"
+          ? { kind: "collab", id: r.collabId }
+          : { kind: "connections" },
     finishTicks: r.finishTicks,
     ticksPerSecond: 60,
     inputs: r.inputs,

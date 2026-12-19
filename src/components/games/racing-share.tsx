@@ -4,12 +4,14 @@ import { useEffect, useId, useState } from "react";
 import { Share2 } from "lucide-react";
 import { getGhostSpaces, shareGhost, type GhostError } from "@/app/actions/game-ghosts";
 import { useGamesText } from "@/components/games/games-text";
+import { CONNECTIONS_KEY, settleVenueChoice, spaceChoiceKey, venueOfChoice } from "@/components/games/racing-venue";
 import { format } from "@/lib/i18n/locales";
 import type { MatchSpaceView } from "@/lib/games/matches";
 import type { TrackKey } from "@/lib/games/racing/tracks";
 
-// "Share this run" (Ghost Racing, Games hub Phase 8): sends a finished run to a Circle or Collab the member belongs to,
-// so the other members there can race it as a ghost (actions/game-ghosts.ts shareGhost: membership re-checked, the
+// "Share this run" (Ghost Racing, Games hub Phase 8): sends a finished run to the member's connections (the fixed first
+// option: every accepted connection, including people connected later) or a Circle or Collab they belong to, so the
+// people there can race it as a ghost (actions/game-ghosts.ts shareGhost: membership re-checked for a space, the
 // ticket's floor applied and the run replayed on the server before it is saved; sharing again on the same track there
 // replaces it). Only the run is shared: no time is listed anywhere. Offered only for a finished, non-assisted run.
 
@@ -20,7 +22,7 @@ export function RacingShare({ track, inputs, dealId, ticket }: Props) {
   const t = words.racing.share;
   const [open, setOpen] = useState(false);
   const [spaces, setSpaces] = useState<MatchSpaceView[] | null>(null);
-  const [choice, setChoice] = useState("");
+  const [choice, setChoice] = useState(CONNECTIONS_KEY);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function RacingShare({ track, inputs, dealId, ticket }: Props) {
           return;
         }
         setSpaces(res.spaces);
-        if (res.spaces[0]) setChoice(`${res.spaces[0].kind}:${res.spaces[0].id}`);
+        setChoice((current) => settleVenueChoice(current, res.spaces));
       })
       .catch(() => !cancelled && setError(words.errors.other));
     return () => {
@@ -47,14 +49,15 @@ export function RacingShare({ track, inputs, dealId, ticket }: Props) {
   }, [open, spaces, t.errors, words.errors.other]);
 
   const share = async () => {
-    const space = spaces?.find((s) => `${s.kind}:${s.id}` === choice);
-    if (!space || busy) return;
+    const venue = spaces ? venueOfChoice(choice, spaces) : null;
+    if (!venue || busy) return;
+    const space = venue.kind === "CONNECTION" ? null : spaces?.find((s) => spaceChoiceKey(s) === choice);
     setBusy(true);
     setError(null);
     try {
-      const res = await shareGhost({ space: { kind: space.kind, id: space.id }, track, inputs, dealId, ticket });
+      const res = await shareGhost({ space: venue, track, inputs, dealId, ticket });
       if (res.error) setError(t.errors[res.error as GhostError] ?? t.errors.invalid);
-      else setDone(format(t.sharedTo, { space: space.name }));
+      else setDone(space ? format(t.sharedTo, { space: space.name }) : t.sharedToConnections);
     } catch {
       setError(words.errors.other);
     } finally {
@@ -77,11 +80,9 @@ export function RacingShare({ track, inputs, dealId, ticket }: Props) {
   return (
     <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
       <p className="text-sm font-medium">{t.title}</p>
-      <p className="text-xs text-foreground-soft">{t.hint}</p>
+      <p className="text-xs text-foreground-soft">{choice === CONNECTIONS_KEY ? t.connectionsHint : t.hint}</p>
       {spaces === null ? (
         <p className="text-sm text-foreground-soft">{t.loading}</p>
-      ) : spaces.length === 0 ? (
-        <p className="text-sm">{t.noSpaces}</p>
       ) : done ? (
         <p role="status" className="text-sm font-medium">
           {done}
@@ -91,8 +92,9 @@ export function RacingShare({ track, inputs, dealId, ticket }: Props) {
           <label htmlFor={selectId} className="min-w-[12rem] flex-1 space-y-1 text-sm font-medium">
             <span className="block">{t.spaceLabel}</span>
             <select id={selectId} value={choice} onChange={(e) => setChoice(e.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base">
+              <option value={CONNECTIONS_KEY}>{t.connectionsOption}</option>
               {spaces.map((s) => (
-                <option key={`${s.kind}:${s.id}`} value={`${s.kind}:${s.id}`}>
+                <option key={spaceChoiceKey(s)} value={spaceChoiceKey(s)}>
                   {s.name}
                 </option>
               ))}

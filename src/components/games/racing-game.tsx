@@ -9,8 +9,8 @@ import { format } from "@/lib/i18n/locales";
 import { RACING_CARS } from "@/lib/games/racing/palette";
 
 // Ghost Racing in the Games hub (Phase 8): "Against the computer" (RacingSolo: a time trial against the level's computer
-// ghost, three levels and tracks, unlocks, checked on the server) or "Ghosts from your Circles and Collabs"
-// (RacingShared: race a run another member shared; asynchronous, nothing live, never opens a level). The car (colour and
+// ghost, three levels and tracks, unlocks, checked on the server) or "Ghosts from your connections, Circles and Collabs"
+// (RacingShared: race a run a connection or another member shared; asynchronous, nothing live, never opens a level). The car (colour and
 // number) is chosen here for both. One polite live region for the whole game: laps, the 3-2-1-GO, corners in an assisted
 // run, and how a race ended.
 

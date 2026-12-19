@@ -589,8 +589,8 @@ const sections: Section[] = [
             <br />
             <br />
             Ghost Racing is a time trial against a see-through ghost car: the
-            computer&apos;s, or a run another member of one of your Circles or
-            Collabs shared (see{" "}
+            computer&apos;s, or a run shared by one of your connections or
+            another member of one of your Circles or Collabs (see{" "}
             <a href="/faq#play-ghost-racing">how Ghost Racing works</a>); it is
             the one game driven in real time, and a race&apos;s time is shown
             only inside that race.
@@ -1199,19 +1199,26 @@ const sections: Section[] = [
             practice: they don&apos;t open levels and can&apos;t be shared.
             <br />
             <br />
-            <strong>Ghosts from your Circles and Collabs:</strong> after a race
-            you can share your finished run to one of your Circles or Collabs;
-            members there can race it as a ghost on any of the three tracks,
-            whatever their levels. Sharing again on the same track in the same
-            place replaces your earlier run, and you can delete yours at any time
-            under &quot;Runs you&apos;ve shared&quot;. Only members of that
-            Circle or Collab see your run, and only while you&apos;re both
-            members, with no block between you; nobody is notified when someone
-            races it, and these races never open levels. Before saving, our
-            server replays the run to check it finishes. We store the run&apos;s
-            inputs, its finish (as a count of the game&apos;s steps), the track
-            and where you shared it; it&apos;s in your data download and is
-            deleted with your account, or with the Circle or Collab.
+            <strong>Ghosts from your connections, Circles and Collabs:</strong>{" "}
+            after a race you can share your finished run with your connections,
+            or to one of your Circles or Collabs; the people you share it with
+            can race it as a ghost on any of the three tracks, whatever their
+            levels. Sharing again on the same track in the same place replaces
+            your earlier run, and you can delete yours at any time under
+            &quot;Runs you&apos;ve shared&quot;. A run shared with your
+            connections can be raced by everyone who is connected with you at
+            the time (including people you connect with later); someone who is
+            no longer connected with you (a block, for example, removes the
+            connection) stops seeing it straight away. A run shared to a Circle
+            or Collab is seen only by its members, and only while you&apos;re
+            both members. Either way, nobody sees it across a block between you;
+            nobody is notified when someone races it, and these races never open
+            levels. Before saving, our server replays the run to check it
+            finishes. We store the run&apos;s inputs, its finish (as a count of
+            the game&apos;s steps), the track and where you shared it (your
+            connections, or which Circle or Collab); it&apos;s in your data
+            download and is deleted with your account, or with the Circle or
+            Collab.
             <br />
             <br />
             If your device can&apos;t show 3D, you see a view from above and

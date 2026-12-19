@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { HIDDEN_PEER_NOTIFICATION_TYPES } from "@/lib/hidden-chats-rules";
-import { gameMatchInviteSchema, gameMatchMoveSchema, gameMatchOpponentsSchema, ghostListSchema, wordTilesGroupCreateSchema } from "@/lib/validations";
+import { gameMatchInviteSchema, gameMatchMoveSchema, gameMatchOpponentsSchema, ghostListSchema, ghostShareSchema, wordTilesGroupCreateSchema } from "@/lib/validations";
 import { MATCH_GAMES } from "@/lib/games/matches";
 
 // Source-level guards for Games hub Phase 3 (Four in a Row, solo and shared matches) and Phase 4 (Chess on the same
@@ -267,14 +267,18 @@ describe("storage", () => {
     expect(sql).toContain(`("seriesGame" IS NULL AND "seriesId" IS NULL)`);
     expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" IS NOT NULL AND "seriesGame" = 1 AND "seriesId" IS NULL)`);
     expect(sql).toContain(`(NOT "isGroup" AND "seriesGame" IS NOT NULL AND "seriesGame" BETWEEN 2 AND 5 AND "seriesId" IS NOT NULL)`);
-    // Ghost Racing reuses the enum; its own CHECK still only takes a Circle or a Collab, so it refuses CONNECTION.
+    // Ghost Racing reuses the enum. Its first CHECK took only a Circle or a Collab; a later migration
+    // (20261222120000_game_ghost_connection_space, guarded in racing-guards.test.ts) replaces it with one that also takes
+    // CONNECTION (no ids, spaceKey 'connections') for runs shared with connections.
     const ghosts = read("prisma/migrations/20261216120000_game_ghosts/migration.sql");
     const ghostCheck = ghosts.slice(ghosts.indexOf(`"GameGhost_one_space_check"`), ghosts.indexOf(");", ghosts.indexOf(`"GameGhost_one_space_check"`)));
-    expect(ghostCheck).not.toMatch(/CONNECTION/);
     expect(ghostCheck.match(/"spaceKind" = '(\w+)'/g)).toEqual([`"spaceKind" = 'CIRCLE'`, `"spaceKind" = 'COLLAB'`]);
+    const ghostVenue = read("prisma/migrations/20261222120000_game_ghost_connection_space/migration.sql");
+    expect(ghostVenue).toMatch(/ALTER TABLE "GameGhost" DROP CONSTRAINT "GameGhost_one_space_check";/);
+    expect(ghostVenue).toContain(`("spaceKind" = 'CONNECTION' AND "circleId" IS NULL AND "collabId" IS NULL AND "spaceKey" = 'connections')`);
   });
 
-  it("takes CONNECTION (with no id) only in the two-player picker and invite, never in group games or ghosts (Phase C)", () => {
+  it("takes CONNECTION (with no id) only in the two-player picker and invite and the ghost list and share, never in group games (Phase C)", () => {
     const id = "ckspace000000000000000001";
     const connection = { kind: "CONNECTION" };
     const withId = { kind: "CONNECTION", id };
@@ -293,20 +297,36 @@ describe("storage", () => {
       expect(gameMatchInviteSchema.safeParse({ game: "chess", space: { kind }, inviteeId: id }).success).toBe(false);
       expect(gameMatchOpponentsSchema.safeParse({ space: { kind } }).success).toBe(false);
     }
-    // Group games (gameMatchSpaceSchema) and ghosts never take it, in either form.
-    for (const space of [connection, withId]) {
-      expect(wordTilesGroupCreateSchema.safeParse({ space, inviteeIds }).success).toBe(false);
-      expect(ghostListSchema.safeParse({ space }).success).toBe(false);
-    }
+    // Group games (gameMatchSpaceSchema) never take it, in either form.
+    for (const space of [connection, withId]) expect(wordTilesGroupCreateSchema.safeParse({ space, inviteeIds }).success).toBe(false);
     expect(wordTilesGroupCreateSchema.safeParse({ space: { kind: "CIRCLE", id }, inviteeIds }).success).toBe(true);
+    // Ghost runs shared with connections: listing and sharing take CONNECTION alone (never with an id), Circle and Collab
+    // exactly as before.
+    const share = { track: "harbour", inputs: "j120", dealId: "b01", ticket: "t".repeat(40) };
+    expect(ghostListSchema.safeParse({ space: connection }).success).toBe(true);
+    expect(ghostShareSchema.safeParse({ ...share, space: connection }).success).toBe(true);
+    for (const bad of [withId, { kind: "CONNECTION", circleId: id }, { kind: "connection" }, { kind: "FRIENDS" }]) {
+      expect(ghostListSchema.safeParse({ space: bad }).success, JSON.stringify(bad)).toBe(false);
+      expect(ghostShareSchema.safeParse({ ...share, space: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    for (const kind of ["CIRCLE", "COLLAB"]) {
+      expect(ghostListSchema.safeParse({ space: { kind, id } }).success).toBe(true);
+      expect(ghostShareSchema.safeParse({ ...share, space: { kind, id } }).success).toBe(true);
+      expect(ghostListSchema.safeParse({ space: { kind } }).success).toBe(false);
+    }
     const validations = read("src/lib/validations.ts");
     expect(validations).toContain(`const gameMatchSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });`);
     expect(validations).toContain(`const ghostSpaceSchema = z.object({ kind: z.enum(["CIRCLE", "COLLAB"]), id: z.string().cuid() });`);
+    expect(validations).toContain(`const ghostVenueSchema = z.union([ghostSpaceSchema, z.strictObject({ kind: z.literal("CONNECTION") })]);`);
+    // Only the ghost list and share take the venue (the definition plus those two uses).
+    expect(validations.match(/ghostVenueSchema/g)).toHaveLength(3);
+    expect(validations).toMatch(/export const ghostListSchema = z\.object\(\{ space: ghostVenueSchema,/);
+    expect(validations).toMatch(/export const ghostShareSchema = z\.object\(\{\n\s+space: ghostVenueSchema,/);
     expect(validations).toMatch(/wordTilesGroupCreateSchema = z\.object\(\{\n\s+space: gameMatchSpaceSchema,/);
     expect(validations.match(/gameMatchVenueSchema/g)).toHaveLength(3);
   });
 
-  it("treats CONNECTION as a real venue on every two-player path, and keeps it off group games and ghosts (Phase C)", () => {
+  it("treats CONNECTION as a real venue on every two-player path, keeps it off group games, and ghosts check it per owner (Phase C)", () => {
     const actions = read("src/app/actions/game-matches.ts");
     // Every re-check (accept, move, accepting a play-again, starting one) goes through the venue, never the space only.
     expect(actions).not.toMatch(/spaceOfMatch/);
@@ -334,12 +354,17 @@ describe("storage", () => {
     }
     expect(list).toContain('{ sentConnections: { some: { targetId: viewer.id, status: "ACCEPTED" } } },');
     expect(list).toContain('{ receivedConnections: { some: { requesterId: viewer.id, status: "ACCEPTED" } } },');
-    // Group games and ghosts keep the Circle-or-Collab-only space.
+    // Group games keep the Circle-or-Collab-only space.
     expect(read("src/lib/games/group-matches-data.ts")).toMatch(/const space = spaceOfMatch\(row\);/);
     expect(read("src/lib/games/group-matches-data.ts")).not.toMatch(/venueOfMatch|MatchVenue|CONNECTION/);
-    expect(read("src/lib/games/ghosts-data.ts")).not.toMatch(/venueOfMatch|MatchVenue|CONNECTION/);
     expect(read("src/app/actions/game-group-matches.ts")).not.toMatch(/CONNECTION/);
-    expect(read("src/app/actions/game-ghosts.ts")).not.toMatch(/CONNECTION/);
+    // Ghost runs shared with connections: the same accepted-connection query shape as the picker, and pairPlayable
+    // (accepted connection + every other check) for racing someone else's run.
+    const ghostData = read("src/lib/games/ghosts-data.ts");
+    expect(ghostData).not.toMatch(/venueOfMatch/);
+    expect(ghostData).toContain('{ sentConnections: { some: { targetId: viewer.id, status: "ACCEPTED" } } },');
+    expect(ghostData).toContain('{ receivedConnections: { some: { requesterId: viewer.id, status: "ACCEPTED" } } },');
+    expect(ghostData).toMatch(/pairPlayable\(viewer, row\.userId, venue\)/);
   });
 
   it("writes the invitee as the first mover on every new invite (today's order), and reads null as the invitee", () => {
@@ -557,7 +582,8 @@ describe("the connections option in the invite picker (Phase C)", () => {
     expect(panel).toContain("searchMatchOpponents({ space: venue, query: query.trim() || undefined })");
     expect(panel).toContain('inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf, ...(game === "ticTacToe" ? { level } : {}) })');
     expect(panel).toContain('venue.kind === "CONNECTION" && !query.trim() ? tt.noConnections : tt.noPeople');
-    // getMatchSpaces itself is unchanged (the group Word Tiles panel and ghosts list only Circles and Collabs).
+    // getMatchSpaces itself is unchanged (the group Word Tiles panel lists only Circles and Collabs; Ghost Racing has its
+    // own fixed "Your connections" option in front of getGhostSpaces' Circles and Collabs).
     expect(read("src/app/actions/game-matches.ts")).toMatch(/return \{ error: null, spaces: await listSpacesFor\(user\.id\) \};/);
   });
 

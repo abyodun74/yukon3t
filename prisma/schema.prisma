@@ -541,7 +541,7 @@ model User {
   gameMatchesReceived GameMatch[] @relation("GameMatchInvitee")
   // Word Tiles group games (3-4 players): this person's seat or invite in each.
   gameMatchPlayers    GameMatchPlayer[]
-  // Games hub Phase 8: this person's shared Ghost Racing runs (one per Circle or Collab and track).
+  // Games hub Phase 8: this person's shared Ghost Racing runs (one per Circle, Collab or "your connections" and track).
   gameGhosts          GameGhost[]
 
   @@index([country])
@@ -4689,16 +4689,18 @@ enum GameMatchPlayerStatus {
 
 /**
  * Games hub Phase 8 (rules src/lib/games/racing/, server half src/lib/games/ghosts-data.ts, actions
- * src/app/actions/game-ghosts.ts): one member's SHARED Ghost Racing run on one track, shared to one Circle or Collab they
- * belong to, so other members of that space can race it (asynchronously: there is no live racing). `spaceKind` says
- * which space (the GameMatch pattern: exactly one of `circleId` / `collabId` is set, a CHECK constraint in the
- * migration); `spaceKey` is "circle:<id>" or "collab:<id>" (also CHECKed) so (userId, spaceKey, trackKey) can be unique
- * without nullable columns: one shared run per person, space and track, REPLACED when they share again. `inputs` is the
+ * src/app/actions/game-ghosts.ts): one member's SHARED Ghost Racing run on one track, shared to one Circle or one Collab
+ * they belong to, or with their connections, so others can race it (asynchronously: there is no live racing).
+ * `spaceKind` says where: CIRCLE (only `circleId` set), COLLAB (only `collabId` set) or CONNECTION (both NULL);
+ * `spaceKey` is "circle:<id>", "collab:<id>" or "connections" (CHECK constraint `GameGhost_space_check`, migration
+ * 20261222120000_game_ghost_connection_space) so (userId, spaceKey, trackKey) can be unique without nullable columns:
+ * one shared run per person, place and track, REPLACED when they share again. `inputs` is the
  * run's canonical run-length-encoded input stream (src/lib/games/racing/inputs.ts) and `finishTicks` its finish in
  * simulation ticks (60 a second); both were checked on the server by replaying the stream through the simulation before
  * this row was written, and the ticket's plausibility floor applied. No ranking, no list of times, no totals: the time
- * is shown only inside one race against this ghost. Visible only to current members of the space (re-checked on every
- * read, blocks hidden both ways); the owner may delete it; deleted with the account and with the Circle or Collab.
+ * is shown only inside one race against this ghost. Visible only to current members of the space, or for CONNECTION to
+ * the owner's ACCEPTED connections at the time of the read (re-checked on every read, blocks hidden both ways); the
+ * owner may delete it; deleted with the account and with the Circle or Collab.
  */
 model GameGhost {
   id          String         @id @default(cuid())
