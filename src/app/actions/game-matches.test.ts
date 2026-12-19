@@ -31,6 +31,13 @@ let me: string;
 let idSeq = 0;
 const rateLimit = vi.fn<(name: string, key: string) => Promise<boolean>>();
 const pushActivity = vi.fn();
+// The line a variant turn push carries (see the notify-push mock), in English and French: the bell sentence, cased like
+// the ordinary turn push in that language ("played their move…", "A joué son coup…").
+const ACCEPTED_PUSH = { body: "accepted your game invite: you go first", bodyFr: "A accepté votre invitation à jouer : vous commencez" };
+const NEXT_PUSH = {
+  body: "started the next game of your best of three: you go first",
+  bodyFr: "A lancé la manche suivante de votre match au meilleur des trois : vous commencez",
+};
 const hiddenPushes = vi.fn();
 const published = vi.fn();
 // Every gameMatch.findMany's where, to count the queries a read makes (one batched play-again lookup, no N+1).
@@ -113,7 +120,13 @@ vi.mock("@/lib/hidden-chats", () => ({
   getHiddenState: async (id: string) => ({ conversationIds: [], peerIds: hiddenPeers[id] ?? [] }),
   isHiddenUnlocked: async (id: string) => unlocked.has(id),
 }));
-vi.mock("@/lib/notify-push", () => ({ pushActivityNotification: (...args: unknown[]) => pushActivity(...args) }));
+// A push with its own line (notifyMatchTurn's notice variant) lands on the same spy with that line, worded in English
+// and French, as a fifth argument: an ordinary push's exact four-argument match then never passes for a variant one.
+vi.mock("@/lib/notify-push", () => ({
+  pushActivityNotification: (...args: unknown[]) => pushActivity(...args),
+  pushActivityNotificationWithBody: (recipientId: string, type: string, name: string | null, body: (locale: string) => string, url?: string) =>
+    pushActivity(recipientId, type, name, url, { body: body("en"), bodyFr: body("fr") }),
+}));
 vi.mock("@/lib/push", () => ({ sendPushToUser: (...args: unknown[]) => hiddenPushes("web", ...args) }));
 vi.mock("@/lib/fcm", () => ({ sendFcmActivityToUser: (...args: unknown[]) => hiddenPushes("fcm", ...args) }));
 vi.mock("@/lib/realtime-server", () => ({
@@ -1063,8 +1076,11 @@ describe("play again (Phase B)", () => {
     expect(matches.find((m) => m.id === next)!.respondedAt).toBeInstanceOf(Date);
     expect(notifications.find((n) => n.gameMatchId === next && n.recipientId === B)!.readAt).not.toBeNull();
     expect(published).toHaveBeenCalled();
-    // A moves first: A gets the turn bell row, but no push (A asked a moment ago, so A is looking).
-    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next })]);
+    // A moves first: A gets the turn bell row ("accepted your game invite: you go first"), but no push (A asked a moment
+    // ago, so A is looking).
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([
+      expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, messageData: "game_accepted_you_first" }),
+    ]);
     expect(pushActivity).not.toHaveBeenCalled();
     expect(rateLimit).not.toHaveBeenCalledWith("gameMatchInvite", B);
     rateLimit.mockResolvedValue(true);
@@ -1099,8 +1115,12 @@ describe("play again (Phase B)", () => {
     it("sends the bell row and the push, once, when B accepts by tapping Play again", async () => {
       const { prev, next } = await inviterFirst();
       expect(await ask(B, prev)).toEqual({ error: null, matchId: next });
-      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, readAt: null })]);
-      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`);
+      // "Bola accepted your game invite: you go first", not "played their move": the variant rides the turn row.
+      expect(turnRows()).toEqual([
+        expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, readAt: null, messageData: "game_accepted_you_first" }),
+      ]);
+      expect(turnRows()[0]).not.toHaveProperty("message");
+      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`, ACCEPTED_PUSH);
       expect(pushActivity).toHaveBeenCalledTimes(1);
       // Asking again only opens it: nothing more is sent.
       await ask(B, prev);
@@ -1113,9 +1133,29 @@ describe("play again (Phase B)", () => {
       const { next } = await inviterFirst();
       me = B;
       expect(await respondToMatchInvite({ matchId: next, accept: true })).toMatchObject({ error: null });
-      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next })]);
-      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`);
+      expect(turnRows()).toEqual([
+        expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, messageData: "game_accepted_you_first" }),
+      ]);
+      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`, ACCEPTED_PUSH);
       expect(pushActivity).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears the variant when an ordinary move later bumps the same unread row, which then pushes the ordinary line", async () => {
+      const { next } = await inviterFirst();
+      me = B;
+      await respondToMatchInvite({ matchId: next, accept: true });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, messageData: "game_accepted_you_first", readAt: null })]);
+      // A moves (B is told), then B moves: A's still-unread row is bumped as an ordinary move.
+      expect(await move(A, next, 3)).toMatchObject({ error: null });
+      matches.find((m) => m.id === next)!.inviterSeenAt = new Date(Date.now() - 10 * 60_000);
+      pushActivity.mockReset();
+      expect(await move(B, next, 3)).toMatchObject({ error: null });
+      const forA = turnRows().filter((n) => n.recipientId === A);
+      expect(forA).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, messageData: null, readAt: null })]);
+      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`);
+      expect(pushActivity.mock.calls.every((call) => call.length === 4)).toBe(true);
+      // B's row from A's ordinary move never carried a variant.
+      expect(turnRows().filter((n) => n.recipientId === B)).toEqual([expect.objectContaining({ messageData: null })]);
     });
 
     it("also for an ordinary invite on a legacy-style row whose inviter moves first", async () => {
@@ -1125,8 +1165,8 @@ describe("play again (Phase B)", () => {
       pushActivity.mockReset();
       me = B;
       await respondToMatchInvite({ matchId: id, accept: true });
-      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: id })]);
-      expect(turnPushes()).toEqual([[A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`]]);
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: id, messageData: "game_accepted_you_first" })]);
+      expect(turnPushes()).toEqual([[A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`, ACCEPTED_PUSH]]);
     });
 
     it("sends no turn notice to anyone when the accepter moves first (every ordinary invite)", async () => {
@@ -1829,9 +1869,21 @@ describe("best of three (Phase D)", () => {
     pushActivity.mockReset();
     const g2 = idOf(await next(B, g1));
     expect(row(g2)).toMatchObject({ inviterId: B, inviteeId: A, firstMoverId: A, status: "ACTIVE" });
-    expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: g2 })]);
-    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${g2}`);
+    // "Bola started the next game of your best of three: you go first", on the turn row and in the push.
+    expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: g2, messageData: "game_next_you_first" })]);
+    expect(turnRows()[0]).not.toHaveProperty("message");
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${g2}`, NEXT_PUSH);
     expect(pushActivity).toHaveBeenCalledTimes(1);
+    // An ordinary move later bumping that unread row clears the variant: A moves, then B, and A is away again.
+    expect(await move(A, g2, 3)).toMatchObject({ error: null });
+    row(g2).inviteeSeenAt = new Date(Date.now() - 10 * 60_000);
+    pushActivity.mockReset();
+    expect(await move(B, g2, 3)).toMatchObject({ error: null });
+    expect(turnRows().filter((n) => n.recipientId === A)).toEqual([
+      expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: g2, messageData: null, readAt: null }),
+    ]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${g2}`);
+    expect(pushActivity.mock.calls.every((call) => call.length === 4)).toBe(true);
     // Game 3: B moves first. A taps (B is the other player): B gets the turn row, not pushed while looking.
     await take(B, g2);
     row(g2).inviterSeenAt = new Date();
@@ -1839,7 +1891,7 @@ describe("best of three (Phase D)", () => {
     pushActivity.mockReset();
     const g3 = idOf(await next(A, g2));
     expect(row(g3)).toMatchObject({ inviterId: A, inviteeId: B, firstMoverId: B, seriesGame: 3, seriesId: g1, rematchOfId: g2 });
-    expect(turnRows()).toEqual([expect.objectContaining({ recipientId: B, actorId: A, gameMatchId: g3 })]);
+    expect(turnRows()).toEqual([expect.objectContaining({ recipientId: B, actorId: A, gameMatchId: g3, messageData: "game_next_you_first" })]);
     expect(pushActivity).not.toHaveBeenCalled();
   });
 

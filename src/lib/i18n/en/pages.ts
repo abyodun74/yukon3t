@@ -157,6 +157,10 @@ export const pagesEn = {
       birthdayWishesMany: "and {count} others wished you a happy birthday",
       holidayToday: "Today is {holiday} in {country}",
       giftReceived: "sent you a gift: {gift}",
+      // A GAME_MATCH_TURN row that isn't about a move (notifyMatchTurn's variant), after the actor's name.
+      gameAcceptedYouFirst: "accepted your game invite: you go first",
+      gameNextYouFirst: "started the next game of your best of three: you go first",
+      gameLeftYourTurn: "left your Word Tiles group game: it's your turn",
       categories: {
         sexual: "sexually explicit content",
         "sexual/minors": "sexual content involving minors",

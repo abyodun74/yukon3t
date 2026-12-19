@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { formatDateTime, formatTimeAgo } from "@/lib/format-date";
 import { UserAvatar } from "@/components/user-link";
 import { decodeNotice, noticeText } from "@/lib/notification-notice";
-import { notificationHasActor } from "@/lib/notification-text";
+import { actorDisplayName, notificationHasActor } from "@/lib/notification-text";
 import { useUiText } from "@/components/ui-text";
 import type { pagesEn } from "@/lib/i18n/en/pages";
 import { aroundPlaceholder } from "@/lib/i18n/locales";
@@ -59,7 +59,7 @@ export function NotificationRow({
             <>
               {hasActor && (
                 <span dir="auto" className="break-words font-semibold">
-                  {notification.actor.name}
+                  {actorDisplayName(notification.actor.name, ui.unknownName)}
                 </span>
               )}
               {hasActor && " "}
@@ -69,7 +69,7 @@ export function NotificationRow({
             <>
               {before}
               <span dir="auto" className="break-words font-semibold">
-                {notification.actor.name ?? ui.unknownName}
+                {actorDisplayName(notification.actor.name, ui.unknownName)}
               </span>
               {after}
             </>

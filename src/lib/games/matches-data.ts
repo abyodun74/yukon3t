@@ -7,10 +7,11 @@ import { collabHiddenByBlock } from "@/lib/collab-visibility";
 import { collabHiddenFromViewer } from "@/lib/collab-visibility-server";
 import { getHiddenState, getHiddenPeerIds, isHiddenUnlocked } from "@/lib/hidden-chats";
 import { HIDDEN_PUSH_TYPE } from "@/lib/hidden-chats-rules";
-import { pushActivityNotification } from "@/lib/notify-push";
+import { pushActivityNotification, pushActivityNotificationWithBody } from "@/lib/notify-push";
 import { sendPushToUser } from "@/lib/push";
 import { sendFcmActivityToUser } from "@/lib/fcm";
-import { hiddenPush } from "@/lib/push-text";
+import { hiddenPush, noticePushLine } from "@/lib/push-text";
+import { encodeNotice, type Notice } from "@/lib/notification-notice";
 import { notifyBadgeChange, publishEvents } from "@/lib/realtime-server";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { gameMatchHref } from "@/lib/notification-href";
@@ -442,6 +443,10 @@ export async function notifyMatchInvite(matchId: string, inviter: { id: string; 
  * per match, bumped to the top rather than repeated, and a push only when they aren't looking at the match
  * (shouldPushTurn on their last-seen time). Hidden-chat peers get the neutral push (when due) and no row; someone with
  * Game notifications off gets nothing. Best-effort.
+ * `variant` words a turn that isn't a move (notification-notice.ts: an accepted invite or the next game of a best of
+ * three where the recipient moves first, a group game someone left): it is stored in messageData and is the push's
+ * line. Every write sets messageData, so an ordinary move bumping the row clears an earlier variant. No English
+ * `message` is written: a build that doesn't know the kind shows the type's usual sentence.
  */
 export async function notifyMatchTurn(
   matchId: string,
@@ -449,6 +454,7 @@ export async function notifyMatchTurn(
   recipientId: string,
   recipientSeenAt: Date | null,
   now: Date,
+  variant?: Notice,
 ) {
   try {
     if (!(await wantsGameNotifications(recipientId))) return;
@@ -457,20 +463,28 @@ export async function notifyMatchTurn(
       if (push) await hiddenNotice(recipientId);
       return;
     }
+    const messageData = variant ? encodeNotice(variant) : null;
     const existing = await prisma.notification.findFirst({
       where: { recipientId, gameMatchId: matchId, type: "GAME_MATCH_TURN", readAt: null },
       select: { id: true },
     });
     if (existing) {
-      await prisma.notification.update({ where: { id: existing.id }, data: { createdAt: now, actorId: actor.id } });
+      await prisma.notification.update({ where: { id: existing.id }, data: { createdAt: now, actorId: actor.id, messageData } });
     } else {
       await prisma.notification.create({
-        data: { recipientId, actorId: actor.id, type: "GAME_MATCH_TURN", gameMatchId: matchId },
+        data: { recipientId, actorId: actor.id, type: "GAME_MATCH_TURN", gameMatchId: matchId, messageData },
         select: { id: true },
       });
     }
     await notifyBadgeChange(recipientId);
-    if (push) await pushActivityNotification(recipientId, "GAME_MATCH_TURN", actor.name, gameMatchHref(matchId));
+    if (push) {
+      const url = gameMatchHref(matchId);
+      if (variant) {
+        await pushActivityNotificationWithBody(recipientId, "GAME_MATCH_TURN", actor.name, (locale) => noticePushLine(variant, "GAME_MATCH_TURN", locale), url);
+      } else {
+        await pushActivityNotification(recipientId, "GAME_MATCH_TURN", actor.name, url);
+      }
+    }
   } catch (err) {
     console.error("[notifyMatchTurn] failed", err);
   }

@@ -110,9 +110,9 @@ async function playerMatch(userId: string, matchId: string, now: Date) {
 
 /**
  * Just accepted (by the invitee, `accepter`): when the inviter has the first move (a play-again match, see
- * matches.ts), they are told it is their turn with the ordinary turn notice (notifyMatchTurn: their Game notifications
- * switch, the push only when they aren't looking, the neutral push for a hidden chat). When the accepter moves first
- * (every ordinary invite) nobody else needs telling.
+ * matches.ts), they are told so on the turn notice ("<name> accepted your game invite: you go first", notifyMatchTurn's
+ * game_accepted_you_first variant: their Game notifications switch, the push only when they aren't looking, the neutral
+ * push for a hidden chat). When the accepter moves first (every ordinary invite) nobody else needs telling.
  */
 async function notifyInviterFirst(
   match: Pick<MatchRow, "id" | "inviterId" | "inviteeId" | "firstMoverId" | "inviterSeenAt">,
@@ -120,7 +120,9 @@ async function notifyInviterFirst(
   now: Date,
 ) {
   if (firstMoverOf(match) !== match.inviterId) return;
-  await notifyMatchTurn(match.id, { id: accepter.id, name: accepter.name }, match.inviterId, match.inviterSeenAt, now);
+  await notifyMatchTurn(match.id, { id: accepter.id, name: accepter.name }, match.inviterId, match.inviterSeenAt, now, {
+    kind: "game_accepted_you_first",
+  });
 }
 
 /** The view of `matchId` for `userId` (after a write), or not_found. */
@@ -422,7 +424,8 @@ async function answerRematch(
  * taps, two devices or both players at once meet on that key or on (seriesId, seriesGame): exactly one row, every
  * caller gets its id; another open match of the pair answers already_open with its id. No invite is made, so the
  * invite limiters and MATCH_MAX_OPEN_INVITES don't apply (gameMatchManage, already applied, does). The other player
- * gets the ordinary turn notice (notifyMatchTurn) only when they move first; either way both hubs are signalled.
+ * gets the turn notice ("<name> started the next game of your best of three: you go first", notifyMatchTurn's
+ * game_next_you_first variant) only when they move first; either way both hubs are signalled.
  */
 async function startNextSeriesGame(
   user: { id: string; name: string | null },
@@ -474,7 +477,7 @@ async function startNextSeriesGame(
   }
   if (firstMoverId === otherId) {
     const otherSeenAt = previous.inviterId === otherId ? previous.inviterSeenAt : previous.inviteeSeenAt;
-    await notifyMatchTurn(matchId, { id: user.id, name: user.name }, otherId, otherSeenAt, now);
+    await notifyMatchTurn(matchId, { id: user.id, name: user.name }, otherId, otherSeenAt, now, { kind: "game_next_you_first" });
   }
   await signalPlayers([user.id, otherId]);
   return { error: null, matchId };

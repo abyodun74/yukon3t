@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { decodeNotice, encodeNotice, noticeText, type Notice } from "@/lib/notification-notice";
 import { pagesEn } from "@/lib/i18n/en/pages";
 import { violationKeysFromReasons } from "@/lib/moderation-labels";
+import { DICTIONARIES } from "@/lib/i18n/dictionaries";
+import { SUPPORTED_LOCALES } from "@/lib/i18n/locales";
 
 const t = pagesEn.notifications.notices;
 
@@ -19,6 +21,9 @@ describe("encodeNotice / decodeNotice", () => {
       { kind: "birthday_wishes", others: 12 },
       { kind: "gift_received", gift: "Diamond Heart" },
       { kind: "gift_received", gift: "Rose, \"red\": a:b" },
+      { kind: "game_accepted_you_first" },
+      { kind: "game_next_you_first" },
+      { kind: "game_left_your_turn" },
     ];
     for (const notice of notices) expect(decodeNotice(encodeNotice(notice))).toEqual(notice);
   });
@@ -67,6 +72,43 @@ describe("noticeText for a new-members digest", () => {
       "and 1 other person wished you a happy birthday",
     );
     expect(noticeText({ kind: "birthday_wishes", others: 3 }, t, ", ")).toBe("and 3 others wished you a happy birthday");
+  });
+});
+
+describe("game turn notice variants", () => {
+  const kinds = ["game_accepted_you_first", "game_next_you_first", "game_left_your_turn"] as const;
+
+  it("round-trip as their bare kind", () => {
+    for (const kind of kinds) {
+      expect(encodeNotice({ kind })).toBe(kind);
+      expect(decodeNotice(kind)).toEqual({ kind });
+    }
+  });
+
+  it("decode anything else, a payload or a near miss included, as null (the row keeps its type's sentence)", () => {
+    for (const kind of kinds) expect(decodeNotice(`${kind}:x`)).toBeNull();
+    expect(decodeNotice(`${kinds[0]}:`)).toBeNull();
+    expect(decodeNotice("game_some_new_variant")).toBeNull();
+    expect(decodeNotice("GAME_ACCEPTED_YOU_FIRST")).toBeNull();
+  });
+
+  it("word each one in English after the actor's name", () => {
+    expect(noticeText({ kind: "game_accepted_you_first" }, t, ", ")).toBe("accepted your game invite: you go first");
+    expect(noticeText({ kind: "game_next_you_first" }, t, ", ")).toBe("started the next game of your best of three: you go first");
+    expect(noticeText({ kind: "game_left_your_turn" }, t, ", ")).toBe("left your Word Tiles group game: it's your turn");
+  });
+
+  it.each(SUPPORTED_LOCALES)("word each one in %s: its own sentence, never the ordinary turn's, no placeholder left", (locale) => {
+    const notices = DICTIONARIES[locale].pages.notifications;
+    const texts = kinds.map((kind) => noticeText({ kind }, notices.notices, ", "));
+    expect(new Set(texts).size).toBe(3);
+    for (const text of texts) {
+      expect(text.trim().length).toBeGreaterThan(10);
+      expect(text).not.toMatch(/[{}]/);
+      expect(text).not.toBe(notices.types.GAME_MATCH_TURN.replace("{name}", "").trim());
+      if (locale !== "en") expect(kinds.map((kind) => noticeText({ kind }, t, ", "))).not.toContain(text);
+    }
+    expect(texts).toEqual([notices.notices.gameAcceptedYouFirst, notices.notices.gameNextYouFirst, notices.notices.gameLeftYourTurn]);
   });
 });
 

@@ -220,7 +220,17 @@ vi.mock("@/lib/hidden-chats", () => ({
   getHiddenState: async (id: string) => ({ conversationIds: [], peerIds: hiddenPeers[id] ?? [] }),
   isHiddenUnlocked: async (id: string) => unlocked.has(id),
 }));
-vi.mock("@/lib/notify-push", () => ({ pushActivityNotification: (...args: unknown[]) => pushActivity(...args) }));
+// A push with its own line (notifyMatchTurn's notice variant) lands on the same spy with that line, in English and
+// French, as a fifth argument.
+vi.mock("@/lib/notify-push", () => ({
+  pushActivityNotification: (...args: unknown[]) => pushActivity(...args),
+  pushActivityNotificationWithBody: (recipientId: string, type: string, name: string | null, body: (locale: string) => string, url?: string) =>
+    pushActivity(recipientId, type, name, url, { body: body("en"), bodyFr: body("fr") }),
+}));
+const LEFT_PUSH = {
+  body: "left your Word Tiles group game: it's your turn",
+  bodyFr: "A quitté votre partie à plusieurs de Tuiles de mots : c'est à vous de jouer",
+};
 vi.mock("@/lib/push", () => ({ sendPushToUser: (...args: unknown[]) => hiddenPushes("web", ...args) }));
 vi.mock("@/lib/fcm", () => ({ sendFcmActivityToUser: (...args: unknown[]) => hiddenPushes("fcm", ...args) }));
 vi.mock("@/lib/realtime-server", () => ({
@@ -607,6 +617,8 @@ describe("playing", () => {
     const third = userAtSeat(id, 2);
     expect((await turn(id, "-")).error).toBeNull();
     expect(notifications.map((n) => [n.recipientId, n.type])).toEqual([[third, "GAME_MATCH_TURN"]]);
+    // An ordinary turn: "played their move", no variant.
+    expect(notifications[0]).toMatchObject({ messageData: null });
   });
 
   it("a hidden-chat peer in the group keeps it behind the PIN and out of the list", async () => {
@@ -658,7 +670,42 @@ describe("leaving, abandoning, removal and deletion", () => {
     expect(res.group.wordTiles!.out).toEqual([true, false, false, false]);
     expect(players.find((p) => p.userId === idle && p.matchId === id)!.status).toBe("OUT");
     expect(row(id).status).toBe("ACTIVE");
-    expect(notifications).toContainEqual(expect.objectContaining({ recipientId: userAtSeat(id, 1), type: "GAME_MATCH_TURN" }));
+    // Named after the player who was removed: "<idle> left your Word Tiles group game: it's your turn".
+    expect(notifications).toContainEqual(
+      expect.objectContaining({ recipientId: userAtSeat(id, 1), actorId: idle, type: "GAME_MATCH_TURN", messageData: "game_left_your_turn" }),
+    );
+  });
+
+  it("the player on turn leaving tells the next player it is their turn, named as having left; a later turn clears that", async () => {
+    const id = await startedGame([B, C]);
+    const leaver = userAtSeat(id, 0);
+    const nextUp = userAtSeat(id, 1);
+    players.find((p) => p.matchId === id && p.userId === nextUp)!.seenAt = null;
+    notifications = [];
+    pushActivity.mockReset();
+    as(leaver);
+    expect((await leaveWordTilesGroup({ matchId: id })).error).toBeNull();
+    expect(notifications).toEqual([
+      expect.objectContaining({ recipientId: nextUp, actorId: leaver, type: "GAME_MATCH_TURN", gameMatchId: id, messageData: "game_left_your_turn" }),
+    ]);
+    expect(notifications[0]).not.toHaveProperty("message");
+    const turnPushes = pushActivity.mock.calls.filter((call) => call[1] === "GAME_MATCH_TURN");
+    expect(turnPushes).toEqual([[nextUp, "GAME_MATCH_TURN", users[leaver].name, `/games?match=${id}`, LEFT_PUSH]]);
+    // nextUp passes, then the last player passes back to nextUp: the same unread row is bumped as an ordinary move.
+    expect((await turn(id, "-")).error).toBeNull();
+    expect((await turn(id, "-")).error).toBeNull();
+    const forNext = notifications.filter((n) => n.recipientId === nextUp);
+    expect(forNext).toEqual([expect.objectContaining({ actorId: userAtSeat(id, 2), messageData: null, readAt: null })]);
+  });
+
+  it("someone leaving while it isn't their turn tells nobody", async () => {
+    const id = await startedGame([B, C]);
+    notifications = [];
+    pushActivity.mockReset();
+    as(userAtSeat(id, 2));
+    expect((await leaveWordTilesGroup({ matchId: id })).error).toBeNull();
+    expect(notifications).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
   });
 
   it("a block between two players mid-game ends it for everyone with no result", async () => {

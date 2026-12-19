@@ -118,3 +118,8 @@ export function notificationHasActor(type: NotificationType) {
     type !== "HOLIDAY_TODAY"
   );
 }
+
+/** The actor's name as a bell row shows it: their name, or the reader's word for an unknown name when it has none. */
+export function actorDisplayName(name: string | null | undefined, unknownName: string): string {
+  return name ?? unknownName;
+}

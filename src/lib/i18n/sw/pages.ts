@@ -150,6 +150,9 @@ export const pages: typeof pagesEn = {
       birthdayWishesMany: "na watu {count} zaidi wamekutakia heri ya siku ya kuzaliwa",
       holidayToday: "Leo ni {holiday} nchini {country}",
       giftReceived: "amekutumia zawadi: {gift}",
+      gameAcceptedYouFirst: "amekubali mwaliko wako wa kucheza: wewe unaanza",
+      gameNextYouFirst: "ameanzisha mchezo unaofuata wa mechi yenu ya bora kati ya tatu: wewe unaanza",
+      gameLeftYourTurn: "ameondoka kwenye mchezo wako wa kikundi wa Vigae vya Maneno: ni zamu yako",
       categories: {
         sexual: "maudhui ya ngono waziwazi",
         "sexual/minors": "maudhui ya ngono yanayohusisha watoto",

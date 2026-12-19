@@ -21,11 +21,32 @@ export type Notice =
   | { kind: "holiday"; holiday: string; country: string }
   // A GIFT_RECEIVED row (src/lib/gift-delivery.ts): the actor sent you <gift>, the gift's name already in the
   // recipient's language when it was delivered (like a holiday's name).
-  | { kind: "gift_received"; gift: string };
+  | { kind: "gift_received"; gift: string }
+  // A GAME_MATCH_TURN row (notifyMatchTurn, src/lib/games/matches-data.ts) that isn't about a move: the actor accepted
+  // the recipient's invite (a Play again included) and the recipient moves first; the actor started the next game of
+  // their best of three and the recipient moves first; the actor left a Word Tiles group game and it is now the
+  // recipient's turn.
+  | { kind: "game_accepted_you_first" }
+  | { kind: "game_next_you_first" }
+  | { kind: "game_left_your_turn" };
+
+const BARE_KINDS = ["recording_failed", "game_accepted_you_first", "game_next_you_first", "game_left_your_turn"] as const;
+type BareKind = (typeof BARE_KINDS)[number];
+
+function isBareKind(kind: string): kind is BareKind {
+  return (BARE_KINDS as readonly string[]).includes(kind);
+}
 
 // A category key is one token of a moderation reason ("sexual", "violence/graphic", "profanity"): never a comma.
 export function encodeNotice(notice: Notice): string {
-  if (notice.kind === "recording_failed") return notice.kind;
+  if (
+    notice.kind === "recording_failed" ||
+    notice.kind === "game_accepted_you_first" ||
+    notice.kind === "game_next_you_first" ||
+    notice.kind === "game_left_your_turn"
+  ) {
+    return notice.kind;
+  }
   // Names can hold any character, so they travel as a JSON array.
   if (notice.kind === "holiday") return `holiday:${JSON.stringify([notice.holiday, notice.country])}`;
   if (notice.kind === "gift_received") return `gift_received:${JSON.stringify([notice.gift])}`;
@@ -39,7 +60,7 @@ export function decodeNotice(data: string | null | undefined): Notice | null {
   const colon = data.indexOf(":");
   const kind = colon === -1 ? data : data.slice(0, colon);
   const categories = colon === -1 ? [] : data.slice(colon + 1).split(",").filter(Boolean);
-  if (kind === "recording_failed" && colon === -1) return { kind };
+  if (isBareKind(kind)) return colon === -1 ? { kind } : null;
   if (kind === "holiday") return colon === -1 ? null : decodeHoliday(data.slice(colon + 1));
   if (kind === "gift_received") return colon === -1 ? null : decodeGiftReceived(data.slice(colon + 1));
   if (kind === "new_members" || kind === "birthday_wishes") {
@@ -81,6 +102,9 @@ export function categoryName(key: string, t: NoticeText): string {
 /** The notice's sentence in the language `t` and `listSeparator` are in. */
 export function noticeText(notice: Notice, t: NoticeText, listSeparator: string): string {
   if (notice.kind === "recording_failed") return t.recordingFailed;
+  if (notice.kind === "game_accepted_you_first") return t.gameAcceptedYouFirst;
+  if (notice.kind === "game_next_you_first") return t.gameNextYouFirst;
+  if (notice.kind === "game_left_your_turn") return t.gameLeftYourTurn;
   if (notice.kind === "new_members") {
     return notice.others === 1 ? t.newMembersOne : format(t.newMembersMany, { count: String(notice.others) });
   }

@@ -150,6 +150,9 @@ export const pages: typeof pagesEn = {
       birthdayWishesMany: "y {count} personas más te desearon feliz cumpleaños",
       holidayToday: "Hoy es {holiday} en {country}",
       giftReceived: "te envió un regalo: {gift}",
+      gameAcceptedYouFirst: "aceptó tu invitación a jugar: empiezas tú",
+      gameNextYouFirst: "inició la siguiente partida de la tanda al mejor de tres: empiezas tú",
+      gameLeftYourTurn: "salió de tu partida en grupo de Fichas de palabras: te toca a ti",
       categories: {
         sexual: "contenido sexual explícito",
         "sexual/minors": "contenido sexual que involucra a menores",

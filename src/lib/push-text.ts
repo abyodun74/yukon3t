@@ -134,6 +134,18 @@ export function noticeLine(notice: Notice, locale: Locale): string {
   return noticeText(notice, dictionary.pages.notifications.notices, dictionary.ui.listSeparator);
 }
 
+/**
+ * A notice's sentence as the line under the actor's name in a `type` push (a turn notice variant, notifyMatchTurn): the
+ * bell row's sentence, its first letter cased like that type's ordinary push line in this language (capitalised where
+ * push.activity is, e.g. "Hat in eurer Partie gezogen"; left as is in English and in scripts without case).
+ */
+export function noticePushLine(notice: Notice, type: ActivityPushType, locale: Locale): string {
+  const line = noticeLine(notice, locale);
+  const first = activityLine(type, locale).charAt(0);
+  if (first === first.toLocaleLowerCase(locale)) return line;
+  return line.charAt(0).toLocaleUpperCase(locale) + line.slice(1);
+}
+
 /** The owner's "Notify users on older builds" push from /admin/system (actions/app-version.ts). Opens Home. */
 export function appUpdatePush(locale: Locale) {
   const t = pushText(locale).appUpdate;

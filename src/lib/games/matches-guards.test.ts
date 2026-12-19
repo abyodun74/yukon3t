@@ -430,9 +430,41 @@ describe("notifications", () => {
     const data = read("src/lib/games/matches-data.ts");
     expect(data).toMatch(/pushActivityNotification\(inviteeId, "GAME_MATCH_INVITE"/);
     expect(data).toMatch(/pushActivityNotification\(recipientId, "GAME_MATCH_TURN"/);
+    // A turn notice variant's push goes through the shared helper too, with the variant's own line.
+    expect(data).toMatch(/pushActivityNotificationWithBody\(recipientId, "GAME_MATCH_TURN", actor\.name, \(locale\) => noticePushLine\(variant, "GAME_MATCH_TURN", locale\), url\)/);
     // The only direct sends are the neutral hidden-chat push.
     expect(data.match(/sendPushToUser\(/g)).toHaveLength(1);
     expect(data).toMatch(/sendPushToUser\(recipientId, hiddenPush\)/);
+  });
+
+  it("word a turn that isn't a move as a variant on the same GAME_MATCH_TURN row (messageData), cleared by an ordinary move", () => {
+    const data = read("src/lib/games/matches-data.ts");
+    const turn = data.slice(data.indexOf("export async function notifyMatchTurn("), data.indexOf("export async function notifyMatchStarted("));
+    expect(turn).toContain("  variant?: Notice,\n) {");
+    expect(turn).toContain("const messageData = variant ? encodeNotice(variant) : null;");
+    // Both the bump and the create write it, so an ordinary move clears an earlier variant.
+    expect(turn).toContain("data: { createdAt: now, actorId: actor.id, messageData }");
+    expect(turn).toContain('data: { recipientId, actorId: actor.id, type: "GAME_MATCH_TURN", gameMatchId: matchId, messageData },');
+    // No English prose: a build that doesn't know the kind shows the type's usual sentence.
+    expect(turn).not.toMatch(/\bmessage:/);
+    // The switch first, then the hidden-chat peer's neutral push, before any row is touched.
+    expect(turn.indexOf("wantsGameNotifications(recipientId)")).toBeLessThan(turn.indexOf("getHiddenPeerIds(recipientId)"));
+    expect(turn.indexOf("getHiddenPeerIds(recipientId)")).toBeLessThan(turn.indexOf("prisma.notification.findFirst("));
+
+    const actions = read("src/app/actions/game-matches.ts");
+    const inviterFirst = actions.slice(actions.indexOf("async function notifyInviterFirst("), actions.indexOf("async function freshView("));
+    expect(inviterFirst).toMatch(/notifyMatchTurn\([^;]*kind: "game_accepted_you_first"/);
+    const next = actions.slice(actions.indexOf("async function startNextSeriesGame("), actions.indexOf("export async function playAgain("));
+    expect(next).toMatch(/if \(firstMoverId === otherId\) \{\n[^}]*await notifyMatchTurn\([^;]*\{ kind: "game_next_you_first" \}\);/);
+    // Every other two-player caller is an ordinary move: no variant.
+    const calls = [...actions.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1]);
+    expect(calls).toHaveLength(3);
+    expect(calls.filter((args) => !/kind: "game_/.test(args))).toEqual(["match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now"]);
+
+    const group = read("src/lib/games/group-matches-data.ts");
+    const groupCalls = [...group.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1]);
+    expect(groupCalls).toEqual(['row.id, actor, next.userId, next.seenAt, now, actorLeft ? { kind: "game_left_your_turn" } : undefined']);
+    expect(group).toContain("const actorLeft = actorSeat !== undefined && actorSeat !== null && leftSeats.includes(actorSeat);");
   });
 
   it("honour the recipient's own Game notifications switch: a column on by default, added additively, checked first", () => {

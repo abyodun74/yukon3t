@@ -45,6 +45,24 @@ export async function pushActivityNotification(
   ]);
 }
 
+/**
+ * pushActivityNotification with its own line under the actor's name (`body`, worded in the recipient's language), for a
+ * row whose sentence isn't its type's usual one (a notice variant: notifyMatchTurn). Same senders, same rules.
+ */
+export async function pushActivityNotificationWithBody(
+  recipientId: string,
+  type: ActivityPushType,
+  actorName: string | null,
+  body: (locale: Locale) => string,
+  url?: string,
+) {
+  const payload = (locale: Locale) => ({ title: nameOrSomeone(actorName, locale), body: body(locale), type, url });
+  await Promise.all([
+    sendFcmActivityToUser(recipientId, payload).catch(() => {}),
+    sendPushToUser(recipientId, browserPayload(payload, url)).catch(() => {}),
+  ]);
+}
+
 /** pushActivityNotification for many recipients of the same activity: one token lookup, one send per language. */
 export async function pushActivityNotificationToMany(
   recipientIds: string[],

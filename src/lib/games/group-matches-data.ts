@@ -332,7 +332,13 @@ export async function appendGroupTokens(
   if (!written) return { ok: false, error: "stale" };
   if (!state.over && state.toMove !== before.toMove) {
     const next = row.players.find((p) => p.seat === state.toMove);
-    if (next && actor && next.userId !== actor.id) await notifyMatchTurn(row.id, actor, next.userId, next.seenAt, now);
+    if (next && actor && next.userId !== actor.id) {
+      // The named person left (their own leave, or the 7-day abandon): "<name> left your Word Tiles group game: it's
+      // your turn", not "played their move".
+      const actorSeat = row.players.find((p) => p.userId === actor.id)?.seat;
+      const actorLeft = actorSeat !== undefined && actorSeat !== null && leftSeats.includes(actorSeat);
+      await notifyMatchTurn(row.id, actor, next.userId, next.seenAt, now, actorLeft ? { kind: "game_left_your_turn" } : undefined);
+    }
   }
   await signalPlayers(everyone(row));
   return { ok: true };

@@ -13,6 +13,7 @@ import {
   messagePush,
   nameOrSomeone,
   noticeLine,
+  noticePushLine,
   perLocale,
   ringCallerName,
   storedLocale,
@@ -202,5 +203,34 @@ describe("birthdayPush", () => {
       expect(body).not.toMatch(/[٠-٩]/);
     }
     expect(birthdayPush(["Ada", "Bo", "Cy", "Di", "Ed"], locale).body).toContain("4");
+  });
+});
+
+describe("noticePushLine (a turn notice variant's push line)", () => {
+  const kinds = ["game_accepted_you_first", "game_next_you_first", "game_left_your_turn"] as const;
+
+  it("keeps the English bell sentence as is, lowercase like the ordinary turn push", () => {
+    expect(activityLine("GAME_MATCH_TURN", "en")).toBe("played their move in your game");
+    expect(noticePushLine({ kind: "game_accepted_you_first" }, "GAME_MATCH_TURN", "en")).toBe("accepted your game invite: you go first");
+  });
+
+  it("capitalises it where the ordinary turn push is capitalised", () => {
+    expect(noticePushLine({ kind: "game_accepted_you_first" }, "GAME_MATCH_TURN", "de")).toBe("Hat deine Spieleinladung angenommen: Du fängst an");
+    expect(noticePushLine({ kind: "game_accepted_you_first" }, "GAME_MATCH_TURN", "es")).toBe("Aceptó tu invitación a jugar: empiezas tú");
+    expect(noticePushLine({ kind: "game_left_your_turn" }, "GAME_MATCH_TURN", "fr")).toBe(
+      "A quitté votre partie à plusieurs de Tuiles de mots : c'est à vous de jouer",
+    );
+  });
+
+  it.each(SUPPORTED_LOCALES)("is the bell sentence with its first letter cased like the ordinary turn push in %s", (locale) => {
+    const ordinary = activityLine("GAME_MATCH_TURN", locale);
+    const capitalised = ordinary.charAt(0) !== ordinary.charAt(0).toLocaleLowerCase(locale);
+    for (const kind of kinds) {
+      const bell = noticeLine({ kind }, locale);
+      const push = noticePushLine({ kind }, "GAME_MATCH_TURN", locale);
+      expect(push.slice(1)).toBe(bell.slice(1));
+      expect(push.charAt(0)).toBe(capitalised ? bell.charAt(0).toLocaleUpperCase(locale) : bell.charAt(0));
+      expect(push).not.toBe(ordinary);
+    }
   });
 });

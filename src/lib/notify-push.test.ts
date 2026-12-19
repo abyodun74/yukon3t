@@ -39,7 +39,7 @@ vi.mock("web-push", () => ({
   },
 }));
 
-import { pushActivityNotification, pushActivityNotificationToMany } from "./notify-push";
+import { pushActivityNotification, pushActivityNotificationToMany, pushActivityNotificationWithBody } from "./notify-push";
 
 describe("phone push payload", () => {
   beforeEach(() => {
@@ -145,5 +145,40 @@ describe("phone and browser sends are independent", () => {
     tokenFindMany.mockResolvedValue([]);
     sendNotification.mockRejectedValue(Object.assign(new Error("gone"), { statusCode: 410 }));
     await expect(pushActivityNotificationToMany(["u2"], "POST_LIKE", "Ada")).resolves.toBeUndefined();
+  });
+});
+
+describe("a push with its own line (a notice variant)", () => {
+  beforeEach(() => {
+    tokenFindMany.mockReset();
+    tokenFindMany.mockResolvedValue([{ id: "t1", token: "tok1", user: { locale: "fr" } }]);
+    sendEachForMulticast.mockReset();
+    sendEachForMulticast.mockResolvedValue({ responses: [{ success: true }] });
+    subscriptionFindMany.mockReset();
+    subscriptionFindMany.mockResolvedValue([
+      { id: "s1", endpoint: "https://push/1", p256dh: "p", auth: "a", user: { locale: "fr" } },
+    ]);
+    sendNotification.mockReset();
+    sendNotification.mockResolvedValue(undefined);
+  });
+
+  it("words the line in the recipient's language on the phone and in the browser, with the type and target unchanged", async () => {
+    const body = (locale: string) => (locale === "fr" ? "a accepté votre invitation à jouer : vous commencez" : "accepted your game invite: you go first");
+    await pushActivityNotificationWithBody("u2", "GAME_MATCH_TURN", "Ada", body, "/games?match=m1");
+    const message = sendEachForMulticast.mock.calls[0][0];
+    expect(message.data).toEqual({ type: "GAME_MATCH_TURN", url: "/games?match=m1" });
+    expect(message.notification).toEqual({ title: "Ada", body: "a accepté votre invitation à jouer : vous commencez" });
+    expect(message.android.notification.channelId).toBe(ALERT_NOTIFICATION_CHANNEL_ID);
+    expect(JSON.parse(sendNotification.mock.calls[0][1])).toMatchObject({
+      title: "Ada",
+      body: "a accepté votre invitation à jouer : vous commencez",
+      url: "/games?match=m1",
+    });
+  });
+
+  it("doesn't throw when the phone token lookup fails, and still reaches the browser", async () => {
+    tokenFindMany.mockRejectedValue(new Error("pool timeout"));
+    await expect(pushActivityNotificationWithBody("u2", "GAME_MATCH_TURN", "Ada", () => "x", "/games?match=m1")).resolves.toBeUndefined();
+    expect(sendNotification).toHaveBeenCalledTimes(1);
   });
 });

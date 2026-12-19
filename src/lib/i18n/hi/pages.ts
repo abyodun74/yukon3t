@@ -150,6 +150,9 @@ export const pages: typeof pagesEn = {
       birthdayWishesMany: "और {count} अन्य लोगों ने आपको जन्मदिन की शुभकामनाएँ दीं",
       holidayToday: "आज {country} में {holiday} है",
       giftReceived: "ने आपको एक गिफ़्ट भेजा: {gift}",
+      gameAcceptedYouFirst: "ने खेलने का आपका न्योता स्वीकार कर लिया: पहले आप खेलेंगे",
+      gameNextYouFirst: "ने आपके बेस्ट ऑफ़ थ्री का अगला गेम शुरू किया: पहले आप खेलेंगे",
+      gameLeftYourTurn: "ने आपका शब्द टाइल्स समूह खेल छोड़ दिया: अब आपकी बारी है",
       categories: {
         sexual: "अश्लील यौन सामग्री",
         "sexual/minors": "नाबालिगों से जुड़ी यौन सामग्री",
