@@ -82,10 +82,10 @@ export function ConnectButton({
 }) {
   const { t } = useFeedText();
   const [selected, setSelected] = useState(openToIntents[0] ?? "FRIENDSHIP");
-  const [localStatus, setLocalStatus] = useState<"idle" | "sent" | "error">("idle");
+  const [localStatus, setLocalStatus] = useState<"idle" | "sent" | "connected" | "error">("idle");
   const [isPending, startTransition] = useTransition();
 
-  if (status === "ACCEPTED") {
+  if (status === "ACCEPTED" || localStatus === "connected") {
     return (
       <div className="flex items-center gap-2">
         <span className="text-xs font-medium text-success">{t.people.connected}</span>
@@ -161,7 +161,9 @@ export function ConnectButton({
           fd.set("intentTag", selected);
           startTransition(async () => {
             const result = await requestConnection(fd);
-            setLocalStatus(result.error ? "error" : "sent");
+            setLocalStatus(
+              result.error === "already_connected" ? "connected" : result.error ? "error" : "sent",
+            );
           });
         }}
         className="rounded-md bg-accent px-3 py-2 text-xs font-medium text-accent-ink disabled:opacity-50"

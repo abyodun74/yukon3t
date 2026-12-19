@@ -13,6 +13,7 @@ import { getHiddenPeerIds } from "@/lib/hidden-chats";
 import { latestMessageAtByConversation } from "@/lib/latest-messages";
 import { findDirectConversationId, findDirectConversationIds, startDirectConversation } from "@/lib/direct-conversation";
 import { isDemoContactRefused } from "@/lib/app-review-demo";
+import { isUniqueConstraintError } from "@/lib/prisma-errors";
 
 // Matches /connections/page.tsx's own PAGE_SIZE (src/app/connections/page.tsx).
 const CONNECTIONS_PAGE_SIZE = 20;
@@ -25,6 +26,11 @@ const connectionUserSelect = {
   trustBand: true,
   lastSeenAt: true,
 } as const;
+
+/** A repeat request for a pair whose row already exists: nothing is written or sent. */
+function existingRequestResult(existing: { status: string } | null) {
+  return { error: existing?.status === "ACCEPTED" ? ("already_connected" as const) : null };
+}
 
 export async function requestConnection(formData: FormData) {
   const user = await requireVerifiedUser();
@@ -82,19 +88,45 @@ export async function requestConnection(formData: FormData) {
   if (reverse && reverse.status === "PENDING") {
     return { error: "pending_from_them" };
   }
+  if (reverse && reverse.status === "ACCEPTED") {
+    return { error: "already_connected" };
+  }
 
-  const connection = await prisma.connection.upsert({
-    where: { requesterId_targetId: { requesterId: user.id, targetId } },
-    create: { requesterId: user.id, targetId, intentTag },
-    update: { intentTag, status: "PENDING" },
-  });
+  // Only a DECLINED row (or none) becomes a fresh PENDING request. An ACCEPTED
+  // one must never go back to PENDING (that silently ends the connection), and
+  // a still-PENDING one is left alone so a repeat doesn't re-notify. The write
+  // is guarded on the status just read, so an accept landing in between is
+  // never overwritten.
+  const pair = { requesterId_targetId: { requesterId: user.id, targetId } };
+  const existing = await prisma.connection.findUnique({ where: pair });
+  let connectionId: string;
+  if (!existing) {
+    try {
+      const created = await prisma.connection.create({ data: { requesterId: user.id, targetId, intentTag } });
+      connectionId = created.id;
+    } catch (err) {
+      if (!isUniqueConstraintError(err)) throw err;
+      return existingRequestResult(await prisma.connection.findUnique({ where: pair }));
+    }
+  } else if (existing.status === "DECLINED") {
+    const reopened = await prisma.connection.updateMany({
+      where: { id: existing.id, status: "DECLINED" },
+      data: { intentTag, status: "PENDING" },
+    });
+    if (reopened.count === 0) {
+      return existingRequestResult(await prisma.connection.findUnique({ where: pair }));
+    }
+    connectionId = existing.id;
+  } else {
+    return existingRequestResult(existing);
+  }
 
   await prisma.notification.create({
     data: {
       recipientId: targetId,
       actorId: user.id,
       type: "CONNECTION_REQUEST",
-      connectionId: connection.id,
+      connectionId,
     },
   });
   await pushActivityNotification(targetId, "CONNECTION_REQUEST", user.name, "/connections");
