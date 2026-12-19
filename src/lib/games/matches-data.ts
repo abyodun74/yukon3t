@@ -196,7 +196,8 @@ function spaceView(match: MatchWithPeople): MatchVenueView | null {
 
 /**
  * What the rules of a match's game need from the server: for Word Tiles, the dictionary and the match's own secret
- * generator (word-tiles/match-random.ts). Every other game needs nothing.
+ * generator (word-tiles/match-random.ts). Every other game needs nothing here (Tic-Tac-Toe's level, its board, is read
+ * from the row itself by the rules in matches.ts).
  */
 export function matchContext(match: Pick<MatchRow, "id" | "gameKey" | "secretSeed">): MatchContext {
   if (match.gameKey !== "wordTiles" || !isWordTilesMatchSecret(match.secretSeed)) return {};

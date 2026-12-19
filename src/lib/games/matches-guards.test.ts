@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { HIDDEN_PEER_NOTIFICATION_TYPES } from "@/lib/hidden-chats-rules";
-import { gameMatchInviteSchema, gameMatchOpponentsSchema, ghostListSchema, wordTilesGroupCreateSchema } from "@/lib/validations";
+import { gameMatchInviteSchema, gameMatchMoveSchema, gameMatchOpponentsSchema, ghostListSchema, wordTilesGroupCreateSchema } from "@/lib/validations";
+import { MATCH_GAMES } from "@/lib/games/matches";
 
 // Source-level guards for Games hub Phase 3 (Four in a Row, solo and shared matches) and Phase 4 (Chess on the same
 // shared matches: a `game` key per match, MATCH_RULES per game, one more enum value, nothing else in the schema):
@@ -522,7 +523,7 @@ describe("the connections option in the invite picker (Phase C)", () => {
     expect(panel).toContain("void getMatchSpaces().then(");
     expect(panel).toContain('if (chosen === CONNECTIONS_KEY) return { kind: "CONNECTION" } as const;');
     expect(panel).toContain("searchMatchOpponents({ space: venue, query: query.trim() || undefined })");
-    expect(panel).toContain("inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf })");
+    expect(panel).toContain('inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf, ...(game === "ticTacToe" ? { level } : {}) })');
     expect(panel).toContain('venue.kind === "CONNECTION" && !query.trim() ? tt.noConnections : tt.noPeople');
     // getMatchSpaces itself is unchanged (the group Word Tiles panel and ghosts list only Circles and Collabs).
     expect(read("src/app/actions/game-matches.ts")).toMatch(/return \{ error: null, spaces: await listSpacesFor\(user\.id\) \};/);
@@ -561,10 +562,14 @@ describe("the Tic-Tac-Toe match screen's contract (Phase 9)", () => {
   it("lists only Tic-Tac-Toe matches, invites to it, moves by square letter, and refreshes on the realtime signal", () => {
     expect(together).toMatch(/getGameMatches\(\{ game: "ticTacToe" \}\)/);
     expect(together).toMatch(/<InvitePanel\s+game="ticTacToe"/);
-    expect(together).toMatch(/playMatchMove\(\{ matchId: match\.id, move: letter, expectedMoveCount: before\.moveCount \}\)/);
+    // Every move carries the level the board shows (Phase E: a 3 x 3 or 4 x 4 match refuses a move without it).
+    expect(together).toContain("playMatchMove({ matchId: match.id, move: letter, expectedMoveCount: before.moveCount, level: before.level ?? undefined })");
     expect(together).toMatch(/useRealtimeEvent\(REALTIME_CHANNELS\.gameMatches\(viewerId\), "changed", refresh\)/);
     expect(together).not.toMatch(/setInterval|usePolling/);
-    expect(together).toMatch(/variant=\{TTT_MATCH_VARIANT\}/);
+    // The board, its line and its announcements come from the match's level (Phase E), never a fixed board.
+    expect(together).toMatch(/variant=\{variant\}/);
+    expect(together).toContain("const variant = tttVariantOf(view?.level);");
+    expect(together).not.toMatch(/TTT_MATCH_VARIANT/);
   });
 
   it("is reached from the hub, and the invited person (X) moves first", () => {
@@ -684,5 +689,92 @@ describe("best of three (Phase D)", () => {
     const panel = parts.slice(parts.indexOf("export function PlayAgainPanel("));
     expect(panel).toContain('const nextGame = offer.kind === "game";');
     expect(panel).toContain('const askLabel = nextGame ? tt.seriesNext : offer.kind === "series" ? tt.seriesAgain : tt.playAgain;');
+  });
+});
+
+describe("Tic-Tac-Toe levels with someone (Phase E)", () => {
+  const actions = read("src/app/actions/game-matches.ts");
+  const parts = read("src/components/games/match-parts.tsx");
+  const ttt = read("src/components/games/tic-tac-toe-matches.tsx");
+  const cuid = "ckinvitee00000000000000001";
+  const circle = { kind: "CIRCLE", id: "ckspace000000000000000001" };
+  const LEVELS = ["beginner", "intermediate", "expert"] as const;
+
+  it("takes a level on a Tic-Tac-Toe invite only (none when left out), refuses it for every other game, for group games and any other value", () => {
+    for (const level of LEVELS) {
+      expect(gameMatchInviteSchema.parse({ game: "ticTacToe", space: circle, inviteeId: cuid, level }).level).toBe(level);
+      expect(gameMatchInviteSchema.parse({ game: "ticTacToe", space: { kind: "CONNECTION" }, inviteeId: cuid, level, bestOf: 3 }).level).toBe(level);
+      for (const game of MATCH_GAMES.filter((g) => g !== "ticTacToe")) {
+        expect(gameMatchInviteSchema.safeParse({ game, space: circle, inviteeId: cuid, level }).success, `${game} ${level}`).toBe(false);
+      }
+      expect(wordTilesGroupCreateSchema.safeParse({ space: circle, inviteeIds: [cuid, "ckinvitee00000000000000002"], level }).success, level).toBe(false);
+    }
+    expect(gameMatchInviteSchema.parse({ game: "ticTacToe", space: circle, inviteeId: cuid })).not.toHaveProperty("level");
+    for (const game of MATCH_GAMES) expect(gameMatchInviteSchema.safeParse({ game, space: circle, inviteeId: cuid }).success, game).toBe(true);
+    for (const bad of ["Expert", "EXPERT", "master", "", " beginner", 1, 3, null, true, {}]) {
+      expect(gameMatchInviteSchema.safeParse({ game: "ticTacToe", space: circle, inviteeId: cuid, level: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(wordTilesGroupCreateSchema.safeParse({ space: circle, inviteeIds: [cuid, "ckinvitee00000000000000002"] }).success).toBe(true);
+  });
+
+  it("takes the board's level on a move, optional, and only one of the three", () => {
+    const base = { matchId: "cmatch000001", move: "a", expectedMoveCount: 0 };
+    expect(gameMatchMoveSchema.parse(base)).not.toHaveProperty("level");
+    for (const level of LEVELS) expect(gameMatchMoveSchema.parse({ ...base, level }).level).toBe(level);
+    for (const bad of ["Expert", "", 2, null]) expect(gameMatchMoveSchema.safeParse({ ...base, level: bad }).success, JSON.stringify(bad)).toBe(false);
+  });
+
+  it("writes the level only when one was sent, and checks a move's level before deciding or writing anything", () => {
+    const invite = actions.slice(actions.indexOf("export async function inviteToMatch("), actions.indexOf("export async function respondToMatchInvite("));
+    expect(invite).toContain("const { game, space, inviteeId, bestOf, level } = parsed.data;");
+    expect(invite).toContain("...(level ? { level } : {}),");
+    const move = actions.slice(actions.indexOf("export async function playMatchMove("), actions.indexOf("export async function resignMatch("));
+    const guard = move.indexOf('if (moveLevelStale(match, parsed.data.level)) return { error: "stale" };');
+    expect(guard).toBeGreaterThan(move.indexOf("const found = await playerMatch("));
+    expect(guard).toBeLessThan(move.indexOf("decideMove("));
+    expect(guard).toBeLessThan(move.indexOf("prisma.gameMatch.updateMany"));
+    expect(guard).toBeLessThan(move.indexOf("notifyMatchTurn("));
+    expect(guard).toBeLessThan(move.indexOf("signalPlayers("));
+    // The guard only bites where the board differs from the 5 x 5 one an old tab draws (Expert and no level never).
+    const matchesSrc = read("src/lib/games/matches.ts");
+    const fn = matchesSrc.slice(matchesSrc.indexOf("export function moveLevelStale("), matchesSrc.indexOf("/** Whether to push"));
+    expect(fn).toContain("const board = tttVariantOf(match.level);");
+    expect(fn).toContain("if (board.size === TTT_MATCH_VARIANT.size && board.connect === TTT_MATCH_VARIANT.connect) return false;");
+    // Play again and a Next game copy the level (no picker on them).
+    for (const fn of ["async function startNextSeriesGame(", "export async function playAgain("]) {
+      const at = actions.indexOf(fn);
+      expect(at, fn).toBeGreaterThan(-1);
+      expect(actions.slice(at, actions.indexOf("\n}\n", at)), fn).toContain("level: previous.level,");
+    }
+  });
+
+  it("offers the level picker on the Tic-Tac-Toe invite only, as a calm radio group of 44px choices, Expert by default", () => {
+    expect(parts).toContain('const [level, setLevel] = useState<GameDifficulty>("expert");');
+    expect(parts).toContain('{game === "ticTacToe" && (');
+    expect(parts).toContain("<legend className=\"mb-1.5 text-sm font-medium\">{words.levelLabel}</legend>");
+    const picker = parts.slice(parts.indexOf('{game === "ticTacToe" && ('), parts.indexOf("{spaces === null ?"));
+    expect(picker).toContain('type="radio"');
+    expect(picker).toContain('name="match-level"');
+    expect(picker).toContain("min-h-11");
+    expect(picker).toContain("has-[:focus-visible]:ring-2");
+    expect(picker).toContain("{words.difficulties[option]}");
+    expect(picker).toContain("TTT_VARIANTS[option].size");
+    // The other match screens never send a level, and only the Tic-Tac-Toe screen reads one.
+    for (const file of ["four-matches.tsx", "chess-matches.tsx", "cue-matches.tsx", "word-tiles-matches.tsx"]) {
+      expect(read(`src/components/games/${file}`), file).not.toMatch(/\blevel\b/);
+    }
+    expect(ttt).toContain("const variant = tttVariantOf(view?.level);");
+    expect(ttt).toContain("squareOf(cells[last], variant)");
+  });
+
+  it("never touches solo progress: matches only read the level names, never GameProgress or the unlock rules", () => {
+    for (const file of ["src/lib/games/matches.ts", "src/components/games/match-parts.tsx", "src/components/games/tic-tac-toe-matches.tsx", "src/app/actions/game-matches.ts"]) {
+      const src = read(file);
+      expect(src, file).not.toMatch(/gameProgress|GameProgressView|recordPuzzleCleared|celebrateGameUnlock|lockReason|isDifficultyUnlocked|unlockedDifficulties/);
+      for (const m of src.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"@\/lib\/games\/progress";/gm)) {
+        const names = m[1].split(",").map((n) => n.trim().replace(/^type\s+/, "")).filter(Boolean);
+        for (const name of names) expect(["GAME_DIFFICULTIES", "GameDifficulty"], `${file} ${name}`).toContain(name);
+      }
+    }
   });
 });

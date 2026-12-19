@@ -1200,14 +1200,15 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Cheza na mmoja wa wasiliani wako au mtu wa mojawapo ya Circles au Collab zako kwenye ubao wa 5 × 5, nne mfululizo, kwa mchezo mmoja au kwa bora kati ya tatu. Unayemwalika ni X na anaanza; kila mnapocheza tena, X huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni nani aliyepanga mstari katika kila mchezo tu, na katika mechi ya bora kati ya tatu, michezo mingapi kila mmoja amechukua: hakuna kingine kinachojumlishwa wala kulinganishwa, na michezo hii haifungui viwango kamwe.",
+        "Cheza na mmoja wa wasiliani wako au mtu wa mojawapo ya Circles au Collab zako, kwa mchezo mmoja au kwa bora kati ya tatu, kwenye kiwango unachochagua: Anayeanza (3 × 3, tatu mfululizo), Wa kati (4 × 4, tatu mfululizo) au Mtaalamu (5 × 5, nne mfululizo). Unayemwalika ni X na anaanza; kila mnapocheza tena, X huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni nani aliyepanga mstari katika kila mchezo tu, na katika mechi ya bora kati ya tatu, michezo mingapi kila mmoja amechukua: hakuna kingine kinachojumlishwa wala kulinganishwa, na kucheza pamoja hakufungui kamwe viwango vyako vya kucheza peke yako.",
       board: "Ubao wa {size} × {size}: panga {connect} mfululizo.",
+      levelBoard: "{size} × {size}, {connect} mfululizo",
       youX: "Wewe ni X na unaanza.",
       youO: "Wewe ni O. {name} ni X na anaanza.",
       illegalMove: "Kisanduku hicho kina alama. Chagua kingine.",
       result: {
-        you: "Umepanga nne mfululizo. Mchezo huu ni wako.",
-        them: "{name} amepanga nne mfululizo. Mchezo huu ni wake.",
+        you: "Umepanga mstari. Mchezo huu ni wako.",
+        them: "{name} amepanga mstari. Mchezo huu ni wake.",
         draw: "Ubao umejaa bila mstari wowote. Mchezo huu ni sare.",
       },
     },

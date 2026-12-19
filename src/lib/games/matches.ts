@@ -14,8 +14,11 @@
 // Pool and Snooker a turn isn't one move: a shooter who pots legally shoots again, so whose turn it is comes from
 // replaying the shots with the cue rules (cue/rules.ts), never from the move count, and every shot (angle, strength,
 // spin, cue-ball placement as integers) is played through the same deterministic physics by the server, the referee.
-// Phase 9 adds Tic-Tac-Toe, always on the Expert board (5 x 5, four in a row: tictactoe/rules.ts TTT_MATCH_VARIANT), the
-// first mover as X; a line ends it as FOUR_IN_A_ROW (literally four marks in a row, so no new end value), a full board is a DRAW.
+// Phase 9 adds Tic-Tac-Toe, the first mover as X; a line ends it as FOUR_IN_A_ROW (the existing end value, used for any
+// line, so no new enum value), a full board is a DRAW. Its board is the match's level (Phase E, chosen by the inviter,
+// GameMatch.level, tttVariantOf): Beginner 3 x 3 three in a row, Intermediate 4 x 4 three in a row, Expert 5 x 5 four
+// in a row. A row with no level (every match made before Phase E, and an invite that sends none) is the Expert board,
+// TTT_MATCH_VARIANT, exactly as before. Every rule reads the level from the row itself (matchContextLevel).
 // Every move is checked with the same pure rules as the board (MATCH_RULES below: four/rules.ts, chess/rules.ts): the
 // right player's turn, a legal move, nothing after the end; and is written under the move count the player's board was
 // showing, so a double tap or a stale board gets "stale" and simply reloads. An ACTIVE match with no move for
@@ -53,7 +56,17 @@ import {
   type WordTilesMatchView,
 } from "@/lib/games/word-tiles/match";
 import { WT_MOVE_TOKEN, type MoveError, type WordTilesState } from "@/lib/games/word-tiles/rules";
-import { TTT_MATCH_VARIANT, TTT_MOVE_PATTERN, formatCells, parseCells, replayCells, type TttState } from "@/lib/games/tictactoe/rules";
+import {
+  TTT_MATCH_VARIANT,
+  TTT_MOVE_PATTERN,
+  TTT_VARIANTS,
+  formatCells,
+  parseCells,
+  replayCells,
+  type TttState,
+  type TttVariant,
+} from "@/lib/games/tictactoe/rules";
+import { GAME_DIFFICULTIES, type GameDifficulty } from "@/lib/games/progress";
 import type { SeriesState } from "@/lib/games/match-series";
 
 /** The games that can be played as a shared match. */
@@ -143,8 +156,28 @@ export type MatchRow = {
   seriesId?: string | null;
 };
 
-/** What the server passes the rules of a game with hidden information (Word Tiles): see the header. */
-export type MatchContext = { wordTiles?: (WordTilesMatchServices & { cacheKey: string }) | null };
+/**
+ * What the rules of a match need beyond its moves: the server passes Word Tiles' hidden information (see the header);
+ * `level` is the match's level (GameMatch.level), which picks Tic-Tac-Toe's board (tttVariantOf). Every function here
+ * that takes a match row puts the row's own level in (matchContextLevel), so it can't be left out by mistake.
+ */
+export type MatchContext = { wordTiles?: (WordTilesMatchServices & { cacheKey: string }) | null; level?: string | null };
+
+/** A match level (beginner / intermediate / expert), or null for anything else (no level, or not one of the three). */
+export function matchLevelOf(value: unknown): GameDifficulty | null {
+  return typeof value === "string" && (GAME_DIFFICULTIES as readonly string[]).includes(value) ? (value as GameDifficulty) : null;
+}
+
+/** The Tic-Tac-Toe board of a match at `level`: that level's board, or the Expert board (TTT_MATCH_VARIANT) for none. */
+export function tttVariantOf(level: string | null | undefined): TttVariant {
+  const known = matchLevelOf(level);
+  return known ? TTT_VARIANTS[known] : TTT_MATCH_VARIANT;
+}
+
+/** `ctx` with the row's own level (a row read from the database always has the column; one without it keeps ctx's). */
+function matchContextLevel(match: Pick<MatchRow, "level">, ctx: MatchContext): MatchContext {
+  return match.level === undefined ? ctx : { ...ctx, level: match.level };
+}
 
 export function isMatchGame(value: unknown): value is MatchGame {
   return typeof value === "string" && (MATCH_GAMES as readonly string[]).includes(value);
@@ -367,15 +400,17 @@ export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
     winEnd: "FINAL_TALLY",
   },
   ticTacToe: {
-    state(moves) {
-      const cells = parseCells(moves, TTT_MATCH_VARIANT);
-      const state = cells ? replayCells(TTT_MATCH_VARIANT, cells) : null;
+    state(moves, ctx) {
+      const variant = tttVariantOf(ctx.level);
+      const cells = parseCells(moves, variant);
+      const state = cells ? replayCells(variant, cells) : null;
       return state ? tttMatchState(state) : null;
     },
-    play(moves, move) {
+    play(moves, move, ctx) {
       if (typeof move !== "string" || !TTT_MOVE_PATTERN.test(move)) return null;
-      const cells = parseCells(moves + move, TTT_MATCH_VARIANT);
-      const state = cells ? replayCells(TTT_MATCH_VARIANT, cells) : null;
+      const variant = tttVariantOf(ctx.level);
+      const cells = parseCells(moves + move, variant);
+      const state = cells ? replayCells(variant, cells) : null;
       if (!state) return null;
       return { moves: formatCells(state.moves), state: tttMatchState(state) };
     },
@@ -390,11 +425,11 @@ export function matchState(game: string, moves: string, ctx: MatchContext = {}):
 
 /** Whose turn it is in an active match: the user id, or null when it isn't active or the stored game is over. */
 export function turnUserId(
-  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "inviterId" | "inviteeId" | "firstMoverId">,
+  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "inviterId" | "inviteeId" | "firstMoverId" | "level">,
   ctx: MatchContext = {},
 ): string | null {
   if (match.status !== "ACTIVE") return null;
-  const state = matchState(match.gameKey, match.moves, ctx);
+  const state = matchState(match.gameKey, match.moves, matchContextLevel(match, ctx));
   if (!state || state.over) return null;
   return matchUserOf(match, state.toMove);
 }
@@ -416,12 +451,13 @@ export type MoveDecision =
  * not_invited; not their turn; illegal move (incl. the wrong kind of move for the game).
  */
 export function decideMove(
-  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "moveCount" | "inviterId" | "inviteeId" | "firstMoverId">,
+  match: Pick<MatchRow, "gameKey" | "status" | "moves" | "moveCount" | "inviterId" | "inviteeId" | "firstMoverId" | "level">,
   userId: string,
   move: MatchMove,
   expectedMoveCount: number,
-  ctx: MatchContext = {},
+  context: MatchContext = {},
 ): MoveDecision {
+  const ctx = matchContextLevel(match, context);
   const me = matchPlayerOf(match, userId);
   if (!me) return { ok: false, error: "not_found" };
   if (expectedMoveCount !== match.moveCount) return { ok: false, error: "stale" };
@@ -442,6 +478,21 @@ export function decideMove(
       ? { endReason: next.state.winEnd ?? rules.winEnd, winnerId: matchUserOf(match, next.state.winner) }
       : { endReason: "DRAW", winnerId: null },
   };
+}
+
+/**
+ * The old-tab guard of a Tic-Tac-Toe match on a smaller board (Phase E): a screen built before levels draws every match
+ * on the 5 x 5 board, so on a 3 x 3 or 4 x 4 match its square letter would name another square. The current screen sends
+ * the level it shows with every move; a move on a match whose board is NOT the 5 x 5 one (Beginner, Intermediate) that
+ * doesn't send that same level is "stale" (nothing is recorded; the screen reloads). An Expert or no-level row is the
+ * same 5 x 5 board an old tab draws, so it takes moves with or without a level sent, exactly as before; so does every
+ * other game.
+ */
+export function moveLevelStale(match: Pick<MatchRow, "gameKey" | "level">, sentLevel: string | null | undefined): boolean {
+  if (match.gameKey !== "ticTacToe") return false;
+  const board = tttVariantOf(match.level);
+  if (board.size === TTT_MATCH_VARIANT.size && board.connect === TTT_MATCH_VARIANT.connect) return false;
+  return sentLevel !== match.level;
 }
 
 /** Whether to push "your turn" to the player whose turn it now is: only when they aren't looking at the match. */
@@ -578,6 +629,12 @@ export type MatchView = {
   playAgain: MatchPlayAgain;
   /** Best of three (Phase D): the series this game belongs to (seriesViewOf); null for a single game. */
   series: MatchSeries | null;
+  /**
+   * Tic-Tac-Toe only (Phase E): the level the match is played at, which is its board (tttVariantOf). Null for every other
+   * game, and for a Tic-Tac-Toe match with no level (made before levels), which is the Expert 5 x 5 board as before. The
+   * screen sends it back with every move (moveLevelStale).
+   */
+  level: GameDifficulty | null;
   /** Word Tiles only (then `moves` is the PUBLIC list too): this player's own view of the game (word-tiles/match.ts). */
   wordTiles?: WordTilesMatchView;
 };
@@ -592,10 +649,11 @@ export function buildMatchView(
   viewerId: string,
   opponent: MatchPerson,
   space: MatchVenueView,
-  ctx: MatchContext = {},
+  context: MatchContext = {},
   rematch: PlayAgainRow | null = null,
   series: SeriesState | null = null,
 ): MatchView | null {
+  const ctx = matchContextLevel(match, context);
   const you = matchPlayerOf(match, viewerId);
   if (!you || !isMatchGame(match.gameKey)) return null;
   // Word Tiles: the stored list holds every exchange's tiles, so a browser gets only the public list and its own view.
@@ -629,6 +687,7 @@ export function buildMatchView(
     updatedAt: match.updatedAt.toISOString(),
     playAgain: playAgainView(match, viewerId, rematch, series),
     series: series ? seriesViewOf(series, match, viewerId) : null,
+    level: match.gameKey === "ticTacToe" ? matchLevelOf(match.level) : null,
     ...(wordTiles ? { wordTiles } : {}),
   };
 }

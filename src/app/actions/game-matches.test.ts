@@ -2092,3 +2092,199 @@ describe("best of three (Phase D)", () => {
     expect(seriesQueries()).toHaveLength(0);
   });
 });
+
+describe("Tic-Tac-Toe levels (Phase E)", () => {
+  const { playAgain } = actions;
+  const idOf = (res: unknown) => (res as { matchId: string }).matchId;
+  const row = (id: string) => matches.find((m) => m.id === id)!;
+  const circle = { kind: "CIRCLE" as const, id: CIRCLE };
+  type Level = "beginner" | "intermediate" | "expert";
+
+  async function tttInvited(level?: Level, bestOf?: 1 | 3) {
+    me = A;
+    const res = await inviteToMatch({ game: "ticTacToe", space: circle, inviteeId: B, ...(level ? { level } : {}), ...(bestOf ? { bestOf } : {}) });
+    if (res.error) throw new Error(res.error);
+    return res.matchId;
+  }
+
+  async function tttStarted(level?: Level, bestOf?: 1 | 3) {
+    const id = await tttInvited(level, bestOf);
+    me = B;
+    const res = await respondToMatchInvite({ matchId: id, accept: true });
+    if (res.error) throw new Error(res.error);
+    return id;
+  }
+
+  async function mark(as: string, matchId: string, square: string, level?: Level | null) {
+    me = as;
+    return playMatchMove({ matchId, move: square, expectedMoveCount: row(matchId).moveCount as number, ...(level ? { level } : {}) });
+  }
+
+  async function view(as: string, matchId: string) {
+    me = as;
+    const res = await getGameMatch({ matchId });
+    if (res.error) throw new Error(res.error);
+    return res.match;
+  }
+
+  it("stores the level the inviter chose, which the invitee sees before answering (the view, the list) and in the game", async () => {
+    for (const level of ["beginner", "intermediate", "expert"] as const) {
+      matches = [];
+      createdData.length = 0;
+      const id = await tttInvited(level);
+      expect(createdData[0]).toMatchObject({ gameKey: "ticTacToe", level });
+      expect(row(id)).toMatchObject({ status: "INVITED", level, firstMoverId: B });
+      expect(await view(B, id)).toMatchObject({ status: "INVITED", youInvited: false, level });
+      me = B;
+      const list = await getGameMatches({ game: "ticTacToe" });
+      expect(list).toMatchObject({ error: null, matches: [expect.objectContaining({ id, level, status: "INVITED" })] });
+      expect(await respondToMatchInvite({ matchId: id, accept: true })).toMatchObject({ error: null, match: { status: "ACTIVE", level } });
+    }
+  });
+
+  it("writes exactly what it wrote before for a Tic-Tac-Toe invite without a level: the 5 x 5 board, as every older tab invites", async () => {
+    const id = await tttStarted();
+    expect(createdData[0]).not.toHaveProperty("level");
+    expect(row(id).level).toBeNull();
+    expect((await view(B, id)).level).toBeNull();
+    // Old rows: any move as today, with or without a level sent, on the 5 x 5 board.
+    expect(await mark(B, id, "y")).toMatchObject({ error: null, match: { moves: "y", level: null } });
+    expect(await mark(A, id, "a", "beginner")).toMatchObject({ error: null, match: { moves: "ya" } });
+    expect(await mark(B, id, "m", "expert")).toMatchObject({ error: null, match: { moves: "yam" } });
+  });
+
+  it("refuses a level for any other game and any value that isn't a level, writing nothing", async () => {
+    me = A;
+    for (const game of ["fourInARow", "chess", "pool", "snooker", "wordTiles"] as const) {
+      for (const level of ["beginner", "intermediate", "expert"] as const) {
+        expect(await inviteToMatch({ game, space: circle, inviteeId: B, level } as never), `${game} ${level}`).toEqual({ error: "invalid" });
+      }
+    }
+    for (const level of ["Expert", "master", "", 3, null]) {
+      expect(await inviteToMatch({ game: "ticTacToe", space: circle, inviteeId: B, level } as never), String(level)).toEqual({ error: "invalid" });
+    }
+    expect(matches).toHaveLength(0);
+    expect(notifications).toHaveLength(0);
+    expect(rateLimit).not.toHaveBeenCalled();
+  });
+
+  it("answers stale and records nothing when a move on a 3 x 3 or 4 x 4 match doesn't send its level (a tab from before levels)", async () => {
+    const mid = await tttStarted("intermediate");
+    published.mockReset();
+    const midBefore = { ...row(mid) };
+    for (const sent of [undefined, "beginner", "expert"] as const) expect(await mark(B, mid, "a", sent), String(sent)).toEqual({ error: "stale" });
+    expect(row(mid)).toEqual(midBefore);
+    expect(published).not.toHaveBeenCalled();
+    matches = [];
+    const id = await tttStarted("beginner");
+    notifications = [];
+    pushActivity.mockReset();
+    published.mockReset();
+    const before = { ...row(id) };
+    for (const sent of [undefined, "intermediate", "expert"] as const) {
+      expect(await mark(B, id, "a", sent), String(sent)).toEqual({ error: "stale" });
+    }
+    expect(row(id)).toEqual(before);
+    expect(notifications).toHaveLength(0);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(published).not.toHaveBeenCalled();
+    // The current screen sends its level: the move is taken on the 3 x 3 board.
+    expect(await mark(B, id, "a", "beginner")).toMatchObject({ error: null, match: { moves: "a", moveCount: 1, turn: "them", level: "beginner" } });
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: A, actorId: B, type: "GAME_MATCH_TURN", gameMatchId: id })]);
+    // Off this board (j is the tenth square) is illegal, not stale.
+    expect(await mark(A, id, "j", "beginner")).toEqual({ error: "illegal_move" });
+    expect(await mark(A, id, "d", "beginner")).toMatchObject({ error: null });
+    expect(await mark(B, id, "b", "beginner")).toMatchObject({ error: null });
+    expect(await mark(A, id, "e", "beginner")).toMatchObject({ error: null });
+    // Three in a row ends a Beginner game (the same squares would go on on 5 x 5).
+    const won = await mark(B, id, "c", "beginner");
+    expect(won).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "FOUR_IN_A_ROW", winner: "you" }, level: "beginner" } });
+    expect(row(id)).toMatchObject({ status: "FINISHED", winnerId: B, endReason: "FOUR_IN_A_ROW", moves: "adbec", openPairKey: null });
+    // A tab from before levels gets stale even on a finished match, never "finished" on the wrong board.
+    expect(await mark(A, id, "f")).toEqual({ error: "stale" });
+  });
+
+  it("takes any move on an Expert match, with or without the level sent: the 5 x 5 board an old tab draws, as before", async () => {
+    const id = await tttStarted("expert");
+    expect(row(id).level).toBe("expert");
+    notifications = [];
+    // An old tab sends no level; the new screen sends "expert"; a wrong echo still names the same 5 x 5 square.
+    expect(await mark(B, id, "y")).toMatchObject({ error: null, match: { moves: "y", level: "expert" } });
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: A, actorId: B, type: "GAME_MATCH_TURN", gameMatchId: id })]);
+    expect(await mark(A, id, "a", "expert")).toMatchObject({ error: null, match: { moves: "ya" } });
+    expect(await mark(B, id, "m", "beginner")).toMatchObject({ error: null, match: { moves: "yam" } });
+    expect(await mark(A, id, "b")).toMatchObject({ error: null, match: { moves: "yamb", turn: "them" } });
+  });
+
+  it("plays Intermediate on 4 x 4, three in a row, and Expert on 5 x 5, four in a row", async () => {
+    const mid = await tttStarted("intermediate");
+    for (const [as, sq] of [[B, "a"], [A, "e"], [B, "b"], [A, "f"]] as const) expect(await mark(as, mid, sq, "intermediate")).toMatchObject({ error: null });
+    expect(await mark(B, mid, "q", "intermediate")).toEqual({ error: "illegal_move" });
+    expect(await mark(B, mid, "c", "intermediate")).toMatchObject({ error: null, match: { status: "FINISHED", result: { winner: "you" } } });
+
+    matches = [];
+    const exp = await tttStarted("expert");
+    for (const [as, sq] of [[B, "a"], [A, "f"], [B, "b"], [A, "g"], [B, "c"], [A, "h"]] as const) {
+      expect(await mark(as, exp, sq, "expert")).toMatchObject({ error: null, match: { status: "ACTIVE" } });
+    }
+    expect(await mark(B, exp, "d", "expert")).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "FOUR_IN_A_ROW", winner: "you" } } });
+  });
+
+  it("keeps the level for Play again, whose board is the same; the first move alternates", async () => {
+    const prev = await tttStarted("beginner");
+    me = A;
+    await resignMatch({ matchId: prev });
+    const again = idOf(await playAgain({ matchId: prev }));
+    expect(row(again)).toMatchObject({ status: "INVITED", level: "beginner", rematchOfId: prev, inviterId: A, inviteeId: B, firstMoverId: A, seriesGame: null });
+    expect((await view(B, again)).level).toBe("beginner");
+    me = B;
+    await respondToMatchInvite({ matchId: again, accept: true });
+    expect(await mark(A, again, "a")).toEqual({ error: "stale" });
+    expect(await mark(A, again, "j", "beginner")).toEqual({ error: "illegal_move" });
+    expect(await mark(A, again, "e", "beginner")).toMatchObject({ error: null, match: { moves: "e", level: "beginner" } });
+    // A legacy game's Play again stays without a level (5 x 5).
+    matches = [];
+    const legacy = await tttStarted();
+    me = B;
+    await resignMatch({ matchId: legacy });
+    const legacyAgain = idOf(await playAgain({ matchId: legacy }));
+    expect(row(legacyAgain).level).toBeNull();
+  });
+
+  it("keeps the level for every Next game of a best of three, the first move alternating game by game", async () => {
+    const g1 = await tttStarted("intermediate", 3);
+    expect(row(g1)).toMatchObject({ seriesGame: 1, level: "intermediate", firstMoverId: B });
+    me = A;
+    await resignMatch({ matchId: g1 });
+    const g2 = idOf(await playAgain({ matchId: g1 }));
+    expect(row(g2)).toMatchObject({ status: "ACTIVE", seriesGame: 2, seriesId: g1, level: "intermediate", firstMoverId: A });
+    expect(await view(B, g2)).toMatchObject({ level: "intermediate", turn: "them", series: { game: 2, you: 1, them: 0 } });
+    expect(await mark(A, g2, "p")).toEqual({ error: "stale" });
+    expect(await mark(A, g2, "p", "intermediate")).toMatchObject({ error: null, match: { moves: "p" } });
+    // B resigns game 2: one each, so game 3 is a Next game too.
+    me = B;
+    await resignMatch({ matchId: g2 });
+    const g3 = idOf(await playAgain({ matchId: g2 }));
+    expect(row(g3)).toMatchObject({ status: "ACTIVE", seriesGame: 3, seriesId: g1, level: "intermediate", firstMoverId: B });
+    // Once the series is over, Play again invites to a new best of three at the same level.
+    me = A;
+    await resignMatch({ matchId: g3 });
+    const fresh = idOf(await playAgain({ matchId: g3 }));
+    expect(row(fresh)).toMatchObject({ status: "INVITED", seriesGame: 1, seriesId: null, level: "intermediate" });
+  });
+
+  it("notifies exactly as any match: the invite row and push, then turn rows; the level changes none of it", async () => {
+    const id = await tttInvited("beginner");
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: B, actorId: A, type: "GAME_MATCH_INVITE", gameMatchId: id })]);
+    expect(pushActivity).toHaveBeenCalledWith(B, "GAME_MATCH_INVITE", "Amara", `/games?match=${id}`);
+    me = B;
+    await respondToMatchInvite({ matchId: id, accept: true });
+    notifications = [];
+    pushActivity.mockReset();
+    // A isn't looking at the game, so the turn is pushed too.
+    row(id).inviterSeenAt = new Date(Date.now() - 120_000);
+    expect(await mark(B, id, "e", "beginner")).toMatchObject({ error: null });
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: A, actorId: B, type: "GAME_MATCH_TURN", gameMatchId: id })]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
+  });
+});

@@ -9,7 +9,9 @@ import {
   lapsedTransition,
   matchPairKey,
   matchPlayerOf,
+  matchLevelOf,
   matchUserOf,
+  moveLevelStale,
   opponentOf,
   playAgainAllowed,
   playAgainFirstMover,
@@ -18,11 +20,14 @@ import {
   shouldPushTurn,
   replayCueMatch,
   turnUserId,
+  tttVariantOf,
   type MatchEnd,
   type MatchGame,
   type MatchRow,
 } from "@/lib/games/matches";
 import { chooseCueBotShot } from "@/lib/games/cue/bot";
+import { hashString, seededRandom } from "@/lib/games/seeded";
+import { TTT_MATCH_VARIANT, TTT_VARIANTS } from "@/lib/games/tictactoe/rules";
 import { formatShot } from "@/lib/games/cue/shot";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { newWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
@@ -187,9 +192,10 @@ describe("the view", () => {
   it("carries nothing but this match: no totals, ratings or records (a single game has no series)", () => {
     const view = buildMatchView(row(), INVITEE, person, space)!;
     expect(Object.keys(view).sort()).toEqual(
-      ["game", "id", "inviteExpiresAt", "moveCount", "moves", "opponent", "playAgain", "result", "series", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
+      ["game", "id", "inviteExpiresAt", "level", "moveCount", "moves", "opponent", "playAgain", "result", "series", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
     );
     expect(view.series).toBeNull();
+    expect(view.level).toBeNull();
   });
 
   it("carries a best of three's tally from the series state only, mirrored for the two players (Phase D)", () => {
@@ -438,4 +444,193 @@ describe("an inviter who moves first (firstMoverId)", () => {
     expect(buildMatchView(m, INVITEE, { ...person, id: INVITER }, space)).toMatchObject({ you: 2, youInvited: false, turn: "them" });
     expect(buildMatchView(row(), INVITER, person, space)).toMatchObject({ you: 2, youInvited: true, turn: "them" });
   });
+});
+
+// ---------- Phase E: Tic-Tac-Toe levels in a match with someone ----------
+
+describe("Tic-Tac-Toe levels in a match (Phase E)", () => {
+  const LETTERS = "abcdefghijklmnopqrstuvwxy";
+  const space = { kind: "CIRCLE" as const, id: "ccircle00001", name: "Runners" };
+  const person = { id: INVITER, name: "Al", username: "al" };
+  const ttt = (level: string | null, over: Partial<MatchRow> = {}) => row({ gameKey: "ticTacToe", level, ...over });
+  const letters = (cells: number[]) => cells.map((c) => LETTERS[c]).join("");
+  /** Alternating X / O order (X first) of a final board written as rows of "X" / "O". */
+  const orderOf = (rows: string[]) => {
+    const xs: number[] = [];
+    const os: number[] = [];
+    rows.join("").split("").forEach((m, i) => (m === "X" ? xs : os).push(i));
+    const order: number[] = [];
+    for (let i = 0; i < xs.length; i++) order.push(xs[i], ...(i < os.length ? [os[i]] : []));
+    return order;
+  };
+
+  it("maps each level to its board, and no level (or anything else) to the Expert 5 x 5 board as before", () => {
+    expect(tttVariantOf("beginner")).toEqual({ size: 3, connect: 3 });
+    expect(tttVariantOf("intermediate")).toEqual({ size: 4, connect: 3 });
+    expect(tttVariantOf("expert")).toEqual({ size: 5, connect: 4 });
+    for (const none of [null, undefined, "", "Expert", "master", "beginner "]) expect(tttVariantOf(none), String(none)).toBe(TTT_MATCH_VARIANT);
+    expect(TTT_MATCH_VARIANT).toBe(TTT_VARIANTS.expert);
+    expect(matchLevelOf("intermediate")).toBe("intermediate");
+    for (const bad of [null, undefined, 3, "EXPERT", {}]) expect(matchLevelOf(bad)).toBeNull();
+  });
+
+  it("Beginner: 3 x 3, three in a row; a square off the board or taken is refused; a full board is a draw", () => {
+    // X a, O d, X b, O e, X c: the top row.
+    expect(decideMove(ttt("beginner", { moves: "adbe", moveCount: 4 }), INVITEE, "c", 4)).toMatchObject({
+      ok: true,
+      moves: "adbec",
+      finished: { endReason: "FOUR_IN_A_ROW", winnerId: INVITEE },
+    });
+    for (const off of ["j", "p", "y"]) expect(decideMove(ttt("beginner"), INVITEE, off, 0), off).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(ttt("beginner"), INVITEE, "i", 0)).toMatchObject({ ok: true, moves: "i" });
+    expect(decideMove(ttt("beginner", { moves: "e", moveCount: 1 }), INVITER, "e", 1)).toEqual({ ok: false, error: "illegal_move" });
+    const order = orderOf(["XOX", "XOO", "OXX"]);
+    const draw = decideMove(ttt("beginner", { moves: letters(order.slice(0, 8)), moveCount: 8 }), INVITEE, LETTERS[order[8]], 8);
+    expect(draw).toMatchObject({ ok: true, moveCount: 9, finished: { endReason: "DRAW", winnerId: null } });
+    // After the end nothing more is taken.
+    expect(decideMove(ttt("beginner", { moves: "adbec", moveCount: 5 }), INVITER, "f", 5)).toEqual({ ok: false, error: "finished" });
+  });
+
+  it("Intermediate: 4 x 4, three in a row is enough; squares past p are off the board; a full board is a draw", () => {
+    expect(decideMove(ttt("intermediate", { moves: "aebf", moveCount: 4 }), INVITEE, "c", 4)).toMatchObject({
+      ok: true,
+      finished: { endReason: "FOUR_IN_A_ROW", winnerId: INVITEE },
+    });
+    // Diagonal down-left: d, g, j (row 0 col 3, row 1 col 2, row 2 col 1).
+    expect(decideMove(ttt("intermediate", { moves: "dagb", moveCount: 4 }), INVITEE, "j", 4)).toMatchObject({ ok: true, finished: { winnerId: INVITEE } });
+    for (const off of ["q", "t", "y"]) expect(decideMove(ttt("intermediate"), INVITEE, off, 0), off).toEqual({ ok: false, error: "illegal_move" });
+    expect(decideMove(ttt("intermediate"), INVITEE, "p", 0)).toMatchObject({ ok: true, moves: "p" });
+    expect(decideMove(ttt("intermediate", { moves: "p", moveCount: 1 }), INVITER, "p", 1)).toEqual({ ok: false, error: "illegal_move" });
+    const order = orderOf(["XXOO", "OOXX", "XXOO", "OOXX"]);
+    expect(order).toHaveLength(16);
+    const draw = decideMove(ttt("intermediate", { moves: letters(order.slice(0, 15)), moveCount: 15 }), INVITER, LETTERS[order[15]], 15);
+    expect(draw).toMatchObject({ ok: true, moveCount: 16, finished: { endReason: "DRAW", winnerId: null } });
+  });
+
+  it("Expert and a row with no level are the same 5 x 5 board, four in a row (legacy rows unchanged)", () => {
+    for (const level of ["expert", null]) {
+      expect(decideMove(ttt(level, { moves: "afbgch", moveCount: 6 }), INVITEE, "d", 6), String(level)).toMatchObject({
+        ok: true,
+        moves: "afbgchd",
+        finished: { endReason: "FOUR_IN_A_ROW", winnerId: INVITEE },
+      });
+      expect(decideMove(ttt(level, { moves: "afbg", moveCount: 4 }), INVITEE, "c", 4)).toMatchObject({ ok: true, finished: null });
+      expect(decideMove(ttt(level), INVITEE, "y", 0)).toMatchObject({ ok: true, moves: "y" });
+      expect(decideMove(ttt(level), INVITEE, "z", 0)).toEqual({ ok: false, error: "illegal_move" });
+    }
+    // The same stored moves are a different game on another board: on 3 x 3 the top row ended it at move five.
+    expect(decideMove(ttt("beginner", { moves: "afbgch", moveCount: 6 }), INVITEE, "d", 6)).toEqual({ ok: false, error: "finished" });
+  });
+
+  it("reads the level from the row itself, whatever context is passed; a row without the field keeps the context's", () => {
+    const beginner = ttt("beginner", { moves: "adbe", moveCount: 4 });
+    expect(decideMove(beginner, INVITEE, "c", 4, {})).toMatchObject({ finished: { winnerId: INVITEE } });
+    expect(decideMove(beginner, INVITEE, "c", 4, { level: "expert" })).toMatchObject({ finished: { winnerId: INVITEE } });
+    expect(decideMove(ttt(null, { moves: "adbe", moveCount: 4 }), INVITEE, "c", 4, { level: "beginner" })).toMatchObject({ ok: true, finished: null });
+    const noField = row({ gameKey: "ticTacToe", moves: "adbe", moveCount: 4 });
+    expect("level" in noField).toBe(false);
+    expect(decideMove(noField, INVITEE, "c", 4, { level: "beginner" })).toMatchObject({ finished: { winnerId: INVITEE } });
+    expect(decideMove(noField, INVITEE, "c", 4)).toMatchObject({ ok: true, finished: null });
+  });
+
+  it("works out whose turn it is on the match's own board (a full 3 x 3 is over; the same squares on 5 x 5 are not)", () => {
+    const order = orderOf(["XOX", "XOO", "OXX"]);
+    const full = letters(order);
+    expect(turnUserId(ttt("beginner", { moves: full, moveCount: 9 }))).toBeNull();
+    expect(turnUserId(ttt(null, { moves: full, moveCount: 9 }))).toBe(INVITER);
+    expect(turnUserId(ttt("expert", { moves: full, moveCount: 9 }))).toBe(INVITER);
+  });
+
+  it("puts the level in the view for Tic-Tac-Toe only (null for a match with no level and for every other game)", () => {
+    for (const level of ["beginner", "intermediate", "expert"] as const) {
+      expect(buildMatchView(ttt(level), INVITEE, person, space)!.level).toBe(level);
+      expect(buildMatchView(ttt(level), INVITER, { ...person, id: INVITEE }, space)!.level).toBe(level);
+    }
+    expect(buildMatchView(ttt(null), INVITEE, person, space)!.level).toBeNull();
+    expect(buildMatchView(row({ level: "expert" }), INVITEE, person, space)!.level).toBeNull();
+    expect(buildMatchView(row({ gameKey: "chess", level: "beginner" }), INVITEE, person, space)!.level).toBeNull();
+    const done = buildMatchView(ttt("beginner", { moves: letters(orderOf(["XOX", "XOO", "OXX"])), moveCount: 9 }), INVITEE, person, space)!;
+    expect(done.turn).toBeNull();
+  });
+
+  it("refuses a move on a 3 x 3 or 4 x 4 match unless it sends the same level (the old-tab guard), and nothing else", () => {
+    for (const level of ["beginner", "intermediate"] as const) {
+      expect(moveLevelStale(ttt(level), level)).toBe(false);
+      expect(moveLevelStale(ttt(level), undefined)).toBe(true);
+      expect(moveLevelStale(ttt(level), null)).toBe(true);
+      for (const other of ["beginner", "intermediate", "expert"].filter((l) => l !== level)) expect(moveLevelStale(ttt(level), other)).toBe(true);
+    }
+    // Expert and no level are the 5 x 5 board an old tab draws: any move, with or without a level sent.
+    for (const sent of [undefined, null, "beginner", "intermediate", "expert"]) {
+      expect(moveLevelStale(ttt("expert"), sent), `expert ${String(sent)}`).toBe(false);
+      expect(moveLevelStale(ttt(null), sent), String(sent)).toBe(false);
+      expect(moveLevelStale(row({ gameKey: "ticTacToe" }), sent), `no field ${String(sent)}`).toBe(false);
+      expect(moveLevelStale(row({ level: "beginner" }), sent), String(sent)).toBe(false);
+      expect(moveLevelStale(row({ gameKey: "chess", level: "intermediate" }), sent)).toBe(false);
+    }
+  });
+
+  /** An independent oracle: every straight run of `connect` squares on an n x n board, checked square by square. */
+  function oracleWinner(board: number[], size: number, connect: number): 0 | 1 | 2 {
+    const lines: number[][] = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+          const cells: number[] = [];
+          for (let k = 0; k < connect; k++) {
+            const rr = r + dr * k;
+            const cc = c + dc * k;
+            if (rr < 0 || rr >= size || cc < 0 || cc >= size) break;
+            cells.push(rr * size + cc);
+          }
+          if (cells.length === connect) lines.push(cells);
+        }
+      }
+    }
+    for (const line of lines) {
+      const first = board[line[0]];
+      if (first !== 0 && line.every((cell) => board[cell] === first)) return first as 1 | 2;
+    }
+    return 0;
+  }
+
+  // 1500 random games on each small board, 400 on each 5 x 5 one (a longer game replays more each move).
+  it.each(["beginner", "intermediate", "expert", null] as const)("agrees with an independent oracle over many random games (%s)", (level) => {
+    const { size, connect } = tttVariantOf(level);
+    const random = seededRandom(hashString(`phase-e:${level}`));
+    const games = size === 5 ? 400 : 1500;
+    for (let game = 0; game < games; game++) {
+      const board = new Array<number>(size * size).fill(0);
+      let match = ttt(level);
+      for (let ply = 0; ; ply++) {
+        const toMove = turnUserId(match);
+        const empty = board.flatMap((m, i) => (m === 0 ? [i] : []));
+        if (toMove === null) {
+          // Over: the oracle must agree there is a line or a full board.
+          expect(oracleWinner(board, size, connect) !== 0 || empty.length === 0).toBe(true);
+          break;
+        }
+        // Now and then a square that is taken or off this board: refused, nothing changes.
+        if (random() < 0.1) {
+          const bad = random() < 0.5 && ply > 0 ? board.findIndex((m) => m !== 0) : size * size + Math.floor(random() * (25 - size * size + 1));
+          if (bad < 25) expect(decideMove(match, toMove, LETTERS[bad], match.moveCount)).toEqual({ ok: false, error: "illegal_move" });
+        }
+        const cell = empty[Math.floor(random() * empty.length)];
+        const decision = decideMove(match, toMove, LETTERS[cell], match.moveCount);
+        expect(decision.ok).toBe(true);
+        if (!decision.ok) break;
+        board[cell] = ply % 2 === 0 ? 1 : 2;
+        const winner = oracleWinner(board, size, connect);
+        const full = board.every((m) => m !== 0);
+        if (winner) {
+          expect(decision.finished).toEqual({ endReason: "FOUR_IN_A_ROW", winnerId: winner === 1 ? INVITEE : INVITER });
+        } else if (full) {
+          expect(decision.finished).toEqual({ endReason: "DRAW", winnerId: null });
+        } else {
+          expect(decision.finished).toBeNull();
+        }
+        match = { ...match, moves: decision.moves, moveCount: decision.moveCount, status: decision.finished ? "FINISHED" : "ACTIVE" };
+      }
+    }
+  }, 60_000);
 });

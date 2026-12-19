@@ -1215,14 +1215,15 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play one of your connections or someone from one of your Circles or Collabs on the 5 × 5 board, four in a row, for a single game or a best of three. The person you invite is X and moves first; each time you play again, X passes to the other player. Only who made a line in each game is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and these games never open levels.",
+        "Play one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three, at the level you choose: Beginner (3 × 3, three in a row), Intermediate (4 × 4, three in a row) or Expert (5 × 5, four in a row). The person you invite is X and moves first; each time you play again, X passes to the other player. Only who made a line in each game is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and playing together never unlocks your solo levels.",
       board: "A {size} × {size} board: make {connect} in a row.",
+      levelBoard: "{size} × {size}, {connect} in a row",
       youX: "You are X and move first.",
       youO: "You are O. {name} is X and moves first.",
       illegalMove: "That square is taken. Choose another.",
       result: {
-        you: "You made four in a row. This game is yours.",
-        them: "{name} made four in a row. This game is theirs.",
+        you: "You made a line. This game is yours.",
+        them: "{name} made a line. This game is theirs.",
         draw: "The board filled up with no line. This game is a draw.",
       },
     },

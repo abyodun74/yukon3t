@@ -1268,9 +1268,16 @@ const sections: Section[] = [
             then invite one of your connections or a member of one of your
             Circles or Collabs, exactly as in
             Four in a Row (see{" "}
-            <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Games
-            with someone are always on the 5 × 5 board, four in a row, and the
-            person invited is X and moves first; with{" "}
+            <a href="/faq#play-four-in-a-row">how Four in a Row works</a>).
+            Whoever invites chooses the level, which is the board: Beginner
+            (3 × 3, three in a row), Intermediate (4 × 4, three in a row) or
+            Expert (5 × 5, four in a row, the one already chosen). The person
+            invited sees the level before answering, and playing again keeps
+            it. On 3 × 3, two careful players usually draw; on 4 × 4, whoever
+            moves first can always force a line, but the first move alternates
+            every game (with Play again and in each Next game of a best of
+            three too), so it evens out over games. The person invited is X
+            and moves first; with{" "}
             <strong>Play again</strong> (as in Four in a Row), X passes to the
             other player. A game can be a <strong>Best of three</strong>, as in
             Four in a Row. Only who made a line in that game is shown, and in a

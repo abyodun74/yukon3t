@@ -1200,14 +1200,15 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Gioca con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab sulla griglia 5 × 5, quattro in fila, per una partita singola o al meglio delle tre. La persona che inviti è X e muove per prima; ogni volta che giocate ancora, la X passa all'altro giocatore. Si vede solo chi ha fatto fila in ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab, per una partita singola o al meglio delle tre, al livello che scegli: Principiante (3 × 3, tre in fila), Intermedio (4 × 4, tre in fila) o Esperto (5 × 5, quattro in fila). La persona che inviti è X e muove per prima; ogni volta che giocate ancora, la X passa all'altro giocatore. Si vede solo chi ha fatto fila in ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e giocare insieme non sblocca mai i tuoi livelli in solitario.",
       board: "Una griglia {size} × {size}: metti {connect} in fila.",
+      levelBoard: "{size} × {size}, {connect} in fila",
       youX: "Sei X e muovi per primo.",
       youO: "Sei O. {name} è X e muove per primo.",
       illegalMove: "Quella casella è occupata. Scegline un'altra.",
       result: {
-        you: "Hai messo quattro in fila. Questa partita è tua.",
-        them: "{name} ha messo quattro in fila. Questa partita è sua.",
+        you: "Hai fatto fila. Questa partita è tua.",
+        them: "{name} ha fatto fila. Questa partita è sua.",
         draw: "La griglia si è riempita senza nessuna fila. Questa partita è un pareggio.",
       },
     },

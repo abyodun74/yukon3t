@@ -1200,14 +1200,15 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Juega con alguno de tus contactos o con alguien de uno de tus Circles o Collabs en el tablero de 5 × 5, cuatro en raya, a una sola partida o al mejor de tres. La persona que invitas es X y mueve primero; cada vez que vuelven a jugar, la X pasa al otro jugador. Solo se muestra quién hizo línea en cada partida y, en una tanda al mejor de tres, cuántas partidas se llevó cada uno: no se suma ni se compara nada más, y estas partidas nunca desbloquean niveles.",
+        "Juega con alguno de tus contactos o con alguien de uno de tus Circles o Collabs, a una sola partida o al mejor de tres, en el nivel que elijas: Principiante (3 × 3, tres en raya), Intermedio (4 × 4, tres en raya) o Experto (5 × 5, cuatro en raya). La persona que invitas es X y mueve primero; cada vez que vuelven a jugar, la X pasa al otro jugador. Solo se muestra quién hizo línea en cada partida y, en una tanda al mejor de tres, cuántas partidas se llevó cada uno: no se suma ni se compara nada más, y jugar con alguien nunca desbloquea tus niveles en solitario.",
       board: "Un tablero de {size} × {size}: haz {connect} en raya.",
+      levelBoard: "{size} × {size}, {connect} en raya",
       youX: "Eres X y mueves primero.",
       youO: "Eres O. {name} es X y mueve primero.",
       illegalMove: "Esa casilla está ocupada. Elige otra.",
       result: {
-        you: "Hiciste cuatro en raya. Esta partida es tuya.",
-        them: "{name} hizo cuatro en raya. Esta partida es suya.",
+        you: "Hiciste línea. Esta partida es tuya.",
+        them: "{name} hizo línea. Esta partida es suya.",
         draw: "El tablero se llenó sin ninguna línea. Esta partida es un empate.",
       },
     },

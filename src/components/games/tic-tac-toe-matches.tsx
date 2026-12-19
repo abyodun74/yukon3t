@@ -17,23 +17,26 @@ import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { format } from "@/lib/i18n/locales";
-import { TTT_MATCH_VARIANT, formatCells, parseCells, replayCells, type TttPlayer } from "@/lib/games/tictactoe/rules";
-import { discOfMove, type MatchError, type MatchPerson, type MatchView } from "@/lib/games/matches";
+import { formatCells, parseCells, replayCells, type TttPlayer, type TttVariant } from "@/lib/games/tictactoe/rules";
+import { discOfMove, tttVariantOf, type MatchError, type MatchPerson, type MatchView } from "@/lib/games/matches";
 
 // Tic-Tac-Toe with someone (Games hub Phase 9), built like Four in a Row's (four-matches.tsx): the list of this person's
-// invites and games, the invite flow (a shared Circle or Collab, then a member of it) and one game's board, always the
-// 5 x 5 four-in-a-row board (TTT_MATCH_VARIANT); the invited person is X and moves first. Everything is decided on the
-// server (actions/game-matches.ts); this only shows what it answers. A move is drawn at once and then replaced by the
-// server's answer; a "stale" answer reloads the game. The other player's moves arrive through the realtime
+// invites and games, the invite flow (a shared Circle or Collab, then a member of it, and the level) and one game's
+// board, the board of the match's level (Phase E, `view.level` through tttVariantOf: Beginner 3 x 3 three in a row,
+// Intermediate 4 x 4 three in a row, Expert 5 x 5 four in a row; a match with no level is the Expert board, as before);
+// the invited person is X and moves first unless Play again passed X over. Everything is decided on the server
+// (actions/game-matches.ts); this only shows what it answers. A move is drawn at once and then replaced by the server's
+// answer, and it carries the level this board shows (a 3 x 3 or 4 x 4 match refuses a move without it as "stale"); a
+// "stale" answer reloads the game. The other player's moves arrive through the realtime
 // `game-matches:<me>` signal (thin: "go refetch"); there is no polling. Only who made a line in THIS game is shown: no
 // totals, records or comparisons. The shared match wording is Four in a Row's (`four.together`); the game's own is
 // `ticTacToe.together`.
 
 type Mode = { kind: "list" } | { kind: "invite" } | { kind: "match"; id: string };
 
-/** A square's row and column, counted from 1, for announcements. */
-function squareOf(cell: number): { row: number; col: number } {
-  return { row: Math.floor(cell / TTT_MATCH_VARIANT.size) + 1, col: (cell % TTT_MATCH_VARIANT.size) + 1 };
+/** A square's row and column on `variant`'s board, counted from 1, for announcements. */
+function squareOf(cell: number, variant: TttVariant): { row: number; col: number } {
+  return { row: Math.floor(cell / variant.size) + 1, col: (cell % variant.size) + 1 };
 }
 
 export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; openMatchId: string | null }) {
@@ -64,6 +67,15 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
     [tc.illegalMove, tt.errors, words.errors],
   );
 
+  /** The level of a match and its board, e.g. "Beginner · 3 × 3, 3 in a row" (a match with no level is the Expert board). */
+  const levelText = useCallback(
+    (view: MatchView) => {
+      const variant = tttVariantOf(view.level);
+      return `${words.difficulties[view.level ?? "expert"]} · ${format(tc.levelBoard, { size: variant.size, connect: variant.connect })}`;
+    },
+    [tc.levelBoard, words.difficulties],
+  );
+
   const resultText = useCallback(
     (view: MatchView) => {
       const name = nameOf(view.opponent);
@@ -88,10 +100,11 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
       shown.current = next;
       setMatch(next);
       if (!before || before.id !== next.id) return;
-      const cells = parseCells(next.moves, TTT_MATCH_VARIANT) ?? [];
+      const variant = tttVariantOf(next.level);
+      const cells = parseCells(next.moves, variant) ?? [];
       if (next.moveCount > before.moveCount && cells.length > 0) {
         const last = cells.length - 1;
-        if (discOfMove(last) !== next.you) announce(format(t.announce.them, { name: nameOf(next.opponent), ...squareOf(cells[last]) }));
+        if (discOfMove(last) !== next.you) announce(format(t.announce.them, { name: nameOf(next.opponent), ...squareOf(cells[last], variant) }));
       }
       const result = resultText(next);
       if (result && result !== resultText(before)) announce(result);
@@ -206,7 +219,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
     // The mark is announced only once the server accepted it; a refusal takes the mark back off the board and says
     // why in the error line (role="alert", so a screen reader hears it at once).
     try {
-      const res = await playMatchMove({ matchId: match.id, move: letter, expectedMoveCount: before.moveCount });
+      const res = await playMatchMove({ matchId: match.id, move: letter, expectedMoveCount: before.moveCount, level: before.level ?? undefined });
       if (res.error) {
         shown.current = before;
         setMatch(before);
@@ -214,7 +227,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
         if (res.error !== "rate_limited" && res.error !== "invalid") await refreshMatch(match.id);
         return;
       }
-      announce(format(t.announce.you, squareOf(cell)));
+      announce(format(t.announce.you, squareOf(cell, tttVariantOf(before.level))));
       showMatch(res.match);
       void refreshList();
     } catch {
@@ -278,8 +291,9 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
   if (mode.kind === "match") {
     const view = match;
     const name = view ? nameOf(view.opponent) : "";
-    const cells = view ? (parseCells(view.moves, TTT_MATCH_VARIANT) ?? []) : [];
-    const line = view ? (replayCells(TTT_MATCH_VARIANT, cells)?.line ?? []) : [];
+    const variant = tttVariantOf(view?.level);
+    const cells = view ? (parseCells(view.moves, variant) ?? []) : [];
+    const line = view ? (replayCells(variant, cells)?.line ?? []) : [];
     const them = (view?.you === 1 ? 2 : 1) as TttPlayer;
     const owners = view
       ? ({ [view.you]: t.ownerYou, [them]: format(t.ownerThem, { name }) } as Record<TttPlayer, string>)
@@ -309,7 +323,11 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
               </p>
             </div>
             <SeriesBar view={view} name={name} />
-            <p className="text-sm">{format(tc.board, { size: TTT_MATCH_VARIANT.size, connect: TTT_MATCH_VARIANT.connect })}</p>
+            <p className="text-sm">
+              <span className="font-medium">{words.difficulties[view.level ?? "expert"]}</span>
+              {" · "}
+              {format(tc.board, { size: variant.size, connect: variant.connect })}
+            </p>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {([view.you, them] as TttPlayer[]).map((player) => (
                 <span key={player} className="inline-flex items-center gap-1.5">
@@ -347,7 +365,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
               ))}
             <TicTacToeBoard
               key={view.id}
-              variant={TTT_MATCH_VARIANT}
+              variant={variant}
               moves={cells}
               line={line}
               owners={owners}
@@ -410,7 +428,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.invitedYou, { name: nameOf(m.opponent), space: venueName(m.space, tt) })}
+                  {format(tt.invitedYou, { name: nameOf(m.opponent), space: venueName(m.space, tt) })} · {levelText(m)}
                 </span>
                 <span className="flex flex-wrap gap-2">
                   <button type="button" disabled={pending} onClick={() => void respond(m.id, true)} className={primaryButton}>
@@ -427,7 +445,8 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.withName, { name: nameOf(m.opponent) })} · {m.turn === "you" ? tt.yourTurn : format(tt.theirTurn, { name: nameOf(m.opponent) })}
+                  {format(tt.withName, { name: nameOf(m.opponent) })} · {words.difficulties[m.level ?? "expert"]} ·{" "}
+                  {m.turn === "you" ? tt.yourTurn : format(tt.theirTurn, { name: nameOf(m.opponent) })}
                 </span>
                 <button type="button" onClick={() => open(m.id)} className={m.turn === "you" ? primaryButton : secondaryButton}>
                   {tt.open}
@@ -439,7 +458,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.waitingFor, { name: nameOf(m.opponent), space: venueName(m.space, tt) })}
+                  {format(tt.waitingFor, { name: nameOf(m.opponent), space: venueName(m.space, tt) })} · {levelText(m)}
                 </span>
                 <button type="button" disabled={pending} onClick={() => void takeBack(m.id)} className={secondaryButton}>
                   {tt.takeBack}

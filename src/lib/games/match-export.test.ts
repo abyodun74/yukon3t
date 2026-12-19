@@ -111,6 +111,20 @@ describe("game match export", () => {
     expect(findMany.mock.calls[0][0].select.secretSeed).toBeUndefined();
   });
 
+  it("exports a Tic-Tac-Toe game's level (its board) as stored, and null for one made before levels (Phase E)", async () => {
+    findMany.mockResolvedValue([
+      row({ id: "ct3", gameKey: "ticTacToe", moves: "adbec", level: "beginner" }),
+      row({ id: "ct2", gameKey: "ticTacToe", moves: "p", level: "intermediate" }),
+      row({ id: "ct1", gameKey: "ticTacToe", moves: "y", level: null }),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items.map((i) => [i.id, i.level, i.moves])).toEqual([
+      ["ct3", "beginner", "adbec"],
+      ["ct2", "intermediate", "p"],
+      ["ct1", null, "y"],
+    ]);
+  });
+
   it("exports the level and, for a Play again game, which game it followed; still never the secret", async () => {
     findMany.mockResolvedValue([
       row({ id: "cm2", gameKey: "wordTiles", moves: "-", level: "expert", rematchOfId: "cm1", secretSeed: "f".repeat(64) }),

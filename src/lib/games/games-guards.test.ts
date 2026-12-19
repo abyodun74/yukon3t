@@ -984,3 +984,36 @@ describe("best of three (Phase D) wording", () => {
     for (const [game, intro] of Object.entries(intros)) expect(intro.toLowerCase(), `${locale} ${game}`).toContain(label);
   });
 });
+
+describe("Tic-Tac-Toe levels with someone (Phase E) wording", () => {
+  const FOUR = { en: /four/i, es: /cuatro/i, fr: /quatre/i, pt: /quatro/i, de: /vier/i, it: /quattro/i, ar: /أربع/, hi: /चार/, sw: /nne/i } as const;
+
+  it.each(SUPPORTED_LOCALES)("describes each level's board with its numbers, and names the three levels and boards in the intro, in %s", (locale) => {
+    const g = DICTIONARIES[locale].games;
+    const tc = g.ticTacToe.together;
+    expect(tc.levelBoard, locale).toContain("{size}");
+    expect(tc.levelBoard, locale).toContain("{connect}");
+    for (const level of ["beginner", "intermediate", "expert"] as const) expect(tc.intro, `${locale} ${level}`).toContain(g.difficulties[level]);
+    for (const board of ["3 × 3", "4 × 4", "5 × 5"]) expect(tc.intro, `${locale} ${board}`).toContain(board);
+  });
+
+  // The intro's tail says playing together never unlocks solo levels (it used to say "these games never open levels",
+  // which read as a contradiction next to "at the level you choose").
+  const OLD_TAIL = {
+    en: "never open levels", es: "nunca desbloquean niveles", fr: "n'ouvrent jamais de niveau", pt: "nunca abrem níveis", de: "schalten nie Stufen frei",
+    it: "non aprono mai livelli", ar: "ولا تفتح هذه الألعاب أي مستوى", hi: "ये गेम कभी कोई लेवल नहीं खोलते", sw: "haifungui viwango kamwe",
+  } as const;
+  const SOLO = { en: "solo", es: "en solitario", fr: "en solo", pt: "modo solo", de: "Solospiel", it: "in solitario", ar: "اللعب الفردي", hi: "अकेले खेलने", sw: "peke yako" } as const;
+
+  it.each(SUPPORTED_LOCALES)("says playing together never unlocks solo levels, not that these games never open levels, in %s", (locale) => {
+    const intro = DICTIONARIES[locale].games.ticTacToe.together.intro;
+    expect(intro, locale).not.toContain(OLD_TAIL[locale]);
+    expect(intro, locale).toContain(SOLO[locale]);
+  });
+
+  it.each(SUPPORTED_LOCALES)("words a line on any board without saying four, in %s", (locale) => {
+    const tc = DICTIONARIES[locale].games.ticTacToe.together;
+    for (const key of ["you", "them"] as const) expect(tc.result[key], `${locale}.${key}`).not.toMatch(FOUR[locale]);
+    expect(tc.result.them, locale).toContain("{name}");
+  });
+});

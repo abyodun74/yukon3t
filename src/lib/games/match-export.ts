@@ -16,7 +16,8 @@ import { firstMoverOf } from "@/lib/games/matches";
 // Phase C: kind CONNECTION, id null). Each match: which game, who invited whom, your
 // side (the first mover, GameMatch.firstMoverId or the invitee when it is null, has the first disc / White / the break;
 // `yourColor` names it for Chess, `youBreak` for Pool and Snooker, `yourMark` X or O for Tic-Tac-Toe), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
-// a-y per square of the 5 x 5 board, along each row from the top left; Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
+// per square, a = the top left, along each row, on the board of its `level` (beginner 3 x 3, intermediate 4 x 4,
+// expert 5 x 5; a null level is the 5 x 5 board); Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
 // tokens such as "a17950p62s0f-1" = angle in hundredths of a degree, strength, side and top/back spin, plus "x..y.."
 // for where the cue ball was placed, in millimetres; Word Tiles: turn tokens such as "P77C78A" = tiles placed by row,
 // column and letter, a lower-case letter for a blank, "X3" a swap of three tiles (WHICH tiles is never exported: the

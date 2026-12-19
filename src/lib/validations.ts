@@ -538,19 +538,27 @@ export const gameMatchOpponentsSchema = z.object({
   query: z.string().trim().max(60).optional(),
 });
 // `bestOf` (Games hub Phase D): 1 = a single game (also when left out, as older tabs send it), 3 = a best of three.
-export const gameMatchInviteSchema = z.object({
-  game: z.enum(MATCH_GAMES),
-  space: gameMatchVenueSchema,
-  inviteeId: z.string().cuid(),
-  bestOf: z.union([z.literal(1), z.literal(3)]).default(1),
-});
+// `level` (Phase E): Tic-Tac-Toe only, the board the match is played on (beginner 3 x 3, intermediate 4 x 4, expert
+// 5 x 5); refused for every other game. Left out = no level = the Expert 5 x 5 board, as before.
+export const gameMatchInviteSchema = z
+  .object({
+    game: z.enum(MATCH_GAMES),
+    space: gameMatchVenueSchema,
+    inviteeId: z.string().cuid(),
+    bestOf: z.union([z.literal(1), z.literal(3)]).default(1),
+    level: z.enum(GAME_DIFFICULTIES).optional(),
+  })
+  .refine((v) => v.level === undefined || v.game === "ticTacToe");
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
 // A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker), one Word Tiles token or one
 // Tic-Tac-Toe square (a letter a-y) as
-// `move`: exactly one of the two fields; the action checks it fits the match's game.
+// `move`: exactly one of the two fields; the action checks it fits the match's game. `level` (Phase E): the level the
+// Tic-Tac-Toe screen shows, sent with every move; a Beginner or Intermediate match (3 x 3, 4 x 4) refuses a move
+// without the same one as "stale" (matches.ts moveLevelStale); Expert and no-level matches take it either way.
 export const gameMatchMoveSchema = z
   .object({
     matchId: gameMatchIdSchema,
+    level: z.enum(GAME_DIFFICULTIES).optional(),
     column: z.number().int().min(0).max(6).optional(),
     move: z
       .string()
@@ -566,8 +574,10 @@ export const gameMatchListSchema = z.object({ game: z.enum(MATCH_GAMES).optional
 export const gameMatchRefSchema = z.object({ matchId: gameMatchIdSchema });
 // Word Tiles group games (actions/game-group-matches.ts): 2 or 3 different people invited (the host is added by the
 // server), and one turn token from the board (never a leave token: leaving is its own action).
+// A group game has no level (Phase E levels are Tic-Tac-Toe's, two players only): one sent is refused.
 export const wordTilesGroupCreateSchema = z.object({
   space: gameMatchSpaceSchema,
+  level: z.never().optional(),
   inviteeIds: z
     .array(z.string().cuid())
     .min(GROUP_MIN_INVITEES)

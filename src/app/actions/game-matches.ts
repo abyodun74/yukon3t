@@ -21,6 +21,7 @@ import {
   isMatchGame,
   matchPairKey,
   matchPlayerOf,
+  moveLevelStale,
   opponentOf,
   playAgainAllowed,
   playAgainFirstMover,
@@ -60,6 +61,7 @@ import {
 } from "@/lib/games/matches-data";
 import { SERIES_BEST_OF, nextSeriesGame, seriesNextFirstMover, type SeriesState } from "@/lib/games/match-series";
 import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
+import type { GameDifficulty } from "@/lib/games/progress";
 
 // Shared Games hub matches (Phase 3: Four in a Row head-to-head; Phase 4: Chess on the same actions; rules and framing src/lib/games/matches.ts, server
 // half src/lib/games/matches-data.ts). Every action re-derives the player from the session first (requireVerifiedUser:
@@ -82,6 +84,10 @@ import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 // person, game, space and level, as an ordinary invite from the one who asks under the same invite limits; the first
 // move alternates. Exactly one play-again match stands per finished match: a second tap, the other device or the other
 // player asking at the same moment get that one (the other player's ask accepts it), never a second row.
+// Levels (Phase E): a Tic-Tac-Toe invite may carry a level, its board (matches.ts tttVariantOf; none = the Expert 5 x 5
+// board as before); Play again and a Next game copy it, and a move on a Beginner or Intermediate match (a board smaller
+// than 5 x 5) must send the same level or it is "stale" (moveLevelStale), so a tab built before levels can't put a mark
+// on the wrong square; an Expert or no-level match is the 5 x 5 board an old tab draws and takes any move as before.
 // Best of three (Phase D, match-series.ts): inviteToMatch with bestOf 3 makes the first game of a series; playAgain on
 // a game of a series that isn't over starts its next game at once ("Next game", no invite), and after the series it
 // invites to a new one. The series' tally is worked out from its games on every read, never stored.
@@ -191,11 +197,12 @@ export async function inviteToMatch(input: {
   space: { kind: "CIRCLE" | "COLLAB"; id: string } | { kind: "CONNECTION" };
   inviteeId: string;
   bestOf?: 1 | 3;
+  level?: GameDifficulty;
 }): Promise<Result<{ matchId: string }>> {
   const user = await requireVerifiedUser();
   const parsed = gameMatchInviteSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
-  const { game, space, inviteeId, bestOf } = parsed.data;
+  const { game, space, inviteeId, bestOf, level } = parsed.data;
   if (inviteeId === user.id) return { error: "self" };
   if (!(await checkRateLimit("gameMatchInvite", user.id))) return { error: "rate_limited" };
   if (!(await pairPlayable(user, inviteeId, space))) return { error: "unavailable" };
@@ -221,6 +228,7 @@ export async function inviteToMatch(input: {
         inviterSeenAt: now,
         ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
         ...(bestOf === SERIES_BEST_OF ? { seriesGame: 1 } : {}),
+        ...(level ? { level } : {}),
       },
       select: { id: true },
     });
@@ -299,7 +307,7 @@ export async function cancelMatchInvite(input: { matchId: string }): Promise<Res
  * Plays the player's move: a disc into `column` (Four in a Row) or a UCI `move` (Chess; exactly one of the two). Checked
  * with the board's own rules (decideMove: their turn, a legal move of the match's game, the game not over) against the
  * stored moves, then written guarded on `expectedMoveCount` (the count their board showed): a double tap, a second
- * device or a stale board loses and gets "stale". A move that ends the game (four in a row, checkmate, a full board or
+ * device or a stale board loses and gets "stale". A move that ends the game (a line, checkmate, a full board or
  * any chess draw) finishes the match with that result. The other player is told (matches-data notifyMatchTurn: a bell
  * row, and a push only when they aren't looking at the match). There is no takeback.
  */
@@ -308,6 +316,7 @@ export async function playMatchMove(input: {
   column?: number;
   move?: string;
   expectedMoveCount: number;
+  level?: GameDifficulty;
 }): Promise<Result<{ match: MatchView }>> {
   const user = await requireVerifiedUser();
   const parsed = gameMatchMoveSchema.safeParse(input);
@@ -317,6 +326,8 @@ export async function playMatchMove(input: {
   const found = await playerMatch(user.id, parsed.data.matchId, now);
   if (found.error) return { error: found.error };
   const { match } = found;
+  // A Tic-Tac-Toe match on a 3 x 3 or 4 x 4 board only takes a move from a screen showing that level (an older tab draws 5 x 5).
+  if (moveLevelStale(match, parsed.data.level)) return { error: "stale" };
   const decision = decideMove(match, user.id, parsed.data.move ?? parsed.data.column!, parsed.data.expectedMoveCount, matchContext(match));
   if (!decision.ok) return { error: decision.error, ...(decision.refusal ? { refusal: decision.refusal } : {}) };
   const otherId = opponentOf(match, user.id);

@@ -210,3 +210,34 @@ describe("private chat media (CHAT_MEDIA_PRIVATE=all) FAQ text", () => {
     expect(english).toContain("screenshot");
   });
 });
+
+describe("Tic-Tac-Toe levels with someone (Phase E)", () => {
+  const englishEntry = () => {
+    const from = sectionsSource.indexOf('id: "play-tic-tac-toe"');
+    return sectionsSource.slice(from, sectionsSource.indexOf("\n      },\n", from)).replace(/\s+/g, " ");
+  };
+  const together = (text: string) => text.slice(text.lastIndexOf("\n\n"));
+
+  it("says who picks the level, the three boards, that the invitee sees it first, and the honest note on 3 x 3 and 4 x 4, in English", () => {
+    const entry = englishEntry();
+    const withSomeone = entry.slice(entry.indexOf("With someone:"));
+    expect(withSomeone).toContain("Whoever invites chooses the level, which is the board");
+    for (const text of ["Beginner (3 × 3, three in a row)", "Intermediate (4 × 4, three in a row)", "Expert (5 × 5, four in a row"]) expect(withSomeone).toContain(text);
+    expect(withSomeone).toContain("sees the level before answering");
+    expect(withSomeone).toContain("two careful players usually draw");
+    expect(withSomeone).toContain("can always force a line, but the first move alternates every game");
+    expect(withSomeone).toContain("so it evens out over games");
+    expect(withSomeone).not.toContain("which is why the first move");
+    expect(entry).not.toContain("always on the 5 × 5 board");
+  });
+
+  it("names the three levels and their boards in the with-someone part of every language's entry", () => {
+    for (const language of LANGUAGES) {
+      const part = together(FAQ_CONTENT[language].items["play-tic-tac-toe"].a);
+      const g = DICTIONARIES[language].games;
+      for (const level of ["beginner", "intermediate", "expert"] as const) expect(part, `${language} ${level}`).toContain(g.difficulties[level]);
+      for (const board of ["3 × 3", "4 × 4", "5 × 5"]) expect(part, `${language} ${board}`).toContain(board);
+      expect(part, language).toContain(`**${g.four.together.playAgain}**`);
+    }
+  });
+});

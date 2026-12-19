@@ -10,8 +10,9 @@
 //  - Intermediate: 4 x 4, three in a row: the player who moves first can always force a line, so it is genuinely
 //    winnable, but only by building two threats at once (the computer blocks any single one);
 //  - Expert: 5 x 5, four in a row: a draw with perfect play, against the deepest computer.
-// A shared match with someone is always played on the Expert board (TTT_MATCH_VARIANT: fair, because perfect play is a
-// draw, and roomier than 3 x 3, which two people who know it always draw). Tests: rules.test.ts.
+// A shared match with someone is played on the board of the level its inviter chose (Games hub Phase E, GameMatch.level,
+// matches.ts tttVariantOf); a match with no level (every one made before levels) is on the Expert board,
+// TTT_MATCH_VARIANT, which is also the picker's default. Tests: rules.test.ts.
 
 import type { GameDifficulty } from "@/lib/games/progress";
 
@@ -24,7 +25,7 @@ export const TTT_VARIANTS: Readonly<Record<GameDifficulty, TttVariant>> = {
   expert: { size: 5, connect: 4 },
 };
 
-/** The board every shared match is played on (the Expert one). */
+/** The board of a shared match with no level (the Expert one; every match before Phase E). */
 export const TTT_MATCH_VARIANT: TttVariant = TTT_VARIANTS.expert;
 
 /** The largest board (5 x 5): moves are written as one letter per square, a..y. */

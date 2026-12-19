@@ -21,7 +21,7 @@ import {
 const at = (variant: TttVariant, row: number, col: number) => row * variant.size + col;
 
 describe("Tic-Tac-Toe levels", () => {
-  it("are 3x3 three in a row, 4x4 three in a row, and 5x5 four in a row; matches use the Expert board", () => {
+  it("are 3x3 three in a row, 4x4 three in a row, and 5x5 four in a row; a match with no level uses the Expert board", () => {
     expect(TTT_VARIANTS).toEqual({
       beginner: { size: 3, connect: 3 },
       intermediate: { size: 4, connect: 3 },

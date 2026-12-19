@@ -1200,14 +1200,15 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jouez avec l'une de vos relations ou avec quelqu'un de l'un de vos Circles ou Collabs sur la grille de 5 × 5, quatre alignés, en une seule partie ou au meilleur des trois manches. La personne que vous invitez est X et joue en premier ; chaque fois que vous rejouez, le X passe à l'autre joueur. Seul compte qui a fait un alignement dans chaque partie et, au meilleur des trois manches, le nombre de manches prises par chacun : rien d'autre n'est additionné ni comparé, et ces parties n'ouvrent jamais de niveau.",
+        "Jouez avec l'une de vos relations ou avec quelqu'un de l'un de vos Circles ou Collabs, en une seule partie ou au meilleur des trois manches, au niveau de votre choix : Débutant (3 × 3, trois alignés), Intermédiaire (4 × 4, trois alignés) ou Expert (5 × 5, quatre alignés). La personne que vous invitez est X et joue en premier ; chaque fois que vous rejouez, le X passe à l'autre joueur. Seul compte qui a fait un alignement dans chaque partie et, au meilleur des trois manches, le nombre de manches prises par chacun : rien d'autre n'est additionné ni comparé, et jouer à deux ne débloque jamais vos niveaux en solo.",
       board: "Une grille de {size} × {size} : alignez-en {connect}.",
+      levelBoard: "{size} × {size}, {connect} alignés",
       youX: "Vous êtes X et vous jouez en premier.",
       youO: "Vous êtes O. {name} est X et joue en premier.",
       illegalMove: "Cette case est prise. Choisissez-en une autre.",
       result: {
-        you: "Vous avez aligné quatre signes. Cette partie est à vous.",
-        them: "{name} a aligné quatre signes. Cette partie lui revient.",
+        you: "Vous avez fait un alignement. Cette partie est à vous.",
+        them: "{name} a fait un alignement. Cette partie lui revient.",
         draw: "La grille s'est remplie sans alignement. Cette partie est nulle.",
       },
     },

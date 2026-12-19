@@ -1200,14 +1200,15 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Spiel mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs auf dem 5 × 5-Feld, vier in einer Reihe, als einzelne Partie oder als Best of Three. Die eingeladene Person ist X und fängt an; jedes Mal, wenn ihr noch mal spielt, wechselt das X zur anderen Person. Gezeigt wird nur, wer in einem Spiel eine Reihe gebildet hat, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
+        "Spiel mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three, im Schwierigkeitsgrad deiner Wahl: Anfänger (3 × 3, drei in einer Reihe), Fortgeschritten (4 × 4, drei in einer Reihe) oder Experte (5 × 5, vier in einer Reihe). Die eingeladene Person ist X und fängt an; jedes Mal, wenn ihr noch mal spielt, wechselt das X zur anderen Person. Gezeigt wird nur, wer in einem Spiel eine Reihe gebildet hat, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und gemeinsames Spielen schaltet nie Stufen in deinem Solospiel frei.",
       board: "Ein Feld mit {size} × {size}: Bilde {connect} in einer Reihe.",
+      levelBoard: "{size} × {size}, {connect} in einer Reihe",
       youX: "Du bist X und fängst an.",
       youO: "Du bist O. {name} ist X und fängt an.",
       illegalMove: "Dieses Feld ist belegt. Wähle ein anderes.",
       result: {
-        you: "Du hast vier in eine Reihe gebracht. Dieses Spiel gehört dir.",
-        them: "Dieses Spiel geht an {name}: vier in einer Reihe.",
+        you: "Du hast eine Reihe gebildet. Dieses Spiel gehört dir.",
+        them: "Dieses Spiel geht an {name}: Die Reihe ist komplett.",
         draw: "Das Spielfeld ist voll, ohne Reihe. Dieses Spiel endet unentschieden.",
       },
     },
