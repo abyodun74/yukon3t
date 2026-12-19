@@ -37,6 +37,8 @@ const published = vi.fn();
 const matchQueries: Record<string, unknown>[] = [];
 // Creates the unique indexes refused (P2002), to show a race really met on openPairKey.
 let uniqueRefusals = 0;
+// Every gameMatch.create's data, as the action wrote it (before the fake fills the NULL columns).
+const createdData: Row[] = [];
 
 function matchesWhere(r: Row, where: Record<string, unknown>): boolean {
   for (const [key, value] of Object.entries(where)) {
@@ -136,6 +138,7 @@ vi.mock("@/lib/prisma", () => ({
       },
       count: async ({ where }: { where: Record<string, unknown> }) => matches.filter((m) => matchesWhere(m, where)).length,
       create: async ({ data }: { data: Row }) => {
+        createdData.push({ ...data });
         // The two unique indexes: openPairKey, and (seriesId, seriesGame) where both are set (NULLs never collide).
         const seriesTaken =
           data.seriesId != null && data.seriesGame != null && matches.some((m) => m.seriesId === data.seriesId && m.seriesGame === data.seriesGame);
@@ -270,6 +273,7 @@ beforeEach(() => {
   published.mockReset();
   matchQueries.length = 0;
   uniqueRefusals = 0;
+  createdData.length = 0;
 });
 
 async function invited(space: { kind: "CIRCLE" | "COLLAB"; id: string } = { kind: "CIRCLE", id: CIRCLE }) {
@@ -1661,5 +1665,430 @@ describe("matches between connections (Phase C)", () => {
     await connInvited();
     expect(notifications).toEqual([]);
     expect(hiddenPushes).not.toHaveBeenCalled();
+  });
+});
+
+describe("best of three (Phase D)", () => {
+  const { playAgain } = actions;
+  const idOf = (res: unknown) => (res as { matchId: string }).matchId;
+  const row = (id: string) => matches.find((m) => m.id === id)!;
+  const turnRows = () => notifications.filter((n) => n.type === "GAME_MATCH_TURN");
+  const seriesQueries = () => matchQueries.filter((w) => Array.isArray(w.OR) && (w.OR as Record<string, unknown>[]).some((c) => "seriesId" in c));
+
+  /** A invites B to a best of three (game 1: A inviter, B moves first). */
+  async function seriesInvited(
+    game: "fourInARow" | "wordTiles" = "fourInARow",
+    space: { kind: "CIRCLE"; id: string } | { kind: "CONNECTION" } = { kind: "CIRCLE", id: CIRCLE },
+  ) {
+    me = A;
+    const res = await inviteToMatch({ game, space, inviteeId: B, bestOf: 3 });
+    if (res.error) throw new Error(res.error);
+    return res.matchId;
+  }
+
+  async function seriesStarted(...args: Parameters<typeof seriesInvited>) {
+    const id = await seriesInvited(...args);
+    me = B;
+    const res = await respondToMatchInvite({ matchId: id, accept: true });
+    if (res.error) throw new Error(res.error);
+    return id;
+  }
+
+  /** `winner` takes the game: the other player resigns it. */
+  async function take(winner: string, matchId: string) {
+    me = opponent(winner);
+    const res = await resignMatch({ matchId });
+    if (res.error) throw new Error(res.error);
+  }
+
+  /** A game that ends in a draw (finished, then marked DRAW as the board's rules would). */
+  async function draw(matchId: string) {
+    me = A;
+    await resignMatch({ matchId });
+    Object.assign(row(matchId), { endReason: "DRAW", winnerId: null });
+  }
+
+  const opponent = (id: string) => (id === A ? B : A);
+
+  async function next(as: string, matchId: string) {
+    me = as;
+    return playAgain({ matchId });
+  }
+
+  async function view(as: string, matchId: string) {
+    me = as;
+    const res = await getGameMatch({ matchId });
+    if (res.error) throw new Error(res.error);
+    return res.match;
+  }
+
+  it("stores seriesGame 1 (and no seriesId) on a best-of-three invite, which the invitee sees before answering", async () => {
+    const id = await seriesInvited();
+    expect(row(id)).toMatchObject({ status: "INVITED", seriesGame: 1, seriesId: null, isGroup: false, firstMoverId: B });
+    expect(createdData[0]).toMatchObject({ seriesGame: 1 });
+    expect(createdData[0]).not.toHaveProperty("seriesId");
+    const none = { game: 1, you: 0, them: 0, over: false, outcome: null, bestOf: 3 };
+    expect((await view(B, id)).series).toEqual(none);
+    expect((await view(A, id)).series).toEqual(none);
+    // Accepting starts game 1 exactly as any invite.
+    me = B;
+    expect(await respondToMatchInvite({ matchId: id, accept: true })).toMatchObject({ error: null });
+    expect(row(id)).toMatchObject({ status: "ACTIVE", seriesGame: 1, seriesId: null });
+    expect((await view(B, id)).series).toEqual(none);
+  });
+
+  it("writes exactly what it wrote before for a single game (bestOf omitted or 1), and refuses any other length", async () => {
+    me = A;
+    const plain = idOf(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B }));
+    matches = [];
+    const one = idOf(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B, bestOf: 1 }));
+    expect(createdData).toHaveLength(2);
+    for (const data of createdData) {
+      expect(data).not.toHaveProperty("seriesGame");
+      expect(data).not.toHaveProperty("seriesId");
+    }
+    // The same keys and values, apart from the two timestamps taken at the moment of each invite.
+    const timeless = (data: Row) => ({ ...data, inviteExpiresAt: null, inviterSeenAt: null });
+    expect(Object.keys(createdData[1]).sort()).toEqual(Object.keys(createdData[0]).sort());
+    expect(timeless(createdData[1])).toEqual(timeless(createdData[0]));
+    expect(plain).not.toBe(one);
+    expect(row(one)).toMatchObject({ seriesGame: null, seriesId: null });
+    expect((await view(B, one)).series).toBeNull();
+    // A finished single game offers the ordinary Play again, with no kind.
+    me = B;
+    await respondToMatchInvite({ matchId: one, accept: true });
+    await take(B, one);
+    expect((await view(A, one)).playAgain).toEqual({ state: "available" });
+    const again = idOf(await next(A, one));
+    expect(row(again)).toMatchObject({ status: "INVITED", seriesGame: null, seriesId: null });
+    for (const bestOf of [2, 0, 5, "3", null]) {
+      me = A;
+      matches = [];
+      expect(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B, bestOf } as never), String(bestOf)).toEqual({ error: "invalid" });
+      expect(matches).toHaveLength(0);
+    }
+  });
+
+  it("starts the Next game ACTIVE at once: the other first mover, the series' first game as seriesId, the finished game as rematchOfId", async () => {
+    const g1 = await seriesStarted();
+    row(g1).level = "expert";
+    await take(B, g1);
+    // A resignation is a game taken.
+    expect((await view(B, g1)).series).toEqual({ game: 1, you: 1, them: 0, over: false, outcome: null, bestOf: 3 });
+    expect((await view(A, g1)).series).toEqual({ game: 1, you: 0, them: 1, over: false, outcome: null, bestOf: 3 });
+    expect((await view(A, g1)).playAgain).toEqual({ state: "available", kind: "game" });
+    notifications = [];
+    pushActivity.mockReset();
+    published.mockReset();
+    const res = await next(A, g1);
+    expect(res).toMatchObject({ error: null });
+    const g2 = idOf(res);
+    expect(row(g2)).toMatchObject({
+      gameKey: "fourInARow",
+      spaceKind: "CIRCLE",
+      circleId: CIRCLE,
+      collabId: null,
+      inviterId: A,
+      inviteeId: B,
+      // B moved first in game 1.
+      firstMoverId: A,
+      level: "expert",
+      rematchOfId: g1,
+      seriesId: g1,
+      seriesGame: 2,
+      isGroup: false,
+      status: "ACTIVE",
+      openPairKey: `fourInARow:${A}:${B}`,
+      moves: "",
+    });
+    expect(row(g2).respondedAt).toBeInstanceOf(Date);
+    // No invite: no invite bell row or push; A (the tapper) moves first, so B gets no turn notice either.
+    expect(notifications).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(published).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        { channel: `game-matches:${A}`, event: "changed" },
+        { channel: `game-matches:${B}`, event: "changed" },
+      ]),
+    );
+    expect(await view(A, g2)).toMatchObject({ status: "ACTIVE", you: 1, turn: "you", series: { game: 2, you: 0, them: 1, over: false, outcome: null, bestOf: 3 } });
+    expect(await view(B, g2)).toMatchObject({ status: "ACTIVE", turn: "them", series: { game: 2, you: 1, them: 0, over: false, outcome: null, bestOf: 3 } });
+    expect((await view(B, g1)).playAgain).toEqual({ state: "started", matchId: g2, kind: "game" });
+    // Asking again, from either side or on the older game, only answers it.
+    expect(await next(B, g1)).toEqual({ error: null, matchId: g2 });
+    expect(await next(A, g1)).toEqual({ error: null, matchId: g2 });
+    expect(matches).toHaveLength(2);
+  });
+
+  it("tells the other player it is their turn only when they move first, through the ordinary turn notice", async () => {
+    const g1 = await seriesStarted();
+    await take(A, g1);
+    // B taps: A (the other player) moves first in game 2. A last looked at game 1 ten minutes ago, so A is pushed.
+    row(g1).inviterSeenAt = new Date(Date.now() - 10 * 60_000);
+    notifications = [];
+    pushActivity.mockReset();
+    const g2 = idOf(await next(B, g1));
+    expect(row(g2)).toMatchObject({ inviterId: B, inviteeId: A, firstMoverId: A, status: "ACTIVE" });
+    expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: g2 })]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${g2}`);
+    expect(pushActivity).toHaveBeenCalledTimes(1);
+    // Game 3: B moves first. A taps (B is the other player): B gets the turn row, not pushed while looking.
+    await take(B, g2);
+    row(g2).inviterSeenAt = new Date();
+    notifications = [];
+    pushActivity.mockReset();
+    const g3 = idOf(await next(A, g2));
+    expect(row(g3)).toMatchObject({ inviterId: A, inviteeId: B, firstMoverId: B, seriesGame: 3, seriesId: g1, rematchOfId: g2 });
+    expect(turnRows()).toEqual([expect.objectContaining({ recipientId: B, actorId: A, gameMatchId: g3 })]);
+    expect(pushActivity).not.toHaveBeenCalled();
+  });
+
+  it("honours the other player's Game notifications switch, and sends a hidden-chat peer only the neutral push", async () => {
+    const g1 = await seriesStarted();
+    await take(A, g1);
+    users[A].gameNotifications = false;
+    notifications = [];
+    pushActivity.mockReset();
+    const g2 = idOf(await next(B, g1));
+    expect(row(g2).firstMoverId).toBe(A);
+    expect(turnRows()).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(hiddenPushes).not.toHaveBeenCalled();
+    users[A].gameNotifications = true;
+    await take(B, g2);
+    // Game 3: B moves first; A taps, B hides the chat with A and is away.
+    hiddenPeers[B] = [A];
+    // B is game 2's inviter (B tapped Next game on game 1), away from it for ten minutes.
+    row(g2).inviterSeenAt = new Date(Date.now() - 10 * 60_000);
+    hiddenPushes.mockReset();
+    const g3 = idOf(await next(A, g2));
+    expect(row(g3).firstMoverId).toBe(B);
+    expect(turnRows()).toEqual([]);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(hiddenPushes).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes exactly one row for a double tap, two devices or both players at once", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    const [first, second] = await Promise.all([
+      (async () => ((me = A), playAgain({ matchId: g1 })))(),
+      (async () => ((me = A), playAgain({ matchId: g1 })))(),
+    ]);
+    expect(first).toMatchObject({ error: null });
+    expect(second).toEqual(first);
+    expect(uniqueRefusals).toBe(1);
+    expect(matches.filter((m) => m.seriesId === g1)).toHaveLength(1);
+
+    await take(A, idOf(first));
+    uniqueRefusals = 0;
+    const [fromA, fromB] = await Promise.all([
+      (async () => ((me = A), playAgain({ matchId: idOf(first) })))(),
+      (async () => ((me = B), playAgain({ matchId: idOf(first) })))(),
+    ]);
+    expect(fromA).toMatchObject({ error: null });
+    expect(fromB).toEqual(fromA);
+    expect(uniqueRefusals).toBe(1);
+    const thirds = matches.filter((m) => m.seriesId === g1 && m.seriesGame === 3);
+    expect(thirds).toHaveLength(1);
+    expect(thirds[0]).toMatchObject({ status: "ACTIVE", rematchOfId: idOf(first), firstMoverId: B });
+  });
+
+  it("is over once someone has taken two: no Next game, and Play again invites to a NEW best of three", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    const g2 = idOf(await next(B, g1));
+    await take(B, g2);
+    expect((await view(B, g2)).series).toEqual({ game: 2, you: 2, them: 0, over: true, outcome: "you", bestOf: 3 });
+    expect((await view(A, g2)).series).toEqual({ game: 2, you: 0, them: 2, over: true, outcome: "them", bestOf: 3 });
+    // Game 1 shows the same, current tally.
+    expect((await view(A, g1)).series).toEqual({ game: 1, you: 0, them: 2, over: true, outcome: "them", bestOf: 3 });
+    expect((await view(A, g2)).playAgain).toEqual({ state: "available", kind: "series" });
+    // A new best of three is an ordinary invite: its limiters apply.
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchInvite");
+    expect(await next(A, g2)).toEqual({ error: "rate_limited" });
+    rateLimit.mockResolvedValue(true);
+    notifications = [];
+    pushActivity.mockReset();
+    const fresh = idOf(await next(A, g2));
+    expect(row(fresh)).toMatchObject({
+      status: "INVITED",
+      inviterId: A,
+      inviteeId: B,
+      // g2's first mover was A (B tapped Next game on g1 and A moved first), so B moves first now.
+      firstMoverId: B,
+      rematchOfId: g2,
+      seriesGame: 1,
+      seriesId: null,
+    });
+    expect(notifications).toEqual([expect.objectContaining({ recipientId: B, actorId: A, type: "GAME_MATCH_INVITE", gameMatchId: fresh })]);
+    expect((await view(A, g2)).playAgain).toEqual({ state: "invitedByYou", matchId: fresh, kind: "series" });
+    expect((await view(B, g2)).playAgain).toEqual({ state: "invitedYou", matchId: fresh, kind: "series" });
+    expect((await view(B, fresh)).series).toEqual({ game: 1, you: 0, them: 0, over: false, outcome: null, bestOf: 3 });
+    // Accepting it (Play again from B) starts the new best of three's first game.
+    expect(await next(B, g2)).toEqual({ error: null, matchId: fresh });
+    expect(row(fresh).status).toBe("ACTIVE");
+    // The old series is untouched.
+    expect(matches.filter((m) => m.seriesId === g1)).toHaveLength(1);
+  });
+
+  it("counts a draw for nobody, alternates the first move and ends level after five games without anyone taking two", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    const g2 = idOf(await next(A, g1));
+    await draw(g2);
+    expect((await view(A, g2)).series).toMatchObject({ game: 2, you: 0, them: 1, over: false });
+    const g3 = idOf(await next(B, g2));
+    await take(A, g3);
+    const g4 = idOf(await next(A, g3));
+    await draw(g4);
+    const g5 = idOf(await next(B, g4));
+    expect(row(g5)).toMatchObject({ seriesGame: 5, seriesId: g1, rematchOfId: g4, status: "ACTIVE" });
+    expect([g1, g2, g3, g4, g5].map((id) => row(id).firstMoverId)).toEqual([B, A, B, A, B]);
+    expect((await view(B, g5)).series).toEqual({ game: 5, you: 1, them: 1, over: false, outcome: null, bestOf: 3 });
+    await draw(g5);
+    expect((await view(A, g5)).series).toEqual({ game: 5, you: 1, them: 1, over: true, outcome: "level", bestOf: 3 });
+    expect((await view(B, g5)).series).toEqual({ game: 5, you: 1, them: 1, over: true, outcome: "level", bestOf: 3 });
+    expect((await view(B, g5)).playAgain).toEqual({ state: "available", kind: "series" });
+    // No sixth game: Play again is a new best of three.
+    const fresh = idOf(await next(B, g5));
+    expect(row(fresh)).toMatchObject({ status: "INVITED", seriesGame: 1, seriesId: null, rematchOfId: g5, firstMoverId: A });
+    expect(matches.filter((m) => m.seriesId === g1)).toHaveLength(4);
+  });
+
+  it("ends early, with no result, when a game in it is abandoned or ends, or no Next game starts within a week", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    const g2 = idOf(await next(A, g1));
+    for (const endReason of ["ABANDONED", "ENDED"] as const) {
+      Object.assign(row(g2), { status: "FINISHED", endReason, winnerId: null, openPairKey: null, finishedAt: new Date() });
+      expect((await view(A, g2)).series, endReason).toEqual({ game: 2, you: 0, them: 1, over: true, outcome: "ended", bestOf: 3 });
+      expect((await view(A, g1)).series, endReason).toMatchObject({ over: true, outcome: "ended" });
+      // That game has no Play again; game 1's next game stands, so it is only answered.
+      expect((await view(A, g2)).playAgain, endReason).toBeNull();
+      expect(await next(A, g2), endReason).toEqual({ error: "unavailable" });
+      expect(await next(A, g1), endReason).toEqual({ error: null, matchId: g2 });
+    }
+
+    // A week after a game finished with nobody starting the next one: ended, and Play again starts a new best of three.
+    matches = [];
+    const { MATCH_IDLE_TTL_MS } = await import("@/lib/games/matches");
+    const h1 = await seriesStarted();
+    await take(A, h1);
+    row(h1).finishedAt = new Date(Date.now() - MATCH_IDLE_TTL_MS + 60_000);
+    expect((await view(B, h1)).series).toMatchObject({ over: false, outcome: null });
+    expect((await view(B, h1)).playAgain).toEqual({ state: "available", kind: "game" });
+    row(h1).finishedAt = new Date(Date.now() - MATCH_IDLE_TTL_MS);
+    expect((await view(B, h1)).series).toEqual({ game: 1, you: 0, them: 1, over: true, outcome: "ended", bestOf: 3 });
+    expect((await view(B, h1)).playAgain).toEqual({ state: "available", kind: "series" });
+    const fresh = idOf(await next(B, h1));
+    expect(row(fresh)).toMatchObject({ status: "INVITED", seriesGame: 1, seriesId: null, rematchOfId: h1 });
+  });
+
+  it("refuses a non-player, a blocked pair, a locked hidden-chat peer and a pair that can no longer play there, writing nothing", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    notifications = [];
+    expect(await next(C, g1)).toEqual({ error: "not_found" });
+    blocks.add(`${B}|${A}`);
+    expect(await next(A, g1)).toEqual({ error: "not_found" });
+    expect(await next(B, g1)).toEqual({ error: "not_found" });
+    blocks.clear();
+    hiddenPeers[A] = [B];
+    expect(await next(A, g1)).toEqual({ error: "hidden_locked" });
+    hiddenPeers = {};
+    circleMembers.delete(B);
+    expect(await next(A, g1)).toEqual({ error: "unavailable" });
+    circleMembers.add(B);
+    users[B].status = "SUSPENDED";
+    expect(await next(A, g1)).toEqual({ error: "unavailable" });
+    users[B] = { ...verified("Bola"), emailVerified: null };
+    expect(await next(A, g1)).toEqual({ error: "unavailable" });
+    users[B] = verified("Bola");
+    expect(matches).toHaveLength(1);
+    expect(notifications).toHaveLength(0);
+    expect(await next(A, g1)).toMatchObject({ error: null });
+    expect(matches).toHaveLength(2);
+  });
+
+  it("answers already_open, with its id, when the pair has another open game of this game", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    me = B;
+    const openId = idOf(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: A }));
+    expect(await next(A, g1)).toEqual({ error: "already_open", matchId: openId });
+    expect(matches.filter((m) => m.seriesId === g1)).toHaveLength(0);
+  });
+
+  it("charges only the manage limiter: no invite limiter or open-invite cap stops a Next game", async () => {
+    const g1 = await seriesStarted();
+    await take(B, g1);
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchManage");
+    expect(await next(A, g1)).toEqual({ error: "rate_limited" });
+    expect(matches).toHaveLength(1);
+    rateLimit.mockImplementation(async (name) => name !== "gameMatchInvite" && name !== "gameMatchInvitePair");
+    for (let i = 0; i < 10; i++) {
+      matches.push({ id: `cfiller${i}`, isGroup: false, inviterId: A, inviteeId: `cother${i}`, status: "INVITED", inviteExpiresAt: new Date(Date.now() + 60_000) });
+    }
+    rateLimit.mockClear();
+    expect(await next(A, g1)).toMatchObject({ error: null });
+    expect(rateLimit).toHaveBeenCalledWith("gameMatchManage", A);
+    expect(rateLimit).not.toHaveBeenCalledWith("gameMatchInvite", A);
+    expect(rateLimit).not.toHaveBeenCalledWith("gameMatchInvitePair", `${A}:${B}`);
+    expect(matches.filter((m) => m.seriesId === g1)).toHaveLength(1);
+  });
+
+  it("deals each Word Tiles game of a best of three from a new secret", async () => {
+    const g1 = await seriesStarted("wordTiles");
+    await take(A, g1);
+    const g2 = idOf(await next(A, g1));
+    expect(row(g2)).toMatchObject({ gameKey: "wordTiles", status: "ACTIVE", seriesGame: 2, seriesId: g1, firstMoverId: A });
+    expect(row(g2).secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    expect(row(g2).secretSeed).not.toBe(row(g1).secretSeed);
+    expect(await view(A, g2)).toMatchObject({ you: 1, turn: "you", wordTiles: { bagCount: 86 }, series: { game: 2, you: 1, them: 0 } });
+  });
+
+  it("plays a best of three between connections, and stops when the connection is gone", async () => {
+    circleMembers = new Set();
+    collabMembers = new Set();
+    connections = [{ requesterId: B, targetId: A, status: "ACCEPTED" }];
+    const g1 = await seriesStarted("fourInARow", { kind: "CONNECTION" });
+    expect(row(g1)).toMatchObject({ spaceKind: "CONNECTION", circleId: null, collabId: null, seriesGame: 1 });
+    await take(B, g1);
+    const g2 = idOf(await next(A, g1));
+    expect(row(g2)).toMatchObject({ spaceKind: "CONNECTION", circleId: null, collabId: null, status: "ACTIVE", seriesGame: 2, seriesId: g1 });
+    expect((await view(B, g2)).space).toEqual({ kind: "CONNECTION", id: null, name: null });
+    await take(B, g2);
+    connections = [];
+    expect(await next(A, g2)).toEqual({ error: "unavailable" });
+    expect(matches).toHaveLength(2);
+  });
+
+  it("works out a list's series in one batched query, with an exact select, and none when the list has no series", async () => {
+    const s1 = await seriesStarted();
+    await take(B, s1);
+    const s2 = idOf(await next(A, s1));
+    me = A;
+    const chessSeries = idOf(await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B, bestOf: 3 }));
+    me = A;
+    const single = idOf(await inviteToMatch({ game: "ticTacToe", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B }));
+    matchQueries.length = 0;
+    me = A;
+    const list = await getGameMatches();
+    expect(list.error).toBeNull();
+    const views = (list as { matches: Array<{ id: string; series: unknown }> }).matches;
+    expect(views.find((v) => v.id === s1)!.series).toEqual({ game: 1, you: 0, them: 1, over: false, outcome: null, bestOf: 3 });
+    expect(views.find((v) => v.id === s2)!.series).toEqual({ game: 2, you: 0, them: 1, over: false, outcome: null, bestOf: 3 });
+    expect(views.find((v) => v.id === chessSeries)!.series).toEqual({ game: 1, you: 0, them: 0, over: false, outcome: null, bestOf: 3 });
+    expect(views.find((v) => v.id === single)!.series).toBeNull();
+    expect(seriesQueries()).toHaveLength(1);
+    expect(seriesQueries()[0]).toMatchObject({ isGroup: false });
+    const roots = (seriesQueries()[0].OR as Array<{ id?: { in: string[] }; seriesId?: { in: string[] } }>).flatMap((c) => c.id?.in ?? c.seriesId?.in ?? []);
+    expect(new Set(roots)).toEqual(new Set([s1, chessSeries]));
+    // Nothing in a series: no lookup at all.
+    matches = matches.filter((m) => m.seriesGame == null);
+    matchQueries.length = 0;
+    await getGameMatches();
+    expect(seriesQueries()).toHaveLength(0);
   });
 });

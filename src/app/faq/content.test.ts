@@ -139,6 +139,38 @@ describe("inviting connections to a game (Phase C)", () => {
   });
 });
 
+describe("best of three (Phase D)", () => {
+  const GAMES = ["play-four-in-a-row", "play-chess", "play-pool", "play-snooker", "play-word-tiles", "play-tic-tac-toe"] as const;
+  const englishEntry = (id: string) => {
+    const from = sectionsSource.indexOf(`id: "${id}"`);
+    return sectionsSource.slice(from, sectionsSource.indexOf("\n      },\n", from));
+  };
+
+  it("names Best of three in all six game entries, and the invite choice and both buttons in Four in a Row, as the app labels them", () => {
+    const en = DICTIONARIES.en.games.four.together;
+    for (const id of GAMES) expect(englishEntry(id), id).toContain(`<strong>${en.bestOfThree}</strong>`);
+    for (const label of [en.singleGame, en.seriesNext, en.seriesAgain]) expect(englishEntry("play-four-in-a-row")).toContain(`<strong>${label}</strong>`);
+    expect(englishEntry("play-four-in-a-row")).toContain("never stored");
+    expect(englishEntry("play-four-in-a-row").replace(/\s+/g, " ")).toContain("can no longer play each other");
+    for (const language of LANGUAGES) {
+      const tt = DICTIONARIES[language].games.four.together;
+      for (const id of GAMES) expect(FAQ_CONTENT[language].items[id].a, `${language} ${id}`).toContain(`**${tt.bestOfThree}**`);
+      for (const label of [tt.singleGame, tt.seriesNext, tt.seriesAgain]) {
+        expect(FAQ_CONTENT[language].items["play-four-in-a-row"].a, `${language} ${label}`).toContain(`**${label}**`);
+      }
+      // Next game is named again where the entry says it isn't available once the two can no longer play.
+      expect(FAQ_CONTENT[language].items["play-four-in-a-row"].a.split(`**${tt.seriesNext}**`).length - 1, language).toBe(2);
+    }
+  });
+
+  it("no longer says flatly that nothing is added up or that there are no totals, in English", () => {
+    for (const id of GAMES) {
+      const entry = englishEntry(id).replace(/\s+/g, " ");
+      expect(entry, id).not.toMatch(/no scores, totals or rankings|: nothing is added up/);
+    }
+  });
+});
+
 describe("private profile pictures note", () => {
   it("exists in every language, as plain text the page can draw", () => {
     for (const language of ["en", ...LANGUAGES] as const) {

@@ -53,9 +53,12 @@ import {
   pairPlayable,
   settleLapsedMatch,
   signalPlayers,
+  seriesStateOf,
   venueOfMatch,
   viewWithPlayAgain,
+  type MatchVenue,
 } from "@/lib/games/matches-data";
+import { SERIES_BEST_OF, nextSeriesGame, seriesNextFirstMover, type SeriesState } from "@/lib/games/match-series";
 import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 
 // Shared Games hub matches (Phase 3: Four in a Row head-to-head; Phase 4: Chess on the same actions; rules and framing src/lib/games/matches.ts, server
@@ -69,7 +72,8 @@ import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 // "unavailable". A match with a hidden-chat peer answers "hidden_locked" until the PIN unlock is live. Moves are
 // written guarded on the move count the player's board showed (optimistic concurrency): a double tap or a stale board
 // gets "stale" and reloads. Browsers get MatchView only (two names, a space name, the moves): never a User row.
-// Matches never change anyone's solo levels (GameProgress), and nothing ranks, totals or compares anyone.
+// Matches never change anyone's solo levels (GameProgress), and nothing ranks, totals or compares anyone (a best of
+// three only counts the games of that one series, worked out when shown).
 // Word Tiles (Phase 6) keeps hidden information on the server: the invite is created with a random secret its bag comes
 // from (word-tiles/match-random.ts), every move is checked against the dictionary here, and each player's view carries
 // only their own rack and the bag's count (matches.ts buildMatchView). A refused word answers illegal_move with the
@@ -78,6 +82,9 @@ import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
 // person, game, space and level, as an ordinary invite from the one who asks under the same invite limits; the first
 // move alternates. Exactly one play-again match stands per finished match: a second tap, the other device or the other
 // player asking at the same moment get that one (the other player's ask accepts it), never a second row.
+// Best of three (Phase D, match-series.ts): inviteToMatch with bestOf 3 makes the first game of a series; playAgain on
+// a game of a series that isn't over starts its next game at once ("Next game", no invite), and after the series it
+// invites to a new one. The series' tally is worked out from its games on every read, never stored.
 
 type Result<T = object> = ({ error: null } & T) | { error: MatchError; matchId?: string; refusal?: MoveRefusal };
 
@@ -176,16 +183,19 @@ export async function searchMatchOpponents(input: {
  * header: one generic "unavailable"), a hidden-chat peer while locked, too many unanswered invites, or a pair that
  * already has an open match of this game (already_open, with its id when the inviter may open it). The invitee gets a
  * bell row and a push (matches-data notifyMatchInvite); the invite expires unanswered after MATCH_INVITE_TTL_MS.
+ * `bestOf` 3 (Phase D) makes it the first game of a best of three (seriesGame 1); left out, or 1, it is a single game
+ * exactly as before.
  */
 export async function inviteToMatch(input: {
   game: MatchGame;
   space: { kind: "CIRCLE" | "COLLAB"; id: string } | { kind: "CONNECTION" };
   inviteeId: string;
+  bestOf?: 1 | 3;
 }): Promise<Result<{ matchId: string }>> {
   const user = await requireVerifiedUser();
   const parsed = gameMatchInviteSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
-  const { game, space, inviteeId } = parsed.data;
+  const { game, space, inviteeId, bestOf } = parsed.data;
   if (inviteeId === user.id) return { error: "self" };
   if (!(await checkRateLimit("gameMatchInvite", user.id))) return { error: "rate_limited" };
   if (!(await pairPlayable(user, inviteeId, space))) return { error: "unavailable" };
@@ -210,6 +220,7 @@ export async function inviteToMatch(input: {
         inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
         inviterSeenAt: now,
         ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+        ...(bestOf === SERIES_BEST_OF ? { seriesGame: 1 } : {}),
       },
       select: { id: true },
     });
@@ -391,6 +402,74 @@ async function answerRematch(
 }
 
 /**
+ * "Next game" in a best of three that isn't over (Phase D; playAgain has already checked the finished game, that no
+ * next game stands and that the pair can still play in its venue): the series' next game starts at once, ACTIVE (both
+ * agreed to the series when its invite was accepted), with the same game, venue and level, seriesId = the first game,
+ * the next number, rematchOfId = the finished game, and the first move to whoever didn't have it in the finished game
+ * (Word Tiles gets a new secret, so a new bag). Refused ("unavailable") unless `previous` is the series' latest game and
+ * another game may follow (match-series.ts nextSeriesGame). It holds the pair's openPairKey like any open match, so two
+ * taps, two devices or both players at once meet on that key or on (seriesId, seriesGame): exactly one row, every
+ * caller gets its id; another open match of the pair answers already_open with its id. No invite is made, so the
+ * invite limiters and MATCH_MAX_OPEN_INVITES don't apply (gameMatchManage, already applied, does). The other player
+ * gets the ordinary turn notice (notifyMatchTurn) only when they move first; either way both hubs are signalled.
+ */
+async function startNextSeriesGame(
+  user: { id: string; name: string | null },
+  previous: StandingRematch,
+  series: SeriesState,
+  otherId: string,
+  space: MatchVenue,
+  now: Date,
+): Promise<Result<{ matchId: string }>> {
+  const seriesGame = nextSeriesGame(series, previous);
+  if (seriesGame === null || !isMatchGame(previous.gameKey)) return { error: "unavailable" };
+  const game = previous.gameKey;
+  const firstMoverId = seriesNextFirstMover(previous);
+  const openPairKey = matchPairKey(game, user.id, otherId);
+  let matchId: string;
+  try {
+    const created = await prisma.gameMatch.create({
+      data: {
+        gameKey: game,
+        spaceKind: space.kind,
+        circleId: space.kind === "CIRCLE" ? space.id : null,
+        collabId: space.kind === "COLLAB" ? space.id : null,
+        inviterId: user.id,
+        inviteeId: otherId,
+        firstMoverId,
+        level: previous.level,
+        rematchOfId: previous.id,
+        seriesId: series.rootId,
+        seriesGame,
+        isGroup: false,
+        status: "ACTIVE",
+        openPairKey,
+        inviteExpiresAt: now,
+        respondedAt: now,
+        inviterSeenAt: now,
+        ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+      },
+      select: { id: true },
+    });
+    matchId = created.id;
+  } catch (err) {
+    // The other player (or another tap) started this next game at this moment: answer theirs. Otherwise the pair has
+    // another open match of this game (already_open, with its id, as inviteToMatch answers).
+    if (!isUniqueConstraintError(err)) throw err;
+    const raced = await findRematch(previous.id, now);
+    if (raced) return { error: null, matchId: raced.id };
+    const open = await prisma.gameMatch.findUnique({ where: { openPairKey }, select: { id: true } });
+    return { error: "already_open", ...(open ? { matchId: open.id } : {}) };
+  }
+  if (firstMoverId === otherId) {
+    const otherSeenAt = previous.inviterId === otherId ? previous.inviterSeenAt : previous.inviteeSeenAt;
+    await notifyMatchTurn(matchId, { id: user.id, name: user.name }, otherId, otherSeenAt, now);
+  }
+  await signalPlayers([user.id, otherId]);
+  return { error: null, matchId };
+}
+
+/**
  * "Play again" on a finished match with a real result (matches.ts playAgainAllowed; otherwise "unavailable"): a new
  * match of the same game with the same person, in the same Circle or Collab (or again as connections), at the same level, the caller inviting and
  * whoever did not move first last time moving first (Word Tiles gets a new secret, so a new bag). Idempotent: when a
@@ -398,6 +477,9 @@ async function answerRematch(
  * other is just returned), and two asks at the same moment meet on the pair's openPairKey, the loser answering the
  * winner's row. The pair must still be able to play there, and a new invite counts against the same limits as
  * inviteToMatch (rate limits, MATCH_MAX_OPEN_INVITES). The other player is notified like any invite.
+ * Best of three (Phase D): on a game of a series that isn't over it is "Next game" (startNextSeriesGame: the next game
+ * starts at once, no invite); once the series is over or ended early it invites to a NEW best of three (its first game,
+ * seriesGame 1, everything else as above). A single game stays a single game.
  */
 export async function playAgain(input: { matchId: string }): Promise<Result<{ matchId: string }>> {
   const user = await requireVerifiedUser();
@@ -416,6 +498,9 @@ export async function playAgain(input: { matchId: string }): Promise<Result<{ ma
   const otherId = opponentOf(previous, user.id);
   const space = venueOfMatch(previous);
   if (!space || !(await pairPlayable(user, otherId, space))) return { error: "unavailable" };
+  // Best of three (Phase D): while the series goes on, this is "Next game"; once it is over, a NEW best of three.
+  const series = await seriesStateOf(previous, now);
+  if (series && !series.over) return startNextSeriesGame(user, previous, series, otherId, space, now);
   if (!(await checkRateLimit("gameMatchInvite", user.id))) return { error: "rate_limited" };
   if ((await countOpenInvitesFrom(user.id)) >= MATCH_MAX_OPEN_INVITES) return { error: "too_many_invites" };
   if (!(await checkRateLimit("gameMatchInvitePair", `${user.id}:${otherId}`))) return { error: "rate_limited" };
@@ -439,6 +524,7 @@ export async function playAgain(input: { matchId: string }): Promise<Result<{ ma
         inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
         inviterSeenAt: now,
         ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+        ...(series ? { seriesGame: 1 } : {}),
       },
       select: { id: true },
     });

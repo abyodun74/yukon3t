@@ -537,10 +537,12 @@ export const gameMatchOpponentsSchema = z.object({
   space: gameMatchVenueSchema,
   query: z.string().trim().max(60).optional(),
 });
+// `bestOf` (Games hub Phase D): 1 = a single game (also when left out, as older tabs send it), 3 = a best of three.
 export const gameMatchInviteSchema = z.object({
   game: z.enum(MATCH_GAMES),
   space: gameMatchVenueSchema,
   inviteeId: z.string().cuid(),
+  bestOf: z.union([z.literal(1), z.literal(3)]).default(1),
 });
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
 // A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker), one Word Tiles token or one

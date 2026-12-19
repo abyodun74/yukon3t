@@ -184,11 +184,27 @@ describe("the view", () => {
     expect(buildMatchView(row(), "cstranger001", person, space)).toBeNull();
   });
 
-  it("carries nothing but this match: no totals, ratings or records", () => {
+  it("carries nothing but this match: no totals, ratings or records (a single game has no series)", () => {
     const view = buildMatchView(row(), INVITEE, person, space)!;
     expect(Object.keys(view).sort()).toEqual(
-      ["game", "id", "inviteExpiresAt", "moveCount", "moves", "opponent", "playAgain", "result", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
+      ["game", "id", "inviteExpiresAt", "moveCount", "moves", "opponent", "playAgain", "result", "series", "space", "status", "turn", "updatedAt", "you", "youInvited"].sort(),
     );
+    expect(view.series).toBeNull();
+  });
+
+  it("carries a best of three's tally from the series state only, mirrored for the two players (Phase D)", () => {
+    const series = {
+      rootId: "cmatch000001",
+      games: 2,
+      lastId: "cmatch000002",
+      taken: { [INVITER]: 1, [INVITEE]: 0 },
+      over: false,
+      outcome: null,
+      ids: ["cmatch000001", "cmatch000002"],
+    };
+    const game2 = row({ id: "cmatch000002", seriesGame: 2, seriesId: "cmatch000001" });
+    expect(buildMatchView(game2, INVITER, person, space, {}, null, series)!.series).toEqual({ game: 2, you: 1, them: 0, over: false, outcome: null, bestOf: 3 });
+    expect(buildMatchView(game2, INVITEE, person, space, {}, null, series)!.series).toEqual({ game: 2, you: 0, them: 1, over: false, outcome: null, bestOf: 3 });
   });
 
   it("plays a match between two connections (Phase C) by the same rules, its venue named by the screen, not the server", () => {

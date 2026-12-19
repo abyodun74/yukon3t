@@ -23,7 +23,9 @@
 // Framing (owner rule): only who won THIS game is shown. No scores, ratings, totals, streaks, win rates, leaderboards or
 // prizes are stored or computed, and a match never changes anyone's solo levels. One carve-out (Phase 6, Word Tiles):
 // that game decides itself on points, so its view carries the two totals of THAT game only (worked out from its moves on
-// every read, never stored, never added up across games).
+// every read, never stored, never added up across games). And one more (Phase D, best of three): a series' view says
+// how many games of THAT series each player took, worked out from the series' own games on every read (match-series.ts),
+// never stored, never carried into another series.
 // Word Tiles also has hidden information (each player's rack, the bag's order): its rules need the match's server-only
 // secret and the dictionary, which the server passes in as a MatchContext (matches-data.ts matchContext); without one,
 // a Word Tiles game has no state here (a browser never replays it: it gets a view with only what it may see).
@@ -52,6 +54,7 @@ import {
 } from "@/lib/games/word-tiles/match";
 import { WT_MOVE_TOKEN, type MoveError, type WordTilesState } from "@/lib/games/word-tiles/rules";
 import { TTT_MATCH_VARIANT, TTT_MOVE_PATTERN, formatCells, parseCells, replayCells, type TttState } from "@/lib/games/tictactoe/rules";
+import type { SeriesState } from "@/lib/games/match-series";
 
 /** The games that can be played as a shared match. */
 export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe"] as const satisfies readonly GameKey[];
@@ -134,6 +137,10 @@ export type MatchRow = {
   isGroup?: boolean;
   /** The level played (beginner / intermediate / expert), or null; a play-again match copies it. */
   level?: string | null;
+  /** Best of three (Phase D, match-series.ts): this game's number in its series (1..5), or null for a single game. */
+  seriesGame?: number | null;
+  /** Best of three: the series' first game (null on the first game itself and on a single game). */
+  seriesId?: string | null;
 };
 
 /** What the server passes the rules of a game with hidden information (Word Tiles): see the header. */
@@ -455,6 +462,10 @@ export function seenWriteDue(seenAt: Date | null, now: Date): boolean {
 // first in the finished match moves first in the new one. A finished match has at most one standing play-again match
 // (asked, being played or played): asking again answers that one, and when the other player already asked, asking
 // accepts it. Nothing is counted across the two games.
+// In a best of three (Phase D, match-series.ts) "Play again" on a finished game of a series that isn't over is "Next
+// game": it starts the series' next game at once (already ACTIVE: agreeing to the series was the consent), and that
+// game is the finished game's play-again match. Once the series is over (or ended early) it is "Play again" as above,
+// an invite to a NEW best of three. `kind` in the view says which ("game" / "series"); a single game has no kind.
 
 /** Whether a match ended in a way that offers "Play again": FINISHED with a real result (not ABANDONED / ENDED). */
 export function playAgainAllowed(match: Pick<MatchRow, "status" | "endReason">): boolean {
@@ -477,17 +488,62 @@ export type PlayAgainRow = Pick<MatchRow, "id" | "status" | "inviterId">;
  * `available` when no play-again match stands; `invitedByYou` / `invitedYou` while its invite waits for an answer;
  * `started` once it was accepted (being played or already played). `matchId` is the play-again match's id.
  */
-export type MatchPlayAgain = null | { state: "available" | "invitedByYou" | "invitedYou" | "started"; matchId?: string };
+export type MatchPlayAgain = null | {
+  state: "available" | "invitedByYou" | "invitedYou" | "started";
+  matchId?: string;
+  /** Only on a game of a best of three: "game" = the series' next game, "series" = a new best of three. */
+  kind?: "game" | "series";
+};
 
+/** `series`: the best of three the match belongs to (null for a single game, whose view never has a kind). */
 export function playAgainView(
   match: Pick<MatchRow, "status" | "endReason">,
   viewerId: string,
   rematch: PlayAgainRow | null,
+  series: SeriesState | null = null,
 ): MatchPlayAgain {
   if (!playAgainAllowed(match)) return null;
-  if (rematch?.status === "INVITED") return { state: rematch.inviterId === viewerId ? "invitedByYou" : "invitedYou", matchId: rematch.id };
-  if (rematch?.status === "ACTIVE" || rematch?.status === "FINISHED") return { state: "started", matchId: rematch.id };
-  return { state: "available" };
+  const view: NonNullable<MatchPlayAgain> =
+    rematch?.status === "INVITED"
+      ? { state: rematch.inviterId === viewerId ? "invitedByYou" : "invitedYou", matchId: rematch.id }
+      : rematch?.status === "ACTIVE" || rematch?.status === "FINISHED"
+        ? { state: "started", matchId: rematch.id }
+        : { state: "available" };
+  if (!series) return view;
+  // The standing match is the series' next game, or (once the series is over) the first game of a new one.
+  const kind = rematch ? (series.ids.includes(rematch.id) ? "game" : "series") : series.over ? "series" : "game";
+  return { ...view, kind };
+}
+
+/**
+ * A best of three as one player sees it on one of its games: this game's number, how many games each of the two took
+ * so far in THIS series (worked out from its games, match-series.ts), whether it is over and how it ended from the
+ * viewer's side ("level": SERIES_MAX_GAMES games without anyone taking two; "ended": ended early, no result).
+ */
+export type MatchSeries = {
+  game: number;
+  you: number;
+  them: number;
+  over: boolean;
+  outcome: "you" | "them" | "level" | "ended" | null;
+  bestOf: 3;
+};
+
+export function seriesViewOf(
+  state: SeriesState,
+  match: Pick<MatchRow, "inviterId" | "inviteeId" | "seriesGame">,
+  viewerId: string,
+): MatchSeries {
+  const other = opponentOf(match, viewerId);
+  const { outcome } = state;
+  return {
+    game: match.seriesGame ?? 1,
+    you: state.taken[viewerId] ?? 0,
+    them: state.taken[other] ?? 0,
+    over: state.over,
+    outcome: outcome === null ? null : typeof outcome === "object" ? (outcome.takenBy === viewerId ? "you" : "them") : outcome,
+    bestOf: 3,
+  };
 }
 
 // ---------- What a browser gets ----------
@@ -520,11 +576,17 @@ export type MatchView = {
   updatedAt: string;
   /** "Play again" on a finished match (playAgainView); null otherwise. */
   playAgain: MatchPlayAgain;
+  /** Best of three (Phase D): the series this game belongs to (seriesViewOf); null for a single game. */
+  series: MatchSeries | null;
   /** Word Tiles only (then `moves` is the PUBLIC list too): this player's own view of the game (word-tiles/match.ts). */
   wordTiles?: WordTilesMatchView;
 };
 
-/** `rematch`: the match's standing play-again match (the server looks it up; null when there is none). */
+/**
+ * `rematch`: the match's standing play-again match (the server looks it up; null when there is none). `series`: where
+ * its best of three stands (match-series.ts seriesState, worked out by the server from the series' games); null for a
+ * single game.
+ */
 export function buildMatchView(
   match: Omit<MatchRow, "spaceKind"> & { updatedAt: Date },
   viewerId: string,
@@ -532,6 +594,7 @@ export function buildMatchView(
   space: MatchVenueView,
   ctx: MatchContext = {},
   rematch: PlayAgainRow | null = null,
+  series: SeriesState | null = null,
 ): MatchView | null {
   const you = matchPlayerOf(match, viewerId);
   if (!you || !isMatchGame(match.gameKey)) return null;
@@ -564,7 +627,8 @@ export function buildMatchView(
         : null,
     inviteExpiresAt: match.inviteExpiresAt.toISOString(),
     updatedAt: match.updatedAt.toISOString(),
-    playAgain: playAgainView(match, viewerId, rematch),
+    playAgain: playAgainView(match, viewerId, rematch, series),
+    series: series ? seriesViewOf(series, match, viewerId) : null,
     ...(wordTiles ? { wordTiles } : {}),
   };
 }

@@ -13,7 +13,7 @@ import {
 import { useGamesText } from "@/components/games/games-text";
 import { CueTable, type CuePlayback } from "@/components/games/cue-table";
 import { cueBallName, cueBallsOnTable, cueStatusLine, describeCueShot, type CueActor } from "@/components/games/cue-text";
-import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, SeriesBar, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
@@ -355,6 +355,7 @@ export function CueMatches({ game, viewerId, openMatchId }: { game: Game; viewer
               <p className="text-sm">{view.you === 1 ? t.together.youBreak : format(t.together.themBreak, { name })}</p>
               {view.status === "ACTIVE" && <p className="text-sm">{cueStatusLine(words, state, mySide, { kind: "them", name })}</p>}
             </div>
+            <SeriesBar view={view} name={name} />
             {view.status === "ACTIVE" && (
               <p className="text-base font-semibold" aria-hidden="true">
                 {playback ? t.rolling : view.turn === "you" ? tt.yourTurn : format(tt.theirTurn, { name })}

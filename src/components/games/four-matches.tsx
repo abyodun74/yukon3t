@@ -10,7 +10,7 @@ import {
   resignMatch,
   respondToMatchInvite,
 } from "@/app/actions/game-matches";
-import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, SeriesBar, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useGamesText } from "@/components/games/games-text";
 import { FourBoard, FourDiscSwatch } from "@/components/games/four-board";
 import { useUiText } from "@/components/ui-text";
@@ -299,6 +299,7 @@ export function FourMatches({ viewerId, openMatchId }: { viewerId: string; openM
                 <span dir="auto">{venueHeader(view.space, tt)}</span>
               </p>
             </div>
+            <SeriesBar view={view} name={name} />
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {([view.you, them] as Player[]).map((player) => (
                 <span key={player} className="inline-flex items-center gap-1.5">

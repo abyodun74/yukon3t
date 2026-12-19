@@ -23,9 +23,12 @@ import { firstMoverOf } from "@/lib/games/matches";
 // other player's would be their hidden rack), "-" a pass; all separated by spaces), how it ended and, from your side,
 // this game's result, the level it was played at (GameMatch.level, null when the game has none) and, for a game
 // started with "Play again" (Games hub Phase B), `playAgainOf` = the id of the game it followed (GameMatch.rematchOfId,
-// always a game between the same two people; null otherwise). Word Tiles' server-only bag secret (GameMatch.secretSeed)
-// is never selected.
-// Nothing else exists to export: no totals, ratings or records are kept.
+// always a game between the same two people; null otherwise), and for a game of a best of three (Games hub Phase D)
+// `seriesGame` = its number in the series (1 to 5; null for a single game) and `seriesFirstGame` = the id of the
+// series' first game (GameMatch.seriesId; null for the first game itself and for a single game). Word Tiles' server-only
+// bag secret (GameMatch.secretSeed) is never selected.
+// Nothing else exists to export: no totals, ratings or records are kept (a best of three's tally is worked out from its
+// games, which are all here).
 
 /** Most recent matches; a longer history is cut with `truncated: true`. */
 export const GAME_MATCH_EXPORT_LIMIT = 500;
@@ -57,6 +60,8 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
       firstMoverId: true,
       level: true,
       rematchOfId: true,
+      seriesGame: true,
+      seriesId: true,
       status: true,
       moves: true,
       winnerId: true,
@@ -89,6 +94,8 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         yourMark: row.gameKey === "ticTacToe" ? (youFirst ? "X" : "O") : null,
         level: row.level,
         playAgainOf: row.rematchOfId,
+        seriesGame: row.seriesGame,
+        seriesFirstGame: row.seriesId,
         status: row.status,
         moves: row.gameKey === "wordTiles" ? publicMoveList(row.moves) : row.moves,
         endReason: row.endReason,

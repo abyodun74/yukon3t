@@ -248,7 +248,7 @@ export const games: typeof gamesEn = {
       not_solved: "Não foi possível confirmar que esta partida foi concluída. Tente uma nova partida.",
     },
     together: {
-      intro: "Jogue com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs. Só aparece quem fez quatro em linha em cada partida: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+      intro: "Jogue com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. Só aparece quem fez quatro em linha em cada partida e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e estas partidas nunca abrem níveis.",
       newInvite: "Convidar alguém para jogar",
       spaceLabel: "Onde vocês dois estão",
       spaceCircle: "Circle: {name}",
@@ -296,6 +296,23 @@ export const games: typeof gamesEn = {
       playAgainInvitedYou: "{name} quer jogar de novo.",
       playAgainStarted: "Você e {name} já começaram uma nova partida.",
       playAgainOpen: "Abrir a nova partida",
+      lengthLabel: "Quantas partidas",
+      singleGame: "Uma partida só",
+      bestOfThree: "Melhor de três",
+      seriesAbout: "Até cinco partidas, até um de vocês levar duas. Empate não conta para ninguém.",
+      seriesGame: "Melhor de três · partida {n}",
+      seriesTally: "Você {you} · {them} {name}",
+      seriesTallySpoken: "Partidas que cada um levou nesta melhor de três: você {you}, {name} {them}.",
+      seriesYou: "Você levou duas partidas e ficou com esta melhor de três.",
+      seriesThem: "{name} levou duas partidas e ficou com esta melhor de três.",
+      seriesLevel: "Foram cinco partidas e ninguém levou duas, então esta melhor de três termina aqui.",
+      seriesEnded: "Esta melhor de três terminou antes da hora, sem resultado.",
+      seriesNext: "Próxima partida",
+      seriesNextYouFirst: "Na próxima partida, você começa.",
+      seriesNextThemFirst: "Na próxima partida, {name} começa.",
+      seriesNextStarted: "A próxima partida desta melhor de três já começou.",
+      seriesNextOpen: "Abrir a próxima partida",
+      seriesAgain: "Outra melhor de três",
       result: {
         you: "Você fez quatro em linha. Esta partida é sua.",
         them: "{name} fez quatro em linha e ficou com esta partida.",
@@ -446,7 +463,7 @@ export const games: typeof gamesEn = {
       not_solved: "Não foi possível confirmar o xeque-mate desta partida. Tente uma nova partida.",
     },
     together: {
-      intro: "Jogue xadrez com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs. A pessoa convidada joga com as brancas e começa; toda vez que vocês jogam de novo, as brancas passam para o outro jogador. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+      intro: "Jogue xadrez com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. A pessoa convidada joga com as brancas e começa; toda vez que vocês jogam de novo, as brancas passam para o outro jogador. Só aparece como cada partida terminou e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e estas partidas nunca abrem níveis.",
       youWhite: "Você joga com as brancas e começa.",
       youBlack: "Você joga com as pretas. {name} joga com as brancas e começa.",
       illegalMove: "Esse lance não é permitido. Escolha outro.",
@@ -591,7 +608,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "A bola 8 caiu antes da hora ou com falta. Tente uma nova partida.",
     together: {
       intro:
-        "Jogue bilhar com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar dá a saída; toda vez que vocês jogam de novo, a saída passa para o outro jogador. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+        "Jogue bilhar com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. A pessoa que você convidar dá a saída; toda vez que vocês jogam de novo, a saída passa para o outro jogador. Só aparece como cada partida terminou e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e estas partidas nunca abrem níveis.",
       result: {
         you: "Você encaçapou a bola 8. Esta partida é sua.",
         them: "{name} encaçapou a bola 8. Esta partida fica com o outro lado.",
@@ -628,7 +645,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "A preta final caiu com falta. Tente uma nova partida.",
     together: {
       intro:
-        "Jogue snooker com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar dá a saída; toda vez que vocês jogam de novo, a saída passa para o outro jogador. Só aparece como cada partida terminou: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+        "Jogue snooker com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. A pessoa que você convidar dá a saída; toda vez que vocês jogam de novo, a saída passa para o outro jogador. Só aparece como cada partida terminou e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e estas partidas nunca abrem níveis.",
       result: {
         you: "Você encaçapou a preta final. Esta partida é sua.",
         them: "{name} encaçapou a preta final. Esta partida fica com o outro lado.",
@@ -782,7 +799,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jogue Peças de palavras com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs. A pessoa que você convidar começa; toda vez que vocês jogam de novo, quem começa é o outro jogador. Os pontos contam só dentro de cada partida, para decidi-la: nada é somado entre partidas nem comparado, e estas partidas nunca abrem níveis. Você vê só as suas peças; as do outro jogador e o saco ficam escondidos.",
+        "Jogue Peças de palavras com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. A pessoa que você convidar começa; toda vez que vocês jogam de novo, quem começa é o outro jogador. Os pontos contam só dentro de cada partida, para decidi-la, e uma melhor de três conta só quantas partidas cada um levou: nada mais é somado entre partidas nem comparado, e estas partidas nunca abrem níveis. Você vê só as suas peças; as do outro jogador e o saco ficam escondidos.",
       youFirst: "Você começa.",
       themFirst: "{name} começa.",
       result: {
@@ -1183,7 +1200,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Jogue com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs no tabuleiro de 5 × 5, quatro em linha. Quem você convida é o X e joga primeiro; toda vez que vocês jogam de novo, o X passa para o outro jogador. Só aparece quem fez linha em cada partida: nada é somado nem comparado, e estas partidas nunca abrem níveis.",
+        "Jogue com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs no tabuleiro de 5 × 5, quatro em linha, numa partida só ou numa melhor de três. Quem você convida é o X e joga primeiro; toda vez que vocês jogam de novo, o X passa para o outro jogador. Só aparece quem fez linha em cada partida e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e estas partidas nunca abrem níveis.",
       board: "Um tabuleiro de {size} × {size}: faça {connect} em linha.",
       youX: "Você é o X e joga primeiro.",
       youO: "Você é o O. {name} é o X e joga primeiro.",

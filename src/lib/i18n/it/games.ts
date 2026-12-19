@@ -248,7 +248,7 @@ export const games: typeof gamesEn = {
       not_solved: "Impossibile confermare che questa partita sia completata. Prova una nuova partita.",
     },
     together: {
-      intro: "Gioca con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab. Si vede solo chi ha messo quattro in fila in ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+      intro: "Gioca con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab, per una partita singola o al meglio delle tre. Si vede solo chi ha messo quattro in fila in ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e queste partite non aprono mai livelli.",
       newInvite: "Invita qualcuno a giocare",
       spaceLabel: "Dove siete entrambi",
       spaceCircle: "Circle: {name}",
@@ -296,6 +296,23 @@ export const games: typeof gamesEn = {
       playAgainInvitedYou: "{name} vuole giocare ancora.",
       playAgainStarted: "Tu e {name} avete già iniziato una nuova partita.",
       playAgainOpen: "Apri la nuova partita",
+      lengthLabel: "Quante partite",
+      singleGame: "Partita singola",
+      bestOfThree: "Al meglio delle tre",
+      seriesAbout: "Fino a cinque partite, finché uno di voi non ne ha prese due. Un pareggio non conta per nessuno.",
+      seriesGame: "Al meglio delle tre · partita {n}",
+      seriesTally: "Tu {you} · {them} {name}",
+      seriesTallySpoken: "Partite prese in questa sfida al meglio delle tre: tu {you}, {name} {them}.",
+      seriesYou: "Hai preso due partite: questa sfida al meglio delle tre è tua.",
+      seriesThem: "{name} ha preso due partite: questa sfida al meglio delle tre è sua.",
+      seriesLevel: "Cinque partite giocate e nessuno di voi ne ha prese due, quindi questa sfida finisce qui.",
+      seriesEnded: "Questa sfida al meglio delle tre è finita prima del tempo, senza risultato.",
+      seriesNext: "Partita successiva",
+      seriesNextYouFirst: "Nella partita successiva la prima mossa è tua.",
+      seriesNextThemFirst: "Nella partita successiva la prima mossa è di {name}.",
+      seriesNextStarted: "La partita successiva di questa sfida è iniziata.",
+      seriesNextOpen: "Apri la partita successiva",
+      seriesAgain: "Un'altra sfida al meglio delle tre",
       result: {
         you: "Hai messo quattro in fila. Questa partita è tua.",
         them: "{name} ha messo quattro in fila. Questa partita è sua.",
@@ -446,7 +463,7 @@ export const games: typeof gamesEn = {
       not_solved: "Impossibile confermare lo scacco matto di questa partita. Prova una nuova partita.",
     },
     together: {
-      intro: "Gioca a scacchi con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti gioca con il Bianco e muove per prima; ogni volta che giocate ancora, il Bianco passa all'altro giocatore. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non sbloccano mai livelli.",
+      intro: "Gioca a scacchi con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs, per una partita singola o al meglio delle tre. La persona che inviti gioca con il Bianco e muove per prima; ogni volta che giocate ancora, il Bianco passa all'altro giocatore. Si vede solo come è finita ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e queste partite non sbloccano mai livelli.",
       youWhite: "Giochi con il Bianco e muovi per primo.",
       youBlack: "Giochi con il Nero. {name} gioca con il Bianco e muove per primo.",
       illegalMove: "Questa mossa non è consentita. Scegline un'altra.",
@@ -591,7 +608,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "La 8 è andata in buca troppo presto o con un fallo. Prova una nuova partita.",
     together: {
       intro:
-        "Gioca a pool con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti fa l'apertura; ogni volta che giocate ancora, l'apertura tocca all'altro giocatore. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca a pool con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs, per una partita singola o al meglio delle tre. La persona che inviti fa l'apertura; ogni volta che giocate ancora, l'apertura tocca all'altro giocatore. Si vede solo come è finita ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e queste partite non aprono mai livelli.",
       result: {
         you: "Hai mandato in buca la 8. Questa partita è tua.",
         them: "{name} ha mandato in buca la 8. Questa partita va all'altra parte.",
@@ -628,7 +645,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Il nero finale è andato in buca con un fallo. Prova una nuova partita.",
     together: {
       intro:
-        "Gioca a snooker con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti fa l'apertura; ogni volta che giocate ancora, l'apertura tocca all'altro giocatore. Si vede solo come è finita ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca a snooker con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs, per una partita singola o al meglio delle tre. La persona che inviti fa l'apertura; ogni volta che giocate ancora, l'apertura tocca all'altro giocatore. Si vede solo come è finita ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e queste partite non aprono mai livelli.",
       result: {
         you: "Hai mandato in buca il nero finale. Questa partita è tua.",
         them: "{name} ha mandato in buca il nero finale. Questa partita va all'altra parte.",
@@ -782,7 +799,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Gioca a Tessere di parole con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs. La persona che inviti comincia; ogni volta che giocate ancora, comincia l'altro giocatore. I punti contano solo dentro ogni partita, per deciderla: niente viene sommato tra le partite o confrontato, e queste partite non aprono mai livelli. Vedi solo le tue tessere; quelle dell'altro giocatore e il sacchetto restano nascosti.",
+        "Gioca a Tessere di parole con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs, per una partita singola o al meglio delle tre. La persona che inviti comincia; ogni volta che giocate ancora, comincia l'altro giocatore. I punti contano solo dentro ogni partita, per deciderla, e al meglio delle tre si conta solo quante partite ha preso ciascuno: nient'altro viene sommato tra le partite o confrontato, e queste partite non aprono mai livelli. Vedi solo le tue tessere; quelle dell'altro giocatore e il sacchetto restano nascosti.",
       youFirst: "Cominci tu.",
       themFirst: "Comincia {name}.",
       result: {
@@ -1183,7 +1200,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Gioca con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab sulla griglia 5 × 5, quattro in fila. La persona che inviti è X e muove per prima; ogni volta che giocate ancora, la X passa all'altro giocatore. Si vede solo chi ha fatto fila in ogni partita: niente viene sommato o confrontato, e queste partite non aprono mai livelli.",
+        "Gioca con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab sulla griglia 5 × 5, quattro in fila, per una partita singola o al meglio delle tre. La persona che inviti è X e muove per prima; ogni volta che giocate ancora, la X passa all'altro giocatore. Si vede solo chi ha fatto fila in ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e queste partite non aprono mai livelli.",
       board: "Una griglia {size} × {size}: metti {connect} in fila.",
       youX: "Sei X e muovi per primo.",
       youO: "Sei O. {name} è X e muove per primo.",

@@ -25,6 +25,8 @@ const row = (over: Record<string, unknown>) => ({
   firstMoverId: null,
   level: null,
   rematchOfId: null,
+  seriesGame: null,
+  seriesId: null,
   status: "FINISHED",
   moves: "0616263",
   winnerId: "cother1",
@@ -132,6 +134,8 @@ describe("game match export", () => {
         "firstMoverId",
         "level",
         "rematchOfId",
+        "seriesGame",
+        "seriesId",
         "status",
         "moves",
         "winnerId",
@@ -143,7 +147,7 @@ describe("game match export", () => {
         "invitee",
       ].sort(),
     );
-    // Only the new two keys were added to each exported game; nothing carries the secret.
+    // Only the play-again and best-of-three keys were added to each exported game; nothing carries the secret.
     expect(Object.keys(out.items[0])).toEqual([
       "id",
       "game",
@@ -157,6 +161,8 @@ describe("game match export", () => {
       "yourMark",
       "level",
       "playAgainOf",
+      "seriesGame",
+      "seriesFirstGame",
       "status",
       "moves",
       "endReason",
@@ -166,6 +172,23 @@ describe("game match export", () => {
       "endedAt",
     ]);
     expect(JSON.stringify(out)).not.toContain("f".repeat(64));
+  });
+
+  it("exports a best of three's game number and its first game (Phase D); a single game has neither", async () => {
+    findMany.mockResolvedValue([
+      row({ id: "cm3", seriesGame: 2, seriesId: "cm1", rematchOfId: "cm1" }),
+      row({ id: "cm1", seriesGame: 1, seriesId: null }),
+      row({ id: "cm0" }),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items.map((i) => [i.id, i.seriesGame, i.seriesFirstGame, i.playAgainOf])).toEqual([
+      ["cm3", 2, "cm1", "cm1"],
+      ["cm1", 1, null, null],
+      ["cm0", null, null, null],
+    ]);
+    expect(findMany.mock.calls[0][0].select).toMatchObject({ seriesGame: true, seriesId: true });
+    // Nothing tallied is exported: the tally is worked out from the games themselves.
+    expect(JSON.stringify(out)).not.toMatch(/tally|taken|score/i);
   });
 
   it("exports a game between two connections (Phase C) with space kind CONNECTION and no id", async () => {

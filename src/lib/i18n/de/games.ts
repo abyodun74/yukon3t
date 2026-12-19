@@ -248,7 +248,7 @@ export const games: typeof gamesEn = {
       not_solved: "Es ließ sich nicht bestätigen, dass dieses Spiel abgeschlossen ist. Versuch es mit einem neuen Spiel.",
     },
     together: {
-      intro: "Spiel mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs. Gezeigt wird nur, wer in einem Spiel vier in eine Reihe gebracht hat: Nichts wird zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
+      intro: "Spiel mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Gezeigt wird nur, wer in einem Spiel vier in eine Reihe gebracht hat, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
       newInvite: "Jemanden zum Spielen einladen",
       spaceLabel: "Wo ihr beide seid",
       spaceCircle: "Circle: {name}",
@@ -296,6 +296,23 @@ export const games: typeof gamesEn = {
       playAgainInvitedYou: "{name} möchte noch mal spielen.",
       playAgainStarted: "Du und {name} habt schon ein neues Spiel angefangen.",
       playAgainOpen: "Neues Spiel öffnen",
+      lengthLabel: "Wie viele Partien",
+      singleGame: "Eine Partie",
+      bestOfThree: "Best of Three",
+      seriesAbout: "Bis zu fünf Partien, bis eine oder einer von euch zwei geholt hat. Ein Unentschieden zählt für niemanden.",
+      seriesGame: "Best of Three · Partie {n}",
+      seriesTally: "Du {you} · {them} {name}",
+      seriesTallySpoken: "Geholte Partien in diesem Best of Three: du {you}, {name} {them}.",
+      seriesYou: "Du hast zwei Partien geholt und damit dieses Best of Three.",
+      seriesThem: "{name} hat zwei Partien geholt und damit dieses Best of Three.",
+      seriesLevel: "Fünf Partien gespielt und niemand hat zwei geholt, also endet dieses Best of Three hier.",
+      seriesEnded: "Dieses Best of Three ist vorzeitig zu Ende gegangen, ohne Ergebnis.",
+      seriesNext: "Nächste Partie",
+      seriesNextYouFirst: "In der nächsten Partie hast du den ersten Zug.",
+      seriesNextThemFirst: "In der nächsten Partie hat {name} den ersten Zug.",
+      seriesNextStarted: "Die nächste Partie dieses Best of Three hat begonnen.",
+      seriesNextOpen: "Nächste Partie öffnen",
+      seriesAgain: "Noch ein Best of Three",
       result: {
         you: "Du hast vier in eine Reihe gebracht. Dieses Spiel gehört dir.",
         them: "Dieses Spiel geht an {name}: vier in einer Reihe.",
@@ -446,7 +463,7 @@ export const games: typeof gamesEn = {
       not_solved: "Das Schachmatt in dieser Partie konnte nicht bestätigt werden. Versuch eine neue Partie.",
     },
     together: {
-      intro: "Spiel Schach mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person spielt Weiß und zieht zuerst; jedes Mal, wenn ihr noch mal spielt, wechselt Weiß zur anderen Person. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien öffnen nie eine Stufe.",
+      intro: "Spiel Schach mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Die eingeladene Person spielt Weiß und zieht zuerst; jedes Mal, wenn ihr noch mal spielt, wechselt Weiß zur anderen Person. Gezeigt wird nur, wie jede Partie ausging, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Partien öffnen nie eine Stufe.",
       youWhite: "Du spielst Weiß und ziehst zuerst.",
       youBlack: "Du spielst Schwarz. {name} spielt Weiß und zieht zuerst.",
       illegalMove: "Dieser Zug ist nicht erlaubt. Wähle einen anderen.",
@@ -591,7 +608,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Die 8 ist zu früh oder mit einem Foul gefallen. Versuch eine neue Partie.",
     together: {
       intro:
-        "Spiel Pool mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
+        "Spiel Pool mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
       result: {
         you: "Du hast die 8 versenkt. Diese Partie gehört dir.",
         them: "{name} hat die 8 versenkt. Diese Partie geht an die andere Seite.",
@@ -628,7 +645,7 @@ export const games: typeof gamesEn = {
     computerFoulBody: "Die letzte Schwarze ist mit einem Foul gefallen. Versuch eine neue Partie.",
     together: {
       intro:
-        "Spiel Snooker mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging: Nichts wird zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
+        "Spiel Snooker mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
       result: {
         you: "Du hast die letzte Schwarze versenkt. Diese Partie gehört dir.",
         them: "{name} hat die letzte Schwarze versenkt. Diese Partie geht an die andere Seite.",
@@ -782,7 +799,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Spiel Wortplättchen mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs. Die eingeladene Person beginnt; jedes Mal, wenn ihr noch mal spielt, beginnt die andere Person. Punkte zählen nur innerhalb jeder Partie, um sie zu entscheiden: Nichts wird über Partien hinweg zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei. Du siehst nur deine eigenen Plättchen; die des anderen und der Beutel bleiben verdeckt.",
+        "Spiel Wortplättchen mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Die eingeladene Person beginnt; jedes Mal, wenn ihr noch mal spielt, beginnt die andere Person. Punkte zählen nur innerhalb jeder Partie, um sie zu entscheiden, und ein Best of Three zählt nur, wer von euch wie viele Partien geholt hat: Sonst wird nichts über Partien hinweg zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei. Du siehst nur deine eigenen Plättchen; die des anderen und der Beutel bleiben verdeckt.",
       youFirst: "Du beginnst.",
       themFirst: "{name} beginnt.",
       result: {
@@ -1183,7 +1200,7 @@ export const games: typeof gamesEn = {
     },
     together: {
       intro:
-        "Spiel mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs auf dem 5 × 5-Feld, vier in einer Reihe. Die eingeladene Person ist X und fängt an; jedes Mal, wenn ihr noch mal spielt, wechselt das X zur anderen Person. Gezeigt wird nur, wer in einem Spiel eine Reihe gebildet hat: Nichts wird zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
+        "Spiel mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs auf dem 5 × 5-Feld, vier in einer Reihe, als einzelne Partie oder als Best of Three. Die eingeladene Person ist X und fängt an; jedes Mal, wenn ihr noch mal spielt, wechselt das X zur anderen Person. Gezeigt wird nur, wer in einem Spiel eine Reihe gebildet hat, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Spiele schalten nie Stufen frei.",
       board: "Ein Feld mit {size} × {size}: Bilde {connect} in einer Reihe.",
       youX: "Du bist X und fängst an.",
       youO: "Du bist O. {name} ist X und fängt an.",

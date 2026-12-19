@@ -951,3 +951,36 @@ describe("Play again (Phase B) wording", () => {
     for (const [game, intro] of Object.entries(intros)) expect(intro, `${locale} ${game}`).toContain(AGAIN[locale]);
   });
 });
+
+describe("best of three (Phase D) wording", () => {
+  const KEYS = [
+    "lengthLabel", "singleGame", "bestOfThree", "seriesAbout", "seriesGame", "seriesTally", "seriesTallySpoken", "seriesYou", "seriesThem",
+    "seriesLevel", "seriesEnded", "seriesNext", "seriesNextYouFirst", "seriesNextThemFirst", "seriesNextStarted", "seriesNextOpen", "seriesAgain",
+  ] as const;
+
+  it.each(SUPPORTED_LOCALES)("has every best-of-three string with its placeholders, in %s, never calling it a series in French", (locale) => {
+    const tt = DICTIONARIES[locale].games.four.together;
+    for (const key of KEYS) expect(tt[key].trim(), `${locale}.${key}`).not.toBe("");
+    expect(tt.seriesGame, locale).toContain("{n}");
+    for (const p of ["{you}", "{them}", "{name}"]) {
+      expect(tt.seriesTally, `${locale} ${p}`).toContain(p);
+      expect(tt.seriesTallySpoken, `${locale} ${p}`).toContain(p);
+    }
+    for (const key of ["seriesThem", "seriesNextThemFirst"] as const) expect(tt[key], `${locale}.${key}`).toContain("{name}");
+    for (const key of ["lengthLabel", "singleGame", "bestOfThree", "seriesAbout", "seriesYou", "seriesLevel", "seriesEnded", "seriesNext", "seriesNextYouFirst", "seriesNextStarted", "seriesNextOpen", "seriesAgain"] as const) {
+      expect(tt[key], `${locale}.${key}`).not.toContain("{");
+    }
+    if (locale === "fr") for (const key of KEYS) expect(tt[key], key).not.toMatch(/s[ée]rie/i);
+    // French: a single game is a "partie", the whole best of three a "match", a game inside it a "manche".
+    if (locale === "fr") for (const key of KEYS.filter((k) => k !== "singleGame")) expect(tt[key], key).not.toMatch(/bpartie/i);
+    // Arabic names the best of three with the article ("الأفضل من ثلاث"), never the bare comparative.
+    if (locale === "ar") for (const key of KEYS) if (tt[key].includes("أفضل من ثلاث")) expect(tt[key], key).toContain("الأفضل من ثلاث");
+  });
+
+  it.each(SUPPORTED_LOCALES)("says in all six two-player intros that a game can be a best of three, in %s", (locale) => {
+    const g = DICTIONARIES[locale].games;
+    const label = g.four.together.bestOfThree.toLowerCase();
+    const intros = { four: g.four.together.intro, chess: g.chess.together.intro, pool: g.pool.together.intro, snooker: g.snooker.together.intro, wordTiles: g.wordTiles.together.intro, ticTacToe: g.ticTacToe.together.intro };
+    for (const [game, intro] of Object.entries(intros)) expect(intro.toLowerCase(), `${locale} ${game}`).toContain(label);
+  });
+});

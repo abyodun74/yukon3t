@@ -4,12 +4,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
 import { getMatchSpaces, inviteToMatch, playAgain, searchMatchOpponents } from "@/app/actions/game-matches";
 import { useGamesText } from "@/components/games/games-text";
+import { useUiText } from "@/components/ui-text";
 import { format } from "@/lib/i18n/locales";
 import type { MatchError, MatchGame, MatchPerson, MatchSpaceView, MatchVenueView, MatchView } from "@/lib/games/matches";
 
 // Pieces every shared Games hub match screen uses (Four in a Row and Chess: four-matches.tsx, chess-matches.tsx): the
-// list section, the invite flow (choose your connections or a shared Circle or Collab, then a person) and "Play again"
-// on a finished game. The invite is for `game`; everything is decided on the server (actions/game-matches.ts). Their wording is the
+// list section, the invite flow (choose your connections or a shared Circle or Collab, then a person, and a single
+// game or a best of three) and "Play again" on a finished game ("Next game" inside a best of three, SeriesBar for its
+// tally). The invite is for `game`; everything is decided on the server (actions/game-matches.ts). Their wording is the
 // shared `games.four.together` area (nothing in it names a game).
 
 const spaceKey = (space: MatchSpaceView) => `${space.kind}:${space.id}`;
@@ -40,6 +42,7 @@ export function MatchSection({
   items: MatchView[];
   children: (match: MatchView) => ReactNode;
 }) {
+  const { t: ui } = useUiText();
   if (items.length === 0) return null;
   return (
     <section className="space-y-2">
@@ -48,12 +51,65 @@ export function MatchSection({
         {items.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3">
             {children(m)}
+            <SeriesBar view={m} name={m.opponent.name ?? m.opponent.username ?? ui.unknownName} compact />
           </li>
         ))}
       </ul>
     </section>
   );
 }
+
+/**
+ * A best of three on one of its games (MatchView.series, worked out on the server; nothing shows for a single game):
+ * before it starts, that it is a best of three and how it goes; then which game this is, how many games each of you
+ * took so far in this series (a polite live region, read out as words, so a change is announced) and, once it is over,
+ * a calm line saying how it ended. `compact` is the one line under a row of the games list (no live region).
+ */
+export function SeriesBar({ view, name, compact = false }: { view: MatchView; name: string; compact?: boolean }) {
+  const { t: words } = useGamesText();
+  const tt = words.four.together;
+  const series = view.series;
+  if (!series) return null;
+  const invited = view.status === "INVITED";
+  const tally = format(tt.seriesTally, { you: series.you, them: series.them, name });
+  if (compact) {
+    return (
+      <p className="basis-full text-xs text-foreground-soft" dir="auto">
+        {invited ? tt.bestOfThree : `${format(tt.seriesGame, { n: series.game })} · ${tally}`}
+      </p>
+    );
+  }
+  const outcome = !series.over
+    ? null
+    : series.outcome === "you"
+      ? tt.seriesYou
+      : series.outcome === "them"
+        ? format(tt.seriesThem, { name })
+        : series.outcome === "level"
+          ? tt.seriesLevel
+          : tt.seriesEnded;
+  return (
+    <div className="space-y-1 rounded-xl border border-line bg-surface p-3 text-sm">
+      <p className="font-medium" dir="auto">
+        {invited ? tt.bestOfThree : format(tt.seriesGame, { n: series.game })}
+      </p>
+      {invited ? (
+        <p className="text-foreground-soft">{tt.seriesAbout}</p>
+      ) : (
+        <div role="status" aria-live="polite" className="space-y-1">
+          <p className="text-base font-semibold tabular-nums" dir="auto">
+            <span aria-hidden="true">{tally}</span>
+            <span className="sr-only">{format(tt.seriesTallySpoken, { you: series.you, them: series.them, name })}</span>
+          </p>
+          {outcome && <p dir="auto">{outcome}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The invite's length: a single game (the default, as before) or a best of three. */
+type BestOf = 1 | 3;
 
 /**
  * Choose your connections (the fixed first option) or a shared Circle or Collab, then a person to invite to a game of
@@ -80,6 +136,7 @@ export function InvitePanel({
   const [chosen, setChosen] = useState("");
   const [query, setQuery] = useState("");
   const [people, setPeople] = useState<MatchPerson[] | null>(null);
+  const [bestOf, setBestOf] = useState<BestOf>(1);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const search = useRef(0);
@@ -120,7 +177,7 @@ export function InvitePanel({
     setPending(true);
     setError(null);
     try {
-      const res = await inviteToMatch({ game, space: venue, inviteeId: person.id });
+      const res = await inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf });
       if (!res.error) onInvited(nameOf(person));
       else if (res.error === "already_open" && res.matchId) onOpenExisting(res.matchId);
       else setError(errorText(res.error));
@@ -144,6 +201,28 @@ export function InvitePanel({
           <X size={18} aria-hidden="true" />
         </button>
       </div>
+      <fieldset className="space-y-1.5">
+        <legend className="mb-1.5 text-sm font-medium">{tt.lengthLabel}</legend>
+        <div className="flex flex-wrap gap-2">
+          {([1, 3] as const).map((length) => (
+            <label
+              key={length}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-4 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
+            >
+              <input
+                type="radio"
+                name="match-length"
+                value={length}
+                checked={bestOf === length}
+                onChange={() => setBestOf(length)}
+                className="h-4 w-4 shrink-0 accent-accent"
+              />
+              {length === 1 ? tt.singleGame : tt.bestOfThree}
+            </label>
+          ))}
+        </div>
+        {bestOf === 3 && <p className="text-xs text-foreground-soft">{tt.seriesAbout}</p>}
+      </fieldset>
       {spaces === null ? (
         <p className="text-sm text-foreground-soft">{words.four.loading}</p>
       ) : (
@@ -222,7 +301,8 @@ const playAgainSecondary =
  * "Play again" under a finished game (MatchView.playAgain, decided on the server; nothing shows while it is null, so a
  * game that ended without a result has none): start a new game with the same person, see that you're waiting for
  * them, take up their ask, or open the new game once it exists. `onOpen` is the screen's own way of opening a game.
- * Render it keyed by the game's id so nothing carries over from another game.
+ * Render it keyed by the game's id so nothing carries over from another game. In a best of three (offer.kind) the same
+ * button is "Next game" while the series goes on (the next game starts at once) and "Another best of three" after it.
  */
 export function PlayAgainPanel({
   view,
@@ -257,16 +337,23 @@ export function PlayAgainPanel({
     }
   };
 
+  // Inside a best of three that goes on, the button starts the next game (kind "game"); after it, a new best of three.
+  const nextGame = offer.kind === "game";
   const status =
     offer.state === "invitedByYou"
       ? format(tt.playAgainWaiting, { name })
       : offer.state === "invitedYou"
         ? format(tt.playAgainInvitedYou, { name })
         : offer.state === "started"
-          ? format(tt.playAgainStarted, { name })
+          ? nextGame
+            ? tt.seriesNextStarted
+            : format(tt.playAgainStarted, { name })
           : view.you === 1
-            ? format(tt.playAgainThemFirst, { name })
-            : tt.playAgainYouFirst;
+            ? format(nextGame ? tt.seriesNextThemFirst : tt.playAgainThemFirst, { name })
+            : nextGame
+              ? tt.seriesNextYouFirst
+              : tt.playAgainYouFirst;
+  const askLabel = nextGame ? tt.seriesNext : offer.kind === "series" ? tt.seriesAgain : tt.playAgain;
 
   return (
     <div className="space-y-2">
@@ -277,7 +364,7 @@ export function PlayAgainPanel({
         {offer.state === "available" && (
           <button type="button" disabled={pending} onClick={() => void ask()} className={playAgainPrimary}>
             <RotateCcw size={16} aria-hidden="true" />
-            {tt.playAgain}
+            {askLabel}
           </button>
         )}
         {offer.state === "invitedYou" && (
@@ -292,7 +379,7 @@ export function PlayAgainPanel({
         )}
         {offer.state === "started" && offer.matchId && (
           <button type="button" onClick={() => onOpen(offer.matchId!)} className={playAgainPrimary}>
-            {tt.playAgainOpen}
+            {nextGame ? tt.seriesNextOpen : tt.playAgainOpen}
           </button>
         )}
       </div>

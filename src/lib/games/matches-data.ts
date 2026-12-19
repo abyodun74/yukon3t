@@ -35,6 +35,7 @@ import {
   type MatchView,
   type PlayAgainRow,
 } from "@/lib/games/matches";
+import { seriesRootOf, seriesState, type SeriesState } from "@/lib/games/match-series";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { isWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
 
@@ -71,6 +72,8 @@ export const MATCH_SELECT = {
   secretSeed: true,
   isGroup: true,
   level: true,
+  seriesGame: true,
+  seriesId: true,
 } as const satisfies Prisma.GameMatchSelect;
 
 const PERSON_SELECT = { id: true, name: true, username: true } as const;
@@ -200,12 +203,64 @@ export function matchContext(match: Pick<MatchRow, "id" | "gameKey" | "secretSee
   return { wordTiles: { dict: wordTilesDictionary(), random: wordTilesMatchRandom(match.secretSeed), cacheKey: match.id } };
 }
 
-/** `rematch`: the match's standing play-again match (rematchesOf), or null when there is none. */
-export function viewOf(match: MatchWithPeople, viewerId: string, rematch: PlayAgainRow | null): MatchView | null {
+/**
+ * `rematch`: the match's standing play-again match (rematchesOf), or null when there is none. `series`: where its best
+ * of three stands (seriesStatesOf), null for a single game.
+ */
+export function viewOf(
+  match: MatchWithPeople,
+  viewerId: string,
+  rematch: PlayAgainRow | null,
+  series: SeriesState | null,
+): MatchView | null {
   const space = spaceView(match);
   if (!space) return null;
   const opponent: MatchPerson = match.inviterId === viewerId ? match.invitee : match.inviter;
-  return buildMatchView(match, viewerId, opponent, space, matchContext(match), rematch);
+  return buildMatchView(match, viewerId, opponent, space, matchContext(match), rematch, series);
+}
+
+/** The columns a best of three is worked out from (match-series.ts SeriesGameRow). */
+const SERIES_GAME_SELECT = {
+  id: true,
+  inviterId: true,
+  inviteeId: true,
+  firstMoverId: true,
+  status: true,
+  winnerId: true,
+  endReason: true,
+  finishedAt: true,
+  seriesGame: true,
+  seriesId: true,
+} as const satisfies Prisma.GameMatchSelect;
+
+/**
+ * Where the best of three of each of these matches stands (match-series.ts seriesState), by the series' first game's
+ * id: ONE query for the lot (each series' first game and every game pointing at it, at most SERIES_MAX_GAMES each).
+ * Nothing is read when none of them is a game of a series.
+ */
+export async function seriesStatesOf(
+  matches: Array<Pick<MatchRow, "id" | "seriesGame" | "seriesId">>,
+  now: Date,
+): Promise<Map<string, SeriesState>> {
+  const roots = [...new Set(matches.map(seriesRootOf).filter((id): id is string => id !== null))];
+  const out = new Map<string, SeriesState>();
+  if (roots.length === 0) return out;
+  const rows = await prisma.gameMatch.findMany({
+    where: { isGroup: false, OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] },
+    select: SERIES_GAME_SELECT,
+  });
+  for (const root of roots) {
+    const state = seriesState(rows.filter((r) => r.id === root || r.seriesId === root), now);
+    if (state) out.set(root, state);
+  }
+  return out;
+}
+
+/** The best of three one match belongs to, as it stands now; null for a single game. */
+export async function seriesStateOf(match: Pick<MatchRow, "id" | "seriesGame" | "seriesId">, now: Date): Promise<SeriesState | null> {
+  const root = seriesRootOf(match);
+  if (root === null) return null;
+  return (await seriesStatesOf([match], now)).get(root) ?? null;
 }
 
 /**
@@ -233,10 +288,13 @@ export async function rematchesOf(
   return out;
 }
 
-/** One match's view with its "Play again" state (one lookup, only for a match that offers it). */
+/**
+ * One match's view with its "Play again" state (one lookup, only for a match that offers it) and, for a game of a best
+ * of three, its series (one lookup, only for such a game).
+ */
 export async function viewWithPlayAgain(match: MatchWithPeople, viewerId: string, now: Date): Promise<MatchView | null> {
-  const rematches = await rematchesOf([match], now);
-  return viewOf(match, viewerId, rematches.get(match.id) ?? null);
+  const [rematches, series] = await Promise.all([rematchesOf([match], now), seriesStateOf(match, now)]);
+  return viewOf(match, viewerId, rematches.get(match.id) ?? null, series);
 }
 
 /**
@@ -498,10 +556,11 @@ export async function listMatchesFor(userId: string, now: Date, game?: MatchGame
     if (blocked.has(other) || locked.has(other)) return false;
     return !(match.collab && collabHiddenByBlock(match.collab, userId, blocked.has(match.collab.authorId)));
   });
-  const rematches = await rematchesOf(shown, now);
+  const [rematches, series] = await Promise.all([rematchesOf(shown, now), seriesStatesOf(shown, now)]);
   const out: MatchView[] = [];
   for (const match of shown) {
-    const view = viewOf(match, userId, rematches.get(match.id) ?? null);
+    const root = seriesRootOf(match);
+    const view = viewOf(match, userId, rematches.get(match.id) ?? null, root === null ? null : (series.get(root) ?? null));
     if (view) out.push(view);
   }
   return out;

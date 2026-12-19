@@ -13,7 +13,7 @@ import {
 import { useGamesText } from "@/components/games/games-text";
 import { ChessBoard } from "@/components/games/chess-board";
 import { ChessCaptured, ChessMoveList, describeMove } from "@/components/games/chess-panels";
-import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, SeriesBar, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
@@ -319,6 +319,7 @@ export function ChessMatches({ viewerId, openMatchId }: { viewerId: string; open
               </p>
               <p className="text-sm">{view.you === 1 ? ct.youWhite : format(ct.youBlack, { name })}</p>
             </div>
+            <SeriesBar view={view} name={name} />
             {view.status === "ACTIVE" && (
               <p className="text-base font-semibold" aria-hidden="true">
                 {view.turn === "you" ? (game.status.check ? t.inCheck : tt.yourTurn) : format(tt.theirTurn, { name })}

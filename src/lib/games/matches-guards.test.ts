@@ -179,7 +179,10 @@ describe("the server half", () => {
     expect(batch).toMatch(/select: \{ id: true, rematchOfId: true, status: true, inviterId: true \},/);
     const list = data.slice(data.indexOf("export async function listMatchesFor("), data.indexOf("export async function listSpacesFor("));
     expect(list.match(/rematchesOf\(/g)).toHaveLength(1);
-    expect(list).toMatch(/for \(const match of shown\) \{\n\s+const view = viewOf\(match, userId, rematches\.get\(match\.id\) \?\? null\);/);
+    expect(list).toMatch(/const \[rematches, series\] = await Promise\.all\(\[rematchesOf\(shown, now\), seriesStatesOf\(shown, now\)\]\);/);
+    expect(list).toMatch(
+      /for \(const match of shown\) \{\n\s+const root = seriesRootOf\(match\);\n\s+const view = viewOf\(match, userId, rematches\.get\(match\.id\) \?\? null, root === null \? null : \(series\.get\(root\) \?\? null\)\);/,
+    );
     // Every single-match view goes through the one-match lookup.
     const actions = read("src/app/actions/game-matches.ts");
     expect(actions).not.toMatch(/\bviewOf\(/);
@@ -187,7 +190,7 @@ describe("the server half", () => {
     // The view says only where the asking stands (never the other match's moves or result).
     const rules = read("src/lib/games/matches.ts");
     expect(rules).toMatch(/export type PlayAgainRow = Pick<MatchRow, "id" \| "status" \| "inviterId">;/);
-    expect(rules).toMatch(/playAgain: playAgainView\(match, viewerId, rematch\),/);
+    expect(rules).toMatch(/playAgain: playAgainView\(match, viewerId, rematch, series\),/);
   });
 
   it("ends a pair's open matches when one blocks the other", () => {
@@ -519,7 +522,7 @@ describe("the connections option in the invite picker (Phase C)", () => {
     expect(panel).toContain("void getMatchSpaces().then(");
     expect(panel).toContain('if (chosen === CONNECTIONS_KEY) return { kind: "CONNECTION" } as const;');
     expect(panel).toContain("searchMatchOpponents({ space: venue, query: query.trim() || undefined })");
-    expect(panel).toContain("inviteToMatch({ game, space: venue, inviteeId: person.id })");
+    expect(panel).toContain("inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf })");
     expect(panel).toContain('venue.kind === "CONNECTION" && !query.trim() ? tt.noConnections : tt.noPeople');
     // getMatchSpaces itself is unchanged (the group Word Tiles panel and ghosts list only Circles and Collabs).
     expect(read("src/app/actions/game-matches.ts")).toMatch(/return \{ error: null, spaces: await listSpacesFor\(user\.id\) \};/);
@@ -567,5 +570,119 @@ describe("the Tic-Tac-Toe match screen's contract (Phase 9)", () => {
   it("is reached from the hub, and the invited person (X) moves first", () => {
     expect(read("src/components/games/games-hub.tsx")).toMatch(/ticTacToe: \(\{ viewerId, ticTacToe, openMatchId, openMatchGame \}\) =>/);
     expect(together).toMatch(/view\.you === 1 \? tc\.youX : format\(tc\.youO, \{ name \}\)/);
+  });
+});
+
+describe("best of three (Phase D)", () => {
+  const actions = read("src/app/actions/game-matches.ts");
+  const data = read("src/lib/games/matches-data.ts");
+  const parts = read("src/components/games/match-parts.tsx");
+  const cuid = "ckinvitee00000000000000001";
+  const circle = { kind: "CIRCLE", id: "ckspace000000000000000001" };
+
+  it("takes bestOf 1 or 3 on the two-player invite only (1 when left out), never on group games", () => {
+    expect(gameMatchInviteSchema.parse({ game: "fourInARow", space: circle, inviteeId: cuid }).bestOf).toBe(1);
+    expect(gameMatchInviteSchema.parse({ game: "chess", space: circle, inviteeId: cuid, bestOf: 3 }).bestOf).toBe(3);
+    expect(gameMatchInviteSchema.parse({ game: "chess", space: { kind: "CONNECTION" }, inviteeId: cuid, bestOf: 3 }).bestOf).toBe(3);
+    for (const bestOf of [0, 2, 4, 5, "3", null, 3.5]) {
+      expect(gameMatchInviteSchema.safeParse({ game: "fourInARow", space: circle, inviteeId: cuid, bestOf }).success, String(bestOf)).toBe(false);
+    }
+    const group = wordTilesGroupCreateSchema.parse({ space: circle, inviteeIds: [cuid, "ckinvitee00000000000000002"], bestOf: 3 });
+    expect(group).not.toHaveProperty("bestOf");
+    // Group games never write or read a series.
+    for (const file of ["src/app/actions/game-group-matches.ts", "src/lib/games/group-matches-data.ts"]) {
+      expect(read(file), file).not.toMatch(/seriesGame|seriesId|bestOf/);
+    }
+  });
+
+  it("writes seriesGame 1 only for bestOf 3, and a single game's invite exactly as before", () => {
+    const invite = actions.slice(actions.indexOf("export async function inviteToMatch("), actions.indexOf("export async function respondToMatchInvite("));
+    expect(invite).toContain("...(bestOf === SERIES_BEST_OF ? { seriesGame: 1 } : {}),");
+    expect(invite).not.toMatch(/seriesId/);
+  });
+
+  it("starts the Next game ACTIVE through the series rules, race-safe, with no invite limiters", () => {
+    const play = actions.slice(actions.indexOf("export async function playAgain("));
+    const body = play.slice(0, play.indexOf("\n}\n"));
+    // Every Phase B check first (finished with a result, a standing next game answered, the venue re-checked), then the series.
+    const order = [
+      'checkRateLimit("gameMatchManage", user.id)',
+      "playerMatch(user.id, parsed.data.matchId, now)",
+      "playAgainAllowed(previous)",
+      "findRematch(previous.id, now)",
+      "pairPlayable(user, otherId, space)",
+      "seriesStateOf(previous, now)",
+      "if (series && !series.over) return startNextSeriesGame(user, previous, series, otherId, space, now);",
+      'checkRateLimit("gameMatchInvite", user.id)',
+      "countOpenInvitesFrom(user.id)",
+      'checkRateLimit("gameMatchInvitePair"',
+      "...(series ? { seriesGame: 1 } : {}),",
+    ];
+    const at = order.map((s) => body.indexOf(s));
+    for (const [i, pos] of at.entries()) expect(pos, order[i]).toBeGreaterThan(-1);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+
+    const next = actions.slice(actions.indexOf("async function startNextSeriesGame("), actions.indexOf("export async function playAgain("));
+    expect(next).toContain("const seriesGame = nextSeriesGame(series, previous);");
+    expect(next).toContain('if (seriesGame === null || !isMatchGame(previous.gameKey)) return { error: "unavailable" };');
+    expect(next).toContain("const firstMoverId = seriesNextFirstMover(previous);");
+    for (const field of [
+      "rematchOfId: previous.id,",
+      "seriesId: series.rootId,",
+      "seriesGame,",
+      "isGroup: false,",
+      'status: "ACTIVE",',
+      "openPairKey,",
+      "level: previous.level,",
+      '...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),',
+    ]) {
+      expect(next, field).toContain(field);
+    }
+    expect(next).toMatch(/if \(!isUniqueConstraintError\(err\)\) throw err;\n\s+const raced = await findRematch\(previous\.id, now\);/);
+    expect(next).toMatch(/if \(firstMoverId === otherId\) \{\n[^}]*await notifyMatchTurn\(/);
+    expect(next).toContain("await signalPlayers([user.id, otherId]);");
+    expect(next).not.toMatch(/checkRateLimit|countOpenInvitesFrom|notifyMatchInvite/);
+  });
+
+  it("works out every list's series in one batched query with an exact select, beside the play-again lookup", () => {
+    const batch = data.slice(data.indexOf("export async function seriesStatesOf("), data.indexOf("export async function seriesStateOf("));
+    expect(batch.match(/prisma\.gameMatch\.findMany\(/g)).toHaveLength(1);
+    expect(batch).toContain("where: { isGroup: false, OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] },");
+    expect(batch).toContain("select: SERIES_GAME_SELECT,");
+    expect(batch).toContain("if (roots.length === 0) return out;");
+    expect(data).toMatch(
+      /const SERIES_GAME_SELECT = \{\n\s+id: true,\n\s+inviterId: true,\n\s+inviteeId: true,\n\s+firstMoverId: true,\n\s+status: true,\n\s+winnerId: true,\n\s+endReason: true,\n\s+finishedAt: true,\n\s+seriesGame: true,\n\s+seriesId: true,\n\} as const satisfies Prisma\.GameMatchSelect;/,
+    );
+    expect(data).toContain("const [rematches, series] = await Promise.all([rematchesOf(shown, now), seriesStatesOf(shown, now)]);");
+    expect(data).toContain("Promise.all([rematchesOf([match], now), seriesStateOf(match, now)])");
+    // The view is still built by the pure buildMatchView, the series passed in.
+    expect(read("src/lib/games/matches.ts")).toMatch(/series: series \? seriesViewOf\(series, match, viewerId\) : null,/);
+  });
+
+  it("offers Single game / Best of three in the invite picker, as one radio group", () => {
+    const panel = parts.slice(parts.indexOf("export function InvitePanel("), parts.indexOf("const playAgainPrimary"));
+    expect(panel).toContain("const [bestOf, setBestOf] = useState<BestOf>(1);");
+    expect(panel).toMatch(/<fieldset[\s\S]*?<legend[^>]*>\{tt\.lengthLabel\}<\/legend>/);
+    expect(panel).toContain('name="match-length"');
+    expect(panel).toContain("checked={bestOf === length}");
+    expect(panel).toContain("{length === 1 ? tt.singleGame : tt.bestOfThree}");
+    expect(panel).toMatch(/min-h-11[^"]*has-\[:focus-visible\]:ring-2/);
+  });
+
+  it("shows the series on all five match screens and in list rows, in a polite live region", () => {
+    const bar = parts.slice(parts.indexOf("export function SeriesBar("), parts.indexOf("type BestOf"));
+    expect(bar).toContain('<div role="status" aria-live="polite"');
+    expect(bar).toMatch(/<span className="sr-only">\{format\(tt\.seriesTallySpoken, \{ you: series\.you, them: series\.them, name \}\)\}<\/span>/);
+    expect(bar).toContain('aria-hidden="true"');
+    for (const key of ["seriesYou", "seriesThem", "seriesLevel", "seriesEnded", "seriesAbout", "bestOfThree", "seriesGame"]) expect(bar, key).toContain(`tt.${key}`);
+    expect(parts).toMatch(/<SeriesBar view=\{m\} name=\{m\.opponent\.name \?\? m\.opponent\.username \?\? ui\.unknownName\} compact \/>/);
+    for (const file of ["four", "chess", "cue", "word-tiles", "tic-tac-toe"]) {
+      const src = read(`src/components/games/${file}-matches.tsx`);
+      expect(src.match(/<SeriesBar view=\{view\} name=\{name\} \/>/g), file).toHaveLength(1);
+    }
+    // The Play again panel names Next game / another best of three by the offer's kind.
+    const panel = parts.slice(parts.indexOf("export function PlayAgainPanel("));
+    expect(panel).toContain('const nextGame = offer.kind === "game";');
+    expect(panel).toContain('const askLabel = nextGame ? tt.seriesNext : offer.kind === "series" ? tt.seriesAgain : tt.playAgain;');
   });
 });

@@ -22,7 +22,7 @@ import {
   describeTurn,
   lastPlacementSquares,
 } from "@/components/games/word-tiles-panels";
-import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, SeriesBar, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
@@ -421,6 +421,7 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
               <p className="text-sm font-medium">{t.englishOnly}</p>
               <WordTilesLegend />
             </div>
+            <SeriesBar view={view} name={name} />
             <WordTilesTotals
               you={wtView.totals.you}
               them={wtView.totals.them}

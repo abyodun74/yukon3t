@@ -10,7 +10,7 @@ import {
   resignMatch,
   respondToMatchInvite,
 } from "@/app/actions/game-matches";
-import { InvitePanel, MatchSection, PlayAgainPanel, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
+import { InvitePanel, MatchSection, PlayAgainPanel, SeriesBar, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useGamesText } from "@/components/games/games-text";
 import { TicTacToeBoard, TicTacToeMark } from "@/components/games/tic-tac-toe-board";
 import { useUiText } from "@/components/ui-text";
@@ -308,6 +308,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
                 <span dir="auto">{venueHeader(view.space, tt)}</span>
               </p>
             </div>
+            <SeriesBar view={view} name={name} />
             <p className="text-sm">{format(tc.board, { size: TTT_MATCH_VARIANT.size, connect: TTT_MATCH_VARIANT.connect })}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {([view.you, them] as TttPlayer[]).map((player) => (

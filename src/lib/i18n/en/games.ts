@@ -7,7 +7,9 @@
  * Wording rules (games-guards.test.ts): every game is personal progress, so no scores, points, ranks, leaderboards,
  * winners, prizes, streaks or races, and nothing suggests anyone else sees it. A shared Four in a Row game says only who
  * made four in a row in THAT game ("This game is yours" / "... is theirs"), never a total, record or comparison; a
- * shared Chess game likewise says only how THAT game ended. Chess never says "rank" (a banned word here): rows are
+ * shared Chess game likewise says only how THAT game ended. A best of three (Phase D) also says how many games of THAT
+ * series each player took ("You 1 · 0 Bola"; the series "is yours" / "is theirs" once someone took two), never with a
+ * banned word in any language (French says "manches", never "série"). Chess never says "rank" (a banned word here): rows are
  * "rows"; squares are named in algebraic notation (e4), and moves in the list are standard algebraic notation (Nf3),
  * the same letters in every language.
  * Word Tiles (Phase 6) is the one carve-out from "no points": the game is decided by points, so `wordTiles` may say
@@ -272,7 +274,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play one of your connections or someone from one of your Circles or Collabs. Only who made four in a row in each game is shown: nothing is added up or compared, and these games never open levels.",
+        "Play one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three. Only who made four in a row in each game is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and these games never open levels.",
       newInvite: "Invite someone to play",
       spaceLabel: "Where you both are",
       spaceCircle: "Circle: {name}",
@@ -320,6 +322,24 @@ export const gamesEn = {
       playAgainInvitedYou: "{name} wants to play again.",
       playAgainStarted: "You and {name} already started a new game.",
       playAgainOpen: "Open the new game",
+      // Best of three (Phase D): the invite's choice, the series line on a game and in the list, and "Next game".
+      lengthLabel: "How many games",
+      singleGame: "Single game",
+      bestOfThree: "Best of three",
+      seriesAbout: "Up to five games, until one of you has taken two. A draw counts for nobody.",
+      seriesGame: "Best of three · game {n}",
+      seriesTally: "You {you} · {them} {name}",
+      seriesTallySpoken: "Games taken in this best of three: you {you}, {name} {them}.",
+      seriesYou: "You took two games, so this best of three is yours.",
+      seriesThem: "{name} took two games, so this best of three is theirs.",
+      seriesLevel: "Five games played and neither of you took two, so this best of three ends here.",
+      seriesEnded: "This best of three ended early, without a result.",
+      seriesNext: "Next game",
+      seriesNextYouFirst: "You'll have the first move in the next game.",
+      seriesNextThemFirst: "{name} will have the first move in the next game.",
+      seriesNextStarted: "The next game of this best of three has started.",
+      seriesNextOpen: "Open the next game",
+      seriesAgain: "Another best of three",
       result: {
         you: "You made four in a row. This game is yours.",
         them: "{name} made four in a row. This game is theirs.",
@@ -449,7 +469,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play chess with one of your connections or someone from one of your Circles or Collabs. The person you invite plays White and moves first; each time you play again, White passes to the other player. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+        "Play chess with one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three. The person you invite plays White and moves first; each time you play again, White passes to the other player. Only how each game ended is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and these games never open levels.",
       youWhite: "You play White and move first.",
       youBlack: "You play Black. {name} plays White and moves first.",
       illegalMove: "That move isn't allowed. Choose another.",
@@ -594,7 +614,7 @@ export const gamesEn = {
     computerFoulBody: "The 8-ball went in too early or with a foul. Try a new game.",
     together: {
       intro:
-        "Play pool with one of your connections or someone from one of your Circles or Collabs. The person you invite breaks; each time you play again, the break passes to the other player. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+        "Play pool with one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three. The person you invite breaks; each time you play again, the break passes to the other player. Only how each game ended is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and these games never open levels.",
       result: {
         you: "You potted the 8-ball. This game is yours.",
         them: "{name} potted the 8-ball. This game is theirs.",
@@ -631,7 +651,7 @@ export const gamesEn = {
     computerFoulBody: "The final black went in with a foul. Try a new game.",
     together: {
       intro:
-        "Play snooker with one of your connections or someone from one of your Circles or Collabs. The person you invite breaks; each time you play again, the break passes to the other player. Only how each game ended is shown: nothing is added up or compared, and these games never open levels.",
+        "Play snooker with one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three. The person you invite breaks; each time you play again, the break passes to the other player. Only how each game ended is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and these games never open levels.",
       result: {
         you: "You potted the final black. This game is yours.",
         them: "{name} potted the final black. This game is theirs.",
@@ -785,7 +805,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play Word Tiles with one of your connections or someone from one of your Circles or Collabs. The person you invite goes first; each time you play again, the other player goes first. Points count only inside each game, to decide it: nothing is added up across games or compared, and these games never open levels. You see only your own tiles; the other player's tiles and the bag stay hidden.",
+        "Play Word Tiles with one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three. The person you invite goes first; each time you play again, the other player goes first. Points count only inside each game, to decide it, and a best of three counts only how many of its games each of you took: nothing else is added up across games or compared, and these games never open levels. You see only your own tiles; the other player's tiles and the bag stay hidden.",
       youFirst: "You go first.",
       themFirst: "{name} goes first.",
       result: {
@@ -1195,7 +1215,7 @@ export const gamesEn = {
     },
     together: {
       intro:
-        "Play one of your connections or someone from one of your Circles or Collabs on the 5 × 5 board, four in a row. The person you invite is X and moves first; each time you play again, X passes to the other player. Only who made a line in each game is shown: nothing is added up or compared, and these games never open levels.",
+        "Play one of your connections or someone from one of your Circles or Collabs on the 5 × 5 board, four in a row, for a single game or a best of three. The person you invite is X and moves first; each time you play again, X passes to the other player. Only who made a line in each game is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and these games never open levels.",
       board: "A {size} × {size} board: make {connect} in a row.",
       youX: "You are X and move first.",
       youO: "You are O. {name} is X and moves first.",

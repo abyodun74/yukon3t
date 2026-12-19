@@ -574,7 +574,8 @@ const sections: Section[] = [
             Four in a Row can also be played with one of your connections or
             another member of one of your Circles or Collabs (see{" "}
             <a href="/faq#play-four-in-a-row">how Four in a Row works</a>). Those
-            games show only who made four in a row in each game, and they never
+            games show only who made four in a row in each game (and, in a best
+            of three, how many of its games each player took), and they never
             open levels. Chess works the same way, against the computer or with
             someone (see <a href="/faq#play-chess">how Chess works</a>), and so
             do Pool and Snooker (see <a href="/faq#play-pool">how Pool works</a>{" "}
@@ -766,8 +767,9 @@ const sections: Section[] = [
             day to answer; the person invited moves first. Each move is checked
             on our server, and the other player gets a notification when it is
             their turn (not while they are looking at the game). Only who made
-            four in a row in that game is shown: there are no scores, totals or
-            rankings, and these games never open levels. Either player can
+            four in a row in that game is shown, and in a best of three how many
+            of its games each of you took: there are no scores or rankings,
+            nothing else is added up, and these games never open levels. Either player can
             resign (the game then goes to the other player), and a game nobody
             moves in for a week ends without a result. When a game ends with a
             result (four in a row, a draw or a resignation; not a week without
@@ -778,6 +780,30 @@ const sections: Section[] = [
             didn&apos;t have it last time. If the other player already asked,
             tapping it starts the new game. A game with someone
             whose chat you have hidden stays behind your hidden-chats PIN.
+            <br />
+            <br />
+            <strong>Best of three:</strong> when you invite someone, choose{" "}
+            <strong>Single game</strong> or <strong>Best of three</strong>; the
+            person you invite sees which before answering (group games are
+            always single games). In a best of three, a game you take (four in a
+            row, or the other player resigning) counts for you, and a draw counts
+            for nobody. It is over when one of you has taken two games, or after
+            five games if neither has (it then ends there, without a result). It
+            also ends early, without a result, if one of its games ends without
+            a result (a week without a move, or a game that couldn&apos;t go on),
+            or if no next game starts within a week of the last one finishing.
+            If the two of you can no longer play each other (one of you left
+            the Circle or Collab, the connection ended, or one of you blocked
+            the other), <strong>Next game</strong> isn&apos;t available, and the
+            best of three ends by itself a week after its last game finished.
+            The board shows which game of the best of three you are on and how
+            many games each of you has taken. When a game in it finishes, either
+            of you can tap <strong>Next game</strong>: the next game starts
+            straight away (no new invite), the first move goes to whoever
+            didn&apos;t have it last time, and the other player gets a
+            notification only if the first move is theirs. Once a best of three
+            is over, <strong>Another best of three</strong> sends an ordinary
+            invite to a new one.
             To stop these notifications, turn off{" "}
             <strong>Game notifications</strong> in Settings → Notifications:
             your games still work and the Games page still shows whose turn it
@@ -787,8 +813,11 @@ const sections: Section[] = [
             For games with someone, we store who invited whom, in which Circle
             or Collab (or that it is a game between connections), the moves and how the game ended; both players can see
             that game. A game started with Play again is a new game between the
-            same two people that also notes which game it followed; nothing is
-            added up across games. It is included when you download your data
+            same two people that also notes which game it followed. A game in a
+            best of three also notes its number and the first game of that best
+            of three; how many games each of you took is worked out from those
+            games each time, never stored, and nothing else is added up across
+            games. It is included when you download your data
             and deleted with your account (or with the Circle or Collab).
           </>
         ),
@@ -842,8 +871,11 @@ const sections: Section[] = [
             server, and the other player gets a notification
             when it is their turn (turn off <strong>Game notifications</strong>{" "}
             in Settings → Notifications to stop them). There is no takeback in
-            these games. Only how each game ended is shown: there are no scores,
-            totals or rankings, and these games never open levels. Either player
+            these games. A game can be a <strong>Best of three</strong>, with{" "}
+            <strong>Next game</strong>, as in Four in a Row. Only how each game
+            ended is shown, and in a best of three how many of its games each of
+            you took: there are no scores or rankings, nothing else is added up,
+            and these games never open levels. Either player
             can resign, a game nobody moves in for a week ends without a
             result, and a game with someone whose chat you have hidden stays
             behind your hidden-chats PIN. We store who invited whom, in which
@@ -908,8 +940,10 @@ const sections: Section[] = [
             and whose turn it is; the other player sees your shot play out and
             gets a notification when it is their turn (turn off{" "}
             <strong>Game notifications</strong> in Settings → Notifications to
-            stop them). Only how each game ended is shown: nothing is added up
-            or compared, and these games never open levels. We store who
+            stop them). A game can be a <strong>Best of three</strong>, as in
+            Four in a Row. Only how each game ended is shown, and in a best of
+            three how many of its games each of you took: nothing else is added
+            up or compared, and these games never open levels. We store who
             invited whom, where, the shots (direction, strength, spin and where
             the cue ball was placed) and how the game ended; it is included
             when you download your data and deleted with your account (or with
@@ -942,8 +976,9 @@ const sections: Section[] = [
             of your shots without an end is a draw. <strong>With
             someone:</strong> as in Pool, the person invited breaks,{" "}
             <strong>Play again</strong> passes the break to the other player,
-            and our server plays every shot. We store the same things as for
-            Pool.
+            and our server plays every shot. A game can be a{" "}
+            <strong>Best of three</strong>, as in Four in a Row. We store the
+            same things as for Pool.
           </>
         ),
       },
@@ -1000,9 +1035,12 @@ const sections: Section[] = [
             Our
             server deals the tiles and checks every word; each of you sees only
             your own tiles and how many are left in the bag (never the other
-            rack or the order of the bag). Points are shown only inside that
-            one game: nothing is added up across games or compared, and these
-            games never open levels. Either of you can resign, a game nobody
+            rack or the order of the bag). A game can be a{" "}
+            <strong>Best of three</strong>, as in Four in a Row (not a group
+            game). Points are shown only inside that one game, and a best of
+            three counts only how many of its games each of you took: nothing
+            else is added up across games or compared, and these games never
+            open levels. Either of you can resign, a game nobody
             plays for a week ends without a result, and you can turn off
             <strong> Game notifications</strong> in Settings → Notifications.
             We store who invited whom, where, the turns (the tiles placed, and
@@ -1234,10 +1272,12 @@ const sections: Section[] = [
             with someone are always on the 5 × 5 board, four in a row, and the
             person invited is X and moves first; with{" "}
             <strong>Play again</strong> (as in Four in a Row), X passes to the
-            other player. Only who made a line in that
-            game is shown: there are no scores, totals or rankings, and these
-            games never open levels. Notifications, resigning, the one-week end
-            and what we store work as they do in Four in a Row.
+            other player. A game can be a <strong>Best of three</strong>, as in
+            Four in a Row. Only who made a line in that game is shown, and in a
+            best of three how many of its games each of you took: there are no
+            scores or rankings, nothing else is added up, and these games never
+            open levels. Notifications, resigning, the one-week end and what we
+            store work as they do in Four in a Row.
           </>
         ),
       },
