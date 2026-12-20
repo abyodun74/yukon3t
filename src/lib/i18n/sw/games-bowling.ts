@@ -120,7 +120,7 @@ export const bowling: typeof bowlingEn = {
   },
   together: {
     intro:
-      "Cheza mpira wa pini na mmoja wa wasiliani wako au mtu kutoka mojawapo ya Circles au Collabs zako, kwa mchezo mmoja au kwa bora kati ya tatu. Kila mmoja anaviringisha fremu yake nzima kwa zamu, na mwenye jumla kubwa zaidi baada ya fremu kumi anachukua mchezo huo; jumla zikilingana, ni sare. Mtu unayemwalika ndiye anayeviringisha kwanza; kila mnapocheza tena, mpira wa kwanza huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu, na katika mechi ya bora kati ya tatu, michezo mingapi kila mmoja amechukua: hakuna kingine kinachojumlishwa wala kulinganishwa, na kucheza pamoja hakubadilishi kamwe jumla zako za kucheza peke yako wala kufungua viwango vyako.",
+      "Cheza mpira wa pini na mmoja wa wasiliani wako au mtu kutoka mojawapo ya Circles au Collabs zako, kwa mchezo mmoja au kwa bora kati ya mitatu. Kila mmoja anaviringisha fremu yake nzima kwa zamu, na mwenye jumla kubwa zaidi baada ya fremu kumi anachukua mchezo huo; jumla zikilingana, ni sare. Mtu unayemwalika ndiye anayeviringisha kwanza; kila mnapocheza tena, mpira wa kwanza huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu, na katika mechi ya bora kati ya mitatu, michezo mingapi kila mmoja amechukua: hakuna kingine kinachojumlishwa wala kulinganishwa, na kucheza pamoja hakubadilishi kamwe jumla zako za kucheza peke yako wala kufungua viwango vyako.",
     fairNote: "Seva yetu huongeza mkengeuko mdogo wa nasibu kwa kila mpira, ili mtu yeyote asiweze kudanganya. Njia inaonyesha mpira wako ulikoenda kweli.",
     youFirst: "Wewe ndiye unayeviringisha kwanza katika mchezo huu.",
     themFirst: "{name} ndiye anayeviringisha kwanza katika mchezo huu.",

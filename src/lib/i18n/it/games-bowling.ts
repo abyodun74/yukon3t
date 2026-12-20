@@ -129,7 +129,7 @@ export const bowling: typeof bowlingEn = {
     illegalThrow: "Non è stato possibile giocare questo tiro. Riprova.",
     result: {
       you: "Hai chiuso a {you}, {name} a {them}. Questa partita è tua.",
-      them: "{name} ha chiuso a {them}, tu a {you}. Questa partita va all'altra parte.",
+      them: "{name} ha chiuso a {them}, tu a {you}. Questa partita è sua.",
       draw: "Avete chiuso entrambi a {you}. Questa partita finisce in parità.",
     },
   },

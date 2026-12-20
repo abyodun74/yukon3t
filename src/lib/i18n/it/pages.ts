@@ -161,7 +161,7 @@ export const pages: typeof pagesEn = {
         snooker: "ha fatto un tiro nella vostra partita a snooker",
         wordTiles: "ha giocato il suo turno nella vostra partita a Tessere di parole",
         ticTacToe: "ha segnato una casella nella vostra partita a tris",
-        bowling: "ha fatto i suoi tiri nella vostra partita a bowling",
+        bowling: "ha tirato il suo frame nella vostra partita a bowling",
       },
       gameOf: {
         fourInARow: "la vostra partita a Quattro in fila",

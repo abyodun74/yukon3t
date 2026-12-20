@@ -158,13 +158,13 @@ export const pages: typeof pagesEn = {
       gameLeftYourTurn: "a quitté votre partie à plusieurs de Tuiles de mots : c'est à vous de jouer",
       gamePlayerLeftYourTurn: "Un joueur a quitté votre partie à plusieurs de Tuiles de mots : c'est à vous de jouer",
       gameTurn: {
-        fourInARow: "a lâché un jeton dans votre partie de Quatre en ligne",
+        fourInARow: "a fait tomber un jeton dans votre partie de Quatre en ligne",
         chess: "a joué un coup dans votre partie d'échecs",
         pool: "a joué un coup de queue dans votre partie de billard américain",
         snooker: "a joué un coup de queue dans votre partie de snooker",
         wordTiles: "a joué son tour dans votre partie de Tuiles de mots",
-        ticTacToe: "a coché une case dans votre partie de morpion",
-        bowling: "a fait ses lancers dans votre partie de bowling",
+        ticTacToe: "a posé son signe dans votre partie de morpion",
+        bowling: "a joué son carreau dans votre partie de bowling",
       },
       gameOf: {
         fourInARow: "votre partie de Quatre en ligne",

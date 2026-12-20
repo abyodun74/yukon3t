@@ -266,7 +266,7 @@ export const games: typeof gamesEn = {
       betweenConnections: "Unter Kontakten",
       invite: "Einladen",
       close: "Schließen",
-      inviteSent: "Einladung an {name} gesendet. Sie haben einen Tag Zeit zu antworten.",
+      inviteSent: "Einladung an {name} gesendet. Für die Antwort bleibt ein Tag Zeit.",
       invitesForYou: "Einladungen für dich",
       invitedYou: "{name} hat dich zum Spielen eingeladen ({space})",
       accept: "Spielen",
@@ -1023,7 +1023,7 @@ export const games: typeof gamesEn = {
     modeLabel: "Rennen",
     modes: {
       solo: "Gegen den Computer",
-      shared: "Geister von deinen Kontakten, Circles und Collabs",
+      shared: "Geister deiner Kontakte, Circles und Collabs",
     },
     tracks: {
       harbour: "Hafenschleife",
@@ -1131,7 +1131,7 @@ export const games: typeof gamesEn = {
       mineLineConnections: "{track}, mit deinen Kontakten geteilt",
       delete: "Löschen",
       deleteLabel: "Deine Fahrt auf {track} in {space} löschen",
-      deleteLabelConnections: "Deine mit deinen Kontakten geteilte Fahrt auf {track} löschen",
+      deleteLabelConnections: "Mit deinen Kontakten geteilte Fahrt auf {track} löschen",
       deleteConfirm: "Diese Fahrt löschen? Die Personen, mit denen du sie geteilt hast, können dann nicht mehr gegen sie fahren.",
       deleted: "Fahrt gelöscht.",
       keep: "Behalten",
@@ -1213,7 +1213,7 @@ export const games: typeof gamesEn = {
       illegalMove: "Dieses Feld ist belegt. Wähle ein anderes.",
       result: {
         you: "Du hast eine Reihe gebildet. Dieses Spiel gehört dir.",
-        them: "Dieses Spiel geht an {name}: Die Reihe ist komplett.",
+        them: "{name} hat eine Reihe gebildet und holt sich dieses Spiel.",
         draw: "Das Spielfeld ist voll, ohne Reihe. Dieses Spiel endet unentschieden.",
       },
     },

@@ -151,7 +151,7 @@ export const pages: typeof pagesEn = {
       holidayToday: "Leo ni {holiday} nchini {country}",
       giftReceived: "amekutumia zawadi: {gift}",
       gameAcceptedYouFirst: "amekubali mwaliko wako wa kucheza: wewe unaanza",
-      gameNextYouFirst: "ameanzisha mchezo unaofuata wa mechi yenu ya bora kati ya tatu: wewe unaanza",
+      gameNextYouFirst: "ameanzisha mchezo unaofuata wa mechi yenu ya bora kati ya mitatu: wewe unaanza",
       gameLeftYourTurn: "ameondoka kwenye mchezo wako wa kikundi wa Vigae vya Maneno: ni zamu yako",
       gamePlayerLeftYourTurn: "Mchezaji mmoja ameondoka kwenye mchezo wako wa kikundi wa Vigae vya Maneno: ni zamu yako",
       gameTurn: {
@@ -161,7 +161,7 @@ export const pages: typeof pagesEn = {
         snooker: "amepiga mpira katika mchezo wenu wa Snooka",
         wordTiles: "amecheza zamu yake katika mchezo wenu wa Vigae vya Maneno",
         ticTacToe: "ameweka alama katika mchezo wenu wa Tiki-Taki-Tou",
-        bowling: "amerusha mipira yake katika mchezo wenu wa Mpira wa Pini",
+        bowling: "ameviringisha fremu yake katika mchezo wenu wa Mpira wa Pini",
       },
       gameOf: {
         fourInARow: "mchezo wenu wa Nne Mfululizo",

@@ -41,15 +41,15 @@ const NEXT_PUSH = {
 // An ordinary move's push line: the game's own turn sentence (notification-notice.ts game_turn), English and French.
 const FOUR_TURN_PUSH = {
   body: "dropped a disc in your game of Four in a Row",
-  bodyFr: "A lâché un jeton dans votre partie de Quatre en ligne",
+  bodyFr: "A fait tomber un jeton dans votre partie de Quatre en ligne",
 };
 const TTT_TURN_PUSH = {
   body: "placed a mark in your game of Tic-Tac-Toe",
-  bodyFr: "A coché une case dans votre partie de morpion",
+  bodyFr: "A posé son signe dans votre partie de morpion",
 };
 const BOWLING_TURN_PUSH = {
   body: "bowled their frame in your game of Bowling",
-  bodyFr: "A fait ses lancers dans votre partie de bowling",
+  bodyFr: "A joué son carreau dans votre partie de bowling",
 };
 const hiddenPushes = vi.fn();
 const published = vi.fn();
