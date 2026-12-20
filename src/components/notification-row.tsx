@@ -6,7 +6,7 @@ import { markAsRead } from "@/app/actions/notifications";
 import { cn } from "@/lib/utils";
 import { formatDateTime, formatTimeAgo } from "@/lib/format-date";
 import { UserAvatar } from "@/components/user-link";
-import { decodeNotice, noticeText } from "@/lib/notification-notice";
+import { decodeNotice, noticeStandsAlone, noticeText } from "@/lib/notification-notice";
 import { actorDisplayName, notificationHasActor } from "@/lib/notification-text";
 import { useUiText } from "@/components/ui-text";
 import type { pagesEn } from "@/lib/i18n/en/pages";
@@ -27,7 +27,6 @@ export function NotificationRow({
   index?: number;
 }) {
   const unread = !notification.readAt;
-  const hasActor = notificationHasActor(notification.type);
   const { locale, t: ui } = useUiText();
   // The sentence for this kind of notification, split around where the name goes. A row that carries its own
   // `message` (an admin's feedback preview, a notice from before messageData existed) was written when it was sent,
@@ -35,6 +34,8 @@ export function NotificationRow({
   const [before, after] = aroundPlaceholder(labels.types[notification.type], "name");
   const notice = decodeNotice(notification.messageData);
   const message = notice ? noticeText(notice, labels.notices, ui.listSeparator) : notification.message;
+  // A notice that is a whole sentence of its own ("A player left your Word Tiles group game: it's your turn") names nobody.
+  const hasActor = notificationHasActor(notification.type) && !noticeStandsAlone(notice);
 
   return (
     <Link

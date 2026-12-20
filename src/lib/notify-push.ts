@@ -56,7 +56,21 @@ export async function pushActivityNotificationWithBody(
   body: (locale: Locale) => string,
   url?: string,
 ) {
-  const payload = (locale: Locale) => ({ title: nameOrSomeone(actorName, locale), body: body(locale), type, url });
+  await pushTitledActivityNotification(recipientId, type, (locale) => nameOrSomeone(actorName, locale), body, url);
+}
+
+/**
+ * pushActivityNotificationWithBody for a notice that names nobody (noticeStandsAlone): its own title instead of the
+ * actor's name, both worded in the recipient's language. Same senders, same rules.
+ */
+export async function pushTitledActivityNotification(
+  recipientId: string,
+  type: ActivityPushType,
+  title: (locale: Locale) => string,
+  body: (locale: Locale) => string,
+  url?: string,
+) {
+  const payload = (locale: Locale) => ({ title: title(locale), body: body(locale), type, url });
   await Promise.all([
     sendFcmActivityToUser(recipientId, payload).catch(() => {}),
     sendPushToUser(recipientId, browserPayload(payload, url)).catch(() => {}),

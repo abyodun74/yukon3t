@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALERT_NOTIFICATION_CHANNEL_ID } from "@/lib/alert-push";
+import { DICTIONARIES } from "@/lib/i18n/dictionaries";
 
 // The phone push (FCM) must carry the notification's exact target as `data.url`: that is all the native app's tap
 // handler (components/capacitor-bridge.tsx) has to navigate with. It must also be a real alert (Android heads-up
@@ -39,7 +40,12 @@ vi.mock("web-push", () => ({
   },
 }));
 
-import { pushActivityNotification, pushActivityNotificationToMany, pushActivityNotificationWithBody } from "./notify-push";
+import {
+  pushActivityNotification,
+  pushActivityNotificationToMany,
+  pushActivityNotificationWithBody,
+  pushTitledActivityNotification,
+} from "./notify-push";
 
 describe("phone push payload", () => {
   beforeEach(() => {
@@ -180,5 +186,22 @@ describe("a push with its own line (a notice variant)", () => {
     tokenFindMany.mockRejectedValue(new Error("pool timeout"));
     await expect(pushActivityNotificationWithBody("u2", "GAME_MATCH_TURN", "Ada", () => "x", "/games?match=m1")).resolves.toBeUndefined();
     expect(sendNotification).toHaveBeenCalledTimes(1);
+  });
+  it("falls back to the recipient's word for someone when the actor has no name", async () => {
+    await pushActivityNotificationWithBody("u2", "GAME_MATCH_TURN", null, () => "a joué un coup dans votre partie d'échecs", "/games?match=m1");
+    expect(sendEachForMulticast.mock.calls[0][0].notification).toEqual({
+      title: DICTIONARIES.fr.push.someone,
+      body: "a joué un coup dans votre partie d'échecs",
+    });
+  });
+
+  it("can carry its own title instead of a name (a notice that names nobody), worded in the recipient's language", async () => {
+    const title = (locale: string) => (locale === "fr" ? "Tuiles de mots" : "Word Tiles");
+    const body = (locale: string) => (locale === "fr" ? "Un joueur a quitté…" : "A player left…");
+    await pushTitledActivityNotification("u2", "GAME_MATCH_TURN", title, body, "/games?match=m1");
+    const message = sendEachForMulticast.mock.calls[0][0];
+    expect(message.data).toEqual({ type: "GAME_MATCH_TURN", url: "/games?match=m1" });
+    expect(message.notification).toEqual({ title: "Tuiles de mots", body: "Un joueur a quitté…" });
+    expect(JSON.parse(sendNotification.mock.calls[0][1])).toMatchObject({ title: "Tuiles de mots", body: "Un joueur a quitté…" });
   });
 });

@@ -226,11 +226,24 @@ vi.mock("@/lib/notify-push", () => ({
   pushActivityNotification: (...args: unknown[]) => pushActivity(...args),
   pushActivityNotificationWithBody: (recipientId: string, type: string, name: string | null, body: (locale: string) => string, url?: string) =>
     pushActivity(recipientId, type, name, url, { body: body("en"), bodyFr: body("fr") }),
+  // A notice that names nobody: its own title (in English and French) where the actor's name would be.
+  pushTitledActivityNotification: (
+    recipientId: string,
+    type: string,
+    title: (locale: string) => string,
+    body: (locale: string) => string,
+    url?: string,
+  ) => pushActivity(recipientId, type, { title: title("en"), titleFr: title("fr") }, url, { body: body("en"), bodyFr: body("fr") }),
 }));
 const LEFT_PUSH = {
   body: "left your Word Tiles group game: it's your turn",
   bodyFr: "A quitté votre partie à plusieurs de Tuiles de mots : c'est à vous de jouer",
 };
+const PLAYER_LEFT_PUSH = {
+  body: "A player left your Word Tiles group game: it's your turn",
+  bodyFr: "Un joueur a quitté votre partie à plusieurs de Tuiles de mots : c'est à vous de jouer",
+};
+const PLAYER_LEFT_TITLE = { title: "Word Tiles", titleFr: "Tuiles de mots" };
 vi.mock("@/lib/push", () => ({ sendPushToUser: (...args: unknown[]) => hiddenPushes("web", ...args) }));
 vi.mock("@/lib/fcm", () => ({ sendFcmActivityToUser: (...args: unknown[]) => hiddenPushes("fcm", ...args) }));
 vi.mock("@/lib/realtime-server", () => ({
@@ -617,8 +630,8 @@ describe("playing", () => {
     const third = userAtSeat(id, 2);
     expect((await turn(id, "-")).error).toBeNull();
     expect(notifications.map((n) => [n.recipientId, n.type])).toEqual([[third, "GAME_MATCH_TURN"]]);
-    // An ordinary turn: "played their move", no variant.
-    expect(notifications[0]).toMatchObject({ messageData: null });
+    // An ordinary turn: "<name> took their turn in your game of Word Tiles".
+    expect(notifications[0]).toMatchObject({ messageData: "game_turn:wordTiles" });
   });
 
   it("a hidden-chat peer in the group keeps it behind the PIN and out of the list", async () => {
@@ -695,7 +708,7 @@ describe("leaving, abandoning, removal and deletion", () => {
     expect((await turn(id, "-")).error).toBeNull();
     expect((await turn(id, "-")).error).toBeNull();
     const forNext = notifications.filter((n) => n.recipientId === nextUp);
-    expect(forNext).toEqual([expect.objectContaining({ actorId: userAtSeat(id, 2), messageData: null, readAt: null })]);
+    expect(forNext).toEqual([expect.objectContaining({ actorId: userAtSeat(id, 2), messageData: "game_turn:wordTiles", readAt: null })]);
   });
 
   it("someone leaving while it isn't their turn tells nobody", async () => {
@@ -726,6 +739,42 @@ describe("leaving, abandoning, removal and deletion", () => {
     expect(row(id).moveCount).toBe(s0 + 1);
     expect(stateOf(id).out[2]).toBe(true);
     expect((await turn(id, "-")).error).toBeNull();
+  });
+
+  it("a player on turn whose seat is OUT without a leave: whoever reads next settles it, the next player told without a name", async () => {
+    // settleGroup removes the seat at the reader's request; the turn passes to the second player, whose notice used to
+    // name the reader as having "played their move".
+    const id = await startedGame([B, C]);
+    const gone = userAtSeat(id, 0);
+    const nextUp = userAtSeat(id, 1);
+    const reader = userAtSeat(id, 2);
+    players.find((p) => p.matchId === id && p.userId === nextUp)!.seenAt = null;
+    players.find((p) => p.matchId === id && p.userId === gone)!.status = "OUT";
+    notifications = [];
+    pushActivity.mockReset();
+    as(reader);
+    expect((await getWordTilesGroup({ matchId: id })).error).toBeNull();
+    expect(stateOf(id).out[0]).toBe(true);
+    expect(notifications).toEqual([
+      expect.objectContaining({ recipientId: nextUp, actorId: reader, type: "GAME_MATCH_TURN", messageData: "game_player_left_your_turn" }),
+    ]);
+    const turnPushes = pushActivity.mock.calls.filter((call) => call[1] === "GAME_MATCH_TURN");
+    expect(turnPushes).toEqual([[nextUp, "GAME_MATCH_TURN", PLAYER_LEFT_TITLE, `/games?match=${id}`, PLAYER_LEFT_PUSH]]);
+  });
+
+  it("an account deleted while on turn: whoever reads next settles it, and the next player is told without a name", async () => {
+    const id = await startedGame([B, C]);
+    const gone = userAtSeat(id, 0);
+    const nextUp = userAtSeat(id, 1);
+    const reader = userAtSeat(id, 2);
+    if (gone === A) await handOverGroupGamesBeforeAccountDeletion(A);
+    players = players.filter((p) => !(p.matchId === id && p.userId === gone));
+    notifications = [];
+    as(reader);
+    expect((await getWordTilesGroup({ matchId: id })).error).toBeNull();
+    expect(notifications).toEqual([
+      expect.objectContaining({ recipientId: nextUp, actorId: reader, type: "GAME_MATCH_TURN", messageData: "game_player_left_your_turn" }),
+    ]);
   });
 
   it("an account deleted mid-game (its row cascaded away) leaves; a host's game is handed over first", async () => {

@@ -14,11 +14,13 @@ import {
   nameOrSomeone,
   noticeLine,
   noticePushLine,
+  noticePushTitle,
   perLocale,
   ringCallerName,
   storedLocale,
 } from "@/lib/push-text";
 import { pushEn } from "@/lib/i18n/en/push";
+import { GAME_OVER_OUTCOMES, NOTICE_GAMES, type Notice } from "@/lib/notification-notice";
 
 const resolve = <T,>(payload: T | ((locale: "en") => T)) =>
   typeof payload === "function" ? (payload as (locale: "en") => T)("en") : payload;
@@ -232,5 +234,54 @@ describe("noticePushLine (a turn notice variant's push line)", () => {
       expect(push.charAt(0)).toBe(capitalised ? bell.charAt(0).toLocaleUpperCase(locale) : bell.charAt(0));
       expect(push).not.toBe(ordinary);
     }
+  });
+});
+
+describe("noticePushLine for a move or a finished game (game_turn / game_over)", () => {
+  const notices: Notice[] = [
+    ...NOTICE_GAMES.map((game): Notice => ({ kind: "game_turn", game })),
+    ...NOTICE_GAMES.flatMap((game) => GAME_OVER_OUTCOMES.map((outcome): Notice => ({ kind: "game_over", game, outcome }))),
+    { kind: "game_player_left_your_turn" },
+  ];
+
+  it("reads per game in English, lowercase like the ordinary turn push", () => {
+    expect(noticePushLine({ kind: "game_turn", game: "chess" }, "GAME_MATCH_TURN", "en")).toBe("made a move in your game of Chess");
+    expect(noticePushLine({ kind: "game_turn", game: "bowling" }, "GAME_MATCH_TURN", "en")).toBe("bowled their frame in your game of Bowling");
+    expect(noticePushLine({ kind: "game_over", game: "pool", outcome: "yours" }, "GAME_MATCH_TURN", "en")).toBe(
+      "finished your game of Pool: it's yours",
+    );
+  });
+
+  it("is capitalised where the ordinary turn push is", () => {
+    expect(noticePushLine({ kind: "game_turn", game: "fourInARow" }, "GAME_MATCH_TURN", "de")).toBe(
+      "Hat in eurer Partie Vier in einer Reihe eine Scheibe fallen lassen",
+    );
+    expect(noticePushLine({ kind: "game_over", game: "chess", outcome: "draw" }, "GAME_MATCH_TURN", "fr")).toBe(
+      "A terminé votre partie d'échecs : la partie est nulle",
+    );
+    expect(noticePushLine({ kind: "game_turn", game: "ticTacToe" }, "GAME_MATCH_TURN", "sw")).toBe(
+      "Ameweka alama katika mchezo wenu wa Tiki-Taki-Tou",
+    );
+  });
+
+  it.each(SUPPORTED_LOCALES)("is the bell sentence cased like the ordinary turn push in %s, never the generic line", (locale) => {
+    const ordinary = activityLine("GAME_MATCH_TURN", locale);
+    const capitalised = ordinary.charAt(0) !== ordinary.charAt(0).toLocaleLowerCase(locale);
+    for (const notice of notices) {
+      const bell = noticeLine(notice, locale);
+      const push = noticePushLine(notice, "GAME_MATCH_TURN", locale);
+      expect(push.slice(1)).toBe(bell.slice(1));
+      if (notice.kind !== "game_player_left_your_turn") {
+        expect(push.charAt(0)).toBe(capitalised ? bell.charAt(0).toLocaleUpperCase(locale) : bell.charAt(0));
+      }
+      expect(push).not.toBe(ordinary);
+      expect(push).not.toMatch(/[{}]/);
+    }
+  });
+
+  it.each(SUPPORTED_LOCALES)("titles only a notice that names nobody, with the game's name in %s", (locale) => {
+    expect(noticePushTitle({ kind: "game_player_left_your_turn" }, locale)).toBe(DICTIONARIES[locale].games.names.wordTiles);
+    expect(noticePushTitle({ kind: "game_left_your_turn" }, locale)).toBeNull();
+    expect(noticePushTitle({ kind: "game_turn", game: "chess" }, locale)).toBeNull();
   });
 });

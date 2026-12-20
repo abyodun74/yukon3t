@@ -19,6 +19,7 @@ import {
   decideMove,
   firstMoverOf,
   isMatchGame,
+  matchMoveNotice,
   matchPairKey,
   matchPlayerOf,
   moveHandsOver,
@@ -317,8 +318,9 @@ export async function cancelMatchInvite(input: { matchId: string }): Promise<Res
  * stored moves, then written guarded on `expectedMoveCount` (the count their board showed): a double tap, a second
  * device or a stale board loses and gets "stale". A move that ends the game (a line, checkmate, a full board or
  * any chess draw) finishes the match with that result. The other player is told (matches-data notifyMatchTurn: a bell
- * row, and a push only when they aren't looking at the match); in Bowling only once the turn passes to them or the game
- * ends (moveHandsOver: a player bowls their whole frame). There is no takeback.
+ * row, and a push only when they aren't looking at the match), worded for the game and, on the last move, how it ended
+ * for them (matchMoveNotice); in Bowling only once the turn passes to them or the game ends (moveHandsOver: a player
+ * bowls their whole frame). There is no takeback.
  */
 export async function playMatchMove(input: {
   matchId: string;
@@ -362,7 +364,14 @@ export async function playMatchMove(input: {
   if (updated.count === 0) return { error: "stale" };
   if (moveHandsOver(match, user.id, decision, matchContext(match))) {
     const otherSeenAt = match.inviterId === otherId ? match.inviterSeenAt : match.inviteeSeenAt;
-    await notifyMatchTurn(match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now);
+    await notifyMatchTurn(
+      match.id,
+      { id: user.id, name: user.name },
+      otherId,
+      otherSeenAt,
+      now,
+      matchMoveNotice(match.gameKey, user.id, otherId, decision.finished),
+    );
   }
   await signalPlayers([user.id, otherId]);
   return freshView(match.id, user.id);

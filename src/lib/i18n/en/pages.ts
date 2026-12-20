@@ -161,6 +161,32 @@ export const pagesEn = {
       gameAcceptedYouFirst: "accepted your game invite: you go first",
       gameNextYouFirst: "started the next game of your best of three: you go first",
       gameLeftYourTurn: "left your Word Tiles group game: it's your turn",
+      // A Word Tiles group seat removed by someone other than the named actor (no name in front: noticeStandsAlone).
+      gamePlayerLeftYourTurn: "A player left your Word Tiles group game: it's your turn",
+      // A GAME_MATCH_TURN row about a move (notifyMatchTurn's game_turn notice), after the actor's name, per game.
+      gameTurn: {
+        fourInARow: "dropped a disc in your game of Four in a Row",
+        chess: "made a move in your game of Chess",
+        pool: "took a shot in your game of Pool",
+        snooker: "took a shot in your game of Snooker",
+        wordTiles: "took their turn in your game of Word Tiles",
+        ticTacToe: "placed a mark in your game of Tic-Tac-Toe",
+        bowling: "bowled their frame in your game of Bowling",
+      },
+      // A move that finished the game (game_over): {game} is the game as gameOf words it, seen from the reader.
+      gameOf: {
+        fourInARow: "your game of Four in a Row",
+        chess: "your game of Chess",
+        pool: "your game of Pool",
+        snooker: "your game of Snooker",
+        wordTiles: "your game of Word Tiles",
+        ticTacToe: "your game of Tic-Tac-Toe",
+        bowling: "your game of Bowling",
+      },
+      gameOverTheirs: "finished {game}: it's theirs",
+      gameOverYours: "finished {game}: it's yours",
+      gameOverDraw: "finished {game}: it's a draw",
+      gameOverEnded: "finished {game} without a result",
       categories: {
         sexual: "sexually explicit content",
         "sexual/minors": "sexual content involving minors",

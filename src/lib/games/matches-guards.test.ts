@@ -460,19 +460,23 @@ describe("notifications", () => {
     const data = read("src/lib/games/matches-data.ts");
     expect(data).toMatch(/pushActivityNotification\(inviteeId, "GAME_MATCH_INVITE"/);
     expect(data).toMatch(/pushActivityNotification\(recipientId, "GAME_MATCH_TURN"/);
-    // A turn notice variant's push goes through the shared helper too, with the variant's own line.
-    expect(data).toMatch(/pushActivityNotificationWithBody\(recipientId, "GAME_MATCH_TURN", actor\.name, \(locale\) => noticePushLine\(variant, "GAME_MATCH_TURN", locale\), url\)/);
+    // A turn notice's push goes through the shared helper too, with the notice's own line (under its own title when it
+    // names nobody).
+    expect(data).toMatch(/pushActivityNotificationWithBody\(recipientId, "GAME_MATCH_TURN", actor\.name, \(locale\) => noticePushLine\(notice, "GAME_MATCH_TURN", locale\), url\)/);
+    expect(data).toMatch(
+      /pushTitledActivityNotification\(recipientId, "GAME_MATCH_TURN", \(locale\) => noticePushTitle\(notice, locale\)!, \(locale\) => noticePushLine\(notice, "GAME_MATCH_TURN", locale\), url\)/,
+    );
     // The only direct sends are the neutral hidden-chat push.
     expect(data.match(/sendPushToUser\(/g)).toHaveLength(1);
     expect(data).toMatch(/sendPushToUser\(recipientId, hiddenPush\)/);
   });
 
-  it("word a turn that isn't a move as a variant on the same GAME_MATCH_TURN row (messageData), cleared by an ordinary move", () => {
+  it("word every turn as a notice on the same GAME_MATCH_TURN row (messageData): the game's move or finish, or a variant", () => {
     const data = read("src/lib/games/matches-data.ts");
     const turn = data.slice(data.indexOf("export async function notifyMatchTurn("), data.indexOf("export async function notifyMatchStarted("));
-    expect(turn).toContain("  variant?: Notice,\n) {");
-    expect(turn).toContain("const messageData = variant ? encodeNotice(variant) : null;");
-    // Both the bump and the create write it, so an ordinary move clears an earlier variant.
+    expect(turn).toContain("  notice?: Notice,\n) {");
+    expect(turn).toContain("const messageData = notice ? encodeNotice(notice) : null;");
+    // Both the bump and the create write it, so a later move replaces an earlier variant.
     expect(turn).toContain("data: { createdAt: now, actorId: actor.id, messageData }");
     expect(turn).toContain('data: { recipientId, actorId: actor.id, type: "GAME_MATCH_TURN", gameMatchId: matchId, messageData },');
     // No English prose: a build that doesn't know the kind shows the type's usual sentence.
@@ -486,14 +490,17 @@ describe("notifications", () => {
     expect(inviterFirst).toMatch(/notifyMatchTurn\([^;]*kind: "game_accepted_you_first"/);
     const next = actions.slice(actions.indexOf("async function startNextSeriesGame("), actions.indexOf("export async function playAgain("));
     expect(next).toMatch(/if \(firstMoverId === otherId\) \{\n[^}]*await notifyMatchTurn\([^;]*\{ kind: "game_next_you_first" \}\);/);
-    // Every other two-player caller is an ordinary move: no variant.
-    const calls = [...actions.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1]);
+    // The other two-player caller is a move: worded for its game and, on the last move, how it ended (matchMoveNotice).
+    const calls = [...actions.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1].replace(/\s+/g, " ").trim());
     expect(calls).toHaveLength(3);
-    expect(calls.filter((args) => !/kind: "game_/.test(args))).toEqual(["match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now"]);
+    expect(calls.filter((args) => !/kind: "game_/.test(args))).toEqual([
+      "match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, matchMoveNotice(match.gameKey, user.id, otherId, decision.finished),",
+    ]);
 
     const group = read("src/lib/games/group-matches-data.ts");
     const groupCalls = [...group.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1]);
-    expect(groupCalls).toEqual(['row.id, actor, next.userId, next.seenAt, now, actorLeft ? { kind: "game_left_your_turn" } : undefined']);
+    expect(groupCalls).toEqual(["row.id, actor, next.userId, next.seenAt, now, groupTurnNotice(row.gameKey, actorLeft, leftSeats.length > 0)"]);
+    expect(group).toContain('if (seatsLeft) return { kind: "game_player_left_your_turn" };');
     expect(group).toContain("const actorLeft = actorSeat !== undefined && actorSeat !== null && leftSeats.includes(actorSeat);");
   });
 

@@ -83,6 +83,7 @@ import {
 } from "@/lib/games/bowling/match";
 import type { BowlingGame } from "@/lib/games/bowling/game";
 import type { SeriesState } from "@/lib/games/match-series";
+import { NOTICE_GAMES, type Notice, type NoticeGame } from "@/lib/notification-notice";
 
 /** The games that can be played as a shared match. */
 export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe", "bowling"] as const satisfies readonly GameKey[];
@@ -559,6 +560,25 @@ export function moveHandsOver(
 ): boolean {
   if (match.gameKey !== "bowling" || decision.finished) return true;
   return turnUserId({ ...match, status: "ACTIVE", moves: decision.moves }, ctx) !== userId;
+}
+
+/**
+ * The notice the other player's turn row carries for an accepted move (notification-notice.ts): the game's own sentence
+ * ("dropped a disc in your game of Four in a Row"), or, when the move finished the game, how it stands for them (the
+ * mover's, theirs, a draw, no result). Undefined for a game no notice names, so the row keeps its type's sentence.
+ */
+export function matchMoveNotice(
+  gameKey: string,
+  actorId: string,
+  recipientId: string,
+  finished: { endReason: string; winnerId: string | null } | null,
+): Notice | undefined {
+  if (!(NOTICE_GAMES as readonly string[]).includes(gameKey)) return undefined;
+  const game = gameKey as NoticeGame;
+  if (!finished) return { kind: "game_turn", game };
+  const outcome =
+    finished.winnerId === actorId ? "theirs" : finished.winnerId === recipientId ? "yours" : finished.endReason === "DRAW" ? "draw" : "ended";
+  return { kind: "game_over", game, outcome };
 }
 
 /** Whether to push "your turn" to the player whose turn it now is: only when they aren't looking at the match. */

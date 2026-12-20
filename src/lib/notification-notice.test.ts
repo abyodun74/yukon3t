@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { decodeNotice, encodeNotice, noticeText, type Notice } from "@/lib/notification-notice";
+import {
+  GAME_OVER_OUTCOMES,
+  NOTICE_GAMES,
+  decodeNotice,
+  encodeNotice,
+  noticeStandsAlone,
+  noticeText,
+  type Notice,
+} from "@/lib/notification-notice";
+import { MATCH_GAMES } from "@/lib/games/matches";
 import { pagesEn } from "@/lib/i18n/en/pages";
 import { violationKeysFromReasons } from "@/lib/moderation-labels";
 import { DICTIONARIES } from "@/lib/i18n/dictionaries";
@@ -24,6 +33,9 @@ describe("encodeNotice / decodeNotice", () => {
       { kind: "game_accepted_you_first" },
       { kind: "game_next_you_first" },
       { kind: "game_left_your_turn" },
+      { kind: "game_player_left_your_turn" },
+      ...NOTICE_GAMES.map((game): Notice => ({ kind: "game_turn", game })),
+      ...NOTICE_GAMES.flatMap((game) => GAME_OVER_OUTCOMES.map((outcome): Notice => ({ kind: "game_over", game, outcome }))),
     ];
     for (const notice of notices) expect(decodeNotice(encodeNotice(notice))).toEqual(notice);
   });
@@ -115,5 +127,95 @@ describe("game turn notice variants", () => {
 describe("noticeText for a received gift", () => {
   it("names the gift after the sender's name", () => {
     expect(noticeText({ kind: "gift_received", gift: "Diamond Heart" }, t, ", ")).toBe("sent you a gift: Diamond Heart");
+  });
+});
+
+describe("game turn and finish notices (per game)", () => {
+  const ALL: Notice[] = [
+    ...NOTICE_GAMES.map((game): Notice => ({ kind: "game_turn", game })),
+    ...NOTICE_GAMES.flatMap((game) => GAME_OVER_OUTCOMES.map((outcome): Notice => ({ kind: "game_over", game, outcome }))),
+  ];
+
+  it("name every match game, and only those", () => {
+    expect([...NOTICE_GAMES].sort()).toEqual([...MATCH_GAMES].sort());
+  });
+
+  it("encode the game (and the outcome) in messageData", () => {
+    expect(encodeNotice({ kind: "game_turn", game: "chess" })).toBe("game_turn:chess");
+    expect(encodeNotice({ kind: "game_over", game: "bowling", outcome: "yours" })).toBe("game_over:bowling:yours");
+    expect(encodeNotice({ kind: "game_player_left_your_turn" })).toBe("game_player_left_your_turn");
+  });
+
+  it("decode an old row, an unknown game or outcome, or a malformed value as null: the row keeps the generic sentence", () => {
+    // Rows stored before notices named the game have no messageData at all.
+    expect(decodeNotice(null)).toBeNull();
+    for (const bad of [
+      "game_turn",
+      "game_turn:",
+      "game_turn:checkers",
+      "game_turn:chess:yours",
+      "game_turn:chess:",
+      "game_over",
+      "game_over:chess",
+      "game_over:chess:won",
+      "game_over:chess:yours:extra",
+      "game_over:sudoku:draw",
+      "GAME_TURN:chess",
+      "game_player_left_your_turn:x",
+    ]) {
+      expect(decodeNotice(bad), bad).toBeNull();
+    }
+  });
+
+  it("word each game's move and finish in English after the actor's name", () => {
+    const turn = (game: (typeof NOTICE_GAMES)[number]) => noticeText({ kind: "game_turn", game }, t, ", ");
+    expect(turn("chess")).toBe("made a move in your game of Chess");
+    expect(turn("fourInARow")).toBe("dropped a disc in your game of Four in a Row");
+    expect(turn("ticTacToe")).toBe("placed a mark in your game of Tic-Tac-Toe");
+    expect(turn("pool")).toBe("took a shot in your game of Pool");
+    expect(turn("snooker")).toBe("took a shot in your game of Snooker");
+    expect(turn("wordTiles")).toBe("took their turn in your game of Word Tiles");
+    expect(turn("bowling")).toBe("bowled their frame in your game of Bowling");
+    expect(noticeText({ kind: "game_over", game: "chess", outcome: "theirs" }, t, ", ")).toBe("finished your game of Chess: it's theirs");
+    expect(noticeText({ kind: "game_over", game: "pool", outcome: "yours" }, t, ", ")).toBe("finished your game of Pool: it's yours");
+    expect(noticeText({ kind: "game_over", game: "ticTacToe", outcome: "draw" }, t, ", ")).toBe(
+      "finished your game of Tic-Tac-Toe: it's a draw",
+    );
+    expect(noticeText({ kind: "game_over", game: "fourInARow", outcome: "ended" }, t, ", ")).toBe(
+      "finished your game of Four in a Row without a result",
+    );
+    expect(noticeText({ kind: "game_player_left_your_turn" }, t, ", ")).toBe("A player left your Word Tiles group game: it's your turn");
+  });
+
+  it.each(SUPPORTED_LOCALES)("word every game x outcome in %s: filled, distinct, never the generic sentence", (locale) => {
+    const notices = DICTIONARIES[locale].pages.notifications;
+    const generic = notices.types.GAME_MATCH_TURN.replace("{name}", "").trim();
+    const texts = ALL.map((notice) => noticeText(notice, notices.notices, ", "));
+    expect(new Set(texts).size).toBe(ALL.length);
+    for (const text of texts) {
+      expect(text.trim().length).toBeGreaterThan(10);
+      expect(text).not.toMatch(/[{}]/);
+      expect(text).not.toBe(generic);
+      if (locale !== "en") expect(ALL.map((notice) => noticeText(notice, t, ", "))).not.toContain(text);
+    }
+    // Each finish names its game the way that language's gameOf does.
+    for (const game of NOTICE_GAMES) {
+      for (const outcome of GAME_OVER_OUTCOMES) {
+        expect(noticeText({ kind: "game_over", game, outcome }, notices.notices, ", ")).toContain(notices.notices.gameOf[game]);
+      }
+    }
+  });
+
+  it.each(SUPPORTED_LOCALES)("word the nameless leave in %s as a whole sentence", (locale) => {
+    const text = noticeText({ kind: "game_player_left_your_turn" }, DICTIONARIES[locale].pages.notifications.notices, ", ");
+    expect(text).toBe(DICTIONARIES[locale].pages.notifications.notices.gamePlayerLeftYourTurn);
+    expect(text).not.toBe(DICTIONARIES[locale].pages.notifications.notices.gameLeftYourTurn);
+  });
+
+  it("stand alone (no actor's name in front) only for the nameless leave", () => {
+    expect(noticeStandsAlone({ kind: "game_player_left_your_turn" })).toBe(true);
+    expect(noticeStandsAlone(null)).toBe(false);
+    expect(noticeStandsAlone({ kind: "game_left_your_turn" })).toBe(false);
+    for (const notice of ALL) expect(noticeStandsAlone(notice)).toBe(false);
   });
 });

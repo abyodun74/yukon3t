@@ -1,3 +1,4 @@
+import type { MatchGame } from "@/lib/games/matches";
 import type { pagesEn } from "@/lib/i18n/en/pages";
 import { format } from "@/lib/i18n/locales";
 
@@ -6,6 +7,22 @@ import { format } from "@/lib/i18n/locales";
 // with them. Pure and client-safe: notification-row.tsx decodes and words a row with it.
 
 type NoticeText = typeof pagesEn.notifications.notices;
+
+/** The two-player match games a turn or finish notice can name (matches.ts MATCH_GAMES; a test keeps them equal). */
+export const NOTICE_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe", "bowling"] as const satisfies readonly MatchGame[];
+export type NoticeGame = (typeof NOTICE_GAMES)[number];
+
+/** How a finished match stands for the person told about the last move: the mover's, the reader's, a draw, no result. */
+export const GAME_OVER_OUTCOMES = ["theirs", "yours", "draw", "ended"] as const;
+export type GameOverOutcome = (typeof GAME_OVER_OUTCOMES)[number];
+
+function isNoticeGame(value: string): value is NoticeGame {
+  return (NOTICE_GAMES as readonly string[]).includes(value);
+}
+
+function isGameOverOutcome(value: string): value is GameOverOutcome {
+  return (GAME_OVER_OUTCOMES as readonly string[]).includes(value);
+}
 
 export type Notice =
   | { kind: "video_flagged"; categories: string[] }
@@ -28,9 +45,22 @@ export type Notice =
   // recipient's turn.
   | { kind: "game_accepted_you_first" }
   | { kind: "game_next_you_first" }
-  | { kind: "game_left_your_turn" };
+  | { kind: "game_left_your_turn" }
+  // A GAME_MATCH_TURN row about a move: the actor moved in the recipient's game of `game` ("dropped a disc in your game
+  // of Four in a Row"), or that move finished it, `outcome` seen from the recipient's side.
+  | { kind: "game_turn"; game: NoticeGame }
+  | { kind: "game_over"; game: NoticeGame; outcome: GameOverOutcome }
+  // A Word Tiles group game passed the turn to the recipient because a seat was removed by someone other than the named
+  // actor (an account gone, or a player no longer eligible): worded without the actor's name (noticeStandsAlone).
+  | { kind: "game_player_left_your_turn" };
 
-const BARE_KINDS = ["recording_failed", "game_accepted_you_first", "game_next_you_first", "game_left_your_turn"] as const;
+const BARE_KINDS = [
+  "recording_failed",
+  "game_accepted_you_first",
+  "game_next_you_first",
+  "game_left_your_turn",
+  "game_player_left_your_turn",
+] as const;
 type BareKind = (typeof BARE_KINDS)[number];
 
 function isBareKind(kind: string): kind is BareKind {
@@ -43,10 +73,13 @@ export function encodeNotice(notice: Notice): string {
     notice.kind === "recording_failed" ||
     notice.kind === "game_accepted_you_first" ||
     notice.kind === "game_next_you_first" ||
-    notice.kind === "game_left_your_turn"
+    notice.kind === "game_left_your_turn" ||
+    notice.kind === "game_player_left_your_turn"
   ) {
     return notice.kind;
   }
+  if (notice.kind === "game_turn") return `game_turn:${notice.game}`;
+  if (notice.kind === "game_over") return `game_over:${notice.game}:${notice.outcome}`;
   // Names can hold any character, so they travel as a JSON array.
   if (notice.kind === "holiday") return `holiday:${JSON.stringify([notice.holiday, notice.country])}`;
   if (notice.kind === "gift_received") return `gift_received:${JSON.stringify([notice.gift])}`;
@@ -61,6 +94,7 @@ export function decodeNotice(data: string | null | undefined): Notice | null {
   const kind = colon === -1 ? data : data.slice(0, colon);
   const categories = colon === -1 ? [] : data.slice(colon + 1).split(",").filter(Boolean);
   if (isBareKind(kind)) return colon === -1 ? { kind } : null;
+  if (kind === "game_turn" || kind === "game_over") return colon === -1 ? null : decodeGameNotice(kind, data.slice(colon + 1));
   if (kind === "holiday") return colon === -1 ? null : decodeHoliday(data.slice(colon + 1));
   if (kind === "gift_received") return colon === -1 ? null : decodeGiftReceived(data.slice(colon + 1));
   if (kind === "new_members" || kind === "birthday_wishes") {
@@ -69,6 +103,13 @@ export function decodeNotice(data: string | null | undefined): Notice | null {
   }
   if (kind === "video_flagged" || kind === "recording_flagged") return { kind, categories };
   return null;
+}
+
+function decodeGameNotice(kind: "game_turn" | "game_over", rest: string): Notice | null {
+  const [game, outcome, ...extra] = rest.split(":");
+  if (!isNoticeGame(game) || extra.length > 0) return null;
+  if (kind === "game_turn") return outcome === undefined ? { kind, game } : null;
+  return outcome !== undefined && isGameOverOutcome(outcome) ? { kind, game, outcome } : null;
 }
 
 function decodeHoliday(json: string): Notice | null {
@@ -99,12 +140,27 @@ export function categoryName(key: string, t: NoticeText): string {
   return (t.categories as Record<string, string>)[key] ?? key.replace(/[_/]/g, " ");
 }
 
+/** Whether the notice is a whole sentence of its own, shown and pushed without the actor's name in front. */
+export function noticeStandsAlone(notice: Notice | null): boolean {
+  return notice?.kind === "game_player_left_your_turn";
+}
+
+const GAME_OVER_TEXT = {
+  theirs: "gameOverTheirs",
+  yours: "gameOverYours",
+  draw: "gameOverDraw",
+  ended: "gameOverEnded",
+} as const satisfies Record<GameOverOutcome, keyof NoticeText>;
+
 /** The notice's sentence in the language `t` and `listSeparator` are in. */
 export function noticeText(notice: Notice, t: NoticeText, listSeparator: string): string {
   if (notice.kind === "recording_failed") return t.recordingFailed;
   if (notice.kind === "game_accepted_you_first") return t.gameAcceptedYouFirst;
   if (notice.kind === "game_next_you_first") return t.gameNextYouFirst;
   if (notice.kind === "game_left_your_turn") return t.gameLeftYourTurn;
+  if (notice.kind === "game_player_left_your_turn") return t.gamePlayerLeftYourTurn;
+  if (notice.kind === "game_turn") return t.gameTurn[notice.game];
+  if (notice.kind === "game_over") return format(t[GAME_OVER_TEXT[notice.outcome]], { game: t.gameOf[notice.game] });
   if (notice.kind === "new_members") {
     return notice.others === 1 ? t.newMembersOne : format(t.newMembersMany, { count: String(notice.others) });
   }

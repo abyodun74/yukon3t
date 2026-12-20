@@ -4,7 +4,7 @@ import type { pushEn } from "@/lib/i18n/en/push";
 import { DEFAULT_LOCALE, format, intlLocale, isLocale, type Locale } from "@/lib/i18n/locales";
 import { HIDDEN_CALLER_NAME, hiddenPushPayload } from "@/lib/hidden-chats-rules";
 import { pushPreview } from "@/lib/e2ee/secret-chat";
-import { noticeText, type Notice } from "@/lib/notification-notice";
+import { noticeStandsAlone, noticeText, type Notice } from "@/lib/notification-notice";
 import { callPushTag } from "@/lib/incoming-call-surface";
 import type { MessageMediaType as MediaType } from "@/generated/prisma/enums";
 
@@ -144,6 +144,15 @@ export function noticePushLine(notice: Notice, type: ActivityPushType, locale: L
   const first = activityLine(type, locale).charAt(0);
   if (first === first.toLocaleLowerCase(locale)) return line;
   return line.charAt(0).toLocaleUpperCase(locale) + line.slice(1);
+}
+
+/**
+ * The title of a push for a notice that stands alone (noticeStandsAlone: no actor's name in front of it), in the
+ * recipient's language: the game it is about. Null for every other notice, whose push is titled with the actor's name.
+ */
+export function noticePushTitle(notice: Notice, locale: Locale): string | null {
+  if (!noticeStandsAlone(notice)) return null;
+  return dictionaryFor(locale).games.names.wordTiles;
 }
 
 /** The owner's "Notify users on older builds" push from /admin/system (actions/app-version.ts). Opens Home. */

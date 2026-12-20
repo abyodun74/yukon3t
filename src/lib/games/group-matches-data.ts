@@ -14,6 +14,7 @@ import {
   type MatchSpace,
 } from "@/lib/games/matches-data";
 import { MATCH_RECENT_FINISHED } from "@/lib/games/matches";
+import { NOTICE_GAMES, type Notice, type NoticeGame } from "@/lib/notification-notice";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { isWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
 import type { GroupState } from "@/lib/games/word-tiles/group";
@@ -289,6 +290,19 @@ function finishedData(row: GroupRow, state: GroupState, now: Date) {
 }
 
 /**
+ * How the turn notice to the player now on turn reads: the named person left (their own leave, or the 7-day abandon):
+ * "<name> left your Word Tiles group game: it's your turn"; a seat removed by someone else's request (settleGroup: an
+ * account gone or an OUT row; recheckGroup: a player no longer eligible), where the named person is only whoever asked:
+ * "A player left your Word Tiles group game: it's your turn", without their name; else an ordinary turn ("<name> took
+ * their turn in your game of Word Tiles").
+ */
+function groupTurnNotice(gameKey: string, actorLeft: boolean, seatsLeft: boolean): Notice | undefined {
+  if (actorLeft) return { kind: "game_left_your_turn" };
+  if (seatsLeft) return { kind: "game_player_left_your_turn" };
+  return (NOTICE_GAMES as readonly string[]).includes(gameKey) ? { kind: "game_turn", game: gameKey as NoticeGame } : undefined;
+}
+
+/**
  * Appends tokens (a player's turn, or leaves) to a game in progress, guarded on the move count the server replayed from;
  * marks seats that left OUT; finishes the game when it is over; tells the player now on turn; signals everyone.
  * Returns the error of the first token that can't be played, or "stale" when another write landed first.
@@ -333,11 +347,9 @@ export async function appendGroupTokens(
   if (!state.over && state.toMove !== before.toMove) {
     const next = row.players.find((p) => p.seat === state.toMove);
     if (next && actor && next.userId !== actor.id) {
-      // The named person left (their own leave, or the 7-day abandon): "<name> left your Word Tiles group game: it's
-      // your turn", not "played their move".
       const actorSeat = row.players.find((p) => p.userId === actor.id)?.seat;
       const actorLeft = actorSeat !== undefined && actorSeat !== null && leftSeats.includes(actorSeat);
-      await notifyMatchTurn(row.id, actor, next.userId, next.seenAt, now, actorLeft ? { kind: "game_left_your_turn" } : undefined);
+      await notifyMatchTurn(row.id, actor, next.userId, next.seenAt, now, groupTurnNotice(row.gameKey, actorLeft, leftSeats.length > 0));
     }
   }
   await signalPlayers(everyone(row));
@@ -346,8 +358,8 @@ export async function appendGroupTokens(
 
 /**
  * Brings one group game up to date before anyone reads or changes it (see the header). Returns the game as it now is.
- * `viewer` is the person whose request this is (used as the named person on a turn notification when the one who
- * left has no account any more).
+ * `viewer` is the person whose request this is (the turn notice's actor when the seat removed isn't theirs; that notice
+ * then reads "A player left your Word Tiles group game: it's your turn", without a name: groupTurnNotice).
  */
 export async function settleGroup(row: GroupRow, now: Date, viewer: { id: string; name: string | null } | null): Promise<GroupRow> {
   if (row.status === "INVITED") {

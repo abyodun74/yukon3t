@@ -11,6 +11,7 @@ import {
   matchPlayerOf,
   matchLevelOf,
   matchUserOf,
+  matchMoveNotice,
   moveHandsOver,
   moveLevelStale,
   needsMatchSecret,
@@ -814,5 +815,32 @@ describe("Bowling in a match (Bowling online)", () => {
   it("hands every other game's move over exactly as before (a notice every move, a Pool pot that keeps the turn included)", () => {
     const fake = { ok: true as const, moves: "3", moveCount: 1, finished: null };
     for (const game of MATCH_GAMES.filter((g) => g !== "bowling")) expect(moveHandsOver(row({ gameKey: game }), INVITEE, fake), game).toBe(true);
+  });
+});
+
+describe("matchMoveNotice (the other player's turn row after a move)", () => {
+  const MOVER = "u-mover";
+  const OTHER = "u-other";
+
+  it("names the game for an ordinary move, in every match game", () => {
+    for (const game of MATCH_GAMES) expect(matchMoveNotice(game, MOVER, OTHER, null), game).toEqual({ kind: "game_turn", game });
+  });
+
+  it("says how a finished game stands for the person told: the mover's, theirs, a draw, or no result", () => {
+    expect(matchMoveNotice("fourInARow", MOVER, OTHER, { endReason: "FOUR_IN_A_ROW", winnerId: MOVER })).toEqual({
+      kind: "game_over",
+      game: "fourInARow",
+      outcome: "theirs",
+    });
+    // A foul on the 8-ball or the final black hands the game to the other player.
+    expect(matchMoveNotice("pool", MOVER, OTHER, { endReason: "EIGHT_BALL_FOUL", winnerId: OTHER })).toMatchObject({ outcome: "yours" });
+    expect(matchMoveNotice("snooker", MOVER, OTHER, { endReason: "FINAL_BLACK_FOUL", winnerId: OTHER })).toMatchObject({ outcome: "yours" });
+    expect(matchMoveNotice("bowling", MOVER, OTHER, { endReason: "FINAL_TALLY", winnerId: OTHER })).toMatchObject({ outcome: "yours" });
+    expect(matchMoveNotice("chess", MOVER, OTHER, { endReason: "DRAW", winnerId: null })).toMatchObject({ outcome: "draw" });
+    expect(matchMoveNotice("wordTiles", MOVER, OTHER, { endReason: "FINAL_TALLY", winnerId: null })).toMatchObject({ outcome: "ended" });
+  });
+
+  it("leaves a game no notice names to the row's generic sentence", () => {
+    expect(matchMoveNotice("sudoku", MOVER, OTHER, null)).toBeUndefined();
   });
 });

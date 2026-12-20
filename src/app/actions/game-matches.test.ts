@@ -38,6 +38,19 @@ const NEXT_PUSH = {
   body: "started the next game of your best of three: you go first",
   bodyFr: "A lancé la manche suivante de votre match au meilleur des trois : vous commencez",
 };
+// An ordinary move's push line: the game's own turn sentence (notification-notice.ts game_turn), English and French.
+const FOUR_TURN_PUSH = {
+  body: "dropped a disc in your game of Four in a Row",
+  bodyFr: "A lâché un jeton dans votre partie de Quatre en ligne",
+};
+const TTT_TURN_PUSH = {
+  body: "placed a mark in your game of Tic-Tac-Toe",
+  bodyFr: "A coché une case dans votre partie de morpion",
+};
+const BOWLING_TURN_PUSH = {
+  body: "bowled their frame in your game of Bowling",
+  bodyFr: "A fait ses lancers dans votre partie de bowling",
+};
 const hiddenPushes = vi.fn();
 const published = vi.fn();
 // Every gameMatch.findMany's where, to count the queries a read makes (one batched play-again lookup, no N+1).
@@ -500,6 +513,10 @@ describe("moves", () => {
     const last = await move(B, id, 3);
     expect(last).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "FOUR_IN_A_ROW", winner: "you" } } });
     expect(matches[0]).toMatchObject({ status: "FINISHED", winnerId: B, endReason: "FOUR_IN_A_ROW", openPairKey: null });
+    // A is told the last move finished it and the game is B's ("Bola finished your game of Four in a Row: it's theirs").
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === A)).toEqual([
+      expect.objectContaining({ actorId: B, messageData: "game_over:fourInARow:theirs" }),
+    ]);
     me = A;
     expect(await getGameMatch({ matchId: id })).toMatchObject({ match: { result: { winner: "them" } } });
     expect(await move(A, id, 5)).toEqual({ error: "finished" });
@@ -528,7 +545,8 @@ describe("turn notices", () => {
     matches[0].inviterSeenAt = new Date(Date.now() - 10 * 60_000);
     pushActivity.mockReset();
     await move(B, id, 3);
-    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`, FOUR_TURN_PUSH);
+    expect(notifications).toContainEqual(expect.objectContaining({ recipientId: A, type: "GAME_MATCH_TURN", messageData: "game_turn:fourInARow" }));
     await move(A, id, 3); // A just moved: A is looking now.
     pushActivity.mockReset();
     await move(B, id, 2);
@@ -576,7 +594,7 @@ describe("Game notifications setting", () => {
     matches[0].inviteeSeenAt = null;
     expect(await move(A, id, 3)).toMatchObject({ error: null });
     expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN").map((n) => n.recipientId)).toEqual([B]);
-    expect(pushActivity).toHaveBeenCalledWith(B, "GAME_MATCH_TURN", "Amara", `/games?match=${id}`);
+    expect(pushActivity).toHaveBeenCalledWith(B, "GAME_MATCH_TURN", "Amara", `/games?match=${id}`, FOUR_TURN_PUSH);
   });
 
   it("sends not even the neutral hidden-chat push when it is off", async () => {
@@ -673,6 +691,9 @@ describe("chess matches (Phase 4, the same infrastructure)", () => {
     const mate = await chessMove(A, id, "d8h4");
     expect(mate).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "CHECKMATE", winner: "you" } } });
     expect(matches[0]).toMatchObject({ status: "FINISHED", winnerId: A, endReason: "CHECKMATE", openPairKey: null });
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === B)).toEqual([
+      expect.objectContaining({ actorId: A, messageData: "game_over:chess:theirs" }),
+    ]);
     me = B;
     expect(await getGameMatch({ matchId: id })).toMatchObject({ match: { result: { endReason: "CHECKMATE", winner: "them" } } });
     expect(await chessMove(B, id, "a2a3")).toEqual({ error: "finished" });
@@ -685,6 +706,10 @@ describe("chess matches (Phase 4, the same infrastructure)", () => {
     for (let i = 0; i < stalemate.length; i++) last = await chessMove(i % 2 === 0 ? B : A, id, stalemate[i]);
     expect(last).toMatchObject({ error: null, match: { status: "FINISHED", result: { endReason: "DRAW", winner: null } } });
     expect(matches[0]).toMatchObject({ endReason: "DRAW", winnerId: null });
+    // The last move was B's (an odd number of moves): A's row says it finished in a draw.
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === A)).toEqual([
+      expect.objectContaining({ actorId: B, messageData: "game_over:chess:draw" }),
+    ]);
   });
 
   it("can be resigned (no takeback exists), and ends with no result when a player leaves the space", async () => {
@@ -696,7 +721,10 @@ describe("chess matches (Phase 4, the same infrastructure)", () => {
     circleMembers.add(B);
     const again = await chessStarted();
     me = A;
+    notifications = [];
     expect(await resignMatch({ matchId: again })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
+    // Resigning tells nobody (unchanged): no turn or finish notice.
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([]);
     expect(Object.keys(actions).some((name) => /takeback|undo/i.test(name))).toBe(false);
   });
 
@@ -1140,7 +1168,7 @@ describe("play again (Phase B)", () => {
       expect(pushActivity).toHaveBeenCalledTimes(1);
     });
 
-    it("clears the variant when an ordinary move later bumps the same unread row, which then pushes the ordinary line", async () => {
+    it("replaces the variant when an ordinary move later bumps the same unread row, which then pushes the game's turn line", async () => {
       const { next } = await inviterFirst();
       me = B;
       await respondToMatchInvite({ matchId: next, accept: true });
@@ -1151,11 +1179,12 @@ describe("play again (Phase B)", () => {
       pushActivity.mockReset();
       expect(await move(B, next, 3)).toMatchObject({ error: null });
       const forA = turnRows().filter((n) => n.recipientId === A);
-      expect(forA).toEqual([expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, messageData: null, readAt: null })]);
-      expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`);
-      expect(pushActivity.mock.calls.every((call) => call.length === 4)).toBe(true);
+      expect(forA).toEqual([
+        expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, messageData: "game_turn:fourInARow", readAt: null }),
+      ]);
+      expect(pushActivity.mock.calls).toEqual([[A, "GAME_MATCH_TURN", "Bola", `/games?match=${next}`, FOUR_TURN_PUSH]]);
       // B's row from A's ordinary move never carried a variant.
-      expect(turnRows().filter((n) => n.recipientId === B)).toEqual([expect.objectContaining({ messageData: null })]);
+      expect(turnRows().filter((n) => n.recipientId === B)).toEqual([expect.objectContaining({ messageData: "game_turn:fourInARow" })]);
     });
 
     it("also for an ordinary invite on a legacy-style row whose inviter moves first", async () => {
@@ -1880,10 +1909,9 @@ describe("best of three (Phase D)", () => {
     pushActivity.mockReset();
     expect(await move(B, g2, 3)).toMatchObject({ error: null });
     expect(turnRows().filter((n) => n.recipientId === A)).toEqual([
-      expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: g2, messageData: null, readAt: null }),
+      expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: g2, messageData: "game_turn:fourInARow", readAt: null }),
     ]);
-    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${g2}`);
-    expect(pushActivity.mock.calls.every((call) => call.length === 4)).toBe(true);
+    expect(pushActivity.mock.calls).toEqual([[A, "GAME_MATCH_TURN", "Bola", `/games?match=${g2}`, FOUR_TURN_PUSH]]);
     // Game 3: B moves first. A taps (B is the other player): B gets the turn row, not pushed while looking.
     await take(B, g2);
     row(g2).inviterSeenAt = new Date();
@@ -2336,8 +2364,10 @@ describe("Tic-Tac-Toe levels (Phase E)", () => {
     // A isn't looking at the game, so the turn is pushed too.
     row(id).inviterSeenAt = new Date(Date.now() - 120_000);
     expect(await mark(B, id, "e", "beginner")).toMatchObject({ error: null });
-    expect(notifications).toEqual([expect.objectContaining({ recipientId: A, actorId: B, type: "GAME_MATCH_TURN", gameMatchId: id })]);
-    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
+    expect(notifications).toEqual([
+      expect.objectContaining({ recipientId: A, actorId: B, type: "GAME_MATCH_TURN", gameMatchId: id, messageData: "game_turn:ticTacToe" }),
+    ]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`, TTT_TURN_PUSH);
   });
 });
 
@@ -2433,8 +2463,8 @@ describe("bowling matches (Bowling online: the server releases every throw)", ()
     expect(await bwThrow(A, id, GUTTER)).toEqual({ error: "not_your_turn" });
     // Ball 2: the frame is done, the turn passes, A is told (pushed: A is away).
     expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null, match: { turn: "them", moveCount: 2 } });
-    expect(turnRows(A)).toEqual([expect.objectContaining({ actorId: B, gameMatchId: id, messageData: null })]);
-    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
+    expect(turnRows(A)).toEqual([expect.objectContaining({ actorId: B, gameMatchId: id, messageData: "game_turn:bowling" })]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`, BOWLING_TURN_PUSH);
     expect(turnPushes()).toHaveLength(1);
     expect(await bwThrow(B, id, GUTTER)).toEqual({ error: "not_your_turn" });
     // A's first ball: no notice to B until A's frame ends (B is looking anyway, so never pushed).
