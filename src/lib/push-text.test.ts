@@ -264,6 +264,20 @@ describe("noticePushLine for a move or a finished game (game_turn / game_over)",
     );
   });
 
+  it("words a resignation per game, capitalised where the ordinary turn push is", () => {
+    const resigned = (game: (typeof NOTICE_GAMES)[number], locale: Parameters<typeof noticePushLine>[2]) =>
+      noticePushLine({ kind: "game_over", game, outcome: "resigned" }, "GAME_MATCH_TURN", locale);
+    expect(resigned("chess", "en")).toBe("resigned your game of Chess: it's yours");
+    expect(resigned("chess", "de")).toBe("Hat eure Partie Schach aufgegeben: Sie gehört dir");
+    expect(resigned("chess", "fr")).toBe("A abandonné votre partie d'échecs : elle est à vous");
+    expect(resigned("chess", "es")).toBe("Se rindió en tu partida de ajedrez: es tuya");
+    expect(resigned("chess", "pt")).toBe("Desistiu e a sua partida de xadrez ficou com você");
+    expect(resigned("chess", "it")).toBe("Ha abbandonato la vostra partita a scacchi: è tua");
+    expect(resigned("chess", "sw")).toBe("Amejitoa kwenye mchezo wenu wa Sataranji: mchezo huu ni wako");
+    expect(resigned("chess", "ar")).toBe("انسحب من لعبة الشطرنج معك: هذه اللعبة لك");
+    expect(resigned("chess", "hi")).toBe("ने आपके साथ शतरंज का गेम छोड़ दिया: यह गेम आपका है");
+  });
+
   it.each(SUPPORTED_LOCALES)("is the bell sentence cased like the ordinary turn push in %s, never the generic line", (locale) => {
     const ordinary = activityLine("GAME_MATCH_TURN", locale);
     const capitalised = ordinary.charAt(0) !== ordinary.charAt(0).toLocaleLowerCase(locale);

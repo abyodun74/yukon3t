@@ -490,12 +490,17 @@ describe("notifications", () => {
     expect(inviterFirst).toMatch(/notifyMatchTurn\([^;]*kind: "game_accepted_you_first"/);
     const next = actions.slice(actions.indexOf("async function startNextSeriesGame("), actions.indexOf("export async function playAgain("));
     expect(next).toMatch(/if \(firstMoverId === otherId\) \{\n[^}]*await notifyMatchTurn\([^;]*\{ kind: "game_next_you_first" \}\);/);
-    // The other two-player caller is a move: worded for its game and, on the last move, how it ended (matchMoveNotice).
+    // The other two-player callers are a move (worded for its game and, on the last move, how it ended: matchMoveNotice)
+    // and a resignation (matchResignedNotice, sent only after the guarded ACTIVE -> FINISHED write won).
     const calls = [...actions.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1].replace(/\s+/g, " ").trim());
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     expect(calls.filter((args) => !/kind: "game_/.test(args))).toEqual([
       "match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, matchMoveNotice(match.gameKey, user.id, otherId, decision.finished),",
+      "match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, notice",
     ]);
+    const resign = actions.slice(actions.indexOf("export async function resignMatch("), actions.indexOf("type StandingRematch"));
+    expect(resign.indexOf("if (updated.count === 0) return { error: \"stale\" };")).toBeLessThan(resign.indexOf("await notifyMatchTurn("));
+    expect(resign).toContain("const notice = matchResignedNotice(match.gameKey);");
 
     const group = read("src/lib/games/group-matches-data.ts");
     const groupCalls = [...group.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1]);

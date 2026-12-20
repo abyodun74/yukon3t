@@ -771,8 +771,9 @@ const sections: Section[] = [
             four in a row in that game is shown, and in a best of three how many
             of its games each of you took: there are no scores or rankings,
             nothing else is added up, and these games never open levels. Either player can
-            resign (the game then goes to the other player), and a game nobody
-            moves in for a week ends without a result. When a game ends with a
+            resign (the game then goes to the other player, who gets a
+            notification), and a game nobody moves in for a week ends without a
+            result. When a game ends with a
             result (four in a row, a draw or a resignation; not a week without
             a move, or a game that couldn&apos;t go on), either of you can tap{" "}
             <strong>Play again</strong> to invite the other to a new game in

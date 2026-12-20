@@ -179,6 +179,7 @@ export const pages: typeof pagesEn = {
       gameOverYours: "a terminé {game} : elle est à vous",
       gameOverDraw: "a terminé {game} : la partie est nulle",
       gameOverEnded: "a terminé {game} sans résultat",
+      gameOverResigned: "a abandonné {game} : elle est à vous",
       categories: {
         sexual: "contenu sexuellement explicite",
         "sexual/minors": "contenu sexuel impliquant des mineurs",

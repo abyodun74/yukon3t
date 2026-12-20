@@ -206,6 +206,75 @@ describe("game turn and finish notices (per game)", () => {
     }
   });
 
+  describe("a resignation (game_over:<game>:resigned)", () => {
+    const EN: Record<(typeof NOTICE_GAMES)[number], string> = {
+      fourInARow: "resigned your game of Four in a Row: it's yours",
+      chess: "resigned your game of Chess: it's yours",
+      pool: "resigned your game of Pool: it's yours",
+      snooker: "resigned your game of Snooker: it's yours",
+      wordTiles: "resigned your game of Word Tiles: it's yours",
+      ticTacToe: "resigned your game of Tic-Tac-Toe: it's yours",
+      bowling: "resigned your game of Bowling: it's yours",
+    };
+
+    it("encodes and decodes for every match game, and only those", () => {
+      for (const game of NOTICE_GAMES) {
+        const notice: Notice = { kind: "game_over", game, outcome: "resigned" };
+        expect(encodeNotice(notice)).toBe(`game_over:${game}:resigned`);
+        expect(decodeNotice(`game_over:${game}:resigned`)).toEqual(notice);
+      }
+      for (const bad of [
+        "game_over:sudoku:resigned",
+        "game_over:memory:resigned",
+        "game_over::resigned",
+        "game_over:chess:resigned:extra",
+        "game_over:chess:Resigned",
+        "game_over:resigned",
+        "game_turn:chess:resigned",
+        "game_over:chess:forfeited",
+      ]) {
+        expect(decodeNotice(bad), bad).toBeNull();
+      }
+    });
+
+    it("decodes as null in a bundle whose outcomes predate it, so an older app shows the generic sentence", () => {
+      // An older decodeGameNotice: the same rules with the four outcomes it knew.
+      const OLD = ["theirs", "yours", "draw", "ended"];
+      const oldDecode = (data: string) => {
+        const [kind, game, outcome, ...extra] = data.split(":");
+        return kind === "game_over" && (NOTICE_GAMES as readonly string[]).includes(game) && OLD.includes(outcome) && !extra.length;
+      };
+      for (const game of NOTICE_GAMES) expect(oldDecode(encodeNotice({ kind: "game_over", game, outcome: "resigned" }))).toBe(false);
+    });
+
+    it("words each game in English after the resigner's name", () => {
+      for (const game of NOTICE_GAMES) expect(noticeText({ kind: "game_over", game, outcome: "resigned" }, t, ", ")).toBe(EN[game]);
+    });
+
+    it.each(SUPPORTED_LOCALES)("words each game in %s: filled, its own game phrase, not the other outcomes' or English", (locale) => {
+      const notices = DICTIONARIES[locale].pages.notifications.notices;
+      for (const game of NOTICE_GAMES) {
+        const text = noticeText({ kind: "game_over", game, outcome: "resigned" }, notices, ", ");
+        expect(text).not.toMatch(/[{}]/);
+        expect(text).toContain(notices.gameOf[game]);
+        for (const other of GAME_OVER_OUTCOMES.filter((o) => o !== "resigned")) {
+          expect(text).not.toBe(noticeText({ kind: "game_over", game, outcome: other }, notices, ", "));
+        }
+        if (locale !== "en") {
+          expect(text).not.toBe(EN[game]);
+          expect(text).not.toMatch(/resign/i);
+        }
+      }
+      // The same placeholders as English.
+      expect(notices.gameOverResigned.match(/\{\w+\}/g)).toEqual(t.gameOverResigned.match(/\{\w+\}/g));
+    });
+
+    it("reads differently in every language", () => {
+      const texts = SUPPORTED_LOCALES.map((locale) => DICTIONARIES[locale].pages.notifications.notices.gameOverResigned);
+      expect(new Set(texts).size).toBe(SUPPORTED_LOCALES.length);
+    });
+  });
+
   it.each(SUPPORTED_LOCALES)("word the nameless leave in %s as a whole sentence", (locale) => {
     const text = noticeText({ kind: "game_player_left_your_turn" }, DICTIONARIES[locale].pages.notifications.notices, ", ");
     expect(text).toBe(DICTIONARIES[locale].pages.notifications.notices.gamePlayerLeftYourTurn);

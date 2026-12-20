@@ -12,8 +12,11 @@ type NoticeText = typeof pagesEn.notifications.notices;
 export const NOTICE_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe", "bowling"] as const satisfies readonly MatchGame[];
 export type NoticeGame = (typeof NOTICE_GAMES)[number];
 
-/** How a finished match stands for the person told about the last move: the mover's, the reader's, a draw, no result. */
-export const GAME_OVER_OUTCOMES = ["theirs", "yours", "draw", "ended"] as const;
+/**
+ * How a finished match stands for the person told: the mover's, the reader's, a draw, no result; or `resigned`: the actor
+ * resigned (resignMatch), so the game is the reader's. A bundle that predates an outcome decodes it as null (generic text).
+ */
+export const GAME_OVER_OUTCOMES = ["theirs", "yours", "draw", "ended", "resigned"] as const;
 export type GameOverOutcome = (typeof GAME_OVER_OUTCOMES)[number];
 
 function isNoticeGame(value: string): value is NoticeGame {
@@ -47,7 +50,8 @@ export type Notice =
   | { kind: "game_next_you_first" }
   | { kind: "game_left_your_turn" }
   // A GAME_MATCH_TURN row about a move: the actor moved in the recipient's game of `game` ("dropped a disc in your game
-  // of Four in a Row"), or that move finished it, `outcome` seen from the recipient's side.
+  // of Four in a Row"), or that move finished it, `outcome` seen from the recipient's side; `resigned`: the actor resigned
+  // it ("resigned your game of Chess: it's yours").
   | { kind: "game_turn"; game: NoticeGame }
   | { kind: "game_over"; game: NoticeGame; outcome: GameOverOutcome }
   // A Word Tiles group game passed the turn to the recipient because a seat was removed by someone other than the named
@@ -150,6 +154,7 @@ const GAME_OVER_TEXT = {
   yours: "gameOverYours",
   draw: "gameOverDraw",
   ended: "gameOverEnded",
+  resigned: "gameOverResigned",
 } as const satisfies Record<GameOverOutcome, keyof NoticeText>;
 
 /** The notice's sentence in the language `t` and `listSeparator` are in. */

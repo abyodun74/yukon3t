@@ -176,6 +176,7 @@ export const pages: typeof pagesEn = {
       gameOverYours: "amemaliza {game}: mchezo huu ni wako",
       gameOverDraw: "amemaliza {game} kwa sare",
       gameOverEnded: "amemaliza {game} bila matokeo",
+      gameOverResigned: "amejitoa kwenye {game}: mchezo huu ni wako",
       categories: {
         sexual: "maudhui ya ngono waziwazi",
         "sexual/minors": "maudhui ya ngono yanayohusisha watoto",

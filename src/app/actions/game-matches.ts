@@ -21,6 +21,7 @@ import {
   isMatchGame,
   matchMoveNotice,
   matchPairKey,
+  matchResignedNotice,
   matchPlayerOf,
   moveHandsOver,
   moveLevelStale,
@@ -377,7 +378,12 @@ export async function playMatchMove(input: {
   return freshView(match.id, user.id);
 }
 
-/** A player resigns an active match: it finishes, and this game goes to the other player. Nobody is notified. */
+/**
+ * A player resigns an active match: it finishes, and this game goes to the other player, who is told on their turn row
+ * (notifyMatchTurn with matchResignedNotice: "<name> resigned your game of Chess: it's yours"; their Game notifications
+ * switch, the neutral push for a hidden chat, the unread turn row replaced). Only the resign that wins the guarded write
+ * notifies, so a double tap or a race sends at most one notice; the resigner is told nothing.
+ */
 export async function resignMatch(input: { matchId: string }): Promise<Result<{ match: MatchView }>> {
   const user = await requireVerifiedUser();
   const parsed = gameMatchRefSchema.safeParse(input);
@@ -388,11 +394,17 @@ export async function resignMatch(input: { matchId: string }): Promise<Result<{ 
   if (found.error) return { error: found.error };
   const { match } = found;
   if (match.status !== "ACTIVE") return { error: match.status === "INVITED" ? "not_invited" : "finished" };
+  const otherId = opponentOf(match, user.id);
   const updated = await prisma.gameMatch.updateMany({
     where: { id: match.id, status: "ACTIVE" },
-    data: { status: "FINISHED", endReason: "RESIGNED", winnerId: opponentOf(match, user.id), openPairKey: null, finishedAt: now },
+    data: { status: "FINISHED", endReason: "RESIGNED", winnerId: otherId, openPairKey: null, finishedAt: now },
   });
   if (updated.count === 0) return { error: "stale" };
+  const notice = matchResignedNotice(match.gameKey);
+  if (notice) {
+    const otherSeenAt = match.inviterId === otherId ? match.inviterSeenAt : match.inviteeSeenAt;
+    await notifyMatchTurn(match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, notice);
+  }
   await signalPlayers([match.inviterId, match.inviteeId]);
   return freshView(match.id, user.id);
 }

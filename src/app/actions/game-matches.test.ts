@@ -618,6 +618,141 @@ describe("resigning and lists", () => {
     expect(await resignMatch({ matchId: id })).toEqual({ error: "finished" });
   });
 
+  describe("telling the other player", () => {
+    const turnRows = () => notifications.filter((n) => n.type === "GAME_MATCH_TURN");
+    const turnPushes = () => pushActivity.mock.calls.filter((call) => call[1] === "GAME_MATCH_TURN");
+    const RESIGNED_PUSH = {
+      body: "resigned your game of Four in a Row: it's yours",
+      bodyFr: "A abandonné votre partie de Quatre en ligne : elle est à vous",
+    };
+    /** A started Four in a Row game (B moves first) with A away from it since, and no turn rows yet. */
+    async function startedAway() {
+      const id = await started();
+      matches[0].inviterSeenAt = new Date(Date.now() - 10 * 60_000);
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
+      pushActivity.mockReset();
+      hiddenPushes.mockReset();
+      return id;
+    }
+
+    it("sends the opponent (only) the resigned notice on the match's turn row, deep-linked, the push capitalised as the turn push", async () => {
+      const id = await startedAway();
+      me = B;
+      expect(await resignMatch({ matchId: id })).toMatchObject({ error: null });
+      expect(turnRows()).toEqual([
+        expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: id, readAt: null, messageData: "game_over:fourInARow:resigned" }),
+      ]);
+      expect(turnRows()[0]).not.toHaveProperty("message");
+      expect(turnPushes()).toEqual([[A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`, RESIGNED_PUSH]]);
+      // The resigner is told nothing.
+      expect(notifications.filter((n) => n.recipientId === B && n.type !== "GAME_MATCH_INVITE")).toEqual([]);
+      expect(published).toHaveBeenCalled();
+    });
+
+    it("doesn't push an opponent who is looking at the game, but still leaves the bell row", async () => {
+      const id = await started();
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
+      pushActivity.mockReset();
+      me = B;
+      await resignMatch({ matchId: id });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, messageData: "game_over:fourInARow:resigned" })]);
+      expect(turnPushes()).toEqual([]);
+    });
+
+    it("replaces the opponent's stale unread turn row instead of adding a second one", async () => {
+      const id = await startedAway();
+      expect(await move(B, id, 3)).toMatchObject({ error: null });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: A, messageData: "game_turn:fourInARow", readAt: null })]);
+      const rowId = turnRows()[0].id;
+      me = B;
+      await resignMatch({ matchId: id });
+      expect(turnRows()).toEqual([
+        expect.objectContaining({ id: rowId, recipientId: A, actorId: B, gameMatchId: id, messageData: "game_over:fourInARow:resigned", readAt: null }),
+      ]);
+    });
+
+    it("sends nothing at all with the opponent's Game notifications switched off", async () => {
+      const id = await startedAway();
+      users[A].gameNotifications = false;
+      me = B;
+      expect(await resignMatch({ matchId: id })).toMatchObject({ error: null });
+      expect(turnRows()).toEqual([]);
+      expect(pushActivity).not.toHaveBeenCalled();
+      expect(hiddenPushes).not.toHaveBeenCalled();
+    });
+
+    it("sends an opponent who hides the chat only the neutral push, and no row naming the game or the resigner", async () => {
+      const id = await startedAway();
+      hiddenPeers[A] = [B];
+      me = B;
+      expect(await resignMatch({ matchId: id })).toMatchObject({ error: null });
+      expect(turnRows()).toEqual([]);
+      expect(pushActivity).not.toHaveBeenCalled();
+      expect(hiddenPushes).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(hiddenPushes.mock.calls)).not.toMatch(/Bola|Four in a Row|resigned|game/i);
+    });
+
+    it("sends at most one notice for a double tap, two devices or both players resigning at once", async () => {
+      const id = await startedAway();
+      matches[0].inviteeSeenAt = new Date(Date.now() - 10 * 60_000);
+      const answers = await Promise.all([
+        (async () => ((me = B), resignMatch({ matchId: id })))(),
+        (async () => ((me = B), resignMatch({ matchId: id })))(),
+      ]);
+      expect(answers.filter((a) => a.error === null)).toHaveLength(1);
+      expect(turnRows()).toHaveLength(1);
+      expect(turnPushes()).toHaveLength(1);
+      // A later tap (by either player) finds it finished and sends nothing.
+      me = B;
+      expect(await resignMatch({ matchId: id })).toEqual({ error: "finished" });
+      me = A;
+      expect(await resignMatch({ matchId: id })).toEqual({ error: "finished" });
+      expect(turnRows()).toHaveLength(1);
+      expect(turnPushes()).toHaveLength(1);
+    });
+
+    it("sends nothing for a game that is already over or not started", async () => {
+      // Won on the board: the last move's finish notice is the only one.
+      const id = await startedAway();
+      for (const [as, col] of [[B, 0], [A, 1], [B, 0], [A, 1], [B, 0], [A, 1], [B, 0]] as const) {
+        expect(await move(as, id, col)).toMatchObject({ error: null });
+      }
+      expect(matches[0].status).toBe("FINISHED");
+      const before = JSON.stringify(notifications);
+      const pushes = pushActivity.mock.calls.length;
+      me = A;
+      expect(await resignMatch({ matchId: id })).toEqual({ error: "finished" });
+      expect(JSON.stringify(notifications)).toBe(before);
+      expect(pushActivity.mock.calls.length).toBe(pushes);
+      // Lapsed after a week without a move (ABANDONED): nothing.
+      const idle = await started();
+      Object.assign(matches.find((m) => m.id === idle)!, { lastMoveAt: new Date(Date.now() - 8 * 86_400_000), respondedAt: new Date(Date.now() - 8 * 86_400_000) });
+      const rows = notifications.length;
+      me = B;
+      expect(await resignMatch({ matchId: idle })).toEqual({ error: "finished" });
+      expect(matches.find((m) => m.id === idle)).toMatchObject({ status: "FINISHED", endReason: "ABANDONED" });
+      expect(notifications.length).toBe(rows);
+      // An invite nobody answered yet: nothing.
+      me = A;
+      const open = await inviteToMatch({ game: "chess", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+      if (open.error) throw new Error(open.error);
+      expect(await resignMatch({ matchId: open.matchId })).toEqual({ error: "not_invited" });
+      expect(notifications.length).toBe(rows + 1);
+    });
+
+    it("words a resigned game of a best of three as 'resigned your game', and the series carries on", async () => {
+      me = A;
+      const invitedRes = await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B, bestOf: 3 });
+      if (invitedRes.error) throw new Error(invitedRes.error);
+      me = B;
+      await respondToMatchInvite({ matchId: invitedRes.matchId, accept: true });
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
+      me = A;
+      expect(await resignMatch({ matchId: invitedRes.matchId })).toMatchObject({ error: null, match: { series: { game: 1, over: false } } });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: B, actorId: A, messageData: "game_over:fourInARow:resigned" })]);
+    });
+  });
+
   it("leaves blocked opponents out of the list, and their games don't exist for either side", async () => {
     const id = await started();
     blocks.add(`${A}|${B}`);
@@ -723,8 +858,10 @@ describe("chess matches (Phase 4, the same infrastructure)", () => {
     me = A;
     notifications = [];
     expect(await resignMatch({ matchId: again })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
-    // Resigning tells nobody (unchanged): no turn or finish notice.
-    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([]);
+    // Resigning tells the other player only, worded for Chess.
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([
+      expect.objectContaining({ recipientId: B, actorId: A, gameMatchId: again, messageData: "game_over:chess:resigned" }),
+    ]);
     expect(Object.keys(actions).some((name) => /takeback|undo/i.test(name))).toBe(false);
   });
 
@@ -1105,8 +1242,8 @@ describe("play again (Phase B)", () => {
     expect(notifications.find((n) => n.gameMatchId === next && n.recipientId === B)!.readAt).not.toBeNull();
     expect(published).toHaveBeenCalled();
     // A moves first: A gets the turn bell row ("accepted your game invite: you go first"), but no push (A asked a moment
-    // ago, so A is looking).
-    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN")).toEqual([
+    // ago, so A is looking). (B's row about A resigning `prev` is about the other match.)
+    expect(notifications.filter((n) => n.type === "GAME_MATCH_TURN" && n.gameMatchId !== prev)).toEqual([
       expect.objectContaining({ recipientId: A, actorId: B, gameMatchId: next, messageData: "game_accepted_you_first" }),
     ]);
     expect(pushActivity).not.toHaveBeenCalled();
@@ -1208,9 +1345,11 @@ describe("play again (Phase B)", () => {
       expect(matches[0]).toMatchObject({ status: "ACTIVE", firstMoverId: B });
       expect(turnRows()).toEqual([]);
       expect(turnPushes()).toEqual([]);
-      // A play-again invite whose invitee moves first: the same.
+      // A play-again invite whose invitee moves first: the same. (A's resignation tells B, on that match's row.)
       me = A;
       await resignMatch({ matchId: id });
+      expect(turnRows()).toEqual([expect.objectContaining({ recipientId: B, gameMatchId: id, messageData: "game_over:fourInARow:resigned" })]);
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
       const next = idOf(await ask(B, id));
       expect(matches.find((m) => m.id === next)).toMatchObject({ inviterId: B, inviteeId: A, firstMoverId: A });
       matches.find((m) => m.id === next)!.inviterSeenAt = null;
@@ -1249,6 +1388,7 @@ describe("play again (Phase B)", () => {
 
     it("sends it at most once when both players ask at the same moment", async () => {
       const prev = await finished();
+      notifications = notifications.filter((n) => n.type !== "GAME_MATCH_TURN");
       pushActivity.mockReset();
       const [fromA, fromB] = await Promise.all([
         (async () => ((me = A), playAgain({ matchId: prev })))(),
@@ -1936,6 +2076,9 @@ describe("best of three (Phase D)", () => {
     expect(hiddenPushes).not.toHaveBeenCalled();
     users[A].gameNotifications = true;
     await take(B, g2);
+    // A's resignation of game 2 told B on game 2's row; only game 3's notices are looked at below.
+    notifications = [];
+    pushActivity.mockReset();
     // Game 3: B moves first; A taps, B hides the chat with A and is away.
     hiddenPeers[B] = [A];
     // B is game 2's inviter (B tapped Next game on game 1), away from it for ten minutes.
@@ -2628,5 +2771,29 @@ describe("bowling matches (Bowling online: the server releases every throw)", ()
     me = B;
     expect(await resignMatch({ matchId: id })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
     expect(row(id)).toMatchObject({ status: "FINISHED", winnerId: A });
+  });
+
+  it("tells the other player of a resignation (also mid-frame, out of turn), worded for Bowling, once", async () => {
+    const id = await bwStarted();
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null });
+    Object.assign(row(id), { inviterSeenAt: AWAY(), inviteeSeenAt: AWAY() });
+    notifications = [];
+    pushActivity.mockReset();
+    // B is mid-frame; A resigns anyway (resign is allowed at any time, as before).
+    me = A;
+    expect(await resignMatch({ matchId: id })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
+    expect(turnRows(B)).toEqual([expect.objectContaining({ actorId: A, gameMatchId: id, messageData: "game_over:bowling:resigned" })]);
+    expect(turnRows(A)).toEqual([]);
+    expect(turnPushes()).toEqual([
+      [
+        B,
+        "GAME_MATCH_TURN",
+        "Amara",
+        `/games?match=${id}`,
+        { body: "resigned your game of Bowling: it's yours", bodyFr: "A abandonné votre partie de bowling : elle est à vous" },
+      ],
+    ]);
+    expect(await resignMatch({ matchId: id })).toEqual({ error: "finished" });
+    expect(turnPushes()).toHaveLength(1);
   });
 });

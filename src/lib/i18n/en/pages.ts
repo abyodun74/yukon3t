@@ -187,6 +187,7 @@ export const pagesEn = {
       gameOverYours: "finished {game}: it's yours",
       gameOverDraw: "finished {game}: it's a draw",
       gameOverEnded: "finished {game} without a result",
+      gameOverResigned: "resigned {game}: it's yours",
       categories: {
         sexual: "sexually explicit content",
         "sexual/minors": "sexual content involving minors",

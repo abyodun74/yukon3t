@@ -457,7 +457,8 @@ export async function notifyMatchInvite(matchId: string, inviter: { id: string; 
  * off gets nothing. Best-effort.
  * `notice` (notification-notice.ts) words it: a move in that game or the move that finished it (matches.ts
  * matchMoveNotice: "<name> dropped a disc in your game of Four in a Row", "<name> finished your game of Chess: it's
- * theirs"), or a turn that isn't a move (an accepted invite or the next game of a best of three where the recipient
+ * theirs"), a resignation (matchResignedNotice: "<name> resigned your game of Chess: it's yours"), or a turn that isn't
+ * a move (an accepted invite or the next game of a best of three where the recipient
  * moves first, a group game someone left). It is stored in messageData and is the push's line; a notice that stands
  * alone (noticeStandsAlone) is pushed under its own title instead of the actor's name. Every write sets messageData, so
  * a later move bumping the row replaces an earlier notice. No English `message` is written: a row without a notice (or

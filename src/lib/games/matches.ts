@@ -581,6 +581,15 @@ export function matchMoveNotice(
   return { kind: "game_over", game, outcome };
 }
 
+/**
+ * The notice the other player's turn row carries when the actor resigns (resignMatch): "resigned your game of Chess:
+ * it's yours". Undefined for a game no notice names (then nobody is told, as before resigning had a notice).
+ */
+export function matchResignedNotice(gameKey: string): Notice | undefined {
+  if (!(NOTICE_GAMES as readonly string[]).includes(gameKey)) return undefined;
+  return { kind: "game_over", game: gameKey as NoticeGame, outcome: "resigned" };
+}
+
 /** Whether to push "your turn" to the player whose turn it now is: only when they aren't looking at the match. */
 export function shouldPushTurn(recipientSeenAt: Date | null, now: Date): boolean {
   return !recipientSeenAt || now.getTime() - recipientSeenAt.getTime() >= MATCH_TURN_PUSH_AWAY_MS;
