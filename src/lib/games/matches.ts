@@ -36,7 +36,10 @@
 // totals (FINAL_TALLY; equal totals a DRAW). A move is one aimed throw; the server releases it with a wobble drawn
 // from the match's secret (MatchContext.bowling, matches-data.ts) and its physics decides the pins, so whose turn it is
 // comes from replaying the throws (a player bowls their whole frame), never from the move count. Without the context a
-// Bowling game has no state here either.
+// Bowling game has no state here either. A Bowling match is in one of two formats, read from its level like
+// Tic-Tac-Toe's board (bowlingFormatOf): NULL = the full ten-frame game, BOWLING_QUICK_LEVEL = a Quick game (three
+// throws each, alternating, every one at a full rack, the pins added up; FINAL_TALLY or DRAW the same way; always a
+// single game, so it is never part of a best of three).
 
 import { FOUR_CELLS, formatColumns, playerOfMove, replayColumns, type Player } from "@/lib/games/four/rules";
 import {
@@ -81,6 +84,7 @@ import {
   type BowlingMatchServices,
   type BowlingMatchView,
 } from "@/lib/games/bowling/match";
+import { bowlingFormatOf, type BowlingMatchFormat } from "@/lib/games/bowling/format";
 import type { BowlingGame } from "@/lib/games/bowling/game";
 import type { SeriesState } from "@/lib/games/match-series";
 import { NOTICE_GAMES, type Notice, type NoticeGame } from "@/lib/notification-notice";
@@ -164,7 +168,10 @@ export type MatchRow = {
   secretSeed?: string | null;
   /** True for a Word Tiles group game (3-4 players), which never goes through these two-player rules. */
   isGroup?: boolean;
-  /** The level played (beginner / intermediate / expert), or null; a play-again match copies it. */
+  /**
+   * The level played (beginner / intermediate / expert), or null; a play-again match copies it. On a Bowling row it is
+   * the format instead: BOWLING_QUICK_LEVEL for a Quick game, null for the full game (bowling/match.ts bowlingFormatOf).
+   */
   level?: string | null;
   /** Best of three (Phase D, match-series.ts): this game's number in its series (1..5), or null for a single game. */
   seriesGame?: number | null;
@@ -175,8 +182,8 @@ export type MatchRow = {
 /**
  * What the rules of a match need beyond its moves: the server passes Word Tiles' hidden information and Bowling's
  * secret-keyed release wobble (see the header); `level` is the match's level (GameMatch.level), which picks
- * Tic-Tac-Toe's board (tttVariantOf). Every function here that takes a match row puts the row's own level in
- * (matchContextLevel), so it can't be left out by mistake.
+ * Tic-Tac-Toe's board (tttVariantOf) and Bowling's format (bowlingFormatOf: a Quick game or the full game). Every
+ * function here that takes a match row puts the row's own level in (matchContextLevel), so it can't be left out by mistake.
  */
 export type MatchContext = {
   wordTiles?: (WordTilesMatchServices & { cacheKey: string }) | null;
@@ -368,9 +375,9 @@ function wordTilesMatchState(state: WordTilesState): MatchGameState {
   };
 }
 
-/** A Bowling match's state: game player 0 is player 1 (the first mover); a move is one throw. */
-function bowlingMatchState(game: BowlingGame): MatchGameState {
-  const { over, winner } = bowlingMatchOutcome(game);
+/** A Bowling match's state in its format: game player 0 is player 1 (the first mover); a move is one throw. */
+function bowlingMatchState(game: BowlingGame, format: BowlingMatchFormat): MatchGameState {
+  const { over, winner } = bowlingMatchOutcome(game, format);
   return {
     plies: game.throws.length,
     toMove: game.turn === 1 ? 2 : 1,
@@ -457,14 +464,16 @@ export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
   bowling: {
     state(moves, ctx) {
       const bw = ctx.bowling;
-      const game = bw ? replayBowlingMatch(moves, bw, bw.cacheKey) : null;
-      return game ? bowlingMatchState(game) : null;
+      const format = bowlingFormatOf(ctx.level);
+      const game = bw ? replayBowlingMatch(moves, bw, bw.cacheKey, format) : null;
+      return game ? bowlingMatchState(game, format) : null;
     },
     play(moves, move, ctx) {
       const bw = ctx.bowling;
       if (!bw || typeof move !== "string") return null;
-      const out = playBowlingMatch(moves, move, bw, bw.cacheKey);
-      return out.ok ? { moves: out.moves, state: bowlingMatchState(out.game) } : null;
+      const format = bowlingFormatOf(ctx.level);
+      const out = playBowlingMatch(moves, move, bw, bw.cacheKey, format);
+      return out.ok ? { moves: out.moves, state: bowlingMatchState(out.game, format) } : null;
     },
     winEnd: "FINAL_TALLY",
   },
@@ -550,7 +559,8 @@ export function moveLevelStale(match: Pick<MatchRow, "gameKey" | "level">, sentL
 /**
  * Whether an accepted move hands the game over (the other player's turn now, or the game over), so the other player is
  * told (notifyMatchTurn). Bowling: a player bowls their whole frame, so a ball that leaves the turn with them (ball 1 of
- * a frame, a tenth-frame bonus ball still to come) sends nothing. Every other game: always, exactly as before.
+ * a frame, a tenth-frame bonus ball still to come) sends nothing; in a Quick game every throw passes the turn, so every
+ * throw tells the other player. Every other game: always, exactly as before.
  */
 export function moveHandsOver(
   match: Pick<MatchRow, "gameKey" | "inviterId" | "inviteeId" | "firstMoverId" | "level">,
@@ -566,15 +576,19 @@ export function moveHandsOver(
  * The notice the other player's turn row carries for an accepted move (notification-notice.ts): the game's own sentence
  * ("dropped a disc in your game of Four in a Row"), or, when the move finished the game, how it stands for them (the
  * mover's, theirs, a draw, no result). Undefined for a game no notice names, so the row keeps its type's sentence.
+ * `level` is the match's (GameMatch.level): a throw in a Bowling Quick game has its own sentence ("took a throw in your
+ * quick game of Bowling", not "bowled their frame"); its finish uses the same outcomes as every game.
  */
 export function matchMoveNotice(
   gameKey: string,
   actorId: string,
   recipientId: string,
   finished: { endReason: string; winnerId: string | null } | null,
+  level: string | null = null,
 ): Notice | undefined {
   if (!(NOTICE_GAMES as readonly string[]).includes(gameKey)) return undefined;
   const game = gameKey as NoticeGame;
+  if (!finished && game === "bowling" && bowlingFormatOf(level) === "quick") return { kind: "game_turn_bowling_quick" };
   if (!finished) return { kind: "game_turn", game };
   const outcome =
     finished.winnerId === actorId ? "theirs" : finished.winnerId === recipientId ? "yours" : finished.endReason === "DRAW" ? "draw" : "ended";
@@ -737,6 +751,11 @@ export type MatchView = {
    * scoresheets, whose throw is next and the pins standing for it. `moves` is the aimed tokens. Never the secret.
    */
   bowling?: BowlingMatchView;
+  /**
+   * Bowling only (with `bowling`): the game's format, from the row's level (bowlingFormatOf): "full" (ten frames each, a
+   * row with no level, as every match before Quick games) or "quick" (three throws each at a full rack, pins added up).
+   */
+  bowlingFormat?: BowlingMatchFormat;
 };
 
 /**
@@ -765,11 +784,13 @@ export function buildMatchView(
     wordTiles = wordTilesMatchView(state, match.moves, you === 1 ? 0 : 1);
   }
   let bowling: BowlingMatchView | undefined;
+  let bowlingFormat: BowlingMatchFormat | undefined;
   if (match.gameKey === "bowling") {
     const bw = ctx.bowling;
-    const game = bw ? replayBowlingMatch(match.moves, bw, bw.cacheKey) : null;
+    bowlingFormat = bowlingFormatOf(ctx.level);
+    const game = bw ? replayBowlingMatch(match.moves, bw, bw.cacheKey, bowlingFormat) : null;
     if (!game) return null;
-    bowling = bowlingMatchView(game);
+    bowling = bowlingMatchView(game, bowlingFormat);
   }
   const turnId = turnUserId(match, ctx);
   return {
@@ -796,7 +817,7 @@ export function buildMatchView(
     series: series ? seriesViewOf(series, match, viewerId) : null,
     level: match.gameKey === "ticTacToe" ? matchLevelOf(match.level) : null,
     ...(wordTiles ? { wordTiles } : {}),
-    ...(bowling ? { bowling } : {}),
+    ...(bowling ? { bowling, bowlingFormat } : {}),
   };
 }
 

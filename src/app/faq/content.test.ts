@@ -241,3 +241,30 @@ describe("Tic-Tac-Toe levels with someone (Phase E)", () => {
     }
   });
 });
+
+describe("Bowling online: Quick game", () => {
+  const englishEntry = () => {
+    const from = sectionsSource.indexOf('id: "play-bowling"');
+    return sectionsSource.slice(from, sectionsSource.indexOf("\n      },\n", from)).replace(/\s+/g, " ");
+  };
+
+  it("names the format choice as the app labels it and says how a quick game is decided, in English", () => {
+    const entry = englishEntry();
+    const bt = DICTIONARIES.en.games.bowling.together;
+    for (const label of [bt.formatLabel, bt.formatFull, bt.formatQuick]) expect(entry).toContain(`<strong>${label}</strong>`);
+    for (const text of ["three throws", "full rack of ten pins", "equal totals are a draw", "always a single game, never a best of three", "whether a game is a quick game"]) {
+      expect(entry).toContain(text);
+    }
+  });
+
+  it("has the Quick game paragraph, with the app's labels, in every language", () => {
+    for (const language of LANGUAGES) {
+      const bt = DICTIONARIES[language].games.bowling.together;
+      const paragraph = FAQ_CONTENT[language].items["play-bowling"].a.split("\n\n").find((p) => p.startsWith(`**${bt.formatQuick}`));
+      expect(paragraph, language).toBeDefined();
+      for (const label of [bt.formatLabel, bt.formatFull, bt.formatQuick, DICTIONARIES[language].games.four.together.playAgain]) {
+        expect(paragraph, `${language} ${label}`).toContain(`**${label}**`);
+      }
+    }
+  });
+});

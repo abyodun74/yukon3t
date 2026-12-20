@@ -34,6 +34,7 @@ describe("encodeNotice / decodeNotice", () => {
       { kind: "game_next_you_first" },
       { kind: "game_left_your_turn" },
       { kind: "game_player_left_your_turn" },
+      { kind: "game_turn_bowling_quick" },
       ...NOTICE_GAMES.map((game): Notice => ({ kind: "game_turn", game })),
       ...NOTICE_GAMES.flatMap((game) => GAME_OVER_OUTCOMES.map((outcome): Notice => ({ kind: "game_over", game, outcome }))),
     ];
@@ -286,5 +287,29 @@ describe("game turn and finish notices (per game)", () => {
     expect(noticeStandsAlone(null)).toBe(false);
     expect(noticeStandsAlone({ kind: "game_left_your_turn" })).toBe(false);
     for (const notice of ALL) expect(noticeStandsAlone(notice)).toBe(false);
+  });
+});
+
+describe("a throw in a Bowling Quick game (game_turn_bowling_quick)", () => {
+  it("round-trips as its bare kind and decodes a payload or near miss as null", () => {
+    expect(encodeNotice({ kind: "game_turn_bowling_quick" })).toBe("game_turn_bowling_quick");
+    expect(decodeNotice("game_turn_bowling_quick")).toEqual({ kind: "game_turn_bowling_quick" });
+    expect(decodeNotice("game_turn_bowling_quick:x")).toBeNull();
+    expect(decodeNotice("game_turn:bowlingQuick")).toBeNull();
+    expect(decodeNotice("GAME_TURN_BOWLING_QUICK")).toBeNull();
+  });
+
+  it("says a throw in a quick game in English, not a frame", () => {
+    expect(noticeText({ kind: "game_turn_bowling_quick" }, t, ", ")).toBe("took a throw in your quick game of Bowling");
+  });
+
+  it.each(SUPPORTED_LOCALES)("has its own sentence in %s, never the full game's frame sentence, no placeholder left", (locale) => {
+    const notices = DICTIONARIES[locale].pages.notifications.notices;
+    const text = noticeText({ kind: "game_turn_bowling_quick" }, notices, ", ");
+    expect(text).toBe(notices.gameTurnBowlingQuick);
+    expect(text.trim().length).toBeGreaterThan(10);
+    expect(text).not.toMatch(/[{}]/);
+    expect(text).not.toBe(notices.gameTurn.bowling);
+    if (locale !== "en") expect(text).not.toBe(t.gameTurnBowlingQuick);
   });
 });

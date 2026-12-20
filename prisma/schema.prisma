@@ -4619,8 +4619,9 @@ model GameMatch {
   isGroup         Boolean         @default(false)
   // Group games only: the number of seats (3 or 4) fixed when the game starts; null in the lobby and for two-player matches.
   groupSeats      Int?
-  // Two-player matches (see the model comment): who moves first (null = the invitee), the level played, the match a
-  // play-again came from, and the best-of-three game number and first game.
+  // Two-player matches (see the model comment): who moves first (null = the invitee), the level played (on a Bowling
+  // match its format instead: 'quick' = a Quick game, null = the full game; CHECK GameMatch_level_format_check), the
+  // match a play-again came from, and the best-of-three game number and first game.
   firstMoverId    String?
   level           String?
   rematchOfId     String?

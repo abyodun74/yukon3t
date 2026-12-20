@@ -6,11 +6,13 @@
 //   stands without replaying its history; later copies (a move's answer, a realtime refresh) hand only the throws not
 //   yet shown to the lane, several at once when they arrive together; an older copy arriving late is ignored.
 // - the scoresheet's rows in player order (player 1 = the match's first mover), its counts while throws still play back,
-//   and the frame being bowled.
+//   and the frame being bowled; in a Quick game (MatchView.bowlingFormat "quick") the throw being made (1 to 3), each
+//   throw's pins and the running totals instead of frames.
 // Tests: bowling-match-view.test.ts.
 
 import { FULL_RACK, countPins } from "@/lib/games/bowling/physics";
 import { nextBall } from "@/lib/games/bowling/rules";
+import { BOWLING_QUICK_THROWS } from "@/lib/games/bowling/format";
 import { BALL_COLORS } from "@/lib/games/bowling/palette";
 import { describeThrow } from "@/components/games/bowling-text";
 import type { BowlingThrow } from "@/lib/games/bowling/game";
@@ -63,6 +65,23 @@ export function frameNow(view: BowlingMatchView): number | null {
   if (view.turn === null) return null;
   const next = nextBall(view.sheets[view.turn - 1].counts);
   return next ? next.frame + 1 : null;
+}
+
+/** A Quick game: the throw (1 to BOWLING_QUICK_THROWS) the player whose turn it is makes now; null once the game is over. */
+export function throwNow(view: BowlingMatchView): number | null {
+  if (view.turn === null) return null;
+  const made = view.sheets[view.turn - 1].counts.length;
+  return made < BOWLING_QUICK_THROWS ? made + 1 : null;
+}
+
+/** A Quick game's row: each of the player's throws as the pins it knocked down, or null for a throw not shown yet. */
+export function quickCells(counts: readonly number[]): (number | null)[] {
+  return Array.from({ length: BOWLING_QUICK_THROWS }, (_, i) => counts[i] ?? null);
+}
+
+/** A Quick game's running total: the pins of the throws shown so far, added up. */
+export function pinsTotal(counts: readonly number[]): number {
+  return counts.reduce((sum, n) => sum + n, 0);
 }
 
 /** This game's totals from one player's side. */

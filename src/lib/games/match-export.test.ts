@@ -176,6 +176,7 @@ describe("game match export", () => {
       "yourMark",
       "youBowlFirst",
       "level",
+      "bowlingFormat",
       "playAgainOf",
       "seriesGame",
       "seriesFirstGame",
@@ -201,6 +202,12 @@ describe("game match export", () => {
     expect(out.items[0]).toMatchObject({ game: "bowling", youBowlFirst: false, yourDisc: "second", moves: aimed, thisGame: null });
     expect(out.items[1]).toMatchObject({ game: "bowling", youBowlFirst: true, yourDisc: "first", endReason: "DRAW", thisGame: "no_result_or_draw" });
     expect(out.items[2]).toMatchObject({ youBowlFirst: null, youMoveFirst: null, yourMark: null });
+    // Bowling online: Quick game. Both of these are full games (no level).
+    expect(out.items.map((i) => [i.bowlingFormat, i.level])).toEqual([
+      ["full", null],
+      ["full", null],
+      [null, null],
+    ]);
     expect(findMany.mock.calls[0][0].select).not.toHaveProperty("secretSeed");
     expect(JSON.stringify(out)).not.toContain("e".repeat(64));
     expect(JSON.stringify(out)).not.toMatch(/secret|released|wobble/i);
@@ -251,5 +258,25 @@ describe("game match export", () => {
         { inviteeId: ME, inviterId: { notIn: ["chidden1"] } },
       ],
     });
+  });
+});
+
+describe("game match export: Bowling Quick game", () => {
+  it("exports a Bowling game's format (quick or full) and no level for it; every other game keeps its level and no format", async () => {
+    findMany.mockResolvedValue([
+      row({ id: "cq1", gameKey: "bowling", moves: "x0a0p60h0", level: "quick", secretSeed: "a".repeat(64) }),
+      row({ id: "cq2", gameKey: "bowling", moves: "", level: null }),
+      row({ id: "cq3", gameKey: "ticTacToe", moves: "a", level: "beginner" }),
+      row({ id: "cq4", gameKey: "fourInARow", moves: "3", level: null }),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items.map((i) => [i.id, i.bowlingFormat, i.level])).toEqual([
+      ["cq1", "quick", null],
+      ["cq2", "full", null],
+      ["cq3", null, "beginner"],
+      ["cq4", null, null],
+    ]);
+    expect(JSON.stringify(out)).not.toContain("a".repeat(64));
+    expect(findMany.mock.calls.at(-1)![0].select).not.toHaveProperty("secretSeed");
   });
 });

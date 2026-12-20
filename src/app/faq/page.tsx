@@ -1450,6 +1450,23 @@ const sections: Section[] = [
             (or with the Circle or Collab).
             <br />
             <br />
+            <strong>Quick game:</strong> when you invite someone,{" "}
+            <strong>Type of game</strong> lets you choose{" "}
+            <strong>Full game</strong> (the ten frames above) or{" "}
+            <strong>Quick game</strong>. In a quick game you each get three
+            throws, taking turns, and every throw starts at a full rack of ten
+            pins (so there are no frames, spares or bonuses). The pins you knock
+            down are added up: the higher total takes the game, and equal totals
+            are a draw (there is no roll-off). A quick game is always a single
+            game, never a best of three; <strong>Play again</strong> starts
+            another quick game, and the first throw passes to the other player.
+            Our server releases every throw with the same random wobble, the
+            other player gets a notification after each of your throws, and
+            resigning, a week without a throw and hidden chats work as in a full
+            game. We also store whether a game is a quick game, and that is
+            included when you download your data.
+            <br />
+            <br />
             <strong>Sound:</strong> Bowling has sound effects made on your
             device (the ball rolling, pins falling, a little chime on a strike
             or spare). They are on by default, only start after your first

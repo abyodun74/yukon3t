@@ -173,6 +173,8 @@ export const pagesEn = {
         ticTacToe: "placed a mark in your game of Tic-Tac-Toe",
         bowling: "bowled their frame in your game of Bowling",
       },
+      // A throw in a Bowling Quick game (three throws each): a throw, not a frame.
+      gameTurnBowlingQuick: "took a throw in your quick game of Bowling",
       // A move that finished the game (game_over): {game} is the game as gameOf words it, seen from the reader.
       gameOf: {
         fourInARow: "your game of Four in a Row",

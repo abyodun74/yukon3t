@@ -10,8 +10,11 @@ import {
   countsShown,
   frameNow,
   laneThrow,
+  pinsTotal,
+  quickCells,
   replayQueue,
   sheetNames,
+  throwNow,
   throwsToReplay,
   totalsFor,
 } from "@/components/games/bowling-match-view";
@@ -152,5 +155,72 @@ describe("the sentences after each throw", () => {
     const queue = replayQueue(t, view, view.throws.slice(-1), { ...names, result });
     expect(view.throws.at(-1)!.before).toBe(FULL_RACK);
     expect(queue[0].text).toBe(`${format(t.announce.strike, { name: "Bola" })} ${result}`);
+  });
+});
+
+describe("Quick game helpers (throw n of 3, each throw's pins, running totals)", () => {
+  const SEVEN = "x0a0p60h0";
+  function quickAfter(tokens: string[]): BowlingMatchView {
+    const key = `quick-view-test-${++seq}`;
+    let moves = "";
+    for (const token of tokens) {
+      const out = playBowlingMatch(moves, token, still, key, "quick");
+      if (!out.ok) throw new Error(out.reason);
+      moves = out.moves;
+    }
+    return bowlingMatchView(replayBowlingMatch(moves, still, key, "quick")!, "quick");
+  }
+
+  it("counts the throw being made by whoever is up, 1 to 3, and none once over", () => {
+    expect(throwNow(quickAfter([]))).toBe(1);
+    expect(throwNow(quickAfter([SEVEN]))).toBe(1);
+    expect(throwNow(quickAfter([SEVEN, SEVEN]))).toBe(2);
+    expect(throwNow(quickAfter([SEVEN, SEVEN, SEVEN, SEVEN, SEVEN]))).toBe(3);
+    expect(throwNow(quickAfter([SEVEN, SEVEN, SEVEN, SEVEN, SEVEN, SEVEN]))).toBeNull();
+  });
+
+  it("lays a row out as three throws (null for one not shown yet) and adds the pins shown so far", () => {
+    expect(quickCells([])).toEqual([null, null, null]);
+    expect(quickCells([7])).toEqual([7, null, null]);
+    expect(quickCells([10, 0, 3])).toEqual([10, 0, 3]);
+    expect(pinsTotal([])).toBe(0);
+    expect(pinsTotal([10, 0, 3])).toBe(13);
+    // The sheet waits for playback: totals from the shown counts only.
+    const view = quickAfter([STRIKE, SEVEN, G, STRIKE]);
+    const shown = countsShown(view.throws, 3);
+    expect(shown).toEqual([[10, 0], [7]]);
+    expect(shown.map(pinsTotal)).toEqual([10, 7]);
+    expect(countsShown(view.throws, 4).map(pinsTotal)).toEqual([10, 17]);
+    expect(totalsFor(quickAfter([STRIKE, SEVEN, STRIKE, SEVEN, STRIKE, SEVEN]), 2)).toEqual({ you: 21, them: 30 });
+  });
+
+  it("says the turn passing after every throw, every throw from a full rack, and the result after the sixth", () => {
+    const t = DICTIONARIES.en.games.bowling;
+    const view = quickAfter([STRIKE, SEVEN, G, SEVEN, STRIKE, G]);
+    const queue = replayQueue(t, view, view.throws, { you: 1, youName: "You", themName: "Sam", yourTurn: "YOURS", theirTurn: "THEIRS", result: "RESULT" });
+    expect(queue).toHaveLength(6);
+    expect(queue.slice(0, 5).map((q) => q.text.endsWith(q.thrown.player === 0 ? "THEIRS" : "YOURS"))).toEqual([true, true, true, true, true]);
+    // Every throw is from a full rack, so ten pins is always a strike, never a spare.
+    expect(queue[0].text).toContain(format(t.announce.strike, { name: "You" }));
+    expect(queue[4].text).toContain(format(t.announce.strike, { name: "You" }));
+    expect(queue[5].text.endsWith("RESULT")).toBe(true);
+    expect(queue.every((q) => q.thrown.before === FULL_RACK)).toBe(true);
+  });
+
+  it("formats 'Throw n of 3' and the format label in every language, no placeholder left", () => {
+    for (const [locale, dict] of Object.entries(DICTIONARIES)) {
+      const bt = dict.games.bowling.together;
+      const line = format(bt.throwOf, { n: 2, total: 3 });
+      expect(line, locale).toContain("2");
+      expect(line, locale).toContain("3");
+      expect(line, locale).not.toMatch(/[{}]/);
+      for (const text of [format(bt.quickBadge, { n: 3 }), format(bt.formatQuickAbout, { n: 3 }), format(bt.throwHeader, { n: 1 })]) {
+        expect(text, locale).not.toMatch(/[{}]/);
+      }
+      for (const text of [bt.formatLabel, bt.formatFull, bt.formatFullAbout, bt.formatQuick, bt.quickRules, bt.quickCaption]) {
+        expect(text.trim().length, locale).toBeGreaterThan(3);
+      }
+      if (locale !== "en") expect(bt.quickRules, locale).not.toBe(DICTIONARIES.en.games.bowling.together.quickRules);
+    }
   });
 });

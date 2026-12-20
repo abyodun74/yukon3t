@@ -14,13 +14,26 @@ import { useGamesText } from "@/components/games/games-text";
 import { BowlingLane } from "@/components/games/bowling-lane";
 import { BowlingScoresheet } from "@/components/games/bowling-scoresheet";
 import { useBowlingPlayback } from "@/components/games/bowling-playback";
-import { ballColorOf, countsShown, frameNow, replayQueue, sheetNames, throwsToReplay, totalsFor, type ShownThrows } from "@/components/games/bowling-match-view";
+import {
+  ballColorOf,
+  countsShown,
+  frameNow,
+  pinsTotal,
+  quickCells,
+  replayQueue,
+  sheetNames,
+  throwNow,
+  throwsToReplay,
+  totalsFor,
+  type ShownThrows,
+} from "@/components/games/bowling-match-view";
 import { InvitePanel, MatchSection, PlayAgainPanel, SeriesBar, primaryButton, secondaryButton, venueHeader, venueName } from "@/components/games/match-parts";
 import { useUiText } from "@/components/ui-text";
 import { useRealtimeEvent } from "@/lib/realtime-client";
 import { REALTIME_CHANNELS } from "@/lib/realtime-channels";
 import { format } from "@/lib/i18n/locales";
 import { formatRoll, type Roll } from "@/lib/games/bowling/roll";
+import { BOWLING_QUICK_THROWS } from "@/lib/games/bowling/format";
 import type { MatchError, MatchPerson, MatchView } from "@/lib/games/matches";
 
 // Bowling with someone (Bowling online, part 2), on the shared-match infrastructure of the other games
@@ -33,7 +46,59 @@ import type { MatchError, MatchPerson, MatchView } from "@/lib/games/matches";
 // back the same way, one after another when several land at once; opening a game shows where it stands without
 // replaying its history. "stale" (a double tap, another device) reloads the game. Reduced motion still plays every
 // throw (the lane fixes its camera), with Skip. Only how THIS game ended is shown (its two totals): nothing is added up
-// across games, and these games never touch solo totals or levels.
+// across games, and these games never touch solo totals or levels. A Quick game (MatchView.bowlingFormat "quick", the
+// inviter's choice) is played on the same lane: three throws each in turn, every one at a full rack, so the screen shows
+// "Throw n of 3" and each player's throws and running total (QuickSheet) instead of the ten-frame scoresheet.
+
+type QuickSheetProps = { names: [string, string]; counts: [number[], number[]]; turn: number | null };
+
+/**
+ * A Quick game's sheet: one row per player (player 1 = the first mover first), the pins of each of their three throws
+ * and their total so far. A real table like the scoresheet (caption, row and column headers, "not bowled yet" spelled
+ * out), the player whose turn it is named in words. Read left to right in every language, like the scoresheet.
+ */
+function QuickSheet({ names, counts, turn }: QuickSheetProps) {
+  const { t: words } = useGamesText();
+  const t = words.bowling;
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line" data-no-tab-swipe="">
+      <table dir="ltr" className="w-full border-collapse text-center text-sm">
+        <caption className="sr-only">{t.together.quickCaption}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="px-2 py-1 text-start text-xs">
+              {t.sheet.player}
+            </th>
+            {quickCells([]).map((_, i) => (
+              <th scope="col" key={i} className="border-s border-line px-2 py-1 text-xs font-medium">
+                {format(t.together.throwHeader, { n: i + 1 })}
+              </th>
+            ))}
+            <th scope="col" className="border-s border-line px-2 py-1 text-xs">
+              {t.sheet.total}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {names.map((name, p) => (
+            <tr key={p} className={`border-t border-line ${turn === p ? "bg-accent/10" : ""}`}>
+              <th scope="row" className="px-2 py-1 text-start font-semibold">
+                <span dir="auto">{name}</span>
+                {turn === p && <span className="ms-1 text-xs font-normal">({t.sheet.up})</span>}
+              </th>
+              {quickCells(counts[p]).map((pins, i) => (
+                <td key={i} className="border-s border-line px-2 py-1 font-mono">
+                  {pins === null ? <span className="sr-only">{t.sheet.notYet}</span> : pins}
+                </td>
+              ))}
+              <td className="border-s border-line px-2 py-1 text-base font-bold tabular-nums">{pinsTotal(counts[p])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 type Mode = { kind: "list" } | { kind: "invite" } | { kind: "match"; id: string };
 
@@ -72,6 +137,12 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
   const errorText = useCallback(
     (code: MatchError | "other") => (code === "other" ? words.errors.other : code === "illegal_move" ? bt.illegalThrow : tt.errors[code]),
     [bt.illegalThrow, tt.errors, words.errors],
+  );
+
+  /** The format's label for a list row or the header: "Full game", or "Quick game · 3 throws each". */
+  const formatText = useCallback(
+    (view: MatchView) => (view.bowlingFormat === "quick" ? format(bt.quickBadge, { n: BOWLING_QUICK_THROWS }) : bt.formatFull),
+    [bt.formatFull, bt.quickBadge],
   );
 
   const resultText = useCallback(
@@ -307,7 +378,17 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
     const active = view?.status === "ACTIVE" && shownView?.status === "ACTIVE";
     const myTurn = active && view?.turn === "you";
     const canRoll = myTurn && !pending && !sending && queued === 0;
-    const frame = bw && queued === 0 ? frameNow(bw) : null;
+    const quick = view?.bowlingFormat === "quick";
+    const frame = bw && queued === 0 && !quick ? frameNow(bw) : null;
+    const throwNumber = bw && queued === 0 && quick ? throwNow(bw) : null;
+    const counts = bw ? countsShown(bw.throws, bw.throws.length - queued) : null;
+    const sheetTurn = bw && active && queued === 0 && bw.turn !== null ? bw.turn - 1 : null;
+    const position =
+      frame !== null
+        ? `${format(bt.frame, { n: frame })} · `
+        : throwNumber !== null
+          ? `${format(bt.throwOf, { n: throwNumber, total: BOWLING_QUICK_THROWS })} · `
+          : "";
     return (
       <div lang={locale} dir={dir} className="space-y-4">
         <button type="button" onClick={backToList} className={secondaryButton}>
@@ -325,20 +406,21 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
               <p className="text-sm text-foreground-soft">
                 <span dir="auto">{venueHeader(view.space, tt)}</span>
               </p>
+              <p className="text-sm font-medium">{formatText(view)}</p>
               <p className="text-sm">{view.you === 1 ? bt.youFirst : format(bt.themFirst, { name })}</p>
               <p className="text-xs text-foreground-soft">{bt.fairNote}</p>
             </div>
             <SeriesBar view={shownView} name={name} />
-            <BowlingScoresheet
-              names={sheetNames(view.you, t.you, name)}
-              counts={countsShown(bw.throws, bw.throws.length - queued)}
-              turn={active && queued === 0 && bw.turn !== null ? bw.turn - 1 : null}
-            />
+            {quick ? (
+              <QuickSheet names={sheetNames(view.you, t.you, name)} counts={counts!} turn={sheetTurn} />
+            ) : (
+              <BowlingScoresheet names={sheetNames(view.you, t.you, name)} counts={counts!} turn={sheetTurn} />
+            )}
             {active && (
               <p className="text-base font-semibold" aria-hidden="true">
                 {sending || queued > 0
                   ? bt.rolling
-                  : `${frame !== null ? `${format(bt.frame, { n: frame })} · ` : ""}${view.turn === "you" ? tt.yourTurn : format(tt.theirTurn, { name })}`}
+                  : `${position}${view.turn === "you" ? tt.yourTurn : format(tt.theirTurn, { name })}`}
               </p>
             )}
             {view.status === "INVITED" &&
@@ -403,7 +485,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
               <summary className="min-h-11 cursor-pointer content-center font-medium">{t.rulesTitle}</summary>
               <div className="mt-2 space-y-1">
                 <p>{t.howTo}</p>
-                <p>{t.scoringHelp}</p>
+                <p>{quick ? bt.quickRules : t.scoringHelp}</p>
               </div>
             </details>
           </>
@@ -421,6 +503,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
   return (
     <div className="space-y-5">
       <p className="text-sm">{bt.intro}</p>
+      <p className="text-sm">{bt.quickRules}</p>
       <button type="button" onClick={() => setMode({ kind: "invite" })} className={primaryButton}>
         <UserPlus size={16} aria-hidden="true" />
         {tt.newInvite}
@@ -440,7 +523,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.invitedYou, { name: nameOf(m.opponent), space: venueName(m.space, tt) })}
+                  {format(tt.invitedYou, { name: nameOf(m.opponent), space: venueName(m.space, tt) })} · {formatText(m)}
                 </span>
                 <span className="flex flex-wrap gap-2">
                   <button type="button" disabled={pending} onClick={() => void respond(m.id, true)} className={primaryButton}>
@@ -457,7 +540,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.withName, { name: nameOf(m.opponent) })} ·{" "}
+                  {format(tt.withName, { name: nameOf(m.opponent) })} · {formatText(m)} ·{" "}
                   {m.turn === "you" ? tt.yourTurn : format(tt.theirTurn, { name: nameOf(m.opponent) })}
                 </span>
                 <button type="button" onClick={() => open(m.id)} className={m.turn === "you" ? primaryButton : secondaryButton}>
@@ -470,7 +553,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.waitingFor, { name: nameOf(m.opponent), space: venueName(m.space, tt) })}
+                  {format(tt.waitingFor, { name: nameOf(m.opponent), space: venueName(m.space, tt) })} · {formatText(m)}
                 </span>
                 <button type="button" disabled={pending} onClick={() => void takeBackInvite(m.id)} className={secondaryButton}>
                   {tt.takeBack}
@@ -482,7 +565,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
             {(m) => (
               <>
                 <span className="text-sm" dir="auto">
-                  {format(tt.withName, { name: nameOf(m.opponent) })} · {resultText(m)}
+                  {format(tt.withName, { name: nameOf(m.opponent) })} · {formatText(m)} · {resultText(m)}
                 </span>
                 <button type="button" onClick={() => open(m.id)} className={secondaryButton}>
                   {tt.open}

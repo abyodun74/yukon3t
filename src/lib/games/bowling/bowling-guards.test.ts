@@ -52,7 +52,8 @@ describe("three.js stays in Bowling's lazy chunk", () => {
 
 describe("the rules core is deterministic", () => {
   // match.ts (Bowling online) is core too: its wobble numbers come in from the server (matches-data.ts), never from here.
-  const CORE = ["roll.ts", "physics.ts", "rules.ts", "game.ts", "bot.ts", "solo.ts", "match.ts"].map((f) => `src/lib/games/bowling/${f}`);
+  // format.ts (Bowling online: Quick game) holds the match formats, pure like the rest.
+  const CORE = ["roll.ts", "physics.ts", "rules.ts", "game.ts", "bot.ts", "solo.ts", "match.ts", "format.ts"].map((f) => `src/lib/games/bowling/${f}`);
 
   it("uses no randomness, no clock and no engine-dependent maths", () => {
     for (const file of CORE) {
@@ -146,6 +147,35 @@ describe("the server half", () => {
     const schema = read("prisma/schema.prisma");
     expect(schema).not.toMatch(/model (Bowling|Blackjack)/);
     const migrations = readdirSync(path.join(ROOT, "prisma/migrations"));
-    expect(migrations.filter((m) => /bowling|blackjack/i.test(m))).toEqual([]);
+    // The one exception (Bowling online: Quick game): the GameMatch level CHECK widened to allow a Bowling match's
+    // 'quick' format. No table, column, enum or index; solo Bowling still uses GameProgress.
+    expect(migrations.filter((m) => /bowling|blackjack/i.test(m))).toEqual(["20261223120000_game_match_bowling_quick_level"]);
+    const sql = strip(read("prisma/migrations/20261223120000_game_match_bowling_quick_level/migration.sql").replace(/^--.*$/gm, ""));
+    expect(sql).not.toMatch(/CREATE|DROP TABLE|DROP INDEX|DROP COLUMN|ADD COLUMN|ALTER TYPE|ALTER COLUMN/i);
+    expect([...sql.matchAll(/ALTER TABLE "(\w+)"/g)].map((m) => m[1])).toEqual(["GameMatch", "GameMatch"]);
+  });
+});
+
+describe("Bowling online: Quick game", () => {
+  it("plays a quick throw through the same server wobble and physics, at a full rack, and never touches solo play", () => {
+    const match = strip(read("src/lib/games/bowling/match.ts"));
+    expect(match).toContain("const released = releaseWith(aimed, wobble(player, index));");
+    expect(match).toContain("const result = simulateRoll(FULL_RACK, released, false);");
+    // Solo play and the one-device game never pass a format or read a match's level.
+    for (const file of ["solo.ts", "bot.ts", "game.ts", "rules.ts", "physics.ts"]) {
+      expect(read(`src/lib/games/bowling/${file}`), file).not.toMatch(/quick|BowlingMatchFormat|format\.ts/i);
+    }
+    for (const file of ["src/components/games/bowling-solo.tsx", "src/components/games/bowling-pass.tsx"]) {
+      expect(read(file), file).not.toMatch(/quick|bowlingFormat/i);
+    }
+  });
+
+  it("lets the screen and the invite import only the format constants, never the match adapter's physics", () => {
+    for (const file of ["src/components/games/match-parts.tsx", "src/lib/validations.ts"]) {
+      const imports = staticImports(read(file));
+      expect(imports, file).toContain("@/lib/games/bowling/format");
+      expect(imports, file).not.toContain("@/lib/games/bowling/match");
+    }
+    expect(staticImports(read("src/lib/games/bowling/format.ts"))).toEqual([]);
   });
 });

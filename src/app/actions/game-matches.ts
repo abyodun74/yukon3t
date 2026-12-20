@@ -66,6 +66,7 @@ import {
 import { SERIES_BEST_OF, nextSeriesGame, seriesNextFirstMover, type SeriesState } from "@/lib/games/match-series";
 import { newMatchSecret } from "@/lib/games/match-random";
 import type { GameDifficulty } from "@/lib/games/progress";
+import { BOWLING_QUICK_LEVEL, type BowlingMatchFormat } from "@/lib/games/bowling/format";
 
 // Shared Games hub matches (Phase 3: Four in a Row head-to-head; Phase 4: Chess on the same actions; rules and framing src/lib/games/matches.ts, server
 // half src/lib/games/matches-data.ts). Every action re-derives the player from the session first (requireVerifiedUser:
@@ -88,6 +89,9 @@ import type { GameDifficulty } from "@/lib/games/progress";
 // Play again and Next game included): a move is one aimed throw, which the server releases with a wobble drawn from
 // that secret and plays through the physics, so the pins are the server's. A player bowls their whole frame; the other
 // player is told only when the turn passes to them or the game ends (moveHandsOver), never after ball 1 of a frame.
+// A Bowling invite may be a Quick game instead (format "quick", stored as level BOWLING_QUICK_LEVEL; never a best of
+// three): three throws each, alternating, so every throw tells the other player; Play again keeps the format (it copies
+// the level), and a Quick game is never part of a series, so no Next game ever starts from one.
 // Play again (matches.ts "Play again"): playAgain starts a new match of a finished one (a real result) with the same
 // person, game, space and level, as an ordinary invite from the one who asks under the same invite limits; the first
 // move alternates. Exactly one play-again match stands per finished match: a second tap, the other device or the other
@@ -200,7 +204,8 @@ export async function searchMatchOpponents(input: {
  * already has an open match of this game (already_open, with its id when the inviter may open it). The invitee gets a
  * bell row and a push (matches-data notifyMatchInvite); the invite expires unanswered after MATCH_INVITE_TTL_MS.
  * `bestOf` 3 (Phase D) makes it the first game of a best of three (seriesGame 1); left out, or 1, it is a single game
- * exactly as before.
+ * exactly as before. Bowling's `format` "quick" (a Quick game, always a single game) is stored as the row's level
+ * BOWLING_QUICK_LEVEL; "full" or none writes exactly what a Bowling invite always wrote (no level).
  */
 export async function inviteToMatch(input: {
   game: MatchGame;
@@ -208,11 +213,13 @@ export async function inviteToMatch(input: {
   inviteeId: string;
   bestOf?: 1 | 3;
   level?: GameDifficulty;
+  format?: BowlingMatchFormat;
 }): Promise<Result<{ matchId: string }>> {
   const user = await requireVerifiedUser();
   const parsed = gameMatchInviteSchema.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   const { game, space, inviteeId, bestOf, level } = parsed.data;
+  const quick = parsed.data.format === "quick";
   if (inviteeId === user.id) return { error: "self" };
   if (!(await checkRateLimit("gameMatchInvite", user.id))) return { error: "rate_limited" };
   if (!(await pairPlayable(user, inviteeId, space))) return { error: "unavailable" };
@@ -239,6 +246,7 @@ export async function inviteToMatch(input: {
         ...(needsMatchSecret(game) ? { secretSeed: newMatchSecret() } : {}),
         ...(bestOf === SERIES_BEST_OF ? { seriesGame: 1 } : {}),
         ...(level ? { level } : {}),
+        ...(quick ? { level: BOWLING_QUICK_LEVEL } : {}),
       },
       select: { id: true },
     });
@@ -371,7 +379,7 @@ export async function playMatchMove(input: {
       otherId,
       otherSeenAt,
       now,
-      matchMoveNotice(match.gameKey, user.id, otherId, decision.finished),
+      matchMoveNotice(match.gameKey, user.id, otherId, decision.finished, match.level),
     );
   }
   await signalPlayers([user.id, otherId]);

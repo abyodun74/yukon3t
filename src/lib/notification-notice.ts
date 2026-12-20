@@ -54,6 +54,9 @@ export type Notice =
   // it ("resigned your game of Chess: it's yours").
   | { kind: "game_turn"; game: NoticeGame }
   | { kind: "game_over"; game: NoticeGame; outcome: GameOverOutcome }
+  // A throw in a Bowling Quick game (three throws each, matches.ts matchMoveNotice): "took a throw in your quick game of
+  // Bowling". Its finish is an ordinary game_over:bowling. A bundle that predates it decodes it as null (generic text).
+  | { kind: "game_turn_bowling_quick" }
   // A Word Tiles group game passed the turn to the recipient because a seat was removed by someone other than the named
   // actor (an account gone, or a player no longer eligible): worded without the actor's name (noticeStandsAlone).
   | { kind: "game_player_left_your_turn" };
@@ -64,6 +67,7 @@ const BARE_KINDS = [
   "game_next_you_first",
   "game_left_your_turn",
   "game_player_left_your_turn",
+  "game_turn_bowling_quick",
 ] as const;
 type BareKind = (typeof BARE_KINDS)[number];
 
@@ -78,7 +82,8 @@ export function encodeNotice(notice: Notice): string {
     notice.kind === "game_accepted_you_first" ||
     notice.kind === "game_next_you_first" ||
     notice.kind === "game_left_your_turn" ||
-    notice.kind === "game_player_left_your_turn"
+    notice.kind === "game_player_left_your_turn" ||
+    notice.kind === "game_turn_bowling_quick"
   ) {
     return notice.kind;
   }
@@ -165,6 +170,7 @@ export function noticeText(notice: Notice, t: NoticeText, listSeparator: string)
   if (notice.kind === "game_left_your_turn") return t.gameLeftYourTurn;
   if (notice.kind === "game_player_left_your_turn") return t.gamePlayerLeftYourTurn;
   if (notice.kind === "game_turn") return t.gameTurn[notice.game];
+  if (notice.kind === "game_turn_bowling_quick") return t.gameTurnBowlingQuick;
   if (notice.kind === "game_over") return format(t[GAME_OVER_TEXT[notice.outcome]], { game: t.gameOf[notice.game] });
   if (notice.kind === "new_members") {
     return notice.others === 1 ? t.newMembersOne : format(t.newMembersMany, { count: String(notice.others) });

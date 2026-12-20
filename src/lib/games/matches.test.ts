@@ -844,3 +844,160 @@ describe("matchMoveNotice (the other player's turn row after a move)", () => {
     expect(matchMoveNotice("sudoku", MOVER, OTHER, null)).toBeUndefined();
   });
 });
+
+// ---------- Bowling online: Quick game (GameMatch.level "quick": three throws each, alternating, pins added up) ----------
+
+describe("Bowling Quick game in a match", () => {
+  const space = { kind: "CIRCLE" as const, id: "ccircle00001", name: "Runners" };
+  const person = { id: INVITER, name: "Amara", username: "amara" };
+  const SECRET = "5a".repeat(32);
+  const STRIKE = "x150a46p72h-2";
+  const GUTTER = "x400a600p50h3";
+  const SEVEN = "x0a0p60h0"; // 7 pins from a full rack with no wobble
+  let seq = 0;
+  const still = () => ({ bowling: { wobble: () => () => 0.5, cacheKey: `quick-still-${++seq}` } });
+  const ctxFor = (secret: string, id = "cquick000001") => {
+    const random = matchRandom(secret);
+    return { bowling: { wobble: (p: number, i: number) => random(`release:${p}:${i}`), cacheKey: matchSecretCacheKey(id, secret) } };
+  };
+  const quick = (over: Partial<MatchRow> = {}) => row({ gameKey: "bowling", level: "quick", ...over });
+
+  /** Plays the whole game, `pick(turnUserId, thatPlayer'sThrowIndex)` choosing each token; answers the rows' story. */
+  function playOut(m0: ReturnType<typeof quick>, pick: (turn: string, index: number) => string, ctx = still()) {
+    let m = m0;
+    const turns: string[] = [];
+    const handsOver: boolean[] = [];
+    const notices: unknown[] = [];
+    const thrown: Record<string, number> = {};
+    while (m.status === "ACTIVE") {
+      const turn = turnUserId(m, ctx)!;
+      turns.push(turn);
+      const index = thrown[turn] ?? 0;
+      thrown[turn] = index + 1;
+      const d = decideMove(m, turn, pick(turn, index), m.moveCount, ctx);
+      if (!d.ok) throw new Error(d.error);
+      handsOver.push(moveHandsOver(m, turn, d, ctx));
+      notices.push(matchMoveNotice(m.gameKey, turn, opponentOf(m, turn), d.finished, m.level));
+      m = quick({
+        ...m,
+        moves: d.moves,
+        moveCount: d.moveCount,
+        status: d.finished ? "FINISHED" : "ACTIVE",
+        winnerId: d.finished?.winnerId ?? null,
+        endReason: d.finished?.endReason ?? null,
+      });
+    }
+    return { m, turns, handsOver, notices, ctx };
+  }
+
+  it("alternates A, B, A, B, A, B from the first mover (the invitee, or an inviter who moves first), six moves in all", () => {
+    const a = playOut(quick(), () => GUTTER);
+    expect(a.turns).toEqual([INVITEE, INVITER, INVITEE, INVITER, INVITEE, INVITER]);
+    expect(a.m).toMatchObject({ status: "FINISHED", endReason: "DRAW", winnerId: null, moveCount: 6 });
+    const b = playOut(quick({ firstMoverId: INVITER }), () => GUTTER);
+    expect(b.turns).toEqual([INVITER, INVITEE, INVITER, INVITEE, INVITER, INVITEE]);
+    expect(b.m.moveCount).toBe(6);
+  });
+
+  it("decides on the pins added up: higher total FINAL_TALLY for its player, a perfect 30-30 and an all-gutter 0-0 are draws", () => {
+    const won = playOut(quick(), (turn) => (turn === INVITEE ? STRIKE : SEVEN));
+    expect(won.m).toMatchObject({ endReason: "FINAL_TALLY", winnerId: INVITEE });
+    const lost = playOut(quick(), (turn) => (turn === INVITER ? STRIKE : SEVEN));
+    expect(lost.m).toMatchObject({ endReason: "FINAL_TALLY", winnerId: INVITER });
+    // The inviter moving first is game player 0: their strikes still take it.
+    const flipped = playOut(quick({ firstMoverId: INVITER }), (turn) => (turn === INVITER ? STRIKE : SEVEN));
+    expect(flipped.m).toMatchObject({ endReason: "FINAL_TALLY", winnerId: INVITER });
+    expect(playOut(quick(), () => STRIKE).m).toMatchObject({ endReason: "DRAW", winnerId: null });
+    expect(playOut(quick(), () => GUTTER).m).toMatchObject({ endReason: "DRAW", winnerId: null });
+    // Equal totals reached differently: 10 + 7 + 0 against 0 + 7 + 10.
+    const order = [STRIKE, SEVEN, GUTTER];
+    const level = playOut(quick(), (turn, i) => (turn === INVITEE ? order[i] : order[2 - i]));
+    expect(level.m).toMatchObject({ endReason: "DRAW", winnerId: null });
+    expect(decideMove(level.m, INVITEE, GUTTER, level.m.moveCount, level.ctx)).toEqual({ ok: false, error: "finished" });
+  });
+
+  it("tells the other player after every throw (each passes the turn) with the quick-throw sentence, then how it ended", () => {
+    const won = playOut(quick(), (turn) => (turn === INVITEE ? STRIKE : SEVEN));
+    expect(won.handsOver).toEqual([true, true, true, true, true, true]);
+    expect(won.notices.slice(0, 5)).toEqual(Array(5).fill({ kind: "game_turn_bowling_quick" }));
+    // The sixth throw is the inviter's; the invitee, told about it, took the game: "yours".
+    expect(won.notices[5]).toEqual({ kind: "game_over", game: "bowling", outcome: "yours" });
+    const draw = playOut(quick(), () => GUTTER);
+    expect(draw.notices[5]).toEqual({ kind: "game_over", game: "bowling", outcome: "draw" });
+    // The full game is unchanged: the first ball of an open frame keeps the turn and tells nobody.
+    const ctx = still();
+    const full = row({ gameKey: "bowling" });
+    const d = decideMove(full, INVITEE, SEVEN, 0, ctx);
+    if (!d.ok) throw new Error(d.error);
+    expect(moveHandsOver(full, INVITEE, d, ctx)).toBe(false);
+    expect(matchMoveNotice("bowling", INVITEE, INVITER, null)).toEqual({ kind: "game_turn", game: "bowling" });
+    expect(matchMoveNotice("bowling", INVITEE, INVITER, null, null)).toEqual({ kind: "game_turn", game: "bowling" });
+    // A "quick" level means nothing to any other game's notice.
+    for (const game of MATCH_GAMES.filter((g) => g !== "bowling")) {
+      expect(matchMoveNotice(game, INVITEE, INVITER, null, "quick"), game).toEqual({ kind: "game_turn", game });
+    }
+  });
+
+  it("refuses the wrong player, a stale board and a seventh throw, exactly as every match", () => {
+    const ctx = still();
+    const m = quick({ moves: SEVEN, moveCount: 1 });
+    expect(turnUserId(m, ctx)).toBe(INVITER);
+    expect(decideMove(m, INVITEE, SEVEN, 1, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+    expect(decideMove(m, INVITER, SEVEN, 0, ctx)).toEqual({ ok: false, error: "stale" });
+    expect(decideMove(m, INVITER, "e2e4", 1, ctx)).toEqual({ ok: false, error: "illegal_move" });
+    // A stored list longer than a quick game's six throws is no game (a full game's list would be).
+    const seven = Array(7).fill(GUTTER).join(" ");
+    expect(turnUserId(quick({ moves: seven, moveCount: 7 }), ctx)).toBeNull();
+    expect(turnUserId(row({ gameKey: "bowling", moves: seven, moveCount: 7 }), still())).not.toBeNull();
+  });
+
+  it("reads the format from the row's own level: the same moves are a different game in the full format", () => {
+    const ctx = still();
+    // After one throw that leaves pins: a Quick game passes to the other player, the full game keeps the bowler.
+    expect(turnUserId(quick({ moves: SEVEN, moveCount: 1 }), ctx)).toBe(INVITER);
+    expect(turnUserId(row({ gameKey: "bowling", moves: SEVEN, moveCount: 1, level: null }), ctx)).toBe(INVITEE);
+    // A row without the field keeps the context's level (as for Tic-Tac-Toe).
+    const noField = row({ gameKey: "bowling", moves: SEVEN, moveCount: 1 });
+    expect(turnUserId(noField, { ...ctx, level: "quick" })).toBe(INVITER);
+  });
+
+  it("puts the format in both players' views (bowlingFormat), never the secret; a full row says full; level stays Tic-Tac-Toe's", () => {
+    const ctx = ctxFor(SECRET);
+    let m = quick({ secretSeed: SECRET });
+    for (const token of ["x0a0p60h0", "x10a5p70h1", "x-20a-10p50h0"]) {
+      const d = decideMove(m, turnUserId(m, ctx)!, token, m.moveCount, ctx);
+      if (!d.ok) throw new Error(d.error);
+      m = quick({ ...m, moves: d.moves, moveCount: d.moveCount });
+    }
+    const mine = buildMatchView(m, INVITEE, person, space, ctx)!;
+    const theirs = buildMatchView(m, INVITER, { id: INVITEE, name: "Bola", username: "bola" }, space, ctx)!;
+    expect(mine.bowlingFormat).toBe("quick");
+    expect(theirs.bowlingFormat).toBe("quick");
+    expect(mine.bowling).toEqual(theirs.bowling);
+    expect(mine.bowling!.throws.map((t) => t.player)).toEqual([1, 2, 1]);
+    expect(mine.bowling!.throws.every((t) => t.before === mine.bowling!.standing)).toBe(true);
+    expect(mine.level).toBeNull();
+    for (const v of [mine, theirs]) {
+      const json = JSON.stringify(v);
+      expect(json).not.toContain(SECRET);
+      expect(json).not.toMatch(/secret|cacheKey|wobble/i);
+    }
+    // An invite already says it (the invitee sees the format before answering).
+    const invited = buildMatchView(quick({ status: "INVITED", respondedAt: null }), INVITEE, person, space, still())!;
+    expect(invited).toMatchObject({ bowlingFormat: "quick", status: "INVITED" });
+    // A full (no level) Bowling row says "full"; every other game's view has no format key at all.
+    expect(buildMatchView(row({ gameKey: "bowling", level: null }), INVITEE, person, space, still())!.bowlingFormat).toBe("full");
+    expect(buildMatchView(row({ gameKey: "bowling" }), INVITEE, person, space, still())!.bowlingFormat).toBe("full");
+    for (const game of MATCH_GAMES.filter((g) => g !== "bowling" && g !== "wordTiles")) {
+      expect(buildMatchView(row({ gameKey: game, level: "quick" }), INVITEE, person, space), game).not.toHaveProperty("bowlingFormat");
+    }
+  });
+
+  it("leaves Tic-Tac-Toe's board and old-tab guard alone (a 'quick' level is no Tic-Tac-Toe level), and the move cap unchanged", () => {
+    expect(matchLevelOf("quick")).toBeNull();
+    expect(tttVariantOf("quick")).toEqual(TTT_MATCH_VARIANT);
+    expect(moveLevelStale({ gameKey: "bowling", level: "quick" }, undefined)).toBe(false);
+    expect(moveLevelStale({ gameKey: "bowling", level: "quick" }, "expert")).toBe(false);
+    expect(MATCH_MAX_MOVES).toBe(600);
+  });
+});

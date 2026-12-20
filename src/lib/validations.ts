@@ -30,6 +30,7 @@ import { JIGSAW_MAX_PLACEMENTS } from "@/lib/games/jigsaw/rules";
 import { BJ_DECISIONS_PATTERN, BJ_MAX_DECISIONS } from "@/lib/games/blackjack/rules";
 import { ROLL_TOKEN_MAX_LENGTH, ROLL_TOKEN_PATTERN } from "@/lib/games/bowling/roll";
 import { BOWLING_SOLO_MAX_ROLLS } from "@/lib/games/bowling/solo";
+import { BOWLING_MATCH_FORMATS } from "@/lib/games/bowling/format";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
   POLL_DESCRIPTION_MAX,
@@ -543,6 +544,9 @@ export const gameMatchOpponentsSchema = z.object({
 // `bestOf` (Games hub Phase D): 1 = a single game (also when left out, as older tabs send it), 3 = a best of three.
 // `level` (Phase E): Tic-Tac-Toe only, the board the match is played on (beginner 3 x 3, intermediate 4 x 4, expert
 // 5 x 5); refused for every other game. Left out = no level = the Expert 5 x 5 board, as before.
+// `format` (Bowling online: Quick game): Bowling only, "full" (the ten-frame game, also when left out, as older tabs send
+// it) or "quick" (three throws each, always a single game: a quick invite with bestOf 3 is refused); refused for every
+// other game.
 export const gameMatchInviteSchema = z
   .object({
     game: z.enum(MATCH_GAMES),
@@ -550,8 +554,11 @@ export const gameMatchInviteSchema = z
     inviteeId: z.string().cuid(),
     bestOf: z.union([z.literal(1), z.literal(3)]).default(1),
     level: z.enum(GAME_DIFFICULTIES).optional(),
+    format: z.enum(BOWLING_MATCH_FORMATS).optional(),
   })
-  .refine((v) => v.level === undefined || v.game === "ticTacToe");
+  .refine((v) => v.level === undefined || v.game === "ticTacToe")
+  .refine((v) => v.format === undefined || v.game === "bowling")
+  .refine((v) => v.format !== "quick" || v.bestOf === 1);
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
 // A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker), one Word Tiles token, one
 // Tic-Tac-Toe square (a letter a-y) or one aimed Bowling throw (bowling/roll.ts, Bowling online) as

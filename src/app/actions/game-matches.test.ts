@@ -2797,3 +2797,175 @@ describe("bowling matches (Bowling online: the server releases every throw)", ()
     expect(turnPushes()).toHaveLength(1);
   });
 });
+
+describe("bowling Quick game (Bowling online: three throws each, the pins added up)", () => {
+  const { playAgain } = actions;
+  const STRIKE = "x150a46p72h-2";
+  const GUTTER = "x400a600p50h3";
+  const CENTRE = "x0a0p60h0";
+  const QUICK_TURN_PUSH = {
+    body: "took a throw in your quick game of Bowling",
+    bodyFr: "A lancé une boule dans votre partie rapide de bowling",
+  };
+  const row = (id: string) => matches.find((m) => m.id === id)!;
+  const idOf = (res: unknown) => (res as { matchId: string }).matchId;
+  const turnPushes = () => pushActivity.mock.calls.filter((c) => c[1] === "GAME_MATCH_TURN");
+  const AWAY = () => new Date(Date.now() - 10 * 60_000);
+  const circle = { kind: "CIRCLE" as const, id: CIRCLE };
+
+  async function quickInvited() {
+    me = A;
+    const res = await inviteToMatch({ game: "bowling", space: circle, inviteeId: B, format: "quick" });
+    if (res.error) throw new Error(res.error);
+    return res.matchId;
+  }
+  async function quickStarted() {
+    const id = await quickInvited();
+    me = B;
+    const res = await respondToMatchInvite({ matchId: id, accept: true });
+    if (res.error) throw new Error(res.error);
+    return id;
+  }
+  async function view(as: string, id: string) {
+    me = as;
+    const res = await getGameMatch({ matchId: id });
+    if (res.error) throw new Error(res.error);
+    return res.match;
+  }
+  async function bowl(as: string, id: string, token: string) {
+    me = as;
+    return playMatchMove({ matchId: id, move: token, expectedMoveCount: row(id).moveCount as number });
+  }
+  /** Plays to the end, each player throwing `pick(player)`, both kept "away" so every notice is pushed; answers who threw. */
+  async function playOut(id: string, pick: (as: string) => string) {
+    const order: string[] = [];
+    for (let guard = 0; guard < 20 && row(id).status === "ACTIVE"; guard++) {
+      const v = await view(B, id);
+      Object.assign(row(id), { inviterSeenAt: AWAY(), inviteeSeenAt: AWAY() });
+      const as = v.turn === "you" ? B : A;
+      order.push(as);
+      const res = await bowl(as, id, pick(as));
+      if (res.error) throw new Error(res.error);
+    }
+    return order;
+  }
+
+  it("stores a Quick invite as level 'quick' (a single game), which the invitee sees before answering; a full invite writes what it always did", async () => {
+    const id = await quickInvited();
+    expect(createdData[0]).toMatchObject({ gameKey: "bowling", level: "quick", firstMoverId: B });
+    expect(createdData[0]).not.toHaveProperty("seriesGame");
+    expect(row(id).secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    const invited = await view(B, id);
+    expect(invited).toMatchObject({ status: "INVITED", bowlingFormat: "quick", level: null, series: null });
+    expect(((await getGameMatches({ game: "bowling" })) as { matches: unknown[] }).matches[0]).toMatchObject({ id, bowlingFormat: "quick" });
+    // A full game, sent as "full" or with no format (every older tab): the same row as before Quick games, no level.
+    me = A;
+    await cancelMatchInvite({ matchId: id });
+    const full = idOf(await inviteToMatch({ game: "bowling", space: circle, inviteeId: B, format: "full" }));
+    me = A;
+    await cancelMatchInvite({ matchId: full });
+    const legacy = idOf(await inviteToMatch({ game: "bowling", space: circle, inviteeId: B }));
+    for (const data of [createdData[1], createdData[2]]) {
+      expect(data).not.toHaveProperty("level");
+      expect(Object.keys(data).sort()).toEqual(Object.keys(createdData[2]).sort());
+    }
+    expect(await view(B, legacy)).toMatchObject({ bowlingFormat: "full", level: null });
+  });
+
+  it("refuses a Quick game as a best of three, a format on any other game and any other format, before any limiter", async () => {
+    me = A;
+    rateLimit.mockClear();
+    const refused = [
+      { game: "bowling", space: circle, inviteeId: B, format: "quick", bestOf: 3 },
+      { game: "bowling", space: circle, inviteeId: B, format: "Quick" },
+      { game: "bowling", space: circle, inviteeId: B, format: "fast" },
+      { game: "bowling", space: circle, inviteeId: B, format: "" },
+      { game: "bowling", space: circle, inviteeId: B, format: null },
+      { game: "bowling", space: circle, inviteeId: B, level: "quick" },
+      ...(["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe"] as const).flatMap((game) => [
+        { game, space: circle, inviteeId: B, format: "quick" },
+        { game, space: circle, inviteeId: B, format: "full" },
+      ]),
+    ];
+    for (const input of refused) expect(await inviteToMatch(input as never), JSON.stringify(input)).toEqual({ error: "invalid" });
+    expect(createdData).toHaveLength(0);
+    expect(rateLimit).not.toHaveBeenCalled();
+    // A full best of three and a quick single game are both fine.
+    expect(await inviteToMatch({ game: "bowling", space: circle, inviteeId: B, format: "full", bestOf: 3 })).toMatchObject({ error: null });
+    expect(createdData[0]).toMatchObject({ seriesGame: 1 });
+    expect(createdData[0]).not.toHaveProperty("level");
+  });
+
+  it("plays a whole quick game: A B A B A B, a notice after every throw, the higher total takes it, nothing after", async () => {
+    const id = await quickStarted();
+    notifications = [];
+    pushActivity.mockReset();
+    const order = await playOut(id, (as) => (as === B ? STRIKE : CENTRE));
+    expect(order).toEqual([B, A, B, A, B, A]);
+    expect(row(id)).toMatchObject({ status: "FINISHED", moveCount: 6, level: "quick", openPairKey: null, endReason: "FINAL_TALLY", winnerId: B });
+    const end = await view(B, id);
+    expect(end).toMatchObject({ bowlingFormat: "quick", result: { endReason: "FINAL_TALLY", winner: "you" } });
+    expect(end.bowling!.throws).toHaveLength(6);
+    expect(end.bowling!.throws.every((t) => t.before === 1023)).toBe(true);
+    const totals = end.bowling!.sheets.map((s) => s.total);
+    expect(totals[0]).toBeGreaterThan(totals[1]);
+    expect(end.bowling!.sheets.every((s) => s.counts.length === 3 && s.complete && s.frames.length === 0)).toBe(true);
+    // Six pushes: five quick-throw sentences, then the finish (A threw last, so B is told how it ended).
+    const pushes = turnPushes();
+    expect(pushes).toHaveLength(6);
+    expect(pushes.slice(0, 5).map((c) => c[4])).toEqual(Array(5).fill(QUICK_TURN_PUSH));
+    expect(pushes.slice(0, 5).map((c) => c[0])).toEqual([A, B, A, B, A]);
+    expect(pushes[5][0]).toBe(B);
+    expect(pushes[5][4]).not.toEqual(QUICK_TURN_PUSH);
+    // B's latest turn row (B looked at the game between throws, so earlier rows were read and new ones made).
+    const rowsB = notifications.filter((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === B);
+    expect(rowsB.at(-1)).toEqual(expect.objectContaining({ actorId: A, messageData: "game_over:bowling:yours" }));
+    expect(rowsB.slice(0, -1).every((n) => n.messageData === "game_turn_bowling_quick")).toBe(true);
+    expect(await bowl(B, id, CENTRE)).toEqual({ error: "finished" });
+    expect(await bowl(A, id, CENTRE)).toEqual({ error: "finished" });
+  });
+
+  it("calls equal totals a draw after six throws (no roll-off), and writes a double tap once", async () => {
+    const id = await quickStarted();
+    me = B;
+    expect(await playMatchMove({ matchId: id, move: GUTTER, expectedMoveCount: 0 })).toMatchObject({ error: null, match: { turn: "them" } });
+    expect(await playMatchMove({ matchId: id, move: GUTTER, expectedMoveCount: 0 })).toEqual({ error: "stale" });
+    expect(await bowl(B, id, GUTTER)).toEqual({ error: "not_your_turn" });
+    await playOut(id, () => GUTTER);
+    expect(row(id)).toMatchObject({ status: "FINISHED", endReason: "DRAW", winnerId: null, moveCount: 6 });
+    expect((await view(A, id)).result).toEqual({ endReason: "DRAW", winner: null });
+  });
+
+  it("Play again keeps the Quick game (a single game each time), with a new secret and the first throw alternating", async () => {
+    const g1 = await quickStarted();
+    await playOut(g1, () => GUTTER);
+    me = A;
+    const g2 = idOf(await playAgain({ matchId: g1 }));
+    expect(row(g2)).toMatchObject({ gameKey: "bowling", status: "INVITED", level: "quick", firstMoverId: A, rematchOfId: g1, inviterId: A });
+    expect(row(g2).seriesGame ?? null).toBeNull();
+    expect(row(g2).secretSeed).not.toBe(row(g1).secretSeed);
+    expect(await view(B, g2)).toMatchObject({ bowlingFormat: "quick" });
+    me = B;
+    await respondToMatchInvite({ matchId: g2, accept: true });
+    expect(await playOut(g2, () => GUTTER)).toEqual([A, B, A, B, A, B]);
+    me = B;
+    const g3 = idOf(await playAgain({ matchId: g2 }));
+    expect(row(g3)).toMatchObject({ level: "quick", rematchOfId: g2 });
+    // Whoever did not throw first in game 2 (B) throws first in game 3.
+    expect(row(g3).firstMoverId).toBe(B);
+  });
+
+  it("leaves a full best of three as it was: every Next game is the full game (no level)", async () => {
+    me = A;
+    const g1 = idOf(await inviteToMatch({ game: "bowling", space: circle, inviteeId: B, bestOf: 3 }));
+    me = B;
+    await respondToMatchInvite({ matchId: g1, accept: true });
+    me = B;
+    await resignMatch({ matchId: g1 });
+    me = A;
+    const g2 = idOf(await playAgain({ matchId: g1 }));
+    expect(row(g2)).toMatchObject({ status: "ACTIVE", seriesGame: 2, seriesId: g1 });
+    expect(row(g2).level ?? null).toBeNull();
+    expect(await view(A, g2)).toMatchObject({ bowlingFormat: "full" });
+  });
+});

@@ -164,6 +164,7 @@ export const pages: typeof pagesEn = {
         ticTacToe: "وضع علامة في لعبة إكس أو بينكما",
         bowling: "رمى كراته في لعبة البولينغ بينكما",
       },
+      gameTurnBowlingQuick: "رمى رمية في لعبة البولينغ السريعة بينكما",
       gameOf: {
         fourInARow: "لعبة أربعة في صف بينكما",
         chess: "لعبة الشطرنج بينكما",

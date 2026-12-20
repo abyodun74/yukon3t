@@ -9,10 +9,12 @@ import { format } from "@/lib/i18n/locales";
 import type { MatchError, MatchGame, MatchPerson, MatchSpaceView, MatchVenueView, MatchView } from "@/lib/games/matches";
 import { GAME_DIFFICULTIES, type GameDifficulty } from "@/lib/games/progress";
 import { TTT_VARIANTS } from "@/lib/games/tictactoe/rules";
+import { BOWLING_MATCH_FORMATS, BOWLING_QUICK_THROWS, type BowlingMatchFormat } from "@/lib/games/bowling/format";
 
 // Pieces every shared Games hub match screen uses (Four in a Row and Chess: four-matches.tsx, chess-matches.tsx): the
 // list section, the invite flow (choose your connections or a shared Circle or Collab, then a person, and a single
-// game or a best of three; for Tic-Tac-Toe also the level, which is its board: Phase E) and "Play again" on a finished game ("Next game" inside a best of three, SeriesBar for its
+// game or a best of three; for Tic-Tac-Toe also the level, which is its board: Phase E; for Bowling the format, a full
+// game or a Quick game, which is always a single game) and "Play again" on a finished game ("Next game" inside a best of three, SeriesBar for its
 // tally). The invite is for `game`; everything is decided on the server (actions/game-matches.ts). Their wording is the
 // shared `games.four.together` area (nothing in it names a game).
 
@@ -117,7 +119,9 @@ type BestOf = 1 | 3;
  * Choose your connections (the fixed first option) or a shared Circle or Collab, then a person to invite to a game of
  * `game`. The Circles and Collabs come from getMatchSpaces, unchanged; the connections option is added here. Tic-Tac-Toe
  * only (Phase E): the level, which is the board (TTT_VARIANTS), Expert by default (the board every match had before);
- * the invite always sends the chosen level. No other game has a level picker or sends one.
+ * the invite always sends the chosen level. No other game has a level picker or sends one. Bowling only: the format,
+ * Full game by default (the game every match had before) or Quick game (three throws each), always sent; a Quick game is
+ * a single game, so its invite hides "How many games" and sends bestOf 1.
  */
 export function InvitePanel({
   game,
@@ -142,6 +146,8 @@ export function InvitePanel({
   const [people, setPeople] = useState<MatchPerson[] | null>(null);
   const [bestOf, setBestOf] = useState<BestOf>(1);
   const [level, setLevel] = useState<GameDifficulty>("expert");
+  const [bowlingFormat, setBowlingFormat] = useState<BowlingMatchFormat>("full");
+  const quick = game === "bowling" && bowlingFormat === "quick";
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const search = useRef(0);
@@ -182,7 +188,14 @@ export function InvitePanel({
     setPending(true);
     setError(null);
     try {
-      const res = await inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf, ...(game === "ticTacToe" ? { level } : {}) });
+      const res = await inviteToMatch({
+        game,
+        space: venue,
+        inviteeId: person.id,
+        bestOf: quick ? 1 : bestOf,
+        ...(game === "ticTacToe" ? { level } : {}),
+        ...(game === "bowling" ? { format: bowlingFormat } : {}),
+      });
       if (!res.error) onInvited(nameOf(person));
       else if (res.error === "already_open" && res.matchId) onOpenExisting(res.matchId);
       else setError(errorText(res.error));
@@ -206,6 +219,39 @@ export function InvitePanel({
           <X size={18} aria-hidden="true" />
         </button>
       </div>
+      {game === "bowling" && (
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1.5 text-sm font-medium">{words.bowling.together.formatLabel}</legend>
+          <div className="flex flex-wrap gap-2">
+            {BOWLING_MATCH_FORMATS.map((option) => (
+              <label
+                key={option}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border border-line px-4 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
+              >
+                <input
+                  type="radio"
+                  name="match-format"
+                  value={option}
+                  checked={bowlingFormat === option}
+                  onChange={() => setBowlingFormat(option)}
+                  className="h-4 w-4 shrink-0 accent-accent"
+                />
+                <span className="flex flex-col">
+                  <span className={bowlingFormat === option ? "font-semibold" : undefined}>
+                    {option === "quick" ? words.bowling.together.formatQuick : words.bowling.together.formatFull}
+                  </span>
+                  <span className="text-xs text-foreground-soft">
+                    {option === "quick"
+                      ? format(words.bowling.together.formatQuickAbout, { n: BOWLING_QUICK_THROWS })
+                      : words.bowling.together.formatFullAbout}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {!quick && (
       <fieldset className="space-y-1.5">
         <legend className="mb-1.5 text-sm font-medium">{tt.lengthLabel}</legend>
         <div className="flex flex-wrap gap-2">
@@ -228,6 +274,7 @@ export function InvitePanel({
         </div>
         {bestOf === 3 && <p className="text-xs text-foreground-soft">{tt.seriesAbout}</p>}
       </fieldset>
+      )}
       {game === "ticTacToe" && (
         <fieldset className="space-y-1.5">
           <legend className="mb-1.5 text-sm font-medium">{words.levelLabel}</legend>

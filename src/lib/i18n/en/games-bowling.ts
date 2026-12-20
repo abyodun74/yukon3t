@@ -137,6 +137,17 @@ export const bowlingEn = {
     frame: "Frame {n} of 10",
     rolling: "The ball is rolling…",
     illegalThrow: "That throw couldn't be played. Try again.",
+    // Quick game (the inviter's other format): {n} the throws each (3), {total} likewise.
+    formatLabel: "Type of game",
+    formatFull: "Full game",
+    formatFullAbout: "Ten frames each, with strikes and spares.",
+    formatQuick: "Quick game",
+    formatQuickAbout: "{n} throws each, every one at a full rack. Always a single game.",
+    quickBadge: "Quick game · {n} throws each",
+    quickRules: "In a quick game you each get three throws, taking turns, and every throw starts at a full rack of ten pins. The pins you knock down are added up: the higher total takes the game, and equal totals are a draw (there is no roll-off). A quick game is always a single game, never a best of three.",
+    throwOf: "Throw {n} of {total}",
+    throwHeader: "Throw {n}",
+    quickCaption: "Pins per throw in this quick game",
     result: {
       you: "You finished with {you}, {name} with {them}. This game is yours.",
       them: "{name} finished with {them}, you with {you}. This game is theirs.",

@@ -163,6 +163,7 @@ export const pages: typeof pagesEn = {
         ticTacToe: "ameweka alama katika mchezo wenu wa Tiki-Taki-Tou",
         bowling: "ameviringisha fremu yake katika mchezo wenu wa Mpira wa Pini",
       },
+      gameTurnBowlingQuick: "ameviringisha mpira katika mchezo wenu mfupi wa Mpira wa Pini",
       gameOf: {
         fourInARow: "mchezo wenu wa Nne Mfululizo",
         chess: "mchezo wenu wa Sataranji",

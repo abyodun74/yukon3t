@@ -495,7 +495,8 @@ describe("notifications", () => {
     const calls = [...actions.matchAll(/await notifyMatchTurn\(([^;]*)\);/g)].map((m) => m[1].replace(/\s+/g, " ").trim());
     expect(calls).toHaveLength(4);
     expect(calls.filter((args) => !/kind: "game_/.test(args))).toEqual([
-      "match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, matchMoveNotice(match.gameKey, user.id, otherId, decision.finished),",
+      // The match's level goes with it: a throw in a Bowling Quick game has its own sentence (Bowling online: Quick game).
+      "match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, matchMoveNotice(match.gameKey, user.id, otherId, decision.finished, match.level),",
       "match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now, notice",
     ]);
     const resign = actions.slice(actions.indexOf("export async function resignMatch("), actions.indexOf("type StandingRematch"));
@@ -597,7 +598,10 @@ describe("the connections option in the invite picker (Phase C)", () => {
     expect(panel).toContain("void getMatchSpaces().then(");
     expect(panel).toContain('if (chosen === CONNECTIONS_KEY) return { kind: "CONNECTION" } as const;');
     expect(panel).toContain("searchMatchOpponents({ space: venue, query: query.trim() || undefined })");
-    expect(panel).toContain('inviteToMatch({ game, space: venue, inviteeId: person.id, bestOf, ...(game === "ticTacToe" ? { level } : {}) })');
+    // Bowling online: Quick game adds the format (Bowling only) and a Quick game's single-game length to the same call.
+    expect(panel).toContain(
+      'inviteToMatch({\n        game,\n        space: venue,\n        inviteeId: person.id,\n        bestOf: quick ? 1 : bestOf,\n        ...(game === "ticTacToe" ? { level } : {}),\n        ...(game === "bowling" ? { format: bowlingFormat } : {}),\n      })',
+    );
     expect(panel).toContain('venue.kind === "CONNECTION" && !query.trim() ? tt.noConnections : tt.noPeople');
     // getMatchSpaces itself is unchanged (the group Word Tiles panel lists only Circles and Collabs; Ghost Racing has its
     // own fixed "Your connections" option in front of getGhostSpaces' Circles and Collabs).
@@ -850,6 +854,56 @@ describe("Tic-Tac-Toe levels with someone (Phase E)", () => {
         const names = m[1].split(",").map((n) => n.trim().replace(/^type\s+/, "")).filter(Boolean);
         for (const name of names) expect(["GAME_DIFFICULTIES", "GameDifficulty"], `${file} ${name}`).toContain(name);
       }
+    }
+  });
+});
+
+describe("Bowling online: Quick game (invite schema and storage)", () => {
+  const cuid = "ckinvitee00000000000000001";
+  const circle = { kind: "CIRCLE", id: "ckspace000000000000000001" };
+  const strip = (sql: string) => sql.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--")).join("\n");
+
+  it("takes a format on a Bowling invite only, refuses quick with best of three, and leaves every other invite as it was", () => {
+    expect(gameMatchInviteSchema.parse({ game: "bowling", space: circle, inviteeId: cuid, format: "quick" })).toMatchObject({ format: "quick", bestOf: 1 });
+    expect(gameMatchInviteSchema.parse({ game: "bowling", space: circle, inviteeId: cuid, format: "quick", bestOf: 1 }).format).toBe("quick");
+    expect(gameMatchInviteSchema.safeParse({ game: "bowling", space: circle, inviteeId: cuid, format: "quick", bestOf: 3 }).success).toBe(false);
+    expect(gameMatchInviteSchema.parse({ game: "bowling", space: circle, inviteeId: cuid, format: "full", bestOf: 3 })).toMatchObject({ format: "full", bestOf: 3 });
+    expect(gameMatchInviteSchema.parse({ game: "bowling", space: circle, inviteeId: cuid })).not.toHaveProperty("format");
+    for (const bad of ["Quick", "fast", "", null, 1, true]) {
+      expect(gameMatchInviteSchema.safeParse({ game: "bowling", space: circle, inviteeId: cuid, format: bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    for (const game of MATCH_GAMES.filter((g) => g !== "bowling")) {
+      for (const format of ["quick", "full"]) {
+        expect(gameMatchInviteSchema.safeParse({ game, space: circle, inviteeId: cuid, format }).success, `${game} ${format}`).toBe(false);
+      }
+    }
+    // A Bowling level is still refused (the format is its own field), and a quick format never reaches a group game.
+    expect(gameMatchInviteSchema.safeParse({ game: "bowling", space: circle, inviteeId: cuid, level: "expert" }).success).toBe(false);
+    expect(gameMatchInviteSchema.safeParse({ game: "bowling", space: circle, inviteeId: cuid, level: "quick" }).success).toBe(false);
+    expect(wordTilesGroupCreateSchema.safeParse({ space: circle, inviteeIds: [cuid, "ckinvitee00000000000000002"], format: "quick" }).success).toBe(true);
+    expect(wordTilesGroupCreateSchema.parse({ space: circle, inviteeIds: [cuid, "ckinvitee00000000000000002"], format: "quick" })).not.toHaveProperty("format");
+  });
+
+  it("stores a quick invite as the level constant only (full writes nothing new) and widens the level CHECK in its own migration", () => {
+    const actions = read("src/app/actions/game-matches.ts");
+    const invite = actions.slice(actions.indexOf("export async function inviteToMatch("), actions.indexOf("export async function respondToMatchInvite("));
+    expect(invite).toContain('const quick = parsed.data.format === "quick";');
+    expect(invite).toContain("...(quick ? { level: BOWLING_QUICK_LEVEL } : {}),");
+    const sql = strip(read("prisma/migrations/20261223120000_game_match_bowling_quick_level/migration.sql"));
+    expect(sql.indexOf('ADD CONSTRAINT "GameMatch_level_format_check"')).toBeLessThan(sql.indexOf('DROP CONSTRAINT "GameMatch_level_check"'));
+    expect(sql).toMatch(/"level" IS NULL\s+OR "level" IN \('beginner', 'intermediate', 'expert'\)\s+OR \(/);
+    expect(sql).toMatch(/"level" = 'quick'\s+AND "gameKey" = 'bowling'\s+AND NOT "isGroup"\s+AND "seriesGame" IS NULL\s+AND "seriesId" IS NULL/);
+    expect(read("src/lib/games/bowling/format.ts")).toContain('export const BOWLING_QUICK_LEVEL = "quick";');
+  });
+
+  it("puts the format picker on the Bowling invite only, and hides the best-of-three choice for a quick game", () => {
+    const parts = read("src/components/games/match-parts.tsx");
+    expect(parts).toContain('const quick = game === "bowling" && bowlingFormat === "quick";');
+    expect(parts).toContain('{game === "bowling" && (');
+    expect(parts).toContain('name="match-format"');
+    expect(parts).toContain("{!quick && (");
+    for (const file of ["four-matches.tsx", "chess-matches.tsx", "cue-matches.tsx", "word-tiles-matches.tsx", "tic-tac-toe-matches.tsx"]) {
+      expect(read(`src/components/games/${file}`), file).not.toMatch(/bowlingFormat|\bformat: /);
     }
   });
 });

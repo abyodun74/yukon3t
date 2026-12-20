@@ -5,6 +5,7 @@ import type { HiddenState } from "@/lib/hidden-chats-rules";
 import { publicMoveList } from "@/lib/games/word-tiles/rules";
 import { publicGroupMoveList } from "@/lib/games/word-tiles/group-match";
 import { firstMoverOf } from "@/lib/games/matches";
+import { bowlingFormatOf } from "@/lib/games/bowling/format";
 
 // The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
 // Row, Chess, Pool, Snooker, Word Tiles, Tic-Tac-Toe and Bowling games this person invited someone to or was invited
@@ -24,8 +25,10 @@ import { firstMoverOf } from "@/lib/games/matches";
 // column and letter, a lower-case letter for a blank, "X3" a swap of three tiles (WHICH tiles is never exported: the
 // other player's would be their hidden rack), "-" a pass; Bowling: the throws AS AIMED, such as "x-120a150p72h-2" =
 // release position in mm from the lane's centre, angle in hundredths of a degree, power 1-100 and curve -3..3, by
-// both players in turn order (each bowls a whole frame); all separated by spaces), how it ended and, from your side,
-// this game's result, the level it was played at (GameMatch.level, null when the game has none) and, for a game
+// both players in turn order (each bowls a whole frame; in a Quick game one throw each in turn); all separated by
+// spaces), how it ended and, from your side, this game's result, the level it was played at (GameMatch.level, null when
+// the game has none, and always null for Bowling, whose `bowlingFormat` says instead "full" for the ten-frame game or
+// "quick" for a Quick game of three throws each at a full rack; null for every other game) and, for a game
 // started with "Play again" (Games hub Phase B), `playAgainOf` = the id of the game it followed (GameMatch.rematchOfId,
 // always a game between the same two people; null otherwise), and for a game of a best of three (Games hub Phase D)
 // `seriesGame` = its number in the series (1 to 5; null for a single game) and `seriesFirstGame` = the id of the
@@ -97,7 +100,8 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         youMoveFirst: row.gameKey === "wordTiles" ? youFirst : null,
         yourMark: row.gameKey === "ticTacToe" ? (youFirst ? "X" : "O") : null,
         youBowlFirst: row.gameKey === "bowling" ? youFirst : null,
-        level: row.level,
+        level: row.gameKey === "bowling" ? null : row.level,
+        bowlingFormat: row.gameKey === "bowling" ? bowlingFormatOf(row.level) : null,
         playAgainOf: row.rematchOfId,
         seriesGame: row.seriesGame,
         seriesFirstGame: row.seriesId,

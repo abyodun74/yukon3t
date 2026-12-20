@@ -6,12 +6,14 @@ import { formatRoll, parseRolls, type Roll } from "@/lib/games/bowling/roll";
 import { newBowlingGame, playThrow, releaseWobble, wobbleRange, type WobbleSource } from "@/lib/games/bowling/game";
 import {
   BOWLING_MATCH_MAX_THROWS,
+  BOWLING_QUICK_MAX_THROWS,
   bowlingMatchOutcome,
   bowlingMatchView,
   playBowlingMatch,
   replayBowlingMatch,
   type BowlingMatchServices,
 } from "@/lib/games/bowling/match";
+import { BOWLING_QUICK_LEVEL, BOWLING_QUICK_THROWS, bowlingFormatOf } from "@/lib/games/bowling/format";
 
 // Bowling online (part 1): the match adapter. Whole games by the rules (a perfect game, all gutters, spares, strikes and
 // the tenth frame's bonus balls), turn order by whole frames, the end on the two totals (a tie is a draw), the server's
@@ -309,5 +311,200 @@ describe("the view", () => {
     const b = replayBowlingMatch(moves, secretWobble(SECRET_B), "same-id:b");
     expect(a!.throws.map((t) => t.released)).not.toEqual(b!.throws.map((t) => t.released));
     expect(replayBowlingMatch(moves, secretWobble(SECRET_A), "same-id:a")).toBe(a);
+  });
+});
+
+// ---------- Bowling online: Quick game (three throws each, alternating, every one at a full rack, pins added up) ----------
+
+const SEVEN = "x0a0p60h0"; // 7 pins from a full rack with no wobble (physics)
+const THREE = "x0a100p60h0"; // 3 pins from a full rack with no wobble
+
+/** Plays a Quick game with tokens chosen by `pick(player, throwIndex)`; returns the moves, the players in order and the game. */
+function playQuick(services: BowlingMatchServices, pick: (player: number, index: number) => string) {
+  const key = freshKey();
+  let moves = "";
+  const order: number[] = [];
+  for (let guard = 0; guard < 20; guard++) {
+    const game = replayBowlingMatch(moves, services, key, "quick")!;
+    if (game.turn === null) return { moves, order, game, key };
+    order.push(game.turn);
+    const out = playBowlingMatch(moves, pick(game.turn, game.counts[game.turn].length), services, key, "quick");
+    if (!out.ok) throw new Error(out.reason);
+    moves = out.moves;
+  }
+  throw new Error("never ended");
+}
+
+describe("Quick game: whole games", () => {
+  it("knows its format only from exactly the stored 'quick' level; anything else is the full game", () => {
+    expect(bowlingFormatOf(BOWLING_QUICK_LEVEL)).toBe("quick");
+    for (const other of [null, undefined, "", "Quick", "QUICK", "expert", "beginner", "full", " quick"]) {
+      expect(bowlingFormatOf(other), String(other)).toBe("full");
+    }
+    expect(BOWLING_QUICK_THROWS).toBe(3);
+    expect(BOWLING_QUICK_MAX_THROWS).toBe(6);
+  });
+
+  it("a perfect quick game for both (three strikes each, A B A B A B, every throw at a full rack) is a 30-30 draw", () => {
+    const { order, game, moves } = playQuick(still, () => STRIKE);
+    expect(order).toEqual([0, 1, 0, 1, 0, 1]);
+    expect(moves.split(" ")).toHaveLength(6);
+    expect(game.throws.every((t) => t.before === FULL_RACK && t.down === FULL_RACK)).toBe(true);
+    expect(game.standing).toBe(FULL_RACK);
+    const view = bowlingMatchView(game, "quick");
+    expect(view.sheets.map((s) => s.total)).toEqual([30, 30]);
+    expect(view.sheets.map((s) => s.counts)).toEqual([
+      [10, 10, 10],
+      [10, 10, 10],
+    ]);
+    expect(view.sheets.every((s) => s.complete && s.frames.length === 0)).toBe(true);
+    expect(view).toMatchObject({ over: true, turn: null, standing: FULL_RACK });
+    expect(bowlingMatchOutcome(game, "quick")).toEqual({ over: true, winner: null });
+  });
+
+  it("all gutters for both: six throws, a 0-0 draw", () => {
+    const { order, game } = playQuick(still, () => GUTTER);
+    expect(order).toEqual([0, 1, 0, 1, 0, 1]);
+    expect(game.throws.every((t) => t.gutter && t.down === 0 && t.before === FULL_RACK)).toBe(true);
+    expect(bowlingMatchView(game, "quick").sheets.map((s) => s.total)).toEqual([0, 0]);
+    expect(bowlingMatchOutcome(game, "quick")).toEqual({ over: true, winner: null });
+  });
+
+  it("adds up each player's pins: the higher total takes it either way round; equal totals in a different order are a draw", () => {
+    const first = playQuick(still, (player) => (player === 0 ? STRIKE : SEVEN));
+    expect(bowlingMatchView(first.game, "quick").sheets.map((s) => s.total)).toEqual([30, 21]);
+    expect(bowlingMatchOutcome(first.game, "quick")).toEqual({ over: true, winner: 0 });
+    const second = playQuick(still, (player) => (player === 1 ? STRIKE : THREE));
+    expect(bowlingMatchView(second.game, "quick").sheets.map((s) => s.total)).toEqual([9, 30]);
+    expect(bowlingMatchOutcome(second.game, "quick")).toEqual({ over: true, winner: 1 });
+    // 10 + 7 + 3 = 20 against 3 + 7 + 10 = 20: a draw, no roll-off (the game is over after six throws).
+    const order = [STRIKE, SEVEN, THREE];
+    const level = playQuick(still, (player, index) => (player === 0 ? order[index] : order[2 - index]));
+    expect(bowlingMatchView(level.game, "quick").sheets.map((s) => s.total)).toEqual([20, 20]);
+    expect(bowlingMatchOutcome(level.game, "quick")).toEqual({ over: true, winner: null });
+    expect(playBowlingMatch(level.moves, STRIKE, still, level.key, "quick")).toEqual({ ok: false, reason: "game_over" });
+  });
+
+  it("passes the turn after every throw and resets the rack, even when pins are left (no second ball, no frames)", () => {
+    const key = freshKey();
+    const out = playBowlingMatch("", SEVEN, still, key, "quick");
+    if (!out.ok) throw new Error(out.reason);
+    expect(out.game.turn).toBe(1);
+    expect(out.game.standing).toBe(FULL_RACK);
+    expect(countPins(out.game.throws[0].down)).toBe(7);
+    // The same throw in the full game keeps the turn with the bowler for their second ball at the pins left.
+    const full = playBowlingMatch("", SEVEN, still, freshKey());
+    if (!full.ok) throw new Error(full.reason);
+    expect(full.game.turn).toBe(0);
+    expect(full.game.standing).not.toBe(FULL_RACK);
+    // The cache keeps the two formats apart even under one key: the same moves are two different games.
+    const quickGame = replayBowlingMatch(`${SEVEN} ${SEVEN}`, still, key, "quick")!;
+    const fullGame = replayBowlingMatch(`${SEVEN} ${SEVEN}`, still, key, "full")!;
+    expect(quickGame.throws.map((t) => t.player)).toEqual([0, 1]);
+    expect(fullGame.throws.map((t) => t.player)).toEqual([0, 0]);
+    expect(replayBowlingMatch(`${SEVEN} ${SEVEN}`, still, key)).toBe(fullGame);
+  });
+
+  it("holds at most six throws (three each) and refuses a seventh; malformed lists replay as null", () => {
+    const { moves, game } = playQuick(still, () => SEVEN);
+    expect(game.counts.map((c) => c.length)).toEqual([3, 3]);
+    expect(replayBowlingMatch(`${moves} ${SEVEN}`, still, freshKey(), "quick")).toBeNull();
+    expect(replayBowlingMatch(Array(7).fill(GUTTER).join(" "), still, freshKey(), "quick")).toBeNull();
+    for (const bad of ["x0a0p50h0  x0a0p50h0", "x0a0p50h0 junk", "x01a0p50h0"]) {
+      expect(replayBowlingMatch(bad, still, freshKey(), "quick"), bad).toBeNull();
+    }
+    for (const bad of ["", "e2e4", "x401a0p50h0", 3 as never]) {
+      expect(playBowlingMatch("", bad, still, freshKey(), "quick"), String(bad)).toEqual({ ok: false, reason: "bad_token" });
+    }
+    expect(replayBowlingMatch("", still, freshKey(), "quick")).toMatchObject({ turn: 0, throws: [], standing: FULL_RACK });
+    // Not over until both threw their three.
+    const five = moves.split(" ").slice(0, 5).join(" ");
+    expect(bowlingMatchOutcome(replayBowlingMatch(five, still, freshKey(), "quick")!, "quick")).toEqual({ over: false, winner: null });
+  });
+});
+
+describe("Quick game: the release wobble from the match secret", () => {
+  // Powers well under 100, so no wobble is clamped at the edge and every pick shows in the release.
+  const aimed = ["x0a0p90h0", "x20a30p85h1", "x-40a-20p80h-1", "x60a10p88h0", "x0a-50p75h2", "x-10a0p90h0"].join(" ");
+  const quick = (secret: string, moves = aimed) => replayBowlingMatch(moves, secretWobble(secret), freshKey(), "quick")!;
+
+  it("depends on the secret, and is identical for the same secret", () => {
+    expect(quick(SECRET_A).throws.map((t) => t.released)).toEqual(quick(SECRET_A).throws.map((t) => t.released));
+    expect(quick(SECRET_A).throws.map((t) => t.released)).not.toEqual(quick(SECRET_B).throws.map((t) => t.released));
+  });
+
+  it("reads exactly release:<player>:<that player's throw index 0..2>, each throw at a full rack", () => {
+    const game = quick(SECRET_A);
+    const random = matchRandom(SECRET_A);
+    expect(game.throws.map((t) => t.player)).toEqual([0, 1, 0, 1, 0, 1]);
+    game.throws.forEach((t, i) => {
+      const g = random(`release:${t.player}:${Math.floor(i / 2)}`);
+      const w = wobbleRange(t.aimed.p);
+      const pick = (r: number) => Math.floor(g() * (2 * r + 1)) - r;
+      expect(t.released.x - t.aimed.x).toBe(pick(w.x));
+      expect(t.released.a - t.aimed.a).toBe(pick(w.angle));
+      expect(t.released.p - t.aimed.p).toBe(pick(w.power));
+      expect(t.released.h).toBe(t.aimed.h);
+      expect(t.before).toBe(FULL_RACK);
+    });
+  });
+});
+
+/** Seeded Quick games through the server's secret wobble (the same CORPUS secrets and seeds): pinned. */
+const QUICK_CORPUS_PINS: { fingerprint: number; totals: number[] }[] = [
+  { fingerprint: 3709836656, totals: [15, 7] },
+  { fingerprint: 2104499302, totals: [12, 17] },
+  { fingerprint: 233031, totals: [3, 20] },
+  { fingerprint: 3787947615, totals: [15, 1] },
+];
+
+describe("Quick game: determinism corpus and the view", () => {
+  function corpusQuick(secret: string, seed: number) {
+    const rng = seededRandom(seed);
+    const int = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
+    return playQuick(secretWobble(secret), () => formatRoll({ x: int(-200, 200), a: int(-200, 200), p: int(30, 100), h: int(-3, 3) }));
+  }
+
+  it("plays the same quick games, throw for throw and pin for pin, every time (pinned), and replays them from scratch", () => {
+    const results = CORPUS.map(({ secret, seed }) => {
+      const { game } = corpusQuick(secret, seed);
+      return { fingerprint: fingerprint(game.throws), totals: bowlingMatchView(game, "quick").sheets.map((s) => s.total) };
+    });
+    expect(results).toEqual(QUICK_CORPUS_PINS);
+    for (const { secret, seed } of CORPUS) {
+      const { moves, game } = corpusQuick(secret, seed);
+      expect(replayBowlingMatch(moves, secretWobble(secret), freshKey(), "quick")).toEqual(game);
+    }
+  });
+
+  it("gives a browser each throw to replay exactly from a full rack, and totals that follow from the throws", () => {
+    for (const { secret, seed } of CORPUS) {
+      const view = bowlingMatchView(corpusQuick(secret, seed).game, "quick");
+      for (const t of view.throws) {
+        expect(t.before).toBe(FULL_RACK);
+        const r = simulateRoll(t.before, t.released, true);
+        expect(r.down).toBe(t.down);
+        expect(r.gutter).toBe(t.gutter);
+      }
+      const pins = [0, 0];
+      for (const t of view.throws) pins[t.player - 1] += countPins(t.down);
+      expect(view.sheets.map((s) => s.total)).toEqual(pins);
+    }
+  });
+
+  it("has the full view's shape (no format, no seed) and copies its data", () => {
+    const { game } = playQuick(still, () => SEVEN);
+    const view = bowlingMatchView(game, "quick");
+    expect(Object.keys(view).sort()).toEqual(["over", "sheets", "standing", "throws", "turn"]);
+    expect(JSON.stringify(view)).not.toMatch(/seed|secret/i);
+    view.sheets[0].counts.push(99);
+    expect(game.counts[0]).not.toContain(99);
+    // Mid-game: the total so far and who is up.
+    const two = bowlingMatchView(replayBowlingMatch(`${SEVEN} ${THREE}`, still, freshKey(), "quick")!, "quick");
+    expect(two).toMatchObject({ turn: 1, over: false, standing: FULL_RACK });
+    expect(two.sheets.map((s) => [s.total, s.complete])).toEqual([
+      [7, false],
+      [3, false],
+    ]);
   });
 });

@@ -163,6 +163,7 @@ export const pages: typeof pagesEn = {
         ticTacToe: "marcó una casilla en tu partida de tres en raya",
         bowling: "lanzó su cuadro en tu partida de bolos",
       },
+      gameTurnBowlingQuick: "lanzó una bola en tu partida rápida de bolos",
       gameOf: {
         fourInARow: "tu partida de Cuatro en raya",
         chess: "tu partida de ajedrez",
