@@ -378,7 +378,7 @@ export function BowlingMatches({ viewerId, openMatchId }: { viewerId: string; op
               </button>
             )}
             {result && <p className="rounded-xl border border-line bg-surface p-3 text-sm font-medium">{result}</p>}
-            {queued === 0 && <PlayAgainPanel key={view.id} view={shownView} name={name} onOpen={open} errorText={errorText} />}
+            {queued === 0 && <PlayAgainPanel key={`play-again-${view.id}`} view={shownView} name={name} onOpen={open} errorText={errorText} />}
             {active && view.turn === "them" && <p className="text-xs text-foreground-soft">{tt.waitingNote}</p>}
             {active &&
               (confirmResign ? (

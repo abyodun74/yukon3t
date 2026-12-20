@@ -373,7 +373,7 @@ export function TicTacToeMatches({ viewerId, openMatchId }: { viewerId: string; 
               onPlay={(cell) => void mark(cell)}
             />
             {result && <p className="rounded-xl border border-line bg-surface p-3 text-sm font-medium">{result}</p>}
-            <PlayAgainPanel key={view.id} view={view} name={name} onOpen={open} errorText={errorText} />
+            <PlayAgainPanel key={`play-again-${view.id}`} view={view} name={name} onOpen={open} errorText={errorText} />
             {view.status === "ACTIVE" && view.turn === "them" && <p className="text-xs text-foreground-soft">{tt.waitingNote}</p>}
             {view.status === "ACTIVE" &&
               (confirmResign ? (

@@ -490,7 +490,7 @@ export function WordTilesMatches({ viewerId, openMatchId }: { viewerId: string; 
                 )}
               </div>
             )}
-            <PlayAgainPanel key={view.id} view={view} name={name} onOpen={open} errorText={errorText} />
+            <PlayAgainPanel key={`play-again-${view.id}`} view={view} name={name} onOpen={open} errorText={errorText} />
             {view.status === "ACTIVE" && view.turn === "them" && <p className="text-xs text-foreground-soft">{tt.waitingNote}</p>}
             {view.status === "ACTIVE" &&
               (confirmResign ? (

@@ -583,7 +583,7 @@ describe("the Play again button (Phase B)", () => {
   it("sits under the result on all five match screens, opening games the screen's own way", () => {
     for (const file of ["four", "chess", "cue", "word-tiles", "tic-tac-toe"]) {
       const src = read(`src/components/games/${file}-matches.tsx`);
-      expect(src.match(/<PlayAgainPanel key=\{view\.id\} view=\{view\} name=\{name\} onOpen=\{open\} errorText=\{errorText\} \/>/g), file).toHaveLength(1);
+      expect(src.match(/<PlayAgainPanel key=\{`play-again-\$\{view\.id\}`\} view=\{view\} name=\{name\} onOpen=\{open\} errorText=\{errorText\} \/>/g), file).toHaveLength(1);
       expect(src, file).toMatch(/const open = \(id: string\) => \{/);
     }
   });
