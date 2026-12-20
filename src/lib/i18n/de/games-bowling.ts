@@ -6,6 +6,7 @@ export const bowling: typeof bowlingEn = {
   modes: {
     solo: "Gegen den Computer",
     pass: "Zwei bis vier Personen, ein Gerät",
+    together: "Mit jemandem",
   },
   soloIntro: "Spiel zehn Frames gegen den Computer, abwechselnd Frame für Frame. Schließ mit einer höheren Summe ab als er, um das Spiel zu schaffen.",
   levelRules: {
@@ -116,5 +117,20 @@ export const bowling: typeof bowlingEn = {
     again: "Nochmal spielen",
     change: "Personen ändern",
     quit: "Dieses Spiel beenden",
+  },
+  together: {
+    intro:
+      "Bowle mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelnes Spiel oder als Best of Three. Ihr werft abwechselnd jeweils einen ganzen Frame, und wer nach zehn Frames die höhere Summe hat, holt sich das Spiel; bei gleicher Summe endet es unentschieden. Die eingeladene Person wirft zuerst; jedes Mal, wenn ihr noch mal spielt, wechselt der erste Wurf zur anderen Person. Gezeigt wird nur, wie jedes Spiel ausging, und bei einem Best of Three, wer von euch wie viele Spiele geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und gemeinsames Spielen ändert nie deine Summen im Solospiel und schaltet nie deine Stufen frei.",
+    fairNote: "Unser Server gibt jedem Wurf eine kleine zufällige Abweichung mit, damit niemand schummeln kann. Die Bahn zeigt, wohin deine Kugel wirklich gelaufen ist.",
+    youFirst: "In diesem Spiel wirfst du zuerst.",
+    themFirst: "In diesem Spiel wirft {name} zuerst.",
+    frame: "Frame {n} von 10",
+    rolling: "Die Kugel rollt…",
+    illegalThrow: "Dieser Wurf ließ sich nicht spielen. Versuch es noch mal.",
+    result: {
+      you: "Du kommst auf {you}, {name} auf {them}. Dieses Spiel geht an dich.",
+      them: "{name} kommt auf {them}, du auf {you}. Dieses Spiel gewinnt dein Gegenüber.",
+      draw: "Ihr kommt beide auf {you}. Dieses Spiel endet unentschieden.",
+    },
   },
 };

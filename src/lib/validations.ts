@@ -28,7 +28,7 @@ import { TTT_MOVE_PATTERN } from "@/lib/games/tictactoe/rules";
 import { TTT_SOLO_MAX_PLAYER_MOVES } from "@/lib/games/tictactoe/solo";
 import { JIGSAW_MAX_PLACEMENTS } from "@/lib/games/jigsaw/rules";
 import { BJ_DECISIONS_PATTERN, BJ_MAX_DECISIONS } from "@/lib/games/blackjack/rules";
-import { ROLL_TOKEN_MAX_LENGTH } from "@/lib/games/bowling/roll";
+import { ROLL_TOKEN_MAX_LENGTH, ROLL_TOKEN_PATTERN } from "@/lib/games/bowling/roll";
 import { BOWLING_SOLO_MAX_ROLLS } from "@/lib/games/bowling/solo";
 import { APP_PLATFORMS, MESSAGE_MAX_LENGTH } from "@/lib/app-version";
 import {
@@ -553,8 +553,8 @@ export const gameMatchInviteSchema = z
   })
   .refine((v) => v.level === undefined || v.game === "ticTacToe");
 export const gameMatchRespondSchema = z.object({ matchId: gameMatchIdSchema, accept: z.boolean() });
-// A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker), one Word Tiles token or one
-// Tic-Tac-Toe square (a letter a-y) as
+// A move is a column (Four in a Row), or a UCI move (Chess), one shot token (Pool, Snooker), one Word Tiles token, one
+// Tic-Tac-Toe square (a letter a-y) or one aimed Bowling throw (bowling/roll.ts, Bowling online) as
 // `move`: exactly one of the two fields; the action checks it fits the match's game. `level` (Phase E): the level the
 // Tic-Tac-Toe screen shows, sent with every move; a Beginner or Intermediate match (3 x 3, 4 x 4) refuses a move
 // without the same one as "stale" (matches.ts moveLevelStale); Expert and no-level matches take it either way.
@@ -565,9 +565,14 @@ export const gameMatchMoveSchema = z
     column: z.number().int().min(0).max(6).optional(),
     move: z
       .string()
-      .max(Math.max(SHOT_TOKEN_MAX_LENGTH, WT_TOKEN_MAX_LENGTH))
+      .max(Math.max(SHOT_TOKEN_MAX_LENGTH, WT_TOKEN_MAX_LENGTH, ROLL_TOKEN_MAX_LENGTH))
       .refine(
-        (move) => UCI_MOVE_PATTERN.test(move) || SHOT_TOKEN_PATTERN.test(move) || WT_MOVE_TOKEN.test(move) || TTT_MOVE_PATTERN.test(move),
+        (move) =>
+          UCI_MOVE_PATTERN.test(move) ||
+          SHOT_TOKEN_PATTERN.test(move) ||
+          WT_MOVE_TOKEN.test(move) ||
+          TTT_MOVE_PATTERN.test(move) ||
+          ROLL_TOKEN_PATTERN.test(move),
       )
       .optional(),
     expectedMoveCount: z.number().int().min(0).max(MATCH_MAX_MOVES),

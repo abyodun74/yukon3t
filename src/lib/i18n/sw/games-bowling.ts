@@ -6,6 +6,7 @@ export const bowling: typeof bowlingEn = {
   modes: {
     solo: "Dhidi ya kompyuta",
     pass: "Wachezaji wawili hadi wanne, kifaa kimoja",
+    together: "Na mtu mwingine",
   },
   soloIntro: "Cheza fremu kumi dhidi ya kompyuta, kwa zamu, fremu baada ya fremu. Maliza ukiwa na jumla kubwa kuliko yake ili kuuvuka mchezo.",
   levelRules: {
@@ -116,5 +117,20 @@ export const bowling: typeof bowlingEn = {
     again: "Cheza tena",
     change: "Badilisha wachezaji",
     quit: "Maliza mchezo huu",
+  },
+  together: {
+    intro:
+      "Cheza mpira wa pini na mmoja wa wasiliani wako au mtu kutoka mojawapo ya Circles au Collabs zako, kwa mchezo mmoja au kwa bora kati ya tatu. Kila mmoja anaviringisha fremu yake nzima kwa zamu, na mwenye jumla kubwa zaidi baada ya fremu kumi anachukua mchezo huo; jumla zikilingana, ni sare. Mtu unayemwalika ndiye anayeviringisha kwanza; kila mnapocheza tena, mpira wa kwanza huhamia kwa mchezaji mwingine. Kinachoonyeshwa ni jinsi kila mchezo ulivyoisha tu, na katika mechi ya bora kati ya tatu, michezo mingapi kila mmoja amechukua: hakuna kingine kinachojumlishwa wala kulinganishwa, na kucheza pamoja hakubadilishi kamwe jumla zako za kucheza peke yako wala kufungua viwango vyako.",
+    fairNote: "Seva yetu huongeza mkengeuko mdogo wa nasibu kwa kila mpira, ili mtu yeyote asiweze kudanganya. Njia inaonyesha mpira wako ulikoenda kweli.",
+    youFirst: "Wewe ndiye unayeviringisha kwanza katika mchezo huu.",
+    themFirst: "{name} ndiye anayeviringisha kwanza katika mchezo huu.",
+    frame: "Fremu {n} kati ya 10",
+    rolling: "Mpira unaviringika…",
+    illegalThrow: "Mpira huo haukuweza kuchezwa. Jaribu tena.",
+    result: {
+      you: "Umemaliza ukiwa na {you}, {name} akiwa na {them}. Mchezo huu ni wako.",
+      them: "{name} amemaliza akiwa na {them}, wewe ukiwa na {you}. Mchezo huu ni wake.",
+      draw: "Nyote mmemaliza mkiwa na {you}. Mchezo huu umeisha kwa sare.",
+    },
   },
 };

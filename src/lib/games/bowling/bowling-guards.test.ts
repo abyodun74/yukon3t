@@ -10,6 +10,10 @@ import { describe, expect, it } from "vitest";
 // - the server checks a game with its ticket before replaying it, and two to four players on one device never reach the
 //   server or the device store;
 // - no schema change: Bowling uses the GameProgress table like every other solo game.
+// - Bowling online (part 1, two people through GameMatch): the match adapter (match.ts) is as pure as the rest; its
+//   release wobble comes from the match secret on the server only (matches-data.ts), and solo play passes no source.
+// - Bowling online (part 2, the screen): the client files never import the match randomness or the server half, draw
+//   no wobble and simulate no throw of their own; they send the aimed token and play back the server's release.
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -47,7 +51,8 @@ describe("three.js stays in Bowling's lazy chunk", () => {
 });
 
 describe("the rules core is deterministic", () => {
-  const CORE = ["roll.ts", "physics.ts", "rules.ts", "game.ts", "bot.ts", "solo.ts"].map((f) => `src/lib/games/bowling/${f}`);
+  // match.ts (Bowling online) is core too: its wobble numbers come in from the server (matches-data.ts), never from here.
+  const CORE = ["roll.ts", "physics.ts", "rules.ts", "game.ts", "bot.ts", "solo.ts", "match.ts"].map((f) => `src/lib/games/bowling/${f}`);
 
   it("uses no randomness, no clock and no engine-dependent maths", () => {
     for (const file of CORE) {
@@ -63,6 +68,66 @@ describe("the rules core is deterministic", () => {
     expect(read("src/lib/games/bowling/roll.ts")).toMatch(/Number\.isInteger\(r\.x\)/);
     const validations = read("src/lib/validations.ts");
     expect(validations).toMatch(/BOWLING_SOLO_MAX_ROLLS|ROLL_TOKEN/);
+  });
+});
+
+describe("Bowling online (part 1): the server releases every throw", () => {
+  it("keeps the match adapter free of secrets and server code: the wobble source is passed in", () => {
+    const match = strip(read("src/lib/games/bowling/match.ts"));
+    expect(match).not.toMatch(/node:crypto|createHmac|secretSeed|match-random|prisma|@\/app\//);
+    expect(match).toMatch(/playThrow\(game!, roll, false, services\.wobble\)/);
+    expect(match).toMatch(/playThrow\(before, aimed, false, services\.wobble\)/);
+    // The view is built field by field: throws (aimed, released, pins), sheets, turn, standing, over; no seed.
+    const view = match.slice(match.indexOf("export function bowlingMatchView("));
+    expect(view).not.toMatch(/seed/);
+  });
+
+  it("builds the wobble from the match secret on the server only, one label per player and throw", () => {
+    const data = read("src/lib/games/matches-data.ts");
+    expect(data).toContain('if (match.gameKey === "bowling" && isMatchSecret(match.secretSeed)) {');
+    expect(data).toContain("wobble: (player, index) => random(`release:${player}:${index}`),");
+    expect(data).toContain("cacheKey: matchSecretCacheKey(match.id, match.secretSeed),");
+    // Solo play still passes no wobble source (its seed path, unchanged).
+    for (const file of ["src/lib/games/bowling/solo.ts", "src/lib/games/bowling/bot.ts"]) {
+      expect(read(file), file).not.toMatch(/playThrow\([^)]*,[^)]*,[^)]*,/);
+    }
+  });
+});
+
+describe("Bowling online (part 2): the screen plays the server's throws and knows no secret", () => {
+  const CLIENT = ["src/components/games/bowling-matches.tsx", "src/components/games/bowling-match-view.ts", "src/components/games/bowling-game.tsx"];
+
+  it("never imports the match randomness or the server half, and draws no wobble of its own", () => {
+    for (const file of CLIENT) {
+      const src = read(file);
+      for (const m of staticImports(src)) expect(m, file).not.toMatch(/match-random|matches-data|prisma|node:/);
+      const code = strip(src);
+      expect(code, file).not.toMatch(/secretSeed|matchRandom|matchSecret|releaseWith|releaseWobble|wobbleRange|createHmac/);
+      // Nothing is guessed: no throw is simulated or played here (the lane's playback simulates the server's release).
+      expect(code, file).not.toMatch(/playThrow\(|simulateRoll\(|playBowlingMatch|replayBowlingMatch/);
+    }
+  });
+
+  it("sends the aimed throw as one token guarded by the move count, and plays back only what the server answered", () => {
+    const online = read("src/components/games/bowling-matches.tsx");
+    expect(online).toContain("playMatchMove({ matchId: view.id, move: formatRoll(aimed), expectedMoveCount: view.moveCount })");
+    // One throw in flight at a time (a double tap sends nothing more).
+    expect(online).toMatch(/if \(!view \|\| inFlight\.current \|\|/);
+    expect(online).toContain("throwsToReplay(shown.current, next.id, next.bowling?.throws ?? [])");
+    expect(online).toContain("useRealtimeEvent(REALTIME_CHANNELS.gameMatches(viewerId), \"changed\", refresh);");
+    expect(read("src/components/games/bowling-playback.ts")).toContain("simulateRoll(thrown.before, thrown.released, true)");
+  });
+
+  it("opens a bowling match link on Bowling's \"With someone\", and keeps solo and one-device play as they were", () => {
+    const hub = read("src/components/games/games-hub.tsx");
+    expect(hub).toContain('openMatchId={openMatchGame === "bowling" ? openMatchId : null}');
+    const game = read("src/components/games/bowling-game.tsx");
+    expect(game).toContain('useState<"solo" | "pass" | "together">(openMatchId ? "together" : "solo")');
+    expect(game).toContain("<BowlingSolo viewerId={viewerId} initial={initial} />");
+    expect(game).toContain("<BowlingPass />");
+    // One-device play still never reaches the server or a match.
+    expect(read("src/components/games/bowling-pass.tsx")).not.toMatch(/game-matches|BowlingMatches/);
+    expect(read("src/components/games/bowling-solo.tsx")).not.toMatch(/game-matches|BowlingMatches/);
   });
 });
 

@@ -7,27 +7,30 @@ import { publicGroupMoveList } from "@/lib/games/word-tiles/group-match";
 import { firstMoverOf } from "@/lib/games/matches";
 
 // The "Games hub matches" part of "Export my data" (exportMyData, src/app/actions/profile.ts): the shared Four in a
-// Row, Chess, Pool, Snooker, Word Tiles and Tic-Tac-Toe games this person invited someone to or was invited to (Games hub Phases 3-6,
-// src/lib/games/matches.ts). Same
+// Row, Chess, Pool, Snooker, Word Tiles, Tic-Tac-Toe and Bowling games this person invited someone to or was invited
+// to (Games hub Phases 3-6 and later, src/lib/games/matches.ts). Same
 // conventions as the gifts, live-invite and story-like parts: exact selects, never a User row; the other player is
 // named only by display name and username, and only while ACTIVE and not blocked either way / a hidden-chat peer
 // ("not_shown" otherwise); a match with a hidden peer is left out entirely unless the PIN unlock is live (the caller
 // passes an empty HiddenState then). The space is its kind and id only (a game between two connections, Games hub
 // Phase C: kind CONNECTION, id null). Each match: which game, who invited whom, your
 // side (the first mover, GameMatch.firstMoverId or the invitee when it is null, has the first disc / White / the break;
-// `yourColor` names it for Chess, `youBreak` for Pool and Snooker, `yourMark` X or O for Tic-Tac-Toe), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
+// `yourColor` names it for Chess, `youBreak` for Pool and Snooker, `yourMark` X or O for Tic-Tac-Toe, `youBowlFirst`
+// for Bowling), the moves (Four in a Row: one column digit each; Tic-Tac-Toe: one letter
 // per square, a = the top left, along each row, on the board of its `level` (beginner 3 x 3, intermediate 4 x 4,
 // expert 5 x 5; a null level is the 5 x 5 board); Chess: UCI moves such as "e2e4"; Pool and Snooker: shot
 // tokens such as "a17950p62s0f-1" = angle in hundredths of a degree, strength, side and top/back spin, plus "x..y.."
 // for where the cue ball was placed, in millimetres; Word Tiles: turn tokens such as "P77C78A" = tiles placed by row,
 // column and letter, a lower-case letter for a blank, "X3" a swap of three tiles (WHICH tiles is never exported: the
-// other player's would be their hidden rack), "-" a pass; all separated by spaces), how it ended and, from your side,
+// other player's would be their hidden rack), "-" a pass; Bowling: the throws AS AIMED, such as "x-120a150p72h-2" =
+// release position in mm from the lane's centre, angle in hundredths of a degree, power 1-100 and curve -3..3, by
+// both players in turn order (each bowls a whole frame); all separated by spaces), how it ended and, from your side,
 // this game's result, the level it was played at (GameMatch.level, null when the game has none) and, for a game
 // started with "Play again" (Games hub Phase B), `playAgainOf` = the id of the game it followed (GameMatch.rematchOfId,
 // always a game between the same two people; null otherwise), and for a game of a best of three (Games hub Phase D)
 // `seriesGame` = its number in the series (1 to 5; null for a single game) and `seriesFirstGame` = the id of the
-// series' first game (GameMatch.seriesId; null for the first game itself and for a single game). Word Tiles' server-only
-// bag secret (GameMatch.secretSeed) is never selected.
+// series' first game (GameMatch.seriesId; null for the first game itself and for a single game). The server-only secret
+// of Word Tiles' bag and Bowling's release wobble (GameMatch.secretSeed) is never selected.
 // Nothing else exists to export: no totals, ratings or records are kept (a best of three's tally is worked out from its
 // games, which are all here).
 
@@ -93,6 +96,7 @@ export async function loadGameMatchExport(userId: string, hidden: HiddenState) {
         youBreak: row.gameKey === "pool" || row.gameKey === "snooker" ? youFirst : null,
         youMoveFirst: row.gameKey === "wordTiles" ? youFirst : null,
         yourMark: row.gameKey === "ticTacToe" ? (youFirst ? "X" : "O") : null,
+        youBowlFirst: row.gameKey === "bowling" ? youFirst : null,
         level: row.level,
         playAgainOf: row.rematchOfId,
         seriesGame: row.seriesGame,

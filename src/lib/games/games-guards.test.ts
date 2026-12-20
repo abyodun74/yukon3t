@@ -120,12 +120,20 @@ describe("puzzle solutions stay on the server", () => {
     const secret = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/word-tiles\/match-random$/)).map((f) => f.path);
     expect(secret.sort()).toEqual([
       "src/app/actions/game-group-matches.ts",
-      "src/app/actions/game-matches.ts",
       "src/lib/games/group-matches-data.ts",
       "src/lib/games/matches-data.ts",
     ]);
+    // The neutral match randomness (Word Tiles' stream moved there unchanged; Bowling online's release wobble) is
+    // server-only too: the Word Tiles wrapper, the matches' server half and the match actions alone import it.
+    const neutral = files.filter(({ src }) => importsOf(src, /^@\/lib\/games\/match-random$/)).map((f) => f.path);
+    expect(neutral.sort()).toEqual([
+      "src/app/actions/game-matches.ts",
+      "src/lib/games/matches-data.ts",
+      "src/lib/games/word-tiles/match-random.ts",
+    ]);
     for (const f of files.filter(({ src }) => /^\s*["']use client["']/m.test(src))) {
       expect(importsOf(f.src, /word-tiles\/(dictionary-server|dictionary\/en\.generated|match-random)$/), f.path).toBe(false);
+      expect(importsOf(f.src, /^@\/lib\/games\/match-random$/), f.path).toBe(false);
     }
     expect(read("src/lib/games/word-tiles/dictionary-client.ts")).toMatch(/import\("@\/lib\/games\/word-tiles\/dictionary\/en\.generated"\)/);
   });
@@ -241,6 +249,7 @@ describe("games actions", () => {
       "src/lib/games/bowling/game.ts",
       "src/lib/games/bowling/bot.ts",
       "src/lib/games/bowling/solo.ts",
+      "src/lib/games/bowling/match.ts",
       "src/lib/games/bowling/saved.ts",
       "src/lib/games/bowling/palette.ts",
     ]) {
@@ -865,6 +874,8 @@ describe("the Bowling lane's contract (Phase 10)", () => {
   const lane = read("src/components/games/bowling-lane.tsx");
   const solo = read("src/components/games/bowling-solo.tsx");
   const pass = read("src/components/games/bowling-pass.tsx");
+  // Bowling online (part 2): the match screen plays the server's throws on the same lane, under the same contract.
+  const online = read("src/components/games/bowling-matches.tsx");
   const sheet = read("src/components/games/bowling-scoresheet.tsx");
   const css = read("src/app/globals.css");
   const span = css.slice(css.indexOf("/* Games hub: Bowling"), css.indexOf("/* Games hub: Tic-Tac-Toe"));
@@ -891,7 +902,7 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     const playback = read("src/components/games/bowling-playback.ts");
     const three = read("src/components/games/bowling-three.ts");
     expect(renderer).toMatch(/matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)/);
-    for (const src of [solo, pass]) {
+    for (const src of [solo, pass, online]) {
       expect(src).not.toMatch(/matchMedia/);
       expect(src).not.toMatch(/reducedMotion/);
     }
@@ -899,11 +910,11 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     expect(lane).toMatch(/prefersReducedMotion\(\)/);
     expect(three).toMatch(/staticCamera\(camera\.aspect\)/);
     expect(read("src/components/games/bowling-sound.ts")).not.toMatch(/reduced-motion|reducedMotion/);
-    for (const src of [solo, pass]) expect(src).toMatch(/onClick=\{skip\}/);
+    for (const src of [solo, pass, online]) expect(src).toMatch(/onClick=\{skip\}/);
   });
 
   it("announces every throw politely in both modes and keeps an accessible ltr scoresheet", () => {
-    for (const src of [solo, pass]) expect(src).toMatch(/role="status" aria-live="polite"/);
+    for (const src of [solo, pass, online]) expect(src).toMatch(/role="status" aria-live="polite"/);
     expect(sheet).toMatch(/<table dir="ltr"/);
     expect(sheet).toMatch(/<caption/);
     expect(sheet).toMatch(/scope="col"/);
@@ -914,7 +925,7 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     expect(solo).toMatch(/verified \? \(/);
     expect(solo).toMatch(/status === "submitting" \? \(/);
     expect(pass).not.toMatch(/submitBowlingGame|loadBowlingDeal|@\/app\/actions|savedGameKey|localStorage/);
-    for (const src of [lane, solo, pass]) expect(src).not.toMatch(/setInterval|performance\.now/);
+    for (const src of [lane, solo, pass, online]) expect(src).not.toMatch(/setInterval|performance\.now/);
   });
 });
 
@@ -947,7 +958,7 @@ describe("Play again (Phase B) wording", () => {
 
   it.each(SUPPORTED_LOCALES)("no longer says the invited person always moves first, in %s: each intro says the first move switches", (locale) => {
     const g = DICTIONARIES[locale].games;
-    const intros = { chess: g.chess.together.intro, pool: g.pool.together.intro, snooker: g.snooker.together.intro, wordTiles: g.wordTiles.together.intro, ticTacToe: g.ticTacToe.together.intro };
+    const intros = { chess: g.chess.together.intro, pool: g.pool.together.intro, snooker: g.snooker.together.intro, wordTiles: g.wordTiles.together.intro, ticTacToe: g.ticTacToe.together.intro, bowling: g.bowling.together.intro };
     for (const [game, intro] of Object.entries(intros)) expect(intro, `${locale} ${game}`).toContain(AGAIN[locale]);
   });
 });
@@ -977,10 +988,10 @@ describe("best of three (Phase D) wording", () => {
     if (locale === "ar") for (const key of KEYS) if (tt[key].includes("أفضل من ثلاث")) expect(tt[key], key).toContain("الأفضل من ثلاث");
   });
 
-  it.each(SUPPORTED_LOCALES)("says in all six two-player intros that a game can be a best of three, in %s", (locale) => {
+  it.each(SUPPORTED_LOCALES)("says in all seven two-player intros (Bowling online included) that a game can be a best of three, in %s", (locale) => {
     const g = DICTIONARIES[locale].games;
     const label = g.four.together.bestOfThree.toLowerCase();
-    const intros = { four: g.four.together.intro, chess: g.chess.together.intro, pool: g.pool.together.intro, snooker: g.snooker.together.intro, wordTiles: g.wordTiles.together.intro, ticTacToe: g.ticTacToe.together.intro };
+    const intros = { four: g.four.together.intro, chess: g.chess.together.intro, pool: g.pool.together.intro, snooker: g.snooker.together.intro, wordTiles: g.wordTiles.together.intro, ticTacToe: g.ticTacToe.together.intro, bowling: g.bowling.together.intro };
     for (const [game, intro] of Object.entries(intros)) expect(intro.toLowerCase(), `${locale} ${game}`).toContain(label);
   });
 });

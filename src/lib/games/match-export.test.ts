@@ -161,7 +161,8 @@ describe("game match export", () => {
         "invitee",
       ].sort(),
     );
-    // Only the play-again and best-of-three keys were added to each exported game; nothing carries the secret.
+    // Only the play-again and best-of-three keys (and Bowling online's youBowlFirst) were added to each exported game;
+    // nothing carries the secret.
     expect(Object.keys(out.items[0])).toEqual([
       "id",
       "game",
@@ -173,6 +174,7 @@ describe("game match export", () => {
       "youBreak",
       "youMoveFirst",
       "yourMark",
+      "youBowlFirst",
       "level",
       "playAgainOf",
       "seriesGame",
@@ -186,6 +188,22 @@ describe("game match export", () => {
       "endedAt",
     ]);
     expect(JSON.stringify(out)).not.toContain("f".repeat(64));
+  });
+
+  it("exports Bowling matches (Bowling online) with who bowled first and the throws as aimed, never the secret", async () => {
+    const aimed = "x0a0p70h1 x-40a20p65h0 x10a-5p80h-1";
+    findMany.mockResolvedValue([
+      row({ id: "cb1", gameKey: "bowling", moves: aimed, status: "ACTIVE", winnerId: null, endReason: null, secretSeed: "e".repeat(64) }),
+      row({ id: "cb2", gameKey: "bowling", moves: "", firstMoverId: ME, status: "FINISHED", winnerId: null, endReason: "DRAW" }),
+      row({}),
+    ]);
+    const out = await loadGameMatchExport(ME, { conversationIds: [], peerIds: [] });
+    expect(out.items[0]).toMatchObject({ game: "bowling", youBowlFirst: false, yourDisc: "second", moves: aimed, thisGame: null });
+    expect(out.items[1]).toMatchObject({ game: "bowling", youBowlFirst: true, yourDisc: "first", endReason: "DRAW", thisGame: "no_result_or_draw" });
+    expect(out.items[2]).toMatchObject({ youBowlFirst: null, youMoveFirst: null, yourMark: null });
+    expect(findMany.mock.calls[0][0].select).not.toHaveProperty("secretSeed");
+    expect(JSON.stringify(out)).not.toContain("e".repeat(64));
+    expect(JSON.stringify(out)).not.toMatch(/secret|released|wobble/i);
   });
 
   it("exports a best of three's game number and its first game (Phase D); a single game has neither", async () => {

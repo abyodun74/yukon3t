@@ -2340,3 +2340,263 @@ describe("Tic-Tac-Toe levels (Phase E)", () => {
     expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
   });
 });
+
+describe("bowling matches (Bowling online: the server releases every throw)", () => {
+  const { playAgain } = actions;
+  // The computer's strike line (strikes a full rack when thrown exactly), a ball straight into the gutter (whatever the
+  // wobble), and a straight ball at the head pin (always knocks some down).
+  const STRIKE = "x150a46p72h-2";
+  const GUTTER = "x400a600p50h3";
+  const CENTRE = "x0a0p60h0";
+  const row = (id: string) => matches.find((m) => m.id === id)!;
+  const idOf = (res: unknown) => (res as { matchId: string }).matchId;
+  const turnRows = (to: string) => notifications.filter((n) => n.type === "GAME_MATCH_TURN" && n.recipientId === to);
+  const turnPushes = () => pushActivity.mock.calls.filter((c) => c[1] === "GAME_MATCH_TURN");
+  const AWAY = () => new Date(Date.now() - 10 * 60_000);
+
+  async function bwInvited(space: { kind: "CIRCLE"; id: string } | { kind: "CONNECTION" } = { kind: "CIRCLE", id: CIRCLE }, bestOf?: 1 | 3) {
+    me = A;
+    const res = await inviteToMatch({ game: "bowling", space, inviteeId: B, ...(bestOf ? { bestOf } : {}) });
+    if (res.error) throw new Error(res.error);
+    return res.matchId;
+  }
+  async function bwStarted(...args: Parameters<typeof bwInvited>) {
+    const id = await bwInvited(...args);
+    me = B;
+    const res = await respondToMatchInvite({ matchId: id, accept: true });
+    if (res.error) throw new Error(res.error);
+    return id;
+  }
+  async function bwView(as: string, id: string) {
+    me = as;
+    const res = await getGameMatch({ matchId: id });
+    if (res.error) throw new Error(res.error);
+    return res.match;
+  }
+  async function bwThrow(as: string, id: string, token: string) {
+    me = as;
+    return playMatchMove({ matchId: id, move: token, expectedMoveCount: row(id).moveCount as number });
+  }
+  /** Plays to the end, each player throwing `pick(player)`; both players kept "away" so every notice is pushed. */
+  async function playOut(id: string, pick: (as: string) => string) {
+    for (let guard = 0; guard < 50 && row(id).status === "ACTIVE"; guard++) {
+      Object.assign(row(id), { inviterSeenAt: AWAY(), inviteeSeenAt: AWAY() });
+      const v = await bwView(B, id);
+      Object.assign(row(id), { inviterSeenAt: AWAY(), inviteeSeenAt: AWAY() });
+      const as = v.turn === "you" ? B : A;
+      const res = await bwThrow(as, id, pick(as));
+      if (res.error) throw new Error(res.error);
+    }
+  }
+
+  it("creates every match with its own new server-only secret, which no view, list or answer ever carries", async () => {
+    const id = await bwStarted();
+    const secret = row(id).secretSeed as string;
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(createdData[0]).toMatchObject({ gameKey: "bowling", secretSeed: secret, firstMoverId: B });
+    const thrown = await bwThrow(B, id, CENTRE);
+    const answers = [thrown, await bwView(A, id), await bwView(B, id), await getGameMatches({ game: "bowling" }), await getGameMatches()];
+    for (const a of answers) {
+      const json = JSON.stringify(a);
+      expect(json).not.toContain(secret);
+      expect(json).not.toMatch(/secretSeed|cacheKey|wobble/);
+    }
+    // The stored moves are the aimed token only; the view adds what the server released.
+    expect(row(id).moves).toBe(CENTRE);
+    const v = await bwView(A, id);
+    expect(v).toMatchObject({ game: "bowling", you: 2, moves: CENTRE, moveCount: 1, level: null });
+    expect(v.bowling!.throws).toEqual([expect.objectContaining({ player: 1, aimed: { x: 0, a: 0, p: 60, h: 0 }, before: 1023 })]);
+    // Another match: another secret.
+    me = A;
+    await resignMatch({ matchId: id });
+    const second = await bwInvited();
+    expect(row(second).secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    expect(row(second).secretSeed).not.toBe(secret);
+    // Every other new match still has none (Four in a Row here).
+    me = A;
+    const four = await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B });
+    expect(row(idOf(four)).secretSeed).toBeUndefined();
+  });
+
+  it("lets the invitee bowl first and keep the turn for the whole frame; the other player is refused; a notice only on the hand-over", async () => {
+    const id = await bwStarted();
+    row(id).inviterSeenAt = AWAY();
+    notifications = [];
+    pushActivity.mockReset();
+    published.mockReset();
+    expect(await bwThrow(A, id, GUTTER)).toEqual({ error: "not_your_turn" });
+    // Ball 1 of B's frame: B keeps the turn, A hears nothing (the board is still signalled, to show the ball live).
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null, match: { turn: "you", moveCount: 1 } });
+    expect(turnRows(A)).toHaveLength(0);
+    expect(turnPushes()).toHaveLength(0);
+    expect(published).toHaveBeenCalled();
+    expect(await bwThrow(A, id, GUTTER)).toEqual({ error: "not_your_turn" });
+    // Ball 2: the frame is done, the turn passes, A is told (pushed: A is away).
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null, match: { turn: "them", moveCount: 2 } });
+    expect(turnRows(A)).toEqual([expect.objectContaining({ actorId: B, gameMatchId: id, messageData: null })]);
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${id}`);
+    expect(turnPushes()).toHaveLength(1);
+    expect(await bwThrow(B, id, GUTTER)).toEqual({ error: "not_your_turn" });
+    // A's first ball: no notice to B until A's frame ends (B is looking anyway, so never pushed).
+    expect(await bwThrow(A, id, GUTTER)).toMatchObject({ error: null });
+    expect(turnRows(B)).toHaveLength(0);
+    expect(await bwThrow(A, id, GUTTER)).toMatchObject({ error: null });
+    expect(turnRows(B)).toHaveLength(1);
+    expect(turnPushes()).toHaveLength(1);
+  });
+
+  it("writes a double-tapped or stale throw once (stale), and refuses the wrong kind of move, a bad token and a level", async () => {
+    const id = await bwStarted();
+    me = B;
+    expect(await playMatchMove({ matchId: id, move: GUTTER, expectedMoveCount: 0 })).toMatchObject({ error: null });
+    expect(await playMatchMove({ matchId: id, move: GUTTER, expectedMoveCount: 0 })).toEqual({ error: "stale" });
+    expect(row(id)).toMatchObject({ moves: GUTTER, moveCount: 1 });
+    for (const wrong of ["e2e4", "a17950p62s0f-1", "P77C78A", "-", "a", "x999a0p50h0"]) {
+      expect(await playMatchMove({ matchId: id, move: wrong, expectedMoveCount: 1 }), wrong).toEqual({ error: "illegal_move" });
+    }
+    expect(await playMatchMove({ matchId: id, column: 3, expectedMoveCount: 1 })).toEqual({ error: "illegal_move" });
+    for (const malformed of ["x0a0p0h0", "x-0a0p50h0", "x0a0p50h4", "x0a0p50h0 x0a0p50h0", `x${"1".repeat(30)}`]) {
+      expect(await playMatchMove({ matchId: id, move: malformed, expectedMoveCount: 1 }), malformed).toEqual({ error: "invalid" });
+    }
+    expect(row(id)).toMatchObject({ moves: GUTTER, moveCount: 1 });
+    // A throw is no move in another game, and a Bowling invite takes no level.
+    me = A;
+    const four = idOf(await inviteToMatch({ game: "fourInARow", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: B }));
+    me = B;
+    await respondToMatchInvite({ matchId: four, accept: true });
+    expect(await playMatchMove({ matchId: four, move: GUTTER, expectedMoveCount: 0 })).toEqual({ error: "illegal_move" });
+    me = A;
+    expect(await inviteToMatch({ game: "bowling", space: { kind: "CIRCLE", id: CIRCLE }, inviteeId: C, level: "expert" })).toEqual({ error: "invalid" });
+    // Non-players don't exist for it.
+    me = C;
+    expect(await playMatchMove({ matchId: id, move: GUTTER, expectedMoveCount: 1 })).toEqual({ error: "not_found" });
+  });
+
+  it("plays a whole game: the higher total takes it (FINAL_TALLY), notices only on hand-overs and the end, nothing after", async () => {
+    const id = await bwStarted();
+    notifications = [];
+    pushActivity.mockReset();
+    await playOut(id, (as) => (as === B ? CENTRE : GUTTER));
+    expect(row(id)).toMatchObject({ status: "FINISHED", endReason: "FINAL_TALLY", winnerId: B, openPairKey: null });
+    const end = await bwView(B, id);
+    expect(end.result).toEqual({ endReason: "FINAL_TALLY", winner: "you" });
+    expect((await bwView(A, id)).result).toEqual({ endReason: "FINAL_TALLY", winner: "them" });
+    const sheets = end.bowling!.sheets;
+    expect(sheets[0].total).toBeGreaterThan(0);
+    expect(sheets[1].total).toBe(0);
+    expect(sheets.every((s) => s.complete)).toBe(true);
+    // Exactly one push per hand-over plus one at the end (both kept away, so every notice is pushed).
+    const throws = end.bowling!.throws;
+    const handOvers = throws.filter((t, i) => i === throws.length - 1 || throws[i + 1].player !== t.player).length;
+    expect(turnPushes()).toHaveLength(handOvers);
+    expect(handOvers).toBeLessThan(throws.length);
+    expect(await bwThrow(B, id, CENTRE)).toEqual({ error: "finished" });
+    expect(await bwThrow(A, id, CENTRE)).toEqual({ error: "finished" });
+    rateLimit.mockResolvedValue(false);
+    expect(await bwThrow(A, id, CENTRE)).toEqual({ error: "rate_limited" });
+  });
+
+  it("calls equal totals a draw (no roll-off)", async () => {
+    const id = await bwStarted();
+    await playOut(id, () => GUTTER);
+    expect(row(id)).toMatchObject({ status: "FINISHED", endReason: "DRAW", winnerId: null, moveCount: 40 });
+    expect((await bwView(A, id)).result).toEqual({ endReason: "DRAW", winner: null });
+  });
+
+  it("lapses per throw like any match: a week without a throw ends it with no result, each throw restarts the week", async () => {
+    const id = await bwStarted();
+    const DAY = 24 * 60 * 60 * 1000;
+    row(id).respondedAt = new Date(Date.now() - 6 * DAY);
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null });
+    expect(Date.now() - (row(id).lastMoveAt as Date).getTime()).toBeLessThan(5000);
+    row(id).lastMoveAt = new Date(Date.now() - 6 * DAY);
+    expect(await bwView(A, id)).toMatchObject({ status: "ACTIVE" });
+    // Mid-frame (B still has ball 2) counts the same: a week since the last throw.
+    row(id).lastMoveAt = new Date(Date.now() - 7 * DAY - 1000);
+    expect(await bwView(A, id)).toMatchObject({ status: "FINISHED", result: { endReason: "ABANDONED", winner: null } });
+    expect(await bwThrow(B, id, GUTTER)).toEqual({ error: "finished" });
+  });
+
+  it("Play again: a new secret, the same venue, the first move alternating (the old inviter bowls first)", async () => {
+    const id = await bwStarted();
+    me = A;
+    await resignMatch({ matchId: id });
+    const again = idOf(await playAgain({ matchId: id }));
+    expect(row(again)).toMatchObject({ gameKey: "bowling", status: "INVITED", inviterId: A, inviteeId: B, firstMoverId: A, rematchOfId: id, circleId: CIRCLE });
+    expect(row(again).secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    expect(row(again).secretSeed).not.toBe(row(id).secretSeed);
+    row(again).inviterSeenAt = AWAY();
+    pushActivity.mockReset();
+    me = B;
+    expect(await respondToMatchInvite({ matchId: again, accept: true })).toMatchObject({ error: null, match: { you: 2, turn: "them" } });
+    // A is told it's their go ("accepted your game invite: you go first"), then bowls the whole first frame.
+    expect(pushActivity).toHaveBeenCalledWith(A, "GAME_MATCH_TURN", "Bola", `/games?match=${again}`, ACCEPTED_PUSH);
+    expect(await bwThrow(B, again, GUTTER)).toEqual({ error: "not_your_turn" });
+    expect(await bwThrow(A, again, GUTTER)).toMatchObject({ error: null, match: { you: 1, turn: "you" } });
+    expect((await bwView(A, again)).bowling!.throws[0].player).toBe(1);
+  });
+
+  it("best of three: each Next game starts at once with a new secret, the first move alternating; the series counts games taken", async () => {
+    const g1 = await bwStarted({ kind: "CIRCLE", id: CIRCLE }, 3);
+    expect(row(g1)).toMatchObject({ seriesGame: 1, seriesId: null });
+    await playOut(g1, (as) => (as === B ? CENTRE : GUTTER));
+    expect(row(g1)).toMatchObject({ endReason: "FINAL_TALLY", winnerId: B });
+    me = A;
+    const g2 = idOf(await playAgain({ matchId: g1 }));
+    expect(row(g2)).toMatchObject({ gameKey: "bowling", status: "ACTIVE", seriesGame: 2, seriesId: g1, firstMoverId: A, rematchOfId: g1 });
+    expect(row(g2).secretSeed).toMatch(/^[0-9a-f]{64}$/);
+    expect(row(g2).secretSeed).not.toBe(row(g1).secretSeed);
+    expect(await bwView(A, g2)).toMatchObject({ you: 1, turn: "you", series: { game: 2, you: 0, them: 1, over: false } });
+    await playOut(g2, () => GUTTER);
+    expect(row(g2)).toMatchObject({ endReason: "DRAW" });
+    me = B;
+    const g3 = idOf(await playAgain({ matchId: g2 }));
+    expect(row(g3)).toMatchObject({ status: "ACTIVE", seriesGame: 3, firstMoverId: B });
+    expect(new Set([row(g1).secretSeed, row(g2).secretSeed, row(g3).secretSeed]).size).toBe(3);
+  });
+
+  it("plays between connections (no Circle or Collab), and ends with no result once the connection is gone", async () => {
+    circleMembers = new Set();
+    collabMembers = new Set();
+    connections = [{ requesterId: B, targetId: A, status: "ACCEPTED" }];
+    const id = await bwStarted({ kind: "CONNECTION" });
+    expect(row(id)).toMatchObject({ spaceKind: "CONNECTION", circleId: null, collabId: null, gameKey: "bowling" });
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null, match: { space: { kind: "CONNECTION", id: null, name: null } } });
+    connections = [];
+    expect(await bwThrow(B, id, GUTTER)).toEqual({ error: "unavailable" });
+    expect(row(id)).toMatchObject({ status: "FINISHED", endReason: "ENDED", moveCount: 1 });
+  });
+
+  it("sends a hidden-chat peer only the neutral push on a hand-over (none mid-frame), and honours the Game notifications switch", async () => {
+    const id = await bwStarted();
+    hiddenPeers = { [A]: [B] };
+    row(id).inviterSeenAt = AWAY();
+    notifications = [];
+    hiddenPushes.mockReset();
+    pushActivity.mockReset();
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null });
+    expect(hiddenPushes).not.toHaveBeenCalled();
+    expect(await bwThrow(B, id, GUTTER)).toMatchObject({ error: null });
+    expect(hiddenPushes).toHaveBeenCalled();
+    expect(turnRows(A)).toHaveLength(0);
+    expect(pushActivity).not.toHaveBeenCalled();
+    // Game notifications off: nothing at all on B's next hand-over.
+    hiddenPeers = {};
+    users[B].gameNotifications = false;
+    hiddenPushes.mockReset();
+    row(id).inviteeSeenAt = AWAY();
+    expect(await bwThrow(A, id, GUTTER)).toMatchObject({ error: null });
+    expect(await bwThrow(A, id, GUTTER)).toMatchObject({ error: null });
+    expect(turnRows(B)).toHaveLength(0);
+    expect(pushActivity).not.toHaveBeenCalled();
+    expect(hiddenPushes).not.toHaveBeenCalled();
+  });
+
+  it("can be resigned, and refuses a strike line out of turn exactly like any other throw", async () => {
+    const id = await bwStarted();
+    expect(await bwThrow(A, id, STRIKE)).toEqual({ error: "not_your_turn" });
+    me = B;
+    expect(await resignMatch({ matchId: id })).toMatchObject({ error: null, match: { result: { endReason: "RESIGNED", winner: "them" } } });
+    expect(row(id)).toMatchObject({ status: "FINISHED", winnerId: A });
+  });
+});

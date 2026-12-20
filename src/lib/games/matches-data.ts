@@ -39,14 +39,15 @@ import {
 import { seriesRootOf, seriesState, type SeriesState } from "@/lib/games/match-series";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { isWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
+import { isMatchSecret, matchRandom, matchSecretCacheKey } from "@/lib/games/match-random";
 
 // Server half of shared Games hub matches (rules and framing: src/lib/games/matches.ts). Server-only: only
 // actions/game-matches.ts, actions/blocks.ts and app/games/page.tsx (matchGameKeyFor, to open a match link on its
 // game) import it (matches-guards.test.ts checks). Every query
 // uses an exact select (never a User row): a person is an id, a display name and a username.
-// Word Tiles (Phase 6): `secretSeed` is selected here because the referee needs it (matchContext), and it goes no
-// further: views are built field by field (matches.ts buildMatchView) and never carry it, the other player's rack or
-// the bag's order; the data export (match-export.ts) never selects it.
+// Word Tiles (Phase 6) and Bowling online: `secretSeed` is selected here because the referee needs it (matchContext),
+// and it goes no further: views are built field by field (matches.ts buildMatchView) and never carry it, the other
+// player's rack, the bag's order or a release not yet thrown; the data export (match-export.ts) never selects it.
 
 export const MATCH_SELECT = {
   id: true,
@@ -198,10 +199,20 @@ function spaceView(match: MatchWithPeople): MatchVenueView | null {
 
 /**
  * What the rules of a match's game need from the server: for Word Tiles, the dictionary and the match's own secret
- * generator (word-tiles/match-random.ts). Every other game needs nothing here (Tic-Tac-Toe's level, its board, is read
- * from the row itself by the rules in matches.ts).
+ * generator (word-tiles/match-random.ts); for Bowling, the release wobble of each player's throws from the match's
+ * secret (match-random.ts, label "release:<player>:<that player's throw index>", player 0 = the first mover). Every
+ * other game needs nothing here (Tic-Tac-Toe's level, its board, is read from the row itself by the rules in matches.ts).
  */
 export function matchContext(match: Pick<MatchRow, "id" | "gameKey" | "secretSeed">): MatchContext {
+  if (match.gameKey === "bowling" && isMatchSecret(match.secretSeed)) {
+    const random = matchRandom(match.secretSeed);
+    return {
+      bowling: {
+        wobble: (player, index) => random(`release:${player}:${index}`),
+        cacheKey: matchSecretCacheKey(match.id, match.secretSeed),
+      },
+    };
+  }
   if (match.gameKey !== "wordTiles" || !isWordTilesMatchSecret(match.secretSeed)) return {};
   return { wordTiles: { dict: wordTilesDictionary(), random: wordTilesMatchRandom(match.secretSeed), cacheKey: match.id } };
 }

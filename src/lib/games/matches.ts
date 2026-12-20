@@ -32,6 +32,11 @@
 // Word Tiles also has hidden information (each player's rack, the bag's order): its rules need the match's server-only
 // secret and the dictionary, which the server passes in as a MatchContext (matches-data.ts matchContext); without one,
 // a Word Tiles game has no state here (a browser never replays it: it gets a view with only what it may see).
+// Bowling online (part 1, bowling/match.ts) uses the same carve-out for its pins: a game is decided on THAT game's two
+// totals (FINAL_TALLY; equal totals a DRAW). A move is one aimed throw; the server releases it with a wobble drawn
+// from the match's secret (MatchContext.bowling, matches-data.ts) and its physics decides the pins, so whose turn it is
+// comes from replaying the throws (a player bowls their whole frame), never from the move count. Without the context a
+// Bowling game has no state here either.
 
 import { FOUR_CELLS, formatColumns, playerOfMove, replayColumns, type Player } from "@/lib/games/four/rules";
 import {
@@ -67,10 +72,20 @@ import {
   type TttVariant,
 } from "@/lib/games/tictactoe/rules";
 import { GAME_DIFFICULTIES, type GameDifficulty } from "@/lib/games/progress";
+import {
+  BOWLING_MATCH_MAX_THROWS,
+  bowlingMatchOutcome,
+  bowlingMatchView,
+  playBowlingMatch,
+  replayBowlingMatch,
+  type BowlingMatchServices,
+  type BowlingMatchView,
+} from "@/lib/games/bowling/match";
+import type { BowlingGame } from "@/lib/games/bowling/game";
 import type { SeriesState } from "@/lib/games/match-series";
 
 /** The games that can be played as a shared match. */
-export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe"] as const satisfies readonly GameKey[];
+export const MATCH_GAMES = ["fourInARow", "chess", "pool", "snooker", "wordTiles", "ticTacToe", "bowling"] as const satisfies readonly GameKey[];
 export type MatchGame = (typeof MATCH_GAMES)[number];
 
 /** An invite left unanswered this long expires (the invitee's bell row goes with it). */
@@ -144,7 +159,7 @@ export type MatchRow = {
   createdAt: Date;
   respondedAt: Date | null;
   finishedAt: Date | null;
-  /** Word Tiles only: the server-only secret its bag comes from (never in a view). */
+  /** Word Tiles and Bowling only: the server-only secret its bag / release wobble comes from (never in a view). */
   secretSeed?: string | null;
   /** True for a Word Tiles group game (3-4 players), which never goes through these two-player rules. */
   isGroup?: boolean;
@@ -157,11 +172,21 @@ export type MatchRow = {
 };
 
 /**
- * What the rules of a match need beyond its moves: the server passes Word Tiles' hidden information (see the header);
- * `level` is the match's level (GameMatch.level), which picks Tic-Tac-Toe's board (tttVariantOf). Every function here
- * that takes a match row puts the row's own level in (matchContextLevel), so it can't be left out by mistake.
+ * What the rules of a match need beyond its moves: the server passes Word Tiles' hidden information and Bowling's
+ * secret-keyed release wobble (see the header); `level` is the match's level (GameMatch.level), which picks
+ * Tic-Tac-Toe's board (tttVariantOf). Every function here that takes a match row puts the row's own level in
+ * (matchContextLevel), so it can't be left out by mistake.
  */
-export type MatchContext = { wordTiles?: (WordTilesMatchServices & { cacheKey: string }) | null; level?: string | null };
+export type MatchContext = {
+  wordTiles?: (WordTilesMatchServices & { cacheKey: string }) | null;
+  bowling?: (BowlingMatchServices & { cacheKey: string }) | null;
+  level?: string | null;
+};
+
+/** The games whose match is created with a server-only secret (GameMatch.secretSeed): Word Tiles' bag, Bowling's wobble. */
+export function needsMatchSecret(game: string): boolean {
+  return game === "wordTiles" || game === "bowling";
+}
 
 /** A match level (beginner / intermediate / expert), or null for anything else (no level, or not one of the three). */
 export function matchLevelOf(value: unknown): GameDifficulty | null {
@@ -342,6 +367,18 @@ function wordTilesMatchState(state: WordTilesState): MatchGameState {
   };
 }
 
+/** A Bowling match's state: game player 0 is player 1 (the first mover); a move is one throw. */
+function bowlingMatchState(game: BowlingGame): MatchGameState {
+  const { over, winner } = bowlingMatchOutcome(game);
+  return {
+    plies: game.throws.length,
+    toMove: game.turn === 1 ? 2 : 1,
+    over,
+    winner: winner === null ? null : winner === 0 ? 1 : 2,
+    winEnd: "FINAL_TALLY",
+  };
+}
+
 /** A Tic-Tac-Toe match's state: X is player 1 (the first mover). */
 function tttMatchState(state: TttState): MatchGameState {
   return { plies: state.moves.length, toMove: state.toMove, over: state.over, winner: state.winner === 0 ? null : state.winner };
@@ -415,6 +452,20 @@ export const MATCH_RULES: Readonly<Record<MatchGame, MatchRules>> = {
       return { moves: formatCells(state.moves), state: tttMatchState(state) };
     },
     winEnd: "FOUR_IN_A_ROW",
+  },
+  bowling: {
+    state(moves, ctx) {
+      const bw = ctx.bowling;
+      const game = bw ? replayBowlingMatch(moves, bw, bw.cacheKey) : null;
+      return game ? bowlingMatchState(game) : null;
+    },
+    play(moves, move, ctx) {
+      const bw = ctx.bowling;
+      if (!bw || typeof move !== "string") return null;
+      const out = playBowlingMatch(moves, move, bw, bw.cacheKey);
+      return out.ok ? { moves: out.moves, state: bowlingMatchState(out.game) } : null;
+    },
+    winEnd: "FINAL_TALLY",
   },
 };
 
@@ -493,6 +544,21 @@ export function moveLevelStale(match: Pick<MatchRow, "gameKey" | "level">, sentL
   const board = tttVariantOf(match.level);
   if (board.size === TTT_MATCH_VARIANT.size && board.connect === TTT_MATCH_VARIANT.connect) return false;
   return sentLevel !== match.level;
+}
+
+/**
+ * Whether an accepted move hands the game over (the other player's turn now, or the game over), so the other player is
+ * told (notifyMatchTurn). Bowling: a player bowls their whole frame, so a ball that leaves the turn with them (ball 1 of
+ * a frame, a tenth-frame bonus ball still to come) sends nothing. Every other game: always, exactly as before.
+ */
+export function moveHandsOver(
+  match: Pick<MatchRow, "gameKey" | "inviterId" | "inviteeId" | "firstMoverId" | "level">,
+  userId: string,
+  decision: Extract<MoveDecision, { ok: true }>,
+  ctx: MatchContext = {},
+): boolean {
+  if (match.gameKey !== "bowling" || decision.finished) return true;
+  return turnUserId({ ...match, status: "ACTIVE", moves: decision.moves }, ctx) !== userId;
 }
 
 /** Whether to push "your turn" to the player whose turn it now is: only when they aren't looking at the match. */
@@ -637,6 +703,11 @@ export type MatchView = {
   level: GameDifficulty | null;
   /** Word Tiles only (then `moves` is the PUBLIC list too): this player's own view of the game (word-tiles/match.ts). */
   wordTiles?: WordTilesMatchView;
+  /**
+   * Bowling only (bowling/match.ts): every throw as aimed and as the server released it, the pins before and down, both
+   * scoresheets, whose throw is next and the pins standing for it. `moves` is the aimed tokens. Never the secret.
+   */
+  bowling?: BowlingMatchView;
 };
 
 /**
@@ -664,6 +735,13 @@ export function buildMatchView(
     if (!state) return null;
     wordTiles = wordTilesMatchView(state, match.moves, you === 1 ? 0 : 1);
   }
+  let bowling: BowlingMatchView | undefined;
+  if (match.gameKey === "bowling") {
+    const bw = ctx.bowling;
+    const game = bw ? replayBowlingMatch(match.moves, bw, bw.cacheKey) : null;
+    if (!game) return null;
+    bowling = bowlingMatchView(game);
+  }
   const turnId = turnUserId(match, ctx);
   return {
     id: match.id,
@@ -689,6 +767,7 @@ export function buildMatchView(
     series: series ? seriesViewOf(series, match, viewerId) : null,
     level: match.gameKey === "ticTacToe" ? matchLevelOf(match.level) : null,
     ...(wordTiles ? { wordTiles } : {}),
+    ...(bowling ? { bowling } : {}),
   };
 }
 
@@ -697,5 +776,5 @@ export function discOfMove(index: number): Player {
   return playerOfMove(index);
 }
 
-/** Longest stored move list of any match game (a chess game's cap; a Four in a Row board holds 42; cue games 300 shots). */
-export const MATCH_MAX_MOVES = Math.max(FOUR_CELLS, CHESS_MAX_PLIES, CUE_MATCH_MAX_SHOTS, WORD_TILES_MATCH_MAX_TURNS);
+/** Longest stored move list of any match game (a chess game's cap; a Four in a Row board holds 42; cue games 300 shots; Bowling 42 throws). */
+export const MATCH_MAX_MOVES = Math.max(FOUR_CELLS, CHESS_MAX_PLIES, CUE_MATCH_MAX_SHOTS, WORD_TILES_MATCH_MAX_TURNS, BOWLING_MATCH_MAX_THROWS);

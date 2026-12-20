@@ -6,6 +6,7 @@ export const bowling: typeof bowlingEn = {
   modes: {
     solo: "Contre l'ordinateur",
     pass: "De deux à quatre joueurs, un seul appareil",
+    together: "Avec quelqu'un",
   },
   soloIntro: "Jouez dix carreaux contre l'ordinateur, chacun son tour, carreau par carreau. Terminez avec un total plus élevé que le sien pour valider la partie.",
   levelRules: {
@@ -116,5 +117,20 @@ export const bowling: typeof bowlingEn = {
     again: "Rejouer",
     change: "Changer de joueurs",
     quit: "Arrêter cette partie",
+  },
+  together: {
+    intro:
+      "Jouez au bowling avec l'une de vos relations ou avec quelqu'un de l'un de vos Circles ou Collabs, en une seule partie ou au meilleur des trois manches. Chacun joue son carreau complet à tour de rôle, et le total le plus élevé après dix carreaux remporte la partie ; à total égal, la partie est nulle. La personne invitée lance en premier ; chaque fois que vous rejouez, la première boule passe à l'autre joueur. Seule la fin de chaque partie est montrée, avec, au meilleur des trois manches, le nombre de manches prises par chacun : rien d'autre n'est additionné ni comparé, et jouer à deux ne change jamais vos totaux en solo et ne débloque jamais vos niveaux.",
+    fairNote: "Notre serveur ajoute à chaque lancer un petit écart aléatoire, pour que personne ne puisse tricher. La piste montre où votre boule est vraiment allée.",
+    youFirst: "Vous lancez en premier dans cette partie.",
+    themFirst: "{name} lance en premier dans cette partie.",
+    frame: "Carreau {n} sur 10",
+    rolling: "La boule roule…",
+    illegalThrow: "Ce lancer n'a pas pu être joué. Réessayez.",
+    result: {
+      you: "Vous terminez à {you}, {name} à {them}. Cette partie est pour vous.",
+      them: "{name} termine à {them}, vous à {you}. Cette partie est la sienne.",
+      draw: "Vous terminez tous les deux à {you}. Cette partie est nulle.",
+    },
   },
 };

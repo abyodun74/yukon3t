@@ -6,6 +6,7 @@ export const bowling: typeof bowlingEn = {
   modes: {
     solo: "Contra la computadora",
     pass: "De dos a cuatro jugadores, un dispositivo",
+    together: "Con alguien",
   },
   soloIntro: "Juega diez cuadros contra la computadora, por turnos, cuadro a cuadro. Termina con una suma mayor que la suya para superar la partida.",
   levelRules: {
@@ -116,5 +117,20 @@ export const bowling: typeof bowlingEn = {
     again: "Jugar otra vez",
     change: "Cambiar jugadores",
     quit: "Terminar esta partida",
+  },
+  together: {
+    intro:
+      "Juega a los bolos con alguno de tus contactos o con alguien de uno de tus Circles o Collabs, a una sola partida o al mejor de tres. Cada uno lanza su cuadro completo por turnos, y quien termina los diez cuadros con la suma más alta se lleva la partida; si las sumas quedan iguales, es empate. La persona que invitas lanza primero; cada vez que vuelven a jugar, la primera bola pasa al otro jugador. Solo se muestra cómo terminó cada partida y, en una tanda al mejor de tres, cuántas partidas se llevó cada uno: no se suma ni se compara nada más, y jugar con alguien nunca cambia tus sumas en solitario ni desbloquea tus niveles.",
+    fairNote: "Cada tiro lleva un pequeño desvío al azar que añade nuestro servidor, para que nadie pueda hacer trampa. La pista muestra adónde fue de verdad tu bola.",
+    youFirst: "En esta partida lanzas tú primero.",
+    themFirst: "En esta partida {name} lanza primero.",
+    frame: "Cuadro {n} de 10",
+    rolling: "La bola va rodando…",
+    illegalThrow: "Ese tiro no se pudo jugar. Inténtalo de nuevo.",
+    result: {
+      you: "Terminaste con {you} y {name} con {them}. Esta partida es tuya.",
+      them: "{name} terminó con {them} y tú con {you}. Esta partida es suya.",
+      draw: "Los dos terminaron con {you}. Esta partida es un empate.",
+    },
   },
 };

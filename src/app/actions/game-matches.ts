@@ -21,7 +21,9 @@ import {
   isMatchGame,
   matchPairKey,
   matchPlayerOf,
+  moveHandsOver,
   moveLevelStale,
+  needsMatchSecret,
   opponentOf,
   playAgainAllowed,
   playAgainFirstMover,
@@ -60,7 +62,7 @@ import {
   type MatchVenue,
 } from "@/lib/games/matches-data";
 import { SERIES_BEST_OF, nextSeriesGame, seriesNextFirstMover, type SeriesState } from "@/lib/games/match-series";
-import { newWordTilesMatchSecret } from "@/lib/games/word-tiles/match-random";
+import { newMatchSecret } from "@/lib/games/match-random";
 import type { GameDifficulty } from "@/lib/games/progress";
 
 // Shared Games hub matches (Phase 3: Four in a Row head-to-head; Phase 4: Chess on the same actions; rules and framing src/lib/games/matches.ts, server
@@ -80,6 +82,10 @@ import type { GameDifficulty } from "@/lib/games/progress";
 // from (word-tiles/match-random.ts), every move is checked against the dictionary here, and each player's view carries
 // only their own rack and the bag's count (matches.ts buildMatchView). A refused word answers illegal_move with the
 // rule broken and the words that aren't in the word list; the player keeps their turn.
+// Bowling online (part 1, bowling/match.ts) is created with a secret too (needsMatchSecret: a NEW one for every match,
+// Play again and Next game included): a move is one aimed throw, which the server releases with a wobble drawn from
+// that secret and plays through the physics, so the pins are the server's. A player bowls their whole frame; the other
+// player is told only when the turn passes to them or the game ends (moveHandsOver), never after ball 1 of a frame.
 // Play again (matches.ts "Play again"): playAgain starts a new match of a finished one (a real result) with the same
 // person, game, space and level, as an ordinary invite from the one who asks under the same invite limits; the first
 // move alternates. Exactly one play-again match stands per finished match: a second tap, the other device or the other
@@ -228,7 +234,7 @@ export async function inviteToMatch(input: {
         openPairKey,
         inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
         inviterSeenAt: now,
-        ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+        ...(needsMatchSecret(game) ? { secretSeed: newMatchSecret() } : {}),
         ...(bestOf === SERIES_BEST_OF ? { seriesGame: 1 } : {}),
         ...(level ? { level } : {}),
       },
@@ -311,7 +317,8 @@ export async function cancelMatchInvite(input: { matchId: string }): Promise<Res
  * stored moves, then written guarded on `expectedMoveCount` (the count their board showed): a double tap, a second
  * device or a stale board loses and gets "stale". A move that ends the game (a line, checkmate, a full board or
  * any chess draw) finishes the match with that result. The other player is told (matches-data notifyMatchTurn: a bell
- * row, and a push only when they aren't looking at the match). There is no takeback.
+ * row, and a push only when they aren't looking at the match); in Bowling only once the turn passes to them or the game
+ * ends (moveHandsOver: a player bowls their whole frame). There is no takeback.
  */
 export async function playMatchMove(input: {
   matchId: string;
@@ -353,8 +360,10 @@ export async function playMatchMove(input: {
     },
   });
   if (updated.count === 0) return { error: "stale" };
-  const otherSeenAt = match.inviterId === otherId ? match.inviterSeenAt : match.inviteeSeenAt;
-  await notifyMatchTurn(match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now);
+  if (moveHandsOver(match, user.id, decision, matchContext(match))) {
+    const otherSeenAt = match.inviterId === otherId ? match.inviterSeenAt : match.inviteeSeenAt;
+    await notifyMatchTurn(match.id, { id: user.id, name: user.name }, otherId, otherSeenAt, now);
+  }
   await signalPlayers([user.id, otherId]);
   return freshView(match.id, user.id);
 }
@@ -461,7 +470,7 @@ async function startNextSeriesGame(
         inviteExpiresAt: now,
         respondedAt: now,
         inviterSeenAt: now,
-        ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+        ...(needsMatchSecret(game) ? { secretSeed: newMatchSecret() } : {}),
       },
       select: { id: true },
     });
@@ -537,7 +546,7 @@ export async function playAgain(input: { matchId: string }): Promise<Result<{ ma
         openPairKey,
         inviteExpiresAt: new Date(now.getTime() + MATCH_INVITE_TTL_MS),
         inviterSeenAt: now,
-        ...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),
+        ...(needsMatchSecret(game) ? { secretSeed: newMatchSecret() } : {}),
         ...(series ? { seriesGame: 1 } : {}),
       },
       select: { id: true },

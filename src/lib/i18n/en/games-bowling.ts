@@ -1,6 +1,6 @@
 /**
- * Bowling in the Games hub (Phase 10): ten-pin bowling against the computer (three levels) or for two to four players
- * on one device. It is the fourth deliberate carve-out from "no points" (games-guards.test.ts scans `bowling` with the
+ * Bowling in the Games hub (Phase 10): ten-pin bowling against the computer (three levels), for two to four players
+ * on one device, or with someone (Bowling online: `together`). It is the fourth deliberate carve-out from "no points" (games-guards.test.ts scans `bowling` with the
  * Word Tiles list): pins and a game's total decide one game, so this area may say "pins", "total" and "points" for the
  * game in front of the players, and say who took THAT game (owner decision: a standard scoresheet, the result of one
  * game only). Never ranks, records, best/high scores, prizes, streaks or anything added up across games. The person's
@@ -14,6 +14,7 @@ export const bowlingEn = {
   modes: {
     solo: "Against the computer",
     pass: "Two to four players, one device",
+    together: "With someone",
   },
   soloIntro: "Bowl ten frames against the computer, taking turns frame by frame. Finish with a higher total than the computer to clear the game.",
   levelRules: {
@@ -124,5 +125,22 @@ export const bowlingEn = {
     again: "Play again",
     change: "Change players",
     quit: "End this game",
+  },
+  // Bowling online (part 2): two people, one game decided on the server. The shared invite/list/series words are
+  // games.four.together; these are Bowling's own. {name} the other player, {you} / {them} this game's two totals.
+  together: {
+    intro:
+      "Bowl against one of your connections or someone from one of your Circles or Collabs, for a single game or a best of three. Each of you bowls a whole frame in turn, and the higher total after ten frames takes that game; equal totals are a draw. The person you invite bowls first; each time you play again, the first ball passes to the other player. Only how each game ended is shown, and in a best of three how many of its games each of you took: nothing else is added up or compared, and playing together never changes your solo totals or unlocks your solo levels.",
+    fairNote: "Every throw has a small random wobble that our server adds, so nobody can cheat. The lane shows where your ball really went.",
+    youFirst: "You bowl first in this game.",
+    themFirst: "{name} bowls first in this game.",
+    frame: "Frame {n} of 10",
+    rolling: "The ball is rolling…",
+    illegalThrow: "That throw couldn't be played. Try again.",
+    result: {
+      you: "You finished with {you}, {name} with {them}. This game is yours.",
+      them: "{name} finished with {them}, you with {you}. This game is theirs.",
+      draw: "You both finished with {you}. This game is a draw.",
+    },
   },
 };

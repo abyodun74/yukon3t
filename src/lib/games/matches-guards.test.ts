@@ -117,7 +117,7 @@ describe("match actions", () => {
       "rematchOfId: previous.id,",
       "isGroup: false,",
       "openPairKey,",
-      '...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),',
+      '...(needsMatchSecret(game) ? { secretSeed: newMatchSecret() } : {}),',
     ]) {
       expect(body, line).toContain(line);
     }
@@ -436,10 +436,15 @@ describe("Word Tiles (Phase 6): hidden information stays on the server", () => {
     const exp = read("src/lib/games/match-export.ts");
     expect(exp).not.toMatch(/secretSeed: true/);
     expect(exp).toMatch(/row\.gameKey === "wordTiles" \? publicMoveList\(row\.moves\) : row\.moves/);
-    // The secret is made with crypto randomness at invite time, for Word Tiles only.
+    // The secret is made with crypto randomness whenever a match is created, for Word Tiles and Bowling only (Bowling
+    // online: its release wobble), a new one each time (the invite, Play again and Next game).
     const actions = read("src/app/actions/game-matches.ts");
-    expect(actions).toMatch(/\.\.\.\(game === "wordTiles" \? \{ secretSeed: newWordTilesMatchSecret\(\) \} : \{\}\)/);
-    expect(read("src/lib/games/word-tiles/match-random.ts")).toMatch(/randomBytes\(32\)/);
+    expect(actions.match(/\.\.\.\(needsMatchSecret\(game\) \? \{ secretSeed: newMatchSecret\(\) \} : \{\}\)/g)).toHaveLength(3);
+    expect(actions.match(/prisma\.gameMatch\.create\(/g)).toHaveLength(3);
+    expect(actions).not.toMatch(/game === "wordTiles"/);
+    expect(read("src/lib/games/matches.ts")).toContain('return game === "wordTiles" || game === "bowling";');
+    expect(read("src/lib/games/match-random.ts")).toMatch(/randomBytes\(32\)/);
+    expect(read("src/lib/games/word-tiles/match-random.ts")).toMatch(/return newMatchSecret\(\);/);
   });
 });
 
@@ -697,7 +702,7 @@ describe("best of three (Phase D)", () => {
       'status: "ACTIVE",',
       "openPairKey,",
       "level: previous.level,",
-      '...(game === "wordTiles" ? { secretSeed: newWordTilesMatchSecret() } : {}),',
+      '...(needsMatchSecret(game) ? { secretSeed: newMatchSecret() } : {}),',
     ]) {
       expect(next, field).toContain(field);
     }

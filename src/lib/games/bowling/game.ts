@@ -47,9 +47,20 @@ export function wobbleRange(power: number): { angle: number; power: number; x: n
   return { angle: 8 + Math.floor(power / 6), power: 1 + Math.floor(power / 25), x: 8 };
 }
 
+/**
+ * Where a throw's wobble numbers come from: `wobble(player, index)` gives the numbers for that player's `index`-th throw.
+ * Solo and one-device games use the game's seed (releaseWobble); a match between two people passes the server's
+ * secret-keyed source (match-random.ts, bowling/match.ts), so a browser can't know a release before it happens.
+ */
+export type WobbleSource = (player: number, index: number) => () => number;
+
 /** The throw really released: the aimed one moved by the seeded wobble for this player's `index`-th throw. */
 export function releaseWobble(aimed: Roll, seed: number, player: number, index: number): Roll {
-  const random = seededRandom(hashString(`yukon3t.games.bowling.release:${seed >>> 0}:${player}:${index}`));
+  return releaseWith(aimed, seededRandom(hashString(`yukon3t.games.bowling.release:${seed >>> 0}:${player}:${index}`)));
+}
+
+/** The aimed throw moved by a wobble drawn from `random` (three numbers: position, angle, power). */
+export function releaseWith(aimed: Roll, random: () => number): Roll {
   const range = wobbleRange(aimed.p);
   const pick = (r: number) => Math.floor(random() * (2 * r + 1)) - r;
   return {
@@ -88,12 +99,19 @@ export function throwsBy(game: BowlingGame, player: number): number {
 
 /**
  * The current player's throw: released with the wobble, simulated against the standing pins, scored. Returns the new
- * game and the physics result (with frames when `record`), or null when the game is over.
+ * game and the physics result (with frames when `record`), or null when the game is over. `wobble` left out = the
+ * game's seed (releaseWobble), as every solo and one-device game.
  */
-export function playThrow(game: BowlingGame, aimed: Roll, record = false): { game: BowlingGame; result: RollResult; thrown: BowlingThrow } | null {
+export function playThrow(
+  game: BowlingGame,
+  aimed: Roll,
+  record = false,
+  wobble?: WobbleSource,
+): { game: BowlingGame; result: RollResult; thrown: BowlingThrow } | null {
   const player = game.turn;
   if (player === null) return null;
-  const released = releaseWobble(aimed, game.seed, player, throwsBy(game, player));
+  const index = throwsBy(game, player);
+  const released = wobble ? releaseWith(aimed, wobble(player, index)) : releaseWobble(aimed, game.seed, player, index);
   const result = simulateRoll(game.standing, released, record);
   const count = countPins(result.down);
   const counts = game.counts.map((c, p) => (p === player ? [...c, count] : c));

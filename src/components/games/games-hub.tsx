@@ -31,7 +31,7 @@ import { GAMES, isGameKey, type GameKey } from "@/lib/games/registry";
 // with a dynamic import); Phase 9: Tic-Tac-Toe (solo against the computer, and shared matches) and Jigsaw (solo picture
 // puzzles drawn from the deal's seed); Phase 10: Blackjack (solo against the dealer, nothing staked) and Bowling (solo
 // against the computer and two to four players on one device; its 3D lane's three.js code is loaded only inside the lane
-// stage with a dynamic import). A new game is one entry in
+// stage with a dynamic import; Bowling online adds shared matches, which a match link opens like the others). A new game is one entry in
 // src/lib/games/registry.ts plus its board here (BOARDS is typed by GameKey, so a registered game without a board
 // doesn't compile). Switching games unmounts the old board (its unfinished game is already saved on this device).
 
@@ -93,7 +93,9 @@ const BOARDS: Record<GameKey, (props: GamesHubProps) => ReactNode> = {
   ),
   jigsaw: ({ viewerId, jigsaw }) => <JigsawGame viewerId={viewerId} initial={jigsaw} />,
   blackjack: ({ viewerId, blackjack }) => <BlackjackGame viewerId={viewerId} initial={blackjack} />,
-  bowling: ({ viewerId, bowling }) => <BowlingGame viewerId={viewerId} initial={bowling} />,
+  bowling: ({ viewerId, bowling, openMatchId, openMatchGame }) => (
+    <BowlingGame viewerId={viewerId} initial={bowling} openMatchId={openMatchGame === "bowling" ? openMatchId : null} />
+  ),
 };
 
 export function GamesHub(props: GamesHubProps) {

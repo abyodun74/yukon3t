@@ -606,9 +606,10 @@ const sections: Section[] = [
             Blackjack is a card game against the dealer, never played for
             money or anything else (see{" "}
             <a href="/faq#play-blackjack">how Blackjack works</a>). Bowling is
-            played against the computer or by two to four people on one device
-            (see <a href="/faq#play-bowling">how Bowling works</a>); it is
-            decided by the pins knocked down, counted only inside each game.
+            played against the computer, by two to four people on one device,
+            or with someone like Four in a Row (see{" "}
+            <a href="/faq#play-bowling">how Bowling works</a>); it is decided by
+            the pins knocked down, counted only inside each game.
           </>
         ),
       },
@@ -1383,7 +1384,7 @@ const sections: Section[] = [
       },
       {
         id: "play-bowling",
-        q: "How does Bowling work?",
+        q: "How does Bowling work, and can I play it with someone?",
         a: (
           <>
             <strong>Bowling</strong> is ten-pin bowling on a 3D lane (or a flat
@@ -1417,6 +1418,35 @@ const sections: Section[] = [
             around, each player bowling a whole frame. At the end the game says
             who took that game. Nothing is sent, saved or added up across
             games, and these games never open levels.
+            <br />
+            <br />
+            <strong>With someone:</strong> choose <strong>With someone</strong>,
+            then <strong>Invite someone to play</strong>, and pick one of your
+            connections, or one of your Circles or Collabs and a member of it,
+            exactly as for Four in a Row. The person invited bowls first, and
+            each of you bowls a whole frame in turn. You aim as usual; our
+            server then releases the throw with a small random wobble it adds,
+            so nobody can cheat, and works out which pins fall with the same
+            physics. The lane plays back where your ball really went, and the
+            other player sees your throws play out too. The higher total after
+            ten frames takes that game; equal totals are a draw (there is no
+            roll-off). The other player gets a notification when it becomes
+            their turn (once you finish your frame, not after every ball) and
+            when the game ends; turn off <strong>Game notifications</strong> in
+            Settings → Notifications to stop them. <strong>Play again</strong>{" "}
+            and <strong>Best of three</strong> work as in Four in a Row, and the
+            first ball passes to the other player each time. Either player can
+            resign, a game nobody bowls in for a week ends without a result, and
+            a game with someone whose chat you have hidden stays behind your
+            hidden-chats PIN. Only how each game ended is shown (with its two
+            totals), and in a best of three how many of its games each of you
+            took: there is no ranking, nothing is added up across games, and
+            these games never change your own highest total or open levels. We
+            store who invited whom, where, every throw as you aimed it (where
+            you stood, the aim, the power and the curve) and how the game ended;
+            the random secret behind the wobble never leaves our server. It is
+            included when you download your data and deleted with your account
+            (or with the Circle or Collab).
             <br />
             <br />
             <strong>Sound:</strong> Bowling has sound effects made on your

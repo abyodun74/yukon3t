@@ -6,6 +6,7 @@ export const bowling: typeof bowlingEn = {
   modes: {
     solo: "Contra o computador",
     pass: "De dois a quatro jogadores, um aparelho",
+    together: "Com alguém",
   },
   soloIntro: "Jogue dez frames contra o computador, um de cada vez, frame a frame. Termine com uma soma maior que a dele para concluir a partida.",
   levelRules: {
@@ -116,5 +117,20 @@ export const bowling: typeof bowlingEn = {
     again: "Jogar de novo",
     change: "Trocar jogadores",
     quit: "Encerrar esta partida",
+  },
+  together: {
+    intro:
+      "Jogue boliche com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. Cada um joga o seu frame inteiro na sua vez, e quem fecha os dez frames com o total mais alto leva a partida; com totais iguais, dá empate. A pessoa que você convidar joga primeiro; toda vez que vocês jogam de novo, a primeira bola passa para o outro jogador. Só aparece como cada partida terminou e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e jogar com alguém nunca muda seus totais do modo solo nem libera seus níveis.",
+    fairNote: "Cada jogada ganha um pequeno desvio aleatório que o nosso servidor acrescenta, para ninguém conseguir trapacear. A pista mostra para onde a sua bola foi de verdade.",
+    youFirst: "Você joga primeiro nesta partida.",
+    themFirst: "{name} joga primeiro nesta partida.",
+    frame: "Frame {n} de 10",
+    rolling: "A bola está rolando…",
+    illegalThrow: "Não deu para fazer essa jogada. Tente de novo.",
+    result: {
+      you: "Você terminou com {you} e {name} com {them}. Esta partida é sua.",
+      them: "{name} terminou com {them} e você com {you}. Esta partida fica com o outro lado.",
+      draw: "Vocês dois terminaram com {you}. Esta partida deu empate.",
+    },
   },
 };

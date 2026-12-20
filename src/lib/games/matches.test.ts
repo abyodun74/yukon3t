@@ -11,7 +11,11 @@ import {
   matchPlayerOf,
   matchLevelOf,
   matchUserOf,
+  moveHandsOver,
   moveLevelStale,
+  needsMatchSecret,
+  MATCH_GAMES,
+  MATCH_MAX_MOVES,
   opponentOf,
   playAgainAllowed,
   playAgainFirstMover,
@@ -32,6 +36,7 @@ import { formatShot } from "@/lib/games/cue/shot";
 import { wordTilesDictionary } from "@/lib/games/word-tiles/dictionary-server";
 import { newWordTilesMatchSecret, wordTilesMatchRandom } from "@/lib/games/word-tiles/match-random";
 import { replayWordTilesMatch } from "@/lib/games/word-tiles/match";
+import { matchRandom, matchSecretCacheKey } from "@/lib/games/match-random";
 
 // Shared match rules: who has which disc (the first mover: firstMoverId, null = the invitee), the pair key, lapses (expired invites, abandoned
 // games), every move decision (not a player, stale, not started, over, not their turn, illegal, a finishing move),
@@ -633,4 +638,181 @@ describe("Tic-Tac-Toe levels in a match (Phase E)", () => {
       }
     }
   }, 60_000);
+});
+
+// ---------- Bowling online (part 1): two players, the server's release wobble, the end on the two totals ----------
+
+describe("Bowling in a match (Bowling online)", () => {
+  const space = { kind: "CIRCLE" as const, id: "ccircle00001", name: "Runners" };
+  const SECRET = "3c".repeat(32);
+  const STRIKE = "x150a46p72h-2";
+  const GUTTER = "x400a600p50h3";
+  /** The server's context for a match (matches-data.ts matchContext); `still` = no wobble, so tests aim exactly. */
+  const ctxFor = (secret: string, id = "cbowl0000001") => {
+    const random = matchRandom(secret);
+    return { bowling: { wobble: (p: number, i: number) => random(`release:${p}:${i}`), cacheKey: matchSecretCacheKey(id, secret) } };
+  };
+  let stillSeq = 0;
+  const still = () => ({ bowling: { wobble: () => () => 0.5, cacheKey: `still-${++stillSeq}` } });
+  const bowl = (over: Partial<MatchRow> = {}) => row({ gameKey: "bowling", ...over });
+
+  /** Plays one move for whoever's turn it is; answers the next row and the decision. */
+  function step(m: ReturnType<typeof bowl>, token: string, ctx: Parameters<typeof decideMove>[4]) {
+    const turn = turnUserId(m, ctx)!;
+    const d = decideMove(m, turn, token, m.moveCount, ctx);
+    if (!d.ok) throw new Error(d.error);
+    const next = bowl({
+      ...m,
+      moves: d.moves,
+      moveCount: d.moveCount,
+      status: d.finished ? "FINISHED" : "ACTIVE",
+      winnerId: d.finished?.winnerId ?? null,
+      endReason: d.finished?.endReason ?? null,
+    });
+    return { next, d, turn };
+  }
+
+  it("is a match game whose match needs a secret (as Word Tiles'); no other game does", () => {
+    expect(MATCH_GAMES).toContain("bowling");
+    expect(MATCH_GAMES.filter((g) => needsMatchSecret(g))).toEqual(["wordTiles", "bowling"]);
+    expect(needsMatchSecret("kakuro")).toBe(false);
+    // Bowling's 42 throws change nothing: the longest list is still a chess game's cap.
+    expect(MATCH_MAX_MOVES).toBe(600);
+  });
+
+  it("lets the first mover bowl first and keeps the turn for their whole frame; the other player is refused meanwhile", () => {
+    const ctx = still();
+    let m = bowl();
+    expect(turnUserId(m, ctx)).toBe(INVITEE);
+    expect(decideMove(m, INVITER, GUTTER, 0, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+    const first = step(m, GUTTER, ctx);
+    expect(first.d).toEqual({ ok: true, moves: GUTTER, moveCount: 1, finished: null });
+    expect(moveHandsOver(m, INVITEE, first.d as never, ctx)).toBe(false);
+    m = first.next;
+    expect(turnUserId(m, ctx)).toBe(INVITEE);
+    expect(decideMove(m, INVITER, GUTTER, 1, ctx)).toEqual({ ok: false, error: "not_your_turn" });
+    const second = step(m, GUTTER, ctx);
+    expect(moveHandsOver(m, INVITEE, second.d as never, ctx)).toBe(true);
+    m = second.next;
+    expect(turnUserId(m, ctx)).toBe(INVITER);
+    // A strike ends the frame at once: the turn passes after one ball.
+    const strike = step(m, STRIKE, ctx);
+    expect(strike.turn).toBe(INVITER);
+    expect(moveHandsOver(m, INVITER, strike.d as never, ctx)).toBe(true);
+    expect(turnUserId(strike.next, ctx)).toBe(INVITEE);
+  });
+
+  it("refuses a stale board, someone else, an unstarted or finished game, and any other game's move", () => {
+    const ctx = still();
+    const m = bowl({ moves: GUTTER, moveCount: 1 });
+    expect(decideMove(m, INVITEE, GUTTER, 0, ctx)).toEqual({ ok: false, error: "stale" });
+    expect(decideMove(m, "cstranger001", GUTTER, 1, ctx)).toEqual({ ok: false, error: "not_found" });
+    expect(decideMove(bowl({ status: "INVITED" }), INVITEE, GUTTER, 0, ctx)).toEqual({ ok: false, error: "not_invited" });
+    for (const wrong of ["e2e4", "a17950p62s0f-1", "P77C78A", "-", "a", 3, "x999a0p50h0"]) {
+      expect(decideMove(m, INVITEE, wrong, 1, ctx), String(wrong)).toEqual({ ok: false, error: "illegal_move" });
+    }
+    // A throw token is no move in any other game.
+    for (const game of MATCH_GAMES.filter((g) => g !== "bowling" && g !== "wordTiles")) {
+      expect(decideMove(row({ gameKey: game }), INVITEE, GUTTER, 0), game).toEqual({ ok: false, error: "illegal_move" });
+    }
+    // Without the server's context there is no game (a browser never referees).
+    expect(turnUserId(bowl())).toBeNull();
+    expect(decideMove(bowl(), INVITEE, GUTTER, 0)).toEqual({ ok: false, error: "finished" });
+    expect(buildMatchView(bowl(), INVITEE, { id: INVITER, name: "A", username: "a" }, space)).toBeNull();
+  });
+
+  it("ends on the two totals once both finished ten frames: the higher takes it (FINAL_TALLY), equal is a draw; nothing after", () => {
+    const play = (pick: (turn: string, ball: number) => string, firstMoverId: string | null = null) => {
+      const ctx = still();
+      let m = bowl({ firstMoverId });
+      let last: string | null = null;
+      let ball = 0;
+      const notices: boolean[] = [];
+      while (m.status === "ACTIVE") {
+        const turn = turnUserId(m, ctx)!;
+        ball = turn === last ? ball + 1 : 0;
+        last = turn;
+        const s = step(m, pick(turn, ball), ctx);
+        notices.push(moveHandsOver(m, turn, s.d as never, ctx));
+        if (s.d.ok && s.d.finished) expect(notices[notices.length - 1]).toBe(true);
+        m = s.next;
+      }
+      expect(decideMove(m, INVITEE, GUTTER, m.moveCount, ctx)).toEqual({ ok: false, error: "finished" });
+      return { m, notices };
+    };
+    // The first mover strikes every ball, the other spares every frame (gutter, then the strike line): 300 to 100.
+    const won = play((turn, ball) => (turn === INVITEE ? STRIKE : ball === 1 ? STRIKE : GUTTER));
+    expect(won.m).toMatchObject({ status: "FINISHED", endReason: "FINAL_TALLY", winnerId: INVITEE, moveCount: 33 });
+    // A notice goes out only when the turn changes hands or the game ends: never after the spare bowler's first ball,
+    // nor during the tenth frame's bonus balls (19 hand-overs, then the end).
+    expect(won.notices.filter(Boolean)).toHaveLength(20);
+    const lost = play((turn, ball) => (turn === INVITER ? STRIKE : ball === 1 ? STRIKE : GUTTER));
+    expect(lost.m).toMatchObject({ endReason: "FINAL_TALLY", winnerId: INVITER });
+    const draw = play(() => GUTTER);
+    expect(draw.m).toMatchObject({ status: "FINISHED", endReason: "DRAW", winnerId: null, moveCount: 40 });
+    const perfect = play(() => STRIKE);
+    expect(perfect.m).toMatchObject({ endReason: "DRAW", winnerId: null, moveCount: 24 });
+    // An inviter who moves first (Play again / Next game) is game player 0: their strikes now take it.
+    const flipped = play((turn, ball) => (turn === INVITER ? STRIKE : ball === 1 ? STRIKE : GUTTER), INVITER);
+    expect(flipped.m).toMatchObject({ endReason: "FINAL_TALLY", winnerId: INVITER, moveCount: 33 });
+  });
+
+  it("plays the same throws for an inviter who moves first, the sides flipped (the shared first-mover check)", () => {
+    const ctx = ctxFor(SECRET);
+    let a = bowl();
+    let b = bowl({ firstMoverId: INVITER });
+    for (const token of ["x0a0p60h0", "x10a5p70h1", "x-20a-10p50h0", "x0a0p90h-1", "x5a3p55h2"]) {
+      const ta = turnUserId(a, ctx)!;
+      const tb = turnUserId(b, ctx)!;
+      expect(tb).toBe(ta === INVITER ? INVITEE : INVITER);
+      a = step(a, token, ctx).next;
+      b = step(b, token, ctx).next;
+      expect(b.moves).toBe(a.moves);
+    }
+  });
+
+  it("releases each throw from the match's secret: another secret, another release; the stored moves are the aimed tokens", () => {
+    const person = { id: INVITER, name: "Amara", username: "amara" };
+    const throwOnce = (secret: string) => {
+      const ctx = ctxFor(secret);
+      const s = step(bowl(), "x0a0p100h0", ctx);
+      return { s, view: buildMatchView(s.next, INVITEE, person, space, ctx)! };
+    };
+    const one = throwOnce(SECRET);
+    const again = throwOnce(SECRET);
+    const other = throwOnce("d4".repeat(32));
+    expect(one.s.next.moves).toBe("x0a0p100h0");
+    expect(one.view.moves).toBe("x0a0p100h0");
+    expect(one.view.bowling!.throws[0].released).toEqual(again.view.bowling!.throws[0].released);
+    // Power 100 wobbles over hundreds of combinations; these two fixed secrets release it differently.
+    expect(one.view.bowling!.throws[0].released).not.toEqual(other.view.bowling!.throws[0].released);
+  });
+
+  it("puts the game in both players' views (same throws, own side), never the secret, and keeps every other game's view unchanged", () => {
+    const ctx = ctxFor(SECRET);
+    let m = bowl({ secretSeed: SECRET });
+    for (const token of ["x0a0p60h0", "x10a5p70h1", "x-20a-10p50h0"]) m = step(m, token, ctx).next;
+    m = { ...m, secretSeed: SECRET };
+    const mine = buildMatchView(m, INVITEE, { id: INVITER, name: "Amara", username: "amara" }, space, ctx)!;
+    const theirs = buildMatchView(m, INVITER, { id: INVITEE, name: "Bola", username: "bola" }, space, ctx)!;
+    expect(mine.you).toBe(1);
+    expect(theirs.you).toBe(2);
+    expect(mine.bowling).toEqual(theirs.bowling);
+    expect(mine.bowling!.throws).toHaveLength(3);
+    expect(mine.level).toBeNull();
+    for (const v of [mine, theirs]) {
+      const json = JSON.stringify(v);
+      expect(json).not.toContain(SECRET);
+      expect(json).not.toMatch(/secret|cacheKey|wobble/i);
+      expect(json).not.toContain(ctx.bowling.cacheKey.split(":")[1]);
+    }
+    expect(mine.turn).toBe(turnUserId(m, ctx) === INVITEE ? "you" : "them");
+    // Every other game's view has no bowling key, as before.
+    expect(buildMatchView(row(), INVITEE, { id: INVITER, name: "A", username: "a" }, space)).not.toHaveProperty("bowling");
+  });
+
+  it("hands every other game's move over exactly as before (a notice every move, a Pool pot that keeps the turn included)", () => {
+    const fake = { ok: true as const, moves: "3", moveCount: 1, finished: null };
+    for (const game of MATCH_GAMES.filter((g) => g !== "bowling")) expect(moveHandsOver(row({ gameKey: game }), INVITEE, fake), game).toBe(true);
+  });
 });

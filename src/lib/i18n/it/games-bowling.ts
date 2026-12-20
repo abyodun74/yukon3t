@@ -6,6 +6,7 @@ export const bowling: typeof bowlingEn = {
   modes: {
     solo: "Contro il computer",
     pass: "Da due a quattro giocatori, un dispositivo",
+    together: "Con qualcuno",
   },
   soloIntro: "Gioca dieci frame contro il computer, a turno, frame dopo frame. Chiudi con una somma più alta della sua per superare la partita.",
   levelRules: {
@@ -116,5 +117,20 @@ export const bowling: typeof bowlingEn = {
     again: "Gioca ancora",
     change: "Cambia giocatori",
     quit: "Chiudi questa partita",
+  },
+  together: {
+    intro:
+      "Gioca a bowling con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs, per una partita singola o al meglio delle tre. A turno ognuno tira il suo frame completo, e chi chiude i dieci frame con la somma più alta si prende la partita; a somme pari è un pareggio. La persona che inviti tira per prima; ogni volta che giocate ancora, la prima boccia passa all'altro giocatore. Si vede solo come è finita ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e giocare insieme non cambia mai le tue somme in solitario né sblocca i tuoi livelli.",
+    fairNote: "Il nostro server aggiunge a ogni tiro una piccola deviazione casuale, così nessuno può barare. La pista mostra dove è andata davvero la tua boccia.",
+    youFirst: "In questa partita il primo tiro è tuo.",
+    themFirst: "In questa partita il primo tiro è di {name}.",
+    frame: "Frame {n} di 10",
+    rolling: "La boccia sta rotolando…",
+    illegalThrow: "Non è stato possibile giocare questo tiro. Riprova.",
+    result: {
+      you: "Hai chiuso a {you}, {name} a {them}. Questa partita è tua.",
+      them: "{name} ha chiuso a {them}, tu a {you}. Questa partita va all'altra parte.",
+      draw: "Avete chiuso entrambi a {you}. Questa partita finisce in parità.",
+    },
   },
 };
