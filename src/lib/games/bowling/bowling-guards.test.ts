@@ -13,7 +13,10 @@ import { describe, expect, it } from "vitest";
 // - Bowling online (part 1, two people through GameMatch): the match adapter (match.ts) is as pure as the rest; its
 //   release wobble comes from the match secret on the server only (matches-data.ts), and solo play passes no source.
 // - Bowling online (part 2, the screen): the client files never import the match randomness or the server half, draw
-//   no wobble and simulate no throw of their own; they send the aimed token and play back the server's release.
+//   no wobble and simulate no throw of their own; they send the aimed token and play back the server's release. The
+//   game is ONE board (bowling-match-board.tsx) around the same shared BowlingLane as solo and one-device play: one
+//   lane and one set of controls, never a lane, slider or Roll button of the screen's own (also rendered for real in
+//   bowling-match-board.test.ts, every state and format).
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -96,7 +99,12 @@ describe("Bowling online (part 1): the server releases every throw", () => {
 });
 
 describe("Bowling online (part 2): the screen plays the server's throws and knows no secret", () => {
-  const CLIENT = ["src/components/games/bowling-matches.tsx", "src/components/games/bowling-match-view.ts", "src/components/games/bowling-game.tsx"];
+  const CLIENT = [
+    "src/components/games/bowling-matches.tsx",
+    "src/components/games/bowling-match-board.tsx",
+    "src/components/games/bowling-match-view.ts",
+    "src/components/games/bowling-game.tsx",
+  ];
 
   it("never imports the match randomness or the server half, and draws no wobble of its own", () => {
     for (const file of CLIENT) {
@@ -117,6 +125,35 @@ describe("Bowling online (part 2): the screen plays the server's throws and know
     expect(online).toContain("throwsToReplay(shown.current, next.id, next.bowling?.throws ?? [])");
     expect(online).toContain("useRealtimeEvent(REALTIME_CHANNELS.gameMatches(viewerId), \"changed\", refresh);");
     expect(read("src/components/games/bowling-playback.ts")).toContain("simulateRoll(thrown.before, thrown.released, true)");
+  });
+
+  it("renders the game as ONE board around the same shared lane and controls as solo and one-device play", () => {
+    const online = read("src/components/games/bowling-matches.tsx");
+    const board = read("src/components/games/bowling-match-board.tsx");
+    const lane = read("src/components/games/bowling-lane.tsx");
+    const LANE = "@/components/games/bowling-lane";
+    // The screen renders the board once and draws nothing of the lane's itself.
+    expect(online.match(/<BowlingMatchBoard\b/g)).toHaveLength(1);
+    expect(staticImports(online)).toContain("@/components/games/bowling-match-board");
+    for (const m of staticImports(online)) expect(m).not.toMatch(/bowling-(lane|three|flat|renderer|scoresheet|sound)$/);
+    // The board, solo and one-device play all render THE lane component, from the same module, exactly once.
+    for (const file of ["bowling-match-board.tsx", "bowling-solo.tsx", "bowling-pass.tsx"]) {
+      const src = read(`src/components/games/${file}`);
+      expect(staticImports(src), file).toContain(LANE);
+      expect(src.match(/import \{ BowlingLane\b/g), file).toHaveLength(1);
+      expect(src.match(/<BowlingLane\b/g), file).toHaveLength(1);
+    }
+    // No lane, slider, Roll button, Sound button or canvas outside the lane component.
+    for (const [file, src] of [["bowling-matches.tsx", online], ["bowling-match-board.tsx", board]] as const) {
+      const code = strip(src);
+      expect(code, file).not.toMatch(/type="range"|<canvas|bowling-stage|controls\.|sound\.|setBowlingSoundOff|createThreeRenderer|createFlatRenderer/);
+    }
+    // ...and inside it, exactly one of each: one stage, one Sound button, one hint, four sliders, one Roll button.
+    expect(lane.match(/className="bowling-stage /g)).toHaveLength(1);
+    expect(lane.match(/\{t\.sound\.label\}/g)).toHaveLength(1);
+    expect(lane.match(/\{t\.controls\.pointerHint\}/g)).toHaveLength(1);
+    expect(lane.match(/type="range"/g)).toHaveLength(4);
+    expect(lane.match(/\{t\.controls\.roll\}/g)).toHaveLength(1);
   });
 
   it("opens a bowling match link on Bowling's \"With someone\", and keeps solo and one-device play as they were", () => {

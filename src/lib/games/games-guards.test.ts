@@ -876,6 +876,8 @@ describe("the Bowling lane's contract (Phase 10)", () => {
   const pass = read("src/components/games/bowling-pass.tsx");
   // Bowling online (part 2): the match screen plays the server's throws on the same lane, under the same contract.
   const online = read("src/components/games/bowling-matches.tsx");
+  // The online game board (one shared lane and set of controls, in every state and format).
+  const board = read("src/components/games/bowling-match-board.tsx");
   const sheet = read("src/components/games/bowling-scoresheet.tsx");
   const css = read("src/app/globals.css");
   const span = css.slice(css.indexOf("/* Games hub: Bowling"), css.indexOf("/* Games hub: Tic-Tac-Toe"));
@@ -902,7 +904,7 @@ describe("the Bowling lane's contract (Phase 10)", () => {
     const playback = read("src/components/games/bowling-playback.ts");
     const three = read("src/components/games/bowling-three.ts");
     expect(renderer).toMatch(/matchMedia\?\.\("\(prefers-reduced-motion: reduce\)"\)/);
-    for (const src of [solo, pass, online]) {
+    for (const src of [solo, pass, online, board]) {
       expect(src).not.toMatch(/matchMedia/);
       expect(src).not.toMatch(/reducedMotion/);
     }
