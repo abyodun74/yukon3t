@@ -126,7 +126,7 @@ export const settings: typeof settingsEn = {
       "Ricordami al mattino le festività e le date importanti del mio paese (quello del mio profilo), come la Festa della Repubblica o la Festa dei Lavoratori. Una sola notifica silenziosa, senza suono.",
     games: "Notifiche dei giochi",
     gamesHint:
-      "Avvisami quando qualcuno mi invita a giocare a Quattro in fila, a Tris, a Scacchi, a Biliardo (pool), a Snooker, a Tessere di parole o a Bowling e quando tocca a me. Se le notifiche sono disattivate, i giochi non mi inviano notifiche né avvisi sul telefono; le mie partite funzionano comunque e la pagina Giochi mostra sempre a chi tocca.",
+      "Avvisami quando qualcuno mi invita a giocare a Quattro in fila, a Tris, a Scacchi, a Biliardo (pool), a Snooker, a Tessere di parole o a Bowling e quando tocca a me. Se le disattivo, i giochi non mi mandano notifiche né avvisi sul telefono; le mie partite funzionano comunque e la pagina Giochi mostra sempre a chi tocca.",
     save: "Salva",
   },
   language: {

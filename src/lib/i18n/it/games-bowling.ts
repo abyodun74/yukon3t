@@ -120,7 +120,7 @@ export const bowling: typeof bowlingEn = {
   },
   together: {
     intro:
-      "Gioca a bowling con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collabs, per una partita singola o al meglio delle tre. A turno ognuno tira il suo frame completo, e chi chiude i dieci frame con la somma più alta si prende la partita; a somme pari è un pareggio. La persona che inviti tira per prima; ogni volta che giocate ancora, la prima boccia passa all'altro giocatore. Si vede solo come è finita ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e giocare insieme non cambia mai le tue somme in solitario né sblocca i tuoi livelli.",
+      "Gioca a bowling con uno dei tuoi contatti o con qualcuno di uno dei tuoi Circles o Collab, per una partita singola o al meglio delle tre. Giocate a turno un frame intero ciascuno, e chi chiude i dieci frame con la somma più alta si prende la partita; a somme pari è un pareggio. La persona che inviti tira per prima; ogni volta che giocate ancora, la prima boccia passa all'altro giocatore. Si vede solo come è finita ogni partita e, al meglio delle tre, quante partite ha preso ciascuno: nient'altro viene sommato o confrontato, e giocare insieme non cambia mai le tue somme in solitario né sblocca i tuoi livelli.",
     fairNote: "Il nostro server aggiunge a ogni tiro una piccola deviazione casuale, così nessuno può barare. La pista mostra dove è andata davvero la tua boccia.",
     youFirst: "In questa partita il primo tiro è tuo.",
     themFirst: "In questa partita il primo tiro è di {name}.",
@@ -131,9 +131,9 @@ export const bowling: typeof bowlingEn = {
     formatFull: "Partita completa",
     formatFullAbout: "Dieci frame a testa, con strike e spare.",
     formatQuick: "Partita veloce",
-    formatQuickAbout: "{n} tiri a testa, sempre con tutti e dieci i birilli in piedi. Sempre una partita singola.",
+    formatQuickAbout: "{n} tiri a testa, ognuno con tutti e dieci i birilli in piedi. Sempre una partita singola.",
     quickBadge: "Partita veloce · {n} tiri a testa",
-    quickRules: "In una partita veloce avete tre tiri a testa, a turno, e a ogni tiro i dieci birilli sono tutti in piedi. I birilli abbattuti si sommano: chi ha la somma più alta si prende la partita; a somme pari è un pareggio (non ci sono spareggi). Una partita veloce è sempre una partita singola, mai al meglio delle tre.",
+    quickRules: "In una partita veloce avete tre tiri a testa, alternandovi, e ogni tiro parte con tutti e dieci i birilli in piedi. I birilli abbattuti si sommano: chi ha la somma più alta si prende la partita; a somme pari è un pareggio (non ci sono spareggi). Una partita veloce è sempre una partita singola, mai al meglio delle tre.",
     throwOf: "Tiro {n} di {total}",
     throwHeader: "Tiro {n}",
     quickCaption: "Birilli per tiro in questa partita veloce",

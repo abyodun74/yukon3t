@@ -623,7 +623,7 @@ describe("resigning and lists", () => {
     const turnPushes = () => pushActivity.mock.calls.filter((call) => call[1] === "GAME_MATCH_TURN");
     const RESIGNED_PUSH = {
       body: "resigned your game of Four in a Row: it's yours",
-      bodyFr: "A abandonné votre partie de Quatre en ligne : elle est à vous",
+      bodyFr: "A abandonné votre partie de Quatre en ligne : vous l'emportez",
     };
     /** A started Four in a Row game (B moves first) with A away from it since, and no turn rows yet. */
     async function startedAway() {
@@ -2790,7 +2790,7 @@ describe("bowling matches (Bowling online: the server releases every throw)", ()
         "GAME_MATCH_TURN",
         "Amara",
         `/games?match=${id}`,
-        { body: "resigned your game of Bowling: it's yours", bodyFr: "A abandonné votre partie de bowling : elle est à vous" },
+        { body: "resigned your game of Bowling: it's yours", bodyFr: "A abandonné votre partie de bowling : vous l'emportez" },
       ],
     ]);
     expect(await resignMatch({ matchId: id })).toEqual({ error: "finished" });

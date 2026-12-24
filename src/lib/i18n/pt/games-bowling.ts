@@ -120,7 +120,7 @@ export const bowling: typeof bowlingEn = {
   },
   together: {
     intro:
-      "Jogue boliche com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. Cada um joga o seu frame inteiro na sua vez, e quem fecha os dez frames com o total mais alto leva a partida; com totais iguais, dá empate. A pessoa que você convidar joga primeiro; toda vez que vocês jogam de novo, a primeira bola passa para o outro jogador. Só aparece como cada partida terminou e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e jogar com alguém nunca muda seus totais do modo solo nem libera seus níveis.",
+      "Jogue boliche com uma das suas conexões ou com alguém de um dos seus Circles ou Collabs, numa partida só ou numa melhor de três. Cada um joga o seu frame inteiro na sua vez, e quem termina os dez frames com o total mais alto leva a partida; com totais iguais, dá empate. A pessoa que você convidar joga primeiro; toda vez que vocês jogam de novo, a primeira bola passa para o outro jogador. Só aparece como cada partida terminou e, numa melhor de três, quantas partidas cada um levou: nada mais é somado nem comparado, e jogar com alguém nunca muda as suas somas do modo solo nem abre níveis.",
     fairNote: "Cada jogada ganha um pequeno desvio aleatório que o nosso servidor acrescenta, para ninguém conseguir trapacear. A pista mostra para onde a sua bola foi de verdade.",
     youFirst: "Você joga primeiro nesta partida.",
     themFirst: "{name} joga primeiro nesta partida.",
@@ -133,13 +133,13 @@ export const bowling: typeof bowlingEn = {
     formatQuick: "Partida rápida",
     formatQuickAbout: "{n} jogadas para cada um, sempre com os dez pinos em pé. É sempre uma partida só.",
     quickBadge: "Partida rápida · {n} jogadas para cada um",
-    quickRules: "Numa partida rápida, cada um tem três jogadas, alternando a vez, e toda jogada começa com os dez pinos em pé. Os pinos derrubados são somados: quem tiver o total mais alto leva a partida; com totais iguais, dá empate (não tem desempate). Uma partida rápida é sempre uma partida só, nunca uma melhor de três.",
+    quickRules: "Numa partida rápida, cada um tem três jogadas, alternando a vez, e toda jogada começa com os dez pinos em pé. Os pinos derrubados são somados: quem tiver o total mais alto leva a partida; com totais iguais, dá empate (não há desempate). Uma partida rápida é sempre uma partida só, nunca uma melhor de três.",
     throwOf: "Jogada {n} de {total}",
     throwHeader: "Jogada {n}",
     quickCaption: "Pinos por jogada nesta partida rápida",
     result: {
       you: "Você terminou com {you} e {name} com {them}. Esta partida é sua.",
-      them: "{name} terminou com {them} e você com {you}. Esta partida fica com o outro lado.",
+      them: "{name} levou esta partida: terminou com {them}, e você com {you}.",
       draw: "Vocês dois terminaram com {you}. Esta partida deu empate.",
     },
   },

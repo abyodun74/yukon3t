@@ -469,7 +469,7 @@ export const games: typeof gamesEn = {
       illegalMove: "Dieser Zug ist nicht erlaubt. Wähle einen anderen.",
       result: {
         you: "Du hast {name} schachmatt gesetzt. Diese Partie gehört dir.",
-        them: "{name} hat dich schachmatt gesetzt. Diese Partie geht an die andere Seite.",
+        them: "{name} hat dich schachmatt gesetzt und holt sich damit diese Partie.",
         draw: "Diese Partie ist remis.",
       },
     },
@@ -581,7 +581,7 @@ export const games: typeof gamesEn = {
   },
   pool: {
     howTo:
-      "Vereinfachtes 8-Ball. Stoß an, dann versenke deine Gruppe (Volle 1 bis 7 oder Halbe 9 bis 15, festgelegt durch die erste Kugel, die du nach dem Anstoß versenkst), dann die 8. Versenkst du eine deiner Kugeln, stößt du weiter. Ein Foul gibt der anderen Seite die Spielkugel in die Hand. Fällt die 8 zu früh oder mit einem Foul, geht die Partie an die andere Seite.",
+      "Vereinfachtes 8-Ball. Stoß an, dann versenke deine Gruppe (Volle 1 bis 7 oder Halbe 9 bis 15, festgelegt durch die erste Kugel, die du nach dem Anstoß versenkst), dann die 8. Versenkst du eine deiner Kugeln, stößt du weiter. Ein Foul gibt der anderen Seite die Spielkugel in die Hand. Fällt die 8 zu früh oder mit einem Foul, geht die Partie an dein Gegenüber.",
     soloIntro: "Du hast den Anstoß. Versenke nach deiner Gruppe die 8, um die Partie zu schaffen.",
     ballSolid: "die {n} (Volle)",
     ballStripe: "die {n} (Halbe)",
@@ -611,7 +611,7 @@ export const games: typeof gamesEn = {
         "Spiel Pool mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
       result: {
         you: "Du hast die 8 versenkt. Diese Partie gehört dir.",
-        them: "{name} hat die 8 versenkt. Diese Partie geht an die andere Seite.",
+        them: "{name} hat die 8 versenkt und holt sich damit diese Partie.",
         youFoul: "{name} hat die 8 zu früh oder mit einem Foul versenkt. Diese Partie gehört dir.",
         themFoul: "Du hast die 8 zu früh oder mit einem Foul versenkt. Diese Partie gehört {name}.",
       },
@@ -619,7 +619,7 @@ export const games: typeof gamesEn = {
   },
   snooker: {
     howTo:
-      "Snooker mit sechs Roten, einfach gehalten: Nichts wird gezählt. Versenke eine Rote, dann eine beliebige Farbe (sie kommt auf ihren Punkt zurück), und wieder von vorn. Sind die Roten weg, versenke die Farben der Reihe nach: Gelb, Grün, Braun, Blau, Pink, Schwarz. Versenkst du eine spielbare Kugel, stößt du weiter. Ein Foul gibt der anderen Seite die Spielkugel im D in die Hand. Wer die letzte Schwarze versenkt, bekommt die Partie; mit einem Foul geht sie an die andere Seite.",
+      "Snooker mit sechs Roten, einfach gehalten: Nichts wird gezählt. Versenke eine Rote, dann eine beliebige Farbe (sie kommt auf ihren Punkt zurück), und wieder von vorn. Sind die Roten weg, versenke die Farben der Reihe nach: Gelb, Grün, Braun, Blau, Pink, Schwarz. Versenkst du eine spielbare Kugel, stößt du weiter. Ein Foul gibt der anderen Seite die Spielkugel im D in die Hand. Wer die letzte Schwarze versenkt, bekommt die Partie; mit einem Foul geht sie an dein Gegenüber.",
     soloIntro: "Du stößt aus dem D an. Versenke die letzte Schwarze, um die Partie zu schaffen.",
     red: "eine Rote",
     colourBall: "die {colour} ({n})",
@@ -648,7 +648,7 @@ export const games: typeof gamesEn = {
         "Spiel Snooker mit einem deiner Kontakte oder mit jemandem aus einem deiner Circles oder Collabs, als einzelne Partie oder als Best of Three. Die eingeladene Person hat den Anstoß; jedes Mal, wenn ihr noch mal spielt, stößt die andere Person an. Gezeigt wird nur, wie jede Partie ausging, und bei einem Best of Three, wer von euch wie viele Partien geholt hat: Sonst wird nichts zusammengezählt oder verglichen, und diese Partien schalten nie Stufen frei.",
       result: {
         you: "Du hast die letzte Schwarze versenkt. Diese Partie gehört dir.",
-        them: "{name} hat die letzte Schwarze versenkt. Diese Partie geht an die andere Seite.",
+        them: "{name} hat die letzte Schwarze versenkt und holt sich damit diese Partie.",
         youFoul: "{name} hat die letzte Schwarze mit einem Foul versenkt. Diese Partie gehört dir.",
         themFoul: "Du hast die letzte Schwarze mit einem Foul versenkt. Diese Partie gehört {name}.",
       },
@@ -804,7 +804,7 @@ export const games: typeof gamesEn = {
       themFirst: "{name} beginnt.",
       result: {
         you: "Du hast mit mehr Punkten abgeschlossen. Diese Partie gehört dir.",
-        them: "{name} hat mit mehr Punkten abgeschlossen. Diese Partie geht an die andere Seite.",
+        them: "{name} hat mit mehr Punkten abgeschlossen und holt sich damit diese Partie.",
         draw: "Ihr habt punktgleich abgeschlossen. Diese Partie endet unentschieden.",
       },
     },
@@ -853,7 +853,7 @@ export const games: typeof gamesEn = {
       announceYouFirst: "Die Partie hat begonnen. Du fängst an.",
       result: {
         you: "Du hast mit den meisten Punkten beendet. Diese Partie gehört dir.",
-        them: "{name} hat mit den meisten Punkten beendet. Diese Partie geht an diese Person.",
+        them: "{name} hat mit den meisten Punkten beendet und holt sich damit diese Partie.",
         jointYou: "Du hast punktgleich mit {names} beendet. Ihr teilt euch diese Partie.",
         joint: "{names} haben punktgleich beendet und teilen sich diese Partie.",
         lastYou: "Alle anderen sind gegangen. Diese Partie gehört dir.",
@@ -1140,7 +1140,7 @@ export const games: typeof gamesEn = {
         rate_limited: "Das ist gerade ziemlich viel. Mach eine kurze Pause und versuche es dann noch einmal.",
         unavailable: "Dieser Circle oder Collab ist für dich nicht mehr verfügbar.",
         not_found: "Diese Fahrt ist nicht mehr verfügbar.",
-        hidden_locked: "Entsperre deine ausgeblendeten Chats, um gegen diesen Geist zu fahren.",
+        hidden_locked: "Entsperre deine verborgenen Chats, um gegen diesen Geist zu fahren.",
         check_failed: "Diese Fahrt konnte nicht geprüft werden und kann deshalb nicht geteilt werden. Starte ein neues Rennen.",
         not_finished: "Nur eine beendete Fahrt kann geteilt werden.",
         outdated: "Diese Fahrt stammt aus einer älteren Version des Spiels und kann nicht mehr gefahren werden.",
