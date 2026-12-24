@@ -3050,18 +3050,26 @@ const sections: Section[] = [
         q: "Can I tap an address in a message to open it in Google Maps?",
         a: (
           <>
-            Yes, for street addresses written the usual English way: the house
-            number first, then the street name and a street word such as
-            Street, Ave, Road, Blvd or Lane, for example &ldquo;123 Main St,
-            Springfield, IL 62701&rdquo;. In a chat message such an address
-            shows underlined, and tapping it opens it in
-            Google Maps (in the Maps app where your device hands it over,
-            otherwise in your browser). It only recognises that style: the
-            number must come first and the street name must start with a capital
-            letter, so other layouts, other languages and landmarks aren&apos;t
-            turned into links. This only works in chat messages, not in posts
+            Yes, for most street addresses with a house number. In a chat message
+            the app recognises English-style addresses with the number first,
+            such as &ldquo;123 Main St, Springfield, IL 62701&rdquo; (written
+            in all lowercase it needs the full street word, so &ldquo;123 main
+            street&rdquo; works but &ldquo;123 main st&rdquo; doesn&apos;t), PO
+            boxes (&ldquo;PO Box 123&rdquo;), hyphenated numbers such as
+            &ldquo;12-34 Main St&rdquo;, layouts with the street name first and
+            the number after, as in German, Dutch, Spanish, Italian and
+            Portuguese (&ldquo;Hauptstra&szlig;e 12&rdquo;, &ldquo;Calle Mayor 12,
+            28013 Madrid&rdquo;, &ldquo;Via Roma 10&rdquo;, &ldquo;Rua Augusta
+            100&rdquo;), and French addresses with the number first
+            (&ldquo;12 rue de la Paix, 75002 Paris&rdquo;). A recognised
+            address shows underlined, and tapping it opens it in Google Maps
+            (in the Maps app where your device hands it over, otherwise in your
+            browser). Arabic, Hindi and Swahili-style formats, landmarks
+            without a street address and addresses without a house number
+            aren&apos;t recognised, and if the text is unsure or unusual it
+            simply doesn&apos;t become a link. This only works in chat messages, not in posts
             or comments. To share any other place, send a Google Maps
-            link instead. YuKon3t doesn&apos;t send an address anywhere until
+            link instead, which always works. YuKon3t doesn&apos;t send an address anywhere until
             someone taps it; once you do, Google Maps opens and Google then
             sees that address, under Google&apos;s own privacy policy.
           </>

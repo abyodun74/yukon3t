@@ -114,6 +114,19 @@ describe("linkifyText: street addresses", () => {
     expect(text(result)).toBe(`${url} and 9 Oak Ave`);
   });
 
+  it("links a street-name-first and a lowercase address only with addresses on", () => {
+    const german = "Treffen in Hauptstraße 5, 10115 Berlin heute";
+    const result = linkifyText(german, { addresses: true });
+    expect(result[0]).toBe("Treffen in ");
+    expect(asElement(result[1])?.props.href).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Hauptstra%C3%9Fe%205%2C%2010115%20Berlin",
+    );
+    expect(text(result)).toBe(german);
+    expect(asElement(linkifyText("meet at 123 main street", { addresses: true })[1])?.type).toBe("a");
+    expect(linkifyText(german)).toEqual([german]);
+    expect(linkifyText("meet at 123 main street")).toEqual(["meet at 123 main street"]);
+  });
+
   it("round-trips the text exactly with URLs and addresses mixed", () => {
     const input = "a 12 Oak Lane, then https://yukon3t.com/post/1 and 5 Pine Rd, Austin, TX 78701. Done";
     expect(text(linkifyText(input, { addresses: true }))).toBe(input);

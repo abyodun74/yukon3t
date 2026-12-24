@@ -299,9 +299,9 @@ describe("legal text", () => {
 
   it("keeps the 'last updated' date in step with the sitemap's", () => {
     expect(terms).toContain("Last updated: December 7, 2026");
-    expect(privacy).toContain("Last updated: December 19, 2026");
+    expect(privacy).toContain("Last updated: December 23, 2026");
     expect(LEGAL_LAST_UPDATED["/legal/terms"]).toBe("2026-12-07");
-    expect(LEGAL_LAST_UPDATED["/legal/privacy"]).toBe("2026-12-19");
+    expect(LEGAL_LAST_UPDATED["/legal/privacy"]).toBe("2026-12-23");
   });
 });
 

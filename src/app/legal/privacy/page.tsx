@@ -41,7 +41,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 text-sm leading-relaxed">
       <h1 className="text-2xl font-semibold">Privacy Policy</h1>
-      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 19, 2026</p>
+      <p className="mt-2 text-xs text-foreground-soft">Last updated: December 23, 2026</p>
 
       <p className="mt-4 text-foreground-soft">
         YuKon3t is operated by Motiff Core Holdings, a Delaware company,
@@ -171,8 +171,11 @@ export default function PrivacyPage() {
         anything the platform itself collects when you view it.
       </p>
       <p className="mt-2 text-foreground-soft">
-        Likewise, when a chat message contains a street address written in
-        the usual English style, the app shows it as a link. YuKon3t sends the address nowhere until you tap it; if you do,
+        Likewise, when a chat message contains something the app recognises
+        as a street address (English-style, PO box, and the common
+        street-name-first layouts used in German, Dutch, Spanish, Italian and
+        Portuguese, or French number-first addresses), the app shows it as a
+        link. YuKon3t sends the address nowhere until you tap it; if you do,
         it opens in Google Maps (the Maps app or your browser), and Google
         then receives that address under Google&apos;s own privacy policy.
       </p>
