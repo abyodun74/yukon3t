@@ -143,6 +143,7 @@ export const FAQ_IDS = [
   "message-someone",
   "reply-specific-message",
   "forward-message",
+  "tap-address-open-google-maps",
   "send-photos-videos-voice-notes",
   "send-shopping-list",
   "play-lost-in-translation",

@@ -1070,7 +1070,7 @@ const MessageBubble = memo(function MessageBubble({
                     bigEmoji && "text-3xl leading-none",
                   )}
                 >
-                  {linkifyText(translation.displayText)}
+                  {linkifyText(translation.displayText, { addresses: true })}
                 </p>
               )}
               {message.content && !message.checklist && !message.lostInTranslationGame && translation.control}

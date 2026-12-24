@@ -3046,6 +3046,28 @@ const sections: Section[] = [
         ),
       },
       {
+        id: "tap-address-open-google-maps",
+        q: "Can I tap an address in a message to open it in Google Maps?",
+        a: (
+          <>
+            Yes, for street addresses written the usual English way: the house
+            number first, then the street name and a street word such as
+            Street, Ave, Road, Blvd or Lane, for example &ldquo;123 Main St,
+            Springfield, IL 62701&rdquo;. In a chat message such an address
+            shows underlined, and tapping it opens it in
+            Google Maps (in the Maps app where your device hands it over,
+            otherwise in your browser). It only recognises that style: the
+            number must come first and the street name must start with a capital
+            letter, so other layouts, other languages and landmarks aren&apos;t
+            turned into links. This only works in chat messages, not in posts
+            or comments. To share any other place, send a Google Maps
+            link instead. YuKon3t doesn&apos;t send an address anywhere until
+            someone taps it; once you do, Google Maps opens and Google then
+            sees that address, under Google&apos;s own privacy policy.
+          </>
+        ),
+      },
+      {
         id: "send-photos-videos-voice-notes",
         q: "Can I send photos, videos, voice notes, or GIFs in a chat?",
         a: (

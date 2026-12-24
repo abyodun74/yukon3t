@@ -66,3 +66,56 @@ describe("linkifyText", () => {
     }
   });
 });
+
+describe("linkifyText: street addresses", () => {
+  const text = (nodes: unknown[]) =>
+    nodes
+      .map((n) => (typeof n === "string" ? n : String(asElement(n)?.props.children)))
+      .join("");
+
+  it("links an address to Google Maps and keeps the typed text", () => {
+    const result = linkifyText("Meet at 123 Main St, Springfield, IL 62701 at noon", { addresses: true });
+    expect(result[0]).toBe("Meet at ");
+    const el = asElement(result[1]);
+    expect(el?.type).toBe("a");
+    expect(el?.props.href).toBe(
+      "https://www.google.com/maps/search/?api=1&query=123%20Main%20St%2C%20Springfield%2C%20IL%2062701",
+    );
+    expect(el?.props.target).toBe("_blank");
+    expect(el?.props.rel).toBe("noopener noreferrer");
+    expect(el?.props.className).toBe("underline");
+    expect(typeof el?.props.onClick).toBe("function");
+    expect(el?.props.children).toBe("123 Main St, Springfield, IL 62701");
+    expect(result[2]).toBe(" at noon");
+  });
+
+  it("links no address unless asked (captions and comments stay URL-only)", () => {
+    expect(linkifyText("Meet at 123 Main St")).toEqual(["Meet at 123 Main St"]);
+    expect(linkifyText("Win 2 Tickets To Abbey Road")).toEqual(["Win 2 Tickets To Abbey Road"]);
+  });
+
+  it("never double-renders text around a URL after a long-s or Kelvin sign", () => {
+    for (const lead of ["ſ", "K"]) {
+      const input = `${lead}https://x.co/?q=12 Oak Lane and 9 Pine Rd`;
+      expect(text(linkifyText(input, { addresses: true }))).toBe(input);
+      expect(text(linkifyText(input))).toBe(input);
+    }
+  });
+
+  it("leaves plain text without an address untouched", () => {
+    expect(linkifyText("a 4 minute drive, 5 miles, 10 Downing", { addresses: true })).toEqual(["a 4 minute drive, 5 miles, 10 Downing"]);
+  });
+
+  it("keeps a URL containing an address-like piece as one URL link", () => {
+    const url = "https://example.com/place/123-Main-St";
+    const result = linkifyText(`${url} and 9 Oak Ave`, { addresses: true });
+    expect(isLinkTo(result[0], url)).toBe(true);
+    expect(result.filter((n) => asElement(n)?.type === "a")).toHaveLength(2);
+    expect(text(result)).toBe(`${url} and 9 Oak Ave`);
+  });
+
+  it("round-trips the text exactly with URLs and addresses mixed", () => {
+    const input = "a 12 Oak Lane, then https://yukon3t.com/post/1 and 5 Pine Rd, Austin, TX 78701. Done";
+    expect(text(linkifyText(input, { addresses: true }))).toBe(input);
+  });
+});

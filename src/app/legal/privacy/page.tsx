@@ -170,6 +170,12 @@ export default function PrivacyPage() {
         own privacy policy — YuKon3t only stores which video is linked, not
         anything the platform itself collects when you view it.
       </p>
+      <p className="mt-2 text-foreground-soft">
+        Likewise, when a chat message contains a street address written in
+        the usual English style, the app shows it as a link. YuKon3t sends the address nowhere until you tap it; if you do,
+        it opens in Google Maps (the Maps app or your browser), and Google
+        then receives that address under Google&apos;s own privacy policy.
+      </p>
 
       <h2 className="mt-8 font-semibold">5. Advertising</h2>
       <p className="mt-2 text-foreground-soft">
