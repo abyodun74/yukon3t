@@ -6,6 +6,7 @@ import { isBackupConfigured, listBackups } from "@/lib/db-backup";
 import { prisma } from "@/lib/prisma";
 import { APP_PLATFORMS, sortBuildBreakdown } from "@/lib/app-version";
 import { AdminAppVersionCard, type AdminAppVersionPolicy } from "@/components/admin-app-version-card";
+import { CERT_URGENT_DAYS, CERT_WARN_DAYS, certLevel, checkAllCerts } from "@/lib/cert-expiry";
 
 // Pulled out of the component body — eslint's react-hooks/purity rule flags
 // Date.now() called directly during render (even in a Server Component);
@@ -36,6 +37,7 @@ export default async function AdminSystemPage() {
   // slow run or a missed tick) means either it's failing or was never
   // actually reachable, not just "hasn't ticked yet today."
   const isStale = hoursSinceLatest !== null && hoursSinceLatest > 30;
+  const certs = await checkAllCerts();
 
   // App update prompts (src/lib/app-version.ts): each platform's policy, and which builds the registered push
   // tokens report (FcmToken.platform/build, filled in as each app re-registers its token at launch).
@@ -113,6 +115,22 @@ export default async function AdminSystemPage() {
         <p className="mt-3 text-xs text-foreground-soft">
           Restore with <code className="rounded bg-background px-1 py-0.5">npm run db:restore-backup</code> — see
           SECURITY.md for the full runbook. Never automatic, by design.
+        </p>
+      </div>
+
+      <div className="mt-4 rounded-xl border border-line p-5">
+        <h2 className="text-sm font-semibold">HTTPS certificates</h2>
+        {certs.map((cert) => (
+          <p
+            key={cert.ip}
+            className={`mt-2 rounded-lg px-3 py-2 text-sm ${certLevel(cert) === "ok" ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}
+          >
+            {cert.name}: {cert.problem ?? `expires ${cert.validTo}, ${cert.daysLeft} days left.`}
+          </p>
+        ))}
+        <p className="mt-3 text-xs text-foreground-soft">
+          Admins are emailed daily once a certificate has {CERT_WARN_DAYS} days or fewer left, marked urgent from{" "}
+          {CERT_URGENT_DAYS} days.
         </p>
       </div>
 
