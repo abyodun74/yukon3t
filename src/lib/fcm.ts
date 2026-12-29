@@ -8,6 +8,7 @@ import { SILENT_CALL_APNS, incomingCallData, missedCallApns, missedCallData } fr
 import { quietAndroidConfig, quietApnsConfig } from "@/lib/quiet-push";
 import { replaceableFcmConfig } from "@/lib/push-replace";
 import { alertAndroidConfig, alertApnsConfig } from "@/lib/alert-push";
+import { logFcmFailures, logPushError } from "@/lib/push-failure-log";
 
 // The recipient's language comes back with their tokens (one query, see push-text.ts).
 const TOKEN_SELECT = { id: true, token: true, user: { select: { locale: true } } } as const;
@@ -82,9 +83,11 @@ async function sendFcmDataToUser(
       // send, so it doesn't depend on FcmToken.platform (null on old rows).
       apns: perLocale(localizedApns)(locale),
     });
-  } catch {
+  } catch (err) {
+    logPushError("fcm", "data", err);
     return;
   }
+  logFcmFailures("data", response);
 
   const staleTokenIds: string[] = [];
   response.responses.forEach((r, i) => {
@@ -178,7 +181,7 @@ export async function sendFcmActivityToUser(
   const payload = perLocale(localizedPayload)(storedLocale(tokens[0].user.locale));
 
   try {
-    await getMessaging(app).sendEachForMulticast({
+    const response = await getMessaging(app).sendEachForMulticast({
       tokens: tokens.map((t) => t.token),
       notification: { title: payload.title, body: payload.body },
       data: { type: payload.type, ...(payload.url ? { url: payload.url } : {}) },
@@ -188,7 +191,9 @@ export async function sendFcmActivityToUser(
           ? { android: quietAndroidConfig(), apns: quietApnsConfig() }
           : { android: alertAndroidConfig(), apns: alertApnsConfig() }),
     });
-  } catch {
+    logFcmFailures("activity", response);
+  } catch (err) {
+    logPushError("fcm", "activity", err);
     // Best-effort — a push failure should never break the action that triggered it.
   }
 }
@@ -332,6 +337,7 @@ async function sendFcmNotificationToTokens(
         android: message.android ?? alertAndroidConfig(),
         apns: message.apns ?? alertApnsConfig(),
       });
+      logFcmFailures("multicast", response);
       const staleTokenIds: string[] = [];
       response.responses.forEach((r, idx) => {
         if (!r.success && r.error?.code === "messaging/registration-token-not-registered") {
@@ -341,7 +347,8 @@ async function sendFcmNotificationToTokens(
       if (staleTokenIds.length > 0) {
         await prisma.fcmToken.deleteMany({ where: { id: { in: staleTokenIds } } }).catch(() => {});
       }
-    } catch {
+    } catch (err) {
+      logPushError("fcm", "multicast", err);
       // Best-effort — one failed chunk shouldn't stop the rest from sending.
     }
   }

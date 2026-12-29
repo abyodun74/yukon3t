@@ -76,6 +76,9 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
   // listeners it creates live in the stable effect's own closure.
   const setupNotificationsRef = useRef<(() => void) | null>(null);
   const userIdRef = useRef(userId);
+  // The iOS call token this launch was handed. Native code gives it out only once, so it is kept to register again
+  // whenever someone signs in.
+  const voipTokenRef = useRef<string | null>(null);
   // The channels' names in the reader's language, read by the stable effect below when it creates them.
   const uiText = useUiText().t;
   const channelTextRef = useRef(channelTexts(uiText));
@@ -272,6 +275,7 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
       const { NativeCallKit } = await import("@/lib/native-callkit");
       if (cancelled) return;
       listener = await NativeCallKit.addListener("voipTokenReceived", (event) => {
+        voipTokenRef.current = event.token;
         localStorage.setItem(VOIP_TOKEN_STORAGE_KEY, event.token);
         registerVoipToken(event.token).catch(() => {});
       });
@@ -281,6 +285,7 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
       // common case) before this effect ever got a chance to attach it.
       const pending = await NativeCallKit.getPendingToken().catch(() => null);
       if (!cancelled && pending?.token) {
+        voipTokenRef.current = pending.token;
         localStorage.setItem(VOIP_TOKEN_STORAGE_KEY, pending.token);
         registerVoipToken(pending.token).catch(() => {});
       }
@@ -313,7 +318,9 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
       const owner = userIdRef.current;
       if (!owner) return;
       const key = `${owner}:${token}`;
-      if (registeredKey === key) return;
+      // Sign-out removes the stored token and deletes it on the server (sign-out-client.ts) without remounting this, so
+      // "already registered" only holds while the stored copy is still there.
+      if (registeredKey === key && localStorage.getItem(FCM_TOKEN_STORAGE_KEY) === token) return;
       // Platform/build ride along for the update-notice breakdown on /admin/system (see FcmToken.build).
       const app = await getNativeAppInfo();
       const result = await registerFcmToken(token, app ?? undefined).catch(() => null);
@@ -521,6 +528,11 @@ export function CapacitorBridge({ userId }: { userId: string | null }) {
     userIdRef.current = userId;
     if (!Capacitor.isNativePlatform() || !userId) return;
     setupNotificationsRef.current?.();
+    const voipToken = voipTokenRef.current;
+    if (voipToken) {
+      localStorage.setItem(VOIP_TOKEN_STORAGE_KEY, voipToken);
+      registerVoipToken(voipToken).catch(() => {});
+    }
   }, [userId]);
 
   return null;

@@ -1,6 +1,7 @@
 import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
 import { perLocale, storedLocale, type Localized } from "@/lib/push-text";
+import { logPushError } from "@/lib/push-failure-log";
 
 // `silent`: shown without sound or vibration (public/sw.js passes it to showNotification). Only the birthday-reminders
 // cron's reminder sets it.
@@ -116,6 +117,8 @@ async function sendPushToSubscriptions(subscriptions: Subscription[], payload: L
           const statusCode = (err as { statusCode?: number } | null)?.statusCode;
           if (statusCode === 404 || statusCode === 410) {
             await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+          } else {
+            logPushError("push", "web", err);
           }
         }
       }),
@@ -155,6 +158,8 @@ export async function sendPushToUser(userId: string, payload: Localized<PushPayl
         const statusCode = (err as { statusCode?: number } | null)?.statusCode;
         if (statusCode === 404 || statusCode === 410) {
           await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+        } else {
+          logPushError("push", "web", err);
         }
       }
     }),
