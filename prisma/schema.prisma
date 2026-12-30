@@ -487,6 +487,7 @@ model User {
   fcmTokens         FcmToken[]
   voipPushTokens    VoipPushToken[]
   analyticsEvents   AnalyticsEvent[]
+  activeDays        UserActiveDay[]
   appFeedback       AppFeedback[]
 
   knownDevices       KnownDevice[]
@@ -3803,6 +3804,20 @@ model AnalyticsEvent {
 
   @@index([type, createdAt])
   @@index([userId])
+}
+
+/**
+ * One row per person per UTC day they had the app open (written by pingPresence). Only the date: what day-1/7/30
+ * retention and daily/monthly actives are counted from. Deleted with the account.
+ */
+model UserActiveDay {
+  userId String
+  day    DateTime @db.Date
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
 }
 
 /**

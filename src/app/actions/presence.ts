@@ -39,5 +39,18 @@ export async function pingPresence(timeZone?: unknown) {
     data: { lastSeenAt: now, ...(newTimeZone ? { timeZone: newTimeZone } : {}) },
   });
 
+  // Only the first ping of a UTC day writes the day. A failure here must not fail the heartbeat.
+  const today = now.toISOString().slice(0, 10);
+  if (!user.isGuestPreview && user.lastSeenAt?.toISOString().slice(0, 10) !== today) {
+    try {
+      await prisma.userActiveDay.createMany({
+        data: [{ userId: user.id, day: new Date(today) }],
+        skipDuplicates: true,
+      });
+    } catch (error) {
+      console.error("[presence] could not record the active day", error instanceof Error ? error.name : "unknown");
+    }
+  }
+
   return { error: null };
 }
