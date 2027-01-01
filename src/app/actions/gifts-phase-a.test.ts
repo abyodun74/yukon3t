@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Occasion } from "@/lib/gift-occasions";
 
 // Phase A actions (app/actions/gifts.ts) against a mocked database: the picker's catalog re-checks every send rule on
@@ -137,7 +137,15 @@ const product = (sku: string, universe: string, tags: string[], price: number, i
 });
 const birthday: Occasion = { kind: "BIRTHDAY", universes: ["CELEBRATE", "LOVE"], tags: ["birthday"], reasonKey: "BIRTHDAY", window: "today" };
 
+// The seasonal fixture below is on sale 1 to 2 January, so "today" is pinned outside that window (only Date is faked).
+const OUT_OF_SEASON = new Date("2026-06-15T12:00:00Z");
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers({ now: OUT_OF_SEASON, toFake: ["Date"] });
   vi.clearAllMocks();
   for (const k of Object.keys(limits)) delete limits[k];
   user = { id: ME, name: "Me", isAdmin: true, isGuestPreview: false, status: "ACTIVE", birthDate: adult, lastSeenAt: new Date() };
@@ -197,6 +205,13 @@ describe("getGiftCatalog(recipientId)", () => {
     limits.giftCatalog = false;
     expect(await getGiftCatalog(BOB)).toEqual({ error: "rate_limited" });
     expect(loadGiftOccasions).not.toHaveBeenCalled();
+  });
+
+  it("offers a seasonal gift on the days of its window", async () => {
+    vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+    const result = await getGiftCatalog(BOB);
+    if (result.error) throw new Error(result.error);
+    expect(result.products.map((p) => p.sku)).toContain("sticker.seasonal");
   });
 
   it("offers only what may be sent: active, in season, not sold out, free only for appreciation", async () => {
