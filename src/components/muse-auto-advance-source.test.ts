@@ -107,7 +107,7 @@ describe("Muse auto-advance wiring", () => {
     expect(cardSource).toMatch(/if \(!awaitingVisible\) return;/);
     expect(cardSource).toMatch(/document\.addEventListener\("visibilitychange", onChange\);\s*return \(\) => document\.removeEventListener\("visibilitychange", onChange\);/);
     // A retry only runs while the video still sits at its end.
-    expect(cardSource).toMatch(/if \(source !== "end" && !video\?\.ended\) return;/);
+    expect(cardSource).toMatch(/if \(source !== "end" && !\(video \? video\.ended : embedEndedRef\.current\)\) return;/);
   });
 
   it("a separate sound track is paused whenever the video is parked, and rewound with an ended video that plays again", () => {

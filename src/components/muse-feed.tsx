@@ -31,7 +31,9 @@ import { SubscribeButton } from "@/components/subscribe-button";
 import { MuseProgressBar } from "@/components/muse-progress-bar";
 import { useMuseControlsText } from "@/components/muse-controls-text";
 import { cn } from "@/lib/utils";
-import { embedSrc, type EmbedProvider } from "@/lib/video-embed";
+import type { EmbedProvider } from "@/lib/video-embed";
+import { isControllableProvider, museEmbedSrc } from "@/lib/embed-player";
+import { useEmbedPlayer } from "@/lib/use-embed-player";
 import { useStopEmbedOnScrollOut } from "@/lib/use-stop-embed-on-scroll-out";
 import { useMuseText } from "@/components/muse-text";
 import { useGuestPreview } from "@/components/guest-preview";
@@ -725,7 +727,11 @@ export function MuseFeed({
       const since = (at: number | null) => (at === null ? null : now - at);
       const decision = decideMuseAutoAdvance({
         endedId: museId,
-        items: items.map((it) => ({ id: it.id, kind: it.mediaType === "VIDEO" ? ("video" as const) : ("embed" as const) })),
+        // An embed whose player we can hear from plays and ends like a video; the others are only scrolled to.
+        items: items.map((it) => ({
+          id: it.id,
+          kind: it.mediaType === "VIDEO" || isControllableProvider(it.embedProvider) ? ("video" as const) : ("embed" as const),
+        })),
         hasMore: cursor !== null,
         cardActive: card.active,
         userPaused: card.held,
@@ -1170,7 +1176,7 @@ function MuseCard({
   function handleVideoEnded(source: VideoEndedSource) {
     const video = videoRef.current;
     // A retry only matters while the video still sits at its end.
-    if (source !== "end" && !video?.ended) return;
+    if (source !== "end" && !(video ? video.ended : embedEndedRef.current)) return;
     const now = clockMs();
     const outcome = onVideoEnded(
       {
@@ -1196,6 +1202,10 @@ function MuseCard({
   // Both the video and its separate sound track back to the start, together.
   function replayFromStart() {
     programmaticSeekAtRef.current = clockMs();
+    if (embedProvider) {
+      embedEndedRef.current = false;
+      embedPlayer.send("restart");
+    }
     for (const el of [videoRef.current, audioRef.current]) {
       if (!el) continue;
       try {
@@ -1211,7 +1221,7 @@ function MuseCard({
   // still parked on its last frame, plays again instead of staying silent.
   function replayIfParked() {
     const video = videoRef.current;
-    if (!video?.ended || !isVisibleRef.current) return;
+    if (!(video ? video.ended : embedEndedRef.current) || !isVisibleRef.current) return;
     if (paused || pausedRef.current || bar.holding || bar.scrubbing || callHold) return;
     replayFromStart();
   }
@@ -1223,9 +1233,27 @@ function MuseCard({
   // no-op (observes a null ref).
   const embedIframeSrc =
     item.mediaType === "EMBED" && item.embedProvider && item.embedId
-      ? embedSrc({ provider: item.embedProvider, id: item.embedId })
+      ? museEmbedSrc({ provider: item.embedProvider, id: item.embedId })
       : "";
   const embedRef = useStopEmbedOnScrollOut<HTMLIFrameElement>(embedIframeSrc);
+  // Sound and "ended" for the players that can be talked to (YouTube, Vimeo, TikTok).
+  const embedProvider = item.mediaType === "EMBED" && isControllableProvider(item.embedProvider) ? item.embedProvider : null;
+  const embedEndedRef = useRef(false);
+  const embedPlayer = useEmbedPlayer({
+    iframeRef: embedRef,
+    provider: embedProvider,
+    active: isVisible,
+    muted: muted || soundBlocked,
+    onSoundBlocked,
+    onPlaying: () => {
+      embedEndedRef.current = false;
+      onVideoPlaying();
+    },
+    onEnded: () => {
+      embedEndedRef.current = true;
+      handleVideoEnded("end");
+    },
+  });
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -1445,6 +1473,7 @@ function MuseCard({
           <iframe
             ref={embedRef}
             src={embedIframeSrc}
+            onLoad={embedPlayer.onLoad}
             className="absolute inset-0 h-full w-full border-0"
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
@@ -1516,9 +1545,16 @@ function MuseCard({
         />
       )}
 
-      {!isEmbed && soundBlocked && !commentsOpen && (
+      {(!isEmbed || embedProvider) && soundBlocked && !commentsOpen && (
         <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--top-bar-height)+max(env(safe-area-inset-top),var(--status-bar-inset-top,0px)))] z-10 flex justify-center px-4 pt-12">
-          <p role="status" className="rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white">{t.tapForSound}</p>
+          {embedProvider ? (
+            // A tap on an embed lands inside its iframe, where the feed can't hear it: the pill itself takes the tap.
+            <button type="button" className="pointer-events-auto rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white">
+              {t.tapForSound}
+            </button>
+          ) : (
+            <p role="status" className="rounded-full bg-black/70 px-4 py-2 text-sm font-medium text-white">{t.tapForSound}</p>
+          )}
         </div>
       )}
 
